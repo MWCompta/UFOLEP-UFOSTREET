@@ -148,12 +148,14 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 ## 9. Temps réel et tenue en charge
 
 - **Écritures** (staff, table de marque) : directement en base, via fonctions serveur qui valident les droits et recalculent le classement.
-- **Lectures publiques** (téléphones sans compte) **[Proposition]** : à chaque validation de résultat, le serveur **publie un instantané JSON versionné** du tournoi (classement, derniers résultats, planning, chrono). Les téléphones l'interrogent toutes les ~5 s (10 s quand l'onglet est en arrière-plan, arrêt quand il est masqué) avec requête conditionnelle (ETag → réponse « 304 non modifié » de quelques octets si rien n'a changé). L'instantané est servi **par le cache CDN, pas par une fonction serveur** : aucune requête n'atteint la base ni ne consomme de quota d'exécution.
-  - Ordre de grandeur Comité 54 : 500 téléphones × 1 requête/5 s × 6 h ≈ 2 M requêtes/jour, majoritairement des 304. Les quotas d'exécution gratuits (≈ 100 k/jour sur Cloudflare Workers, ≈ 125 k/mois sur Netlify Functions) seraient dépassés si une fonction répondait : d'où la publication statique servie par cache.
-  - Échelle nationale (20 tournois simultanés ≈ 2 000 req/s) : reste tenable en cache CDN ; budget à prévoir avec l'offre payante de la base.
+- **Lectures publiques** (téléphones sans compte) : à chaque validation de résultat, le serveur **publie un instantané JSON versionné** du tournoi (classement, derniers résultats, planning, chrono). Les téléphones l'interrogent avec requête conditionnelle (ETag → réponse « 304 non modifié » de quelques octets si rien n'a changé), ralentissent en arrière-plan et s'arrêtent quand l'onglet est masqué. Aucune requête publique n'atteint la base ni ne déclenche une fonction serveur.
+  - **Phase 1 — Comité 54 [Décidé]** : rafraîchissement **toutes les 10 s**, **≈ 100 téléphones simultanés**, **offre gratuite, sans domaine personnalisé**. L'instantané est déposé dans un espace de fichiers public Supabase Storage (servi par son CDN, `Cache-Control` court). Ordre de grandeur : 100 × 1 req/10 s × 6 h ≈ 216 k requêtes/jour, majoritairement des 304 → quelques centaines de Mo de trafic par événement, dans l'offre gratuite. Délai d'apparition d'un résultat : ≤ ~10–15 s.
+  - **Phase 2 — domaine ligue54.org [Décidé, date à venir]** : sous-domaine (ex. `ufostreet.ligue54.org`) géré via Cloudflare ; l'instantané est servi par le cache Cloudflare (gratuit, illimité), ce qui permet de revenir à ~5 s et à plusieurs centaines de téléphones.
+  - **Échelle nationale** : même mécanisme, budget hébergement à décider.
+  - La fréquence de rafraîchissement est un **réglage de plateforme** modifiable par l'architecte sans redéploiement. Décision appelée à évoluer.
 - **Écran géant et table de marque** : abonnement temps réel instantané (Supabase Realtime) — peu de connexions.
 - **Chronomètre central** : l'heure de fin du créneau est stockée côté serveur ; chaque écran calcule le compte à rebours localement (pas de flux continu). Démarrer / mettre en pause / décaler le déroulé depuis la table de marque recale tous les écrans.
-- Cible de charge : 500 lecteurs simultanés par tournoi ; gratuit pour 1–3 tournois simultanés (échelle Comité 54) ; 20 tournois simultanés à l'échelle nationale avec budget. Test de charge obligatoire avant avril 2027.
+- Cible de charge phase 1 : 100 lecteurs simultanés (test à 300 pour la marge), 1–3 tournois simultanés, gratuit. Phase 2 / nationale : 500 lecteurs par tournoi, 20 tournois simultanés. Test de charge obligatoire avant avril 2027.
 
 ## 10. Modules fonctionnels
 
