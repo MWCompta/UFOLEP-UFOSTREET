@@ -1,0 +1,270 @@
+# Plateforme de tournois UFOLEP — Document de conception
+
+- Date : 2026-11-30
+- Statut : en attente de validation
+- Première échéance réelle : événement UFOSTREET du Comité 54, avril 2027. **Les 6 modules doivent être opérationnels pour cette date [Décidé : « le plus complet tout de suite »].** Ordre de réalisation : modules 1 → 6, test de charge et répétition générale en mars 2027.
+- Sources : échanges avec le porteur du projet ; *Livret Concept UFO STREET 2021* (règlement officiel UFOLEP)
+- À venir (fournis plus tard par le porteur) : charte graphique UFOSTREET, cahier des charges complet du tournoi
+
+Légende : **[Décidé]** = choix du porteur du projet. **[Proposition]** = choix de conception fait pour lui, modifiable.
+
+---
+
+## 1. Intention
+
+Donner au réseau UFOLEP un outil en ligne, gratuit pour ses organisateurs, qui permet de **créer, piloter et restituer** des tournois sportifs — d'abord les événements UFOSTREET (multisports, cultures urbaines, public adolescent souvent en territoires prioritaires), puis à terme des tournois unisports et des tournois familles sans compétition, pour d'autres dispositifs UFOLEP.
+
+Le Comité 54 l'utilise en premier. L'architecture doit permettre, sans refonte, que les ~100 comités créent chacun leurs tournois en parallèle et que l'outil soit un jour hébergé sous ufolep.org.
+
+Principe directeur **[Décidé]** : une interface « simplissime » et attractive en façade ; une arrière-boutique (modèle de données, règles, sécurité) rigoureuse et complète.
+
+## 2. Objectifs, non-objectifs, anti-objectifs
+
+### Objectifs
+1. Un chargé de tournoi accrédité crée un tournoi UFOSTREET complet (inscriptions, ateliers, rotations, finale) sans aide technique.
+2. Le jour J, les résultats saisis apparaissent **en temps réel** chez tout le monde : téléphones des participants et spectateurs (sans compte), écran géant (mode présentateur).
+3. Plusieurs centaines de personnes simultanées par tournoi, plusieurs tournois simultanés, sans dégradation.
+4. Couvrir l'amont (création, inscriptions, planning), le pendant (rotation, scores, classement, chrono) et l'après (résultats, statistiques, exports, archives).
+5. Gratuité pour l'échelle Comité 54.
+
+### Non-objectifs (pour cette version)
+- Mode hors connexion **[Décidé]** — le réseau mobile est disponible sur site.
+- Application mobile native (store). C'est un site web responsive, installable en raccourci (PWA) **[Proposition]**.
+- Paiement en ligne des inscriptions.
+- Vérification automatique des publications Instagram (défi 11 Story) : la validation reste humaine.
+- Paramétrage détaillé des tournois unisports et familles : le modèle doit les permettre, l'interface dédiée viendra plus tard **[Décidé]**.
+
+### Anti-objectifs (échec même si « ça marche »)
+- Un organisateur qui a besoin d'une formation ou d'un développeur pour monter son tournoi.
+- Un classement faux ou incohérent affiché à l'écran géant devant des centaines de jeunes.
+- Des données de mineurs exposées publiquement (noms complets, contacts, dates de naissance).
+- Un outil qui ne peut pas sortir du Comité 54 sans réécriture.
+- Des coûts d'hébergement qui apparaissent sans que le porteur l'ait décidé.
+
+## 3. Contraintes
+
+- **Coût** : gratuit à l'échelle Comité 54 ; coût maîtrisé et anticipé pour l'échelle nationale.
+- **Charge** : centaines d'utilisateurs simultanés par tournoi ; dizaines de tournois simultanés à terme.
+- **Appareils** : ordinateur prioritaire pour concepteurs/administrateurs ; mobile prioritaire pour participants et staff terrain ; grand écran (16:9) pour le mode présentateur.
+- **Accès réservé au réseau UFOLEP** pour la création de tournois.
+- **Identité visuelle** : couleurs imposées par le dispositif (UFOSTREET d'abord), non modifiables par le chargé de tournoi.
+- **RGPD** : public majoritairement mineur → hébergement UE, minimisation des données, consentement parental.
+- **Langue** : français. Écriture inclusive cohérente avec les documents UFOLEP (« animateur·rice ») **[Proposition]**.
+
+## 4. Approches considérées
+
+| | A. Next.js + Supabase (managé) | B. Serveur dédié Node + PostgreSQL + WebSocket | C. Firebase |
+|---|---|---|---|
+| Coût départ | Gratuit | 5–15 €/mois | Gratuit puis vite payant |
+| Administration | Aucune | Mises à jour, sauvegardes, sécurité à assurer | Aucune |
+| Temps réel | Supabase Realtime (staff/écran) + lecture publique en cache | Natif, à coder | Natif |
+| Données relationnelles (classements, stats) | PostgreSQL | PostgreSQL | Mal adapté (NoSQL) |
+| Migration ufolep.org | PostgreSQL standard, migrable vers B | Déjà la cible | Coûteuse (enfermement Google) |
+
+**Retenu [Décidé] : A.** Raisons : seule option gratuite sans administration système, données relationnelles, et migration possible vers un hébergement propre (B) le jour du passage national.
+
+Limites connues de A, à revérifier au déploiement :
+- Offre gratuite Supabase : mise en pause après ~7 jours d'inactivité, base ~500 Mo, nombre de connexions temps réel limité (~200). → Les spectateurs n'utilisent **pas** de connexion temps réel (voir §9). Au passage national, offre payante (~25 $/mois).
+- Vercel « Hobby » exclut l'usage commercial → privilégier **Cloudflare Pages/Workers** ou Netlify pour l'hébergement du front **[Proposition]**.
+
+## 5. Acteurs, rôles et droits
+
+Les rôles sont **rattachés à un périmètre** (plateforme, comité, tournoi) dès la V1, pour activer le rôle « responsable de comité » plus tard sans refonte **[Décidé : option B puis C]**.
+
+| Rôle | Périmètre | Droits |
+|---|---|---|
+| **Architecte** (super-admin) | Plateforme | Tout, sans limite. Gère dispositifs, thèmes, catalogue d'activités officiel, comités, comptes, rôles. Valide les demandes d'accès (V1). Peut agir sur n'importe quel tournoi. Plusieurs architectes possibles **[Proposition]**. |
+| **Responsable de comité** *(désactivé en V1, prévu)* | Comité | Valide les demandes d'accès de son comité, voit tous les tournois de son comité. |
+| **Chargé·e de tournoi** | Comité (crée) / Tournoi (gère) | Crée des tournois dans son comité, avec le thème imposé par le dispositif. Paramètre toutes les fonctions. Invite et gère son staff. Peut nommer des co-organisateurs sur un tournoi **[Proposition]**. |
+| **Staff** | Tournoi (éventuellement restreint à des ateliers) | Fonctions précises attribuées par le chargé : saisie des résultats (tous ateliers ou ateliers désignés), table de marque (correction, pilotage chrono et écran géant), gestion des inscriptions sur place. |
+| **Public** (participants, spectateurs) | Tournoi | Lecture seule, **sans compte** : planning, feuille de route de son équipe, scores, classement, statistiques. |
+
+### Obtention de l'accès chargé de tournoi [Décidé : B]
+1. La personne remplit un formulaire de demande : nom, e-mail, comité (liste), fonction, message.
+2. Elle confirme son e-mail (lien).
+3. L'architecte reçoit la demande (liste + notification e-mail), valide ou refuse en un clic.
+4. À la validation, le compte est actif avec le rôle « chargé de tournoi » sur ce comité.
+
+Plus tard (C) : la validation est déléguée au responsable du comité concerné ; l'architecte garde la main.
+
+### Comptes staff [Proposition]
+Le staff n'a pas à passer par la demande d'accès : le chargé de tournoi l'invite par e-mail **ou** génère un **lien/QR code d'accès staff** à durée limitée (le jour du tournoi), avec choix du rôle et des ateliers. Le staff s'identifie par lien magique e-mail ou par ce lien. Révocable à tout moment.
+
+### Authentification [Proposition]
+Supabase Auth : e-mail + mot de passe et lien magique. Sécurité d'accès appliquée **dans la base** (Row Level Security PostgreSQL) en plus de l'application, pour qu'une faille d'interface ne suffise jamais à lire ou modifier les données d'un autre comité.
+
+## 6. Dispositifs et thèmes
+
+- Un **dispositif** (UFOSTREET d'abord) définit : nom, logo, palette de couleurs, typographies, catalogue d'activités/défis par défaut, barèmes par défaut, gabarit de tournoi par défaut.
+- Le thème est appliqué via des variables de design (couleurs, polices, logo), **sans code spécifique par dispositif** : ajouter un dispositif = saisir sa charte dans l'administration architecte.
+- Le chargé de tournoi **ne modifie pas** les couleurs **[Décidé]**. Il peut ajouter visuel/bannière de l'événement et logos partenaires **[Proposition]**.
+- En attendant la charte UFOSTREET : thème provisoire neutre, remplacé à réception.
+
+## 7. Modèle de domaine
+
+Entités principales (noms indicatifs) :
+
+- **Dispositif** — thème, catalogue par défaut.
+- **Comité** — numéro, nom, département/région. Les 100+ comités sont pré-chargés **[Proposition]**.
+- **Utilisateur**, **Attribution de rôle** (utilisateur, rôle, périmètre).
+- **Demande d'accès** — statut (en attente / validée / refusée), traçabilité.
+- **Tournoi** — comité, dispositif, nom, type d'événement (RDV UFOSTREET, finale départementale/régionale, autre), date(s), lieu, statut (brouillon → inscriptions ouvertes → inscriptions closes → en cours → terminé → archivé), visibilité, lien public (slug + QR).
+- **Catégorie** — un tournoi peut comporter plusieurs catégories (âge/mixité), chacune avec ses équipes et son classement ; le livret parle de « chaque catégorie engagée » **[Proposition]**. Les catégories **peuvent partager les mêmes ateliers et créneaux** : le générateur planifie alors toutes les catégories ensemble (un atelier = une rencontre par créneau, toutes catégories confondues). Deux équipes de catégories différentes ne se rencontrent jamais.
+- **Équipe** — nom, catégorie, structure d'origine, quartier (QPV/ZRR), référent·e adulte, joueur·ses, statut (pré-inscrite, confirmée, présente, forfait), points de bonus reportés.
+- **Joueur·se** — prénom, initiale du nom, année de naissance, genre (optionnel), autorisation parentale (oui/non). Données détaillées visibles du seul organisateur.
+- **Famille d'activité** — les 5 familles UFOSTREET : Classique, Sport‑Citoyenneté, Cultures Urbaines, Freestyle Imposé, Rupture (+ 11 Story Insta traité comme défi parallèle).
+- **Activité / Défi** — appartient à une famille ; catalogue officiel (géré par l'architecte) + activités personnalisées créées par un comité **[Décidé]** (réutilisables dans ses tournois suivants).
+- **Atelier (station)** — instance physique d'un défi dans un tournoi : nom, défi, emplacement sur le plan, animateur·rices affecté·es.
+- **Plan du site** — image importée par le chargé, sur laquelle il place les ateliers par repères cliquables **[Proposition]**.
+- **Phase** — préliminaire (rotation), rupture, parallèle (11 Story), finale (play-off). Ordonnées dans un déroulé.
+- **Créneau (rotation)** — numéro, heure de début, durée.
+- **Rencontre** — créneau, atelier, équipes (2, parfois plus), mode (affrontement / coopération / classement collectif), résultat, statut (prévue, en cours, saisie, validée, corrigée).
+- **Barème** — règle de points attachée à un défi (voir §8).
+- **Évènement de score** (journal) — qui a saisi/corrigé quoi, quand. Le classement se recalcule à partir des résultats validés ; le journal n'est jamais effacé.
+
+Le modèle est **générique** (tournoi → phases → rencontres → barème) pour accueillir unisports (poules, élimination directe, barème 3/1/0) et familles (pas de classement) plus tard.
+
+## 8. Moteur de barème
+
+Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (issus du livret) :
+
+| Type de barème | Règle par défaut UFOSTREET | Utilisé par |
+|---|---|---|
+| Affrontement V/N/D | V = 4, N = 2, D = 2 | Classiques (Foot à 5, Basket 3c3, Panna), Sport‑Citoyenneté, Cultures urbaines, Freestyle |
+| Coopération | réussite : 4 chacune ; échec : 2 chacune | Cultures urbaines, Freestyle (mode coop) |
+| Gagnant(s) / perdant(s) | gagnant(s) 3, autres 0 | Rupture 1c1, Agilité, Parkour/Workout |
+| Classement collectif | 1er 6, 2e 4, 3e 3, autres 2 | Rupture « Talent UFO STREET » |
+| Contrat rempli / non rempli | 6 / 0 | 11 Story Insta |
+| Bonus fixe | +2 par RDV qualificatif (cumul 0/2/4) | Report vers une finale départementale |
+| Score cumulé (play-off) | les points/buts de chaque période s'additionnent | Demi-finales et finale |
+
+- Les valeurs sont **modifiables** par le chargé de tournoi pour son tournoi ; les valeurs par défaut viennent du dispositif.
+- Le **score du match** (ex. 4–2) est saisi pour l'affichage et les statistiques ; les **points de classement** sont dérivés par le barème. Les règles internes à chaque sport (buts doubles, pénalités de fautes) ne sont pas modélisées : elles servent sur le terrain à déterminer le score **[Proposition]**.
+- En cas d'égalité sur un défi, le livret prévoit que toutes les équipes à égalité gagnent le maximum de points pour certains formats : géré par l'option « égalité = victoire pour tous » sur le barème.
+- **Composition du classement préliminaire** (livret : « tous les défis rapportent des points qui s'accumulent ») : points des rotations + défis rupture + 11 Story + bonus reportés. **Classement final** : places 1 à 4 issues des demi-finales/finale (et de la petite finale si jouée, sinon 3e ex æquo), places suivantes selon le classement préliminaire **[Proposition]**.
+- Le barème V = 4 / N = 2 / D = 2 (nul = défaite) est **conforme au livret** : la défaite rapporte des points de participation, volonté pédagogique.
+- **Départage au classement général** : non défini dans le livret. Par défaut **[Proposition]** : 1) points, 2) nombre de victoires, 3) confrontation directe, 4) points des défis classiques, 5) tirage au sort par la table de marque. Ordre modifiable par tournoi. → À confirmer avec le cahier des charges.
+
+## 9. Temps réel et tenue en charge
+
+- **Écritures** (staff, table de marque) : directement en base, via fonctions serveur qui valident les droits et recalculent le classement.
+- **Lectures publiques** (téléphones sans compte) **[Proposition]** : à chaque validation de résultat, le serveur **publie un instantané JSON versionné** du tournoi (classement, derniers résultats, planning, chrono). Les téléphones l'interrogent toutes les ~5 s (10 s quand l'onglet est en arrière-plan, arrêt quand il est masqué) avec requête conditionnelle (ETag → réponse « 304 non modifié » de quelques octets si rien n'a changé). L'instantané est servi **par le cache CDN, pas par une fonction serveur** : aucune requête n'atteint la base ni ne consomme de quota d'exécution.
+  - Ordre de grandeur Comité 54 : 500 téléphones × 1 requête/5 s × 6 h ≈ 2 M requêtes/jour, majoritairement des 304. Les quotas d'exécution gratuits (≈ 100 k/jour sur Cloudflare Workers, ≈ 125 k/mois sur Netlify Functions) seraient dépassés si une fonction répondait : d'où la publication statique servie par cache.
+  - Échelle nationale (20 tournois simultanés ≈ 2 000 req/s) : reste tenable en cache CDN ; budget à prévoir avec l'offre payante de la base.
+- **Écran géant et table de marque** : abonnement temps réel instantané (Supabase Realtime) — peu de connexions.
+- **Chronomètre central** : l'heure de fin du créneau est stockée côté serveur ; chaque écran calcule le compte à rebours localement (pas de flux continu). Démarrer / mettre en pause / décaler le déroulé depuis la table de marque recale tous les écrans.
+- Cible de charge : 500 lecteurs simultanés par tournoi ; gratuit pour 1–3 tournois simultanés (échelle Comité 54) ; 20 tournois simultanés à l'échelle nationale avec budget. Test de charge obligatoire avant avril 2027.
+
+## 10. Modules fonctionnels
+
+### Module 1 — Socle
+- Comptes, authentification, rôles à périmètre, Row Level Security.
+- Demande d'accès chargé de tournoi + validation architecte (option B).
+- Administration architecte : comptes, rôles, comités, dispositifs/thèmes, catalogue officiel d'activités et barèmes par défaut.
+- Thème dynamique par dispositif.
+- Journal d'audit des actions sensibles (attribution de rôles, validations, corrections de score).
+
+### Module 2 — Création et paramétrage du tournoi, inscriptions
+- Assistant de création en étapes (simple), avec réglages avancés repliés :
+  infos générales → catégories → défis/ateliers (choix dans le catalogue, ou création d'activité personnalisée) → barèmes → format (préliminaire, ruptures, 11 Story, finale) → inscriptions → staff → publication.
+- **Gabarit UFOSTREET** pré-rempli selon le livret (tableau reproduit en annexe A) : le tableau « nombre d'équipes → nombre de défis par famille » propose automatiquement la répartition ; le chargé peut s'en écarter (avertissement si non conforme au règlement fédéral, sans blocage) **[Proposition]**.
+- Contraintes du règlement exposées comme valeurs par défaut : durée de défi ≥ 8 min, au moins 2 ruptures pour un RDV / 4 pour une finale, demi-finales 2 × 6 min, finale 4 périodes.
+- **Inscriptions en amont** **[Décidé]** : formulaire public (lien/QR), rempli par le·la **référent·e adulte de l'équipe** pour toute l'équipe **[Proposition]**, champs paramétrables, plafond d'équipes, liste d'attente, date de clôture, autorisation parentale, validation par l'organisateur.
+- **Inscriptions sur place** **[Décidé]** : saisie rapide par le staff le jour J ; pointage de présence des équipes pré-inscrites ; gestion des forfaits avant génération du planning.
+- Duplication d'un tournoi existant comme modèle.
+
+### Module 3 — Rotations, planning, plan du site
+- **Générateur de rotations** pour la phase préliminaire. Contraintes, par ordre de priorité :
+  1. chaque équipe passe au moins une fois sur chaque défi en rotation (règle fédérale) ;
+  2. une équipe ne joue qu'une rencontre par créneau ;
+  3. chaque atelier accueille au plus une rencontre par créneau ;
+  4. éviter de rencontrer deux fois le même adversaire ;
+  5. équilibrer les temps morts (équipes au repos) ;
+  6. limiter les déplacements entre ateliers éloignés (si distances renseignées) — facultatif.
+  Entrées : équipes, ateliers, heure de début, durée d'un créneau, temps de changement de station, insertion des ruptures. Le nombre de créneaux est **calculé** (assez pour que chaque équipe passe sur chaque défi), l'heure de fin en découle ; si elle dépasse une heure de fin souhaitée, l'outil l'indique et propose : réduire la durée des créneaux (plancher 8 min), retirer des défis, ou accepter un passage partiel (signalé) **[Proposition]**.
+  Nombre d'équipes impair → une équipe au repos par créneau ou rencontre à trois sur un défi compatible, au choix du chargé.
+- Les phases rupture et 11 Story s'insèrent dans le déroulé (horaires).
+- **Ajustement manuel** du planning après génération (glisser-déposer, échange d'équipes), avec détection de conflits.
+- **Plan du site** : import d'une image, placement des ateliers.
+- **Feuille de route par équipe** : page publique (sans compte) listant, créneau par créneau, l'heure, l'atelier (avec position sur le plan) et l'adversaire ; « prochaine station » mise en avant ; QR code par équipe imprimable.
+- Exports imprimables (PDF) : planning global, feuilles de route, fiches d'atelier pour animateur·rices.
+
+### Module 4 — Jour J : saisie, classement, présentateur, chrono
+- **Saisie mobile staff** : l'animateur·rice voit ses rencontres du créneau en cours ; saisit le score ou le résultat (V/N/D, réussite coop, classement) en quelques touches ; validation.
+- **Table de marque** : vue de toutes les rencontres du créneau (saisies / manquantes), correction de tout résultat (motif obligatoire, tracé), saisie centralisée possible.
+- Qui peut saisir (table seule, ou animateur·rices par atelier) est **paramétré par le chargé** **[Proposition validée en principe]**.
+- **Classement en direct** recalculé à chaque validation, par catégorie.
+- **Mode présentateur** plein écran : classement, derniers résultats, prochain évènement, chrono de rotation, défilement automatique entre vues ; piloté depuis la table de marque (ex. afficher une annonce, lancer le podium).
+- **Chronomètre de rotation** central affiché partout ; alerte « changement de station » visuelle (et sonore optionnelle sur l'écran géant).
+- Gestion des imprévus : retard (décaler tous les créneaux suivants), forfait en cours de journée (rencontres concernées marquées forfait, points selon règle paramétrable), atelier fermé.
+- Défi 11 Story : case « contrat rempli » par équipe, saisie par la table de marque avant l'heure limite.
+
+### Module 5 — Phase finale
+- Qualification automatique depuis le classement préliminaire (4 premiers par défaut → demi-finales 1–4 et 2–3) ; nombre de qualifiés paramétrable **[Proposition]**.
+- Format UFOSTREET par défaut :
+  - Demi-finales : 2 périodes ≥ 6 min, format au choix (Foot/Foot, Basket/Foot, Workout‑Parkour/Foot).
+  - Finale : 4 périodes — Panna 3 min (1 pt), match urbain surprise (1 pt), Basket 3c3 (1 pt par panier), Foot à 5 (buts) ; score cumulé.
+- Saisie période par période, score cumulé en direct sur l'écran géant.
+- Match pour la 3e place en option **[Proposition]**.
+- Bonus de points qualificatifs (0/2/4) importés ou saisis par équipe pour les finales départementales.
+
+### Module 6 — Après-tournoi
+- Page de résultats publique permanente : podium, classement final, tous les scores.
+- Statistiques : par équipe (points, V/N/D, points par famille de défi), par défi, participation (équipes, joueur·ses, filles/garçons si renseigné, QPV/ZRR) — utiles aux bilans et financeurs **[Proposition]**.
+- Exports : CSV/Excel des résultats et des participants, PDF du palmarès.
+- Archivage : le tournoi passe en lecture seule ; données personnelles des mineurs purgées ou anonymisées après une durée paramétrable (par défaut 12 mois) **[Proposition]**.
+- Tableau de bord comité / architecte : nombre de tournois, d'équipes, de participants, sur une saison.
+
+## 11. Sécurité et RGPD
+
+- Hébergement des données dans l'UE (région Supabase Francfort ou Paris).
+- Pages publiques : nom d'équipe, scores, classement — **jamais** de nom complet, contact ou date de naissance de joueur·se.
+- Autorisation parentale **[Proposition, à faire valider par le référent RGPD UFOLEP]** : le·la référent·e adulte atteste, pour chaque joueur·se mineur·e, détenir l'autorisation écrite du responsable légal (case par joueur·se + attestation globale horodatée). Pas de dépôt de document dans l'outil en V1 (moins de données sensibles stockées). Mentions légales et politique de confidentialité à fournir.
+- Droits appliqués en base (RLS) ; chaque correction de score et attribution de rôle tracée.
+- Pages publiques non indexées par défaut (option par tournoi) **[Proposition]**.
+- Sauvegardes : celles de l'hébergeur + export manuel du tournoi par le chargé.
+
+## 12. Technique retenue
+
+- **Front + serveur** : Next.js (TypeScript), interface responsive, PWA installable.
+- **Données, comptes, temps réel, fichiers** : Supabase (PostgreSQL, Auth, Realtime, Storage), région UE.
+- **Hébergement front** : Cloudflare Pages/Workers ou Netlify (offre gratuite compatible association) **[Proposition]**.
+- **Tests** : unitaires (barème, classement, générateur de rotations — cœur métier, couverture exhaustive), intégration (droits RLS), bout-en-bout (parcours création → jour J), test de charge.
+- **Portabilité** : la logique métier (barème, rotations, classement) est isolée dans un module indépendant du fournisseur, pour la migration vers un hébergement ufolep.org.
+- Dépôt : `mwcompta/ufolep-ufostreet`.
+
+## 13. Ce qui reste au constructeur
+
+- Choix des bibliothèques d'interface, de formulaires, de PDF, de glisser-déposer.
+- Algorithme exact du générateur de rotations (contraintes et priorités ci-dessus imposées).
+- Structure précise des tables et politiques RLS.
+- Fournisseur d'e-mails transactionnels (offre gratuite).
+- Découpage fin de chaque module en tâches (un plan par module).
+
+## 14. En attente du porteur
+
+- Charte graphique UFOSTREET (couleurs, logo, polices).
+- Cahier des charges complet du tournoi : peut modifier les barèmes par défaut, le départage, le format final ; le document sera mis à jour à réception.
+
+## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
+
+| Équipes | Défis en rotation (total min.) | Classique | Sport‑Citoyenneté | Cultures urbaines | Freestyle imposé | Rupture | 11 Story |
+|---|---|---|---|---|---|---|---|
+| 6 | 4 | 1 | 1 | 1 | 1 | 2 au choix | en parallèle |
+| 8 | 4 | 1 | 1 | 1 | 1 | 2 au choix | en parallèle |
+| 10 | 5 | 2 | 1 | 1 | 1 | 2 au choix | en parallèle |
+| 12 | 6 | 2 | 2 | 1 | 1 | 3 au choix | en parallèle |
+| 14 | 7 | 2 | 2 | 2 | 1 | 3 au choix | en parallèle |
+| 16 | 8 | 3 | 2 | 2 | 1 | 4 | en parallèle |
+| 18 | 9 | 3 | 3 | 2 | 1 | 4 | en parallèle |
+| 20 | 10 | 4 | 3 | 2 | 1 | 4 | en parallèle |
+| 22 | 11 | 4 | 3 | 3 | 1 | 4 | en parallèle |
+| 24 | 12 | 4 | 4 | 3 | 1 | 4 | en parallèle |
+| 26–32 | 13 | 5 | 4 | 3 | 1 | 4 | en parallèle |
+| 40–46 | 15 | 6 | 4 | 4 | 1 | 4 | en parallèle |
+| 48 | 18 | 6 | 5 | 5 | 2 | 4 | en parallèle |
+| 52 | 20 | 7 | 6 | 5 | 2 | 4 | en parallèle |
+| 56 | 22 | 8 | 6 | 6 | 2 | 4 | en parallèle |
+| 60 | 24 | 10 | 7 | 7 | 2 | 4 | en parallèle |
+
+Poids indicatifs dans le livret : classique 35 %, sport‑citoyenneté 30 %, cultures urbaines 30 %, réseaux sociaux 5 %. Les tailles non listées (7, 9, 33–39…) prennent la ligne inférieure la plus proche ; le chargé peut ajuster **[Proposition]**. Le règlement de chaque défi (familles, formats pédagogiques, liste officielle des cultures urbaines, freestyle imposé par trimestre, 11 thèmes Story, 4 types de rupture) est repris du livret dans le catalogue officiel initial.
