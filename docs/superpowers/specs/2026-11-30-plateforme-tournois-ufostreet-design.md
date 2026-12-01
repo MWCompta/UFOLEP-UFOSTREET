@@ -1,7 +1,7 @@
 # Plateforme de tournois UFOLEP — Document de conception
 
 - Date : 2026-11-30
-- Statut : en attente de validation
+- Statut : validé le 2026-12-01 (avec amendements sur phases finales, données joueur·ses, statistiques)
 - Première échéance réelle : événement UFOSTREET du Comité 54, avril 2027. **Les 6 modules doivent être opérationnels pour cette date [Décidé : « le plus complet tout de suite »].** Ordre de réalisation : modules 1 → 6, test de charge et répétition générale en mars 2027.
 - Sources : échanges avec le porteur du projet ; *Livret Concept UFO STREET 2021* (règlement officiel UFOLEP)
 - À venir (fournis plus tard par le porteur) : charte graphique UFOSTREET, cahier des charges complet du tournoi
@@ -111,7 +111,7 @@ Entités principales (noms indicatifs) :
 - **Tournoi** — comité, dispositif, nom, type d'événement (RDV UFOSTREET, finale départementale/régionale, autre), date(s), lieu, statut (brouillon → inscriptions ouvertes → inscriptions closes → en cours → terminé → archivé), visibilité, lien public (slug + QR).
 - **Catégorie** — un tournoi peut comporter plusieurs catégories (âge/mixité), chacune avec ses équipes et son classement ; le livret parle de « chaque catégorie engagée » **[Proposition]**. Les catégories **peuvent partager les mêmes ateliers et créneaux** : le générateur planifie alors toutes les catégories ensemble (un atelier = une rencontre par créneau, toutes catégories confondues). Deux équipes de catégories différentes ne se rencontrent jamais.
 - **Équipe** — nom, catégorie, structure d'origine, quartier (QPV/ZRR), référent·e adulte, joueur·ses, statut (pré-inscrite, confirmée, présente, forfait), points de bonus reportés.
-- **Joueur·se** — prénom, initiale du nom, année de naissance, genre (optionnel), autorisation parentale (oui/non). Données détaillées visibles du seul organisateur.
+- **Joueur·se** **[Décidé]** — nom, prénom, date de naissance, adresse postale (numéro, voie, code postal, ville), genre (optionnel **[Proposition]**), autorisation parentale (oui/non). Saisie d'adresse **avec suggestions au fil de la frappe** via l'API Adresse de l'État (Base Adresse Nationale, gratuite, sans clé) ; saisie libre toujours possible si l'adresse n'est pas trouvée. Ces données ne sont visibles que du chargé de tournoi (et de l'architecte) — jamais du staff par défaut, jamais du public. Seuls le prénom et l'initiale du nom peuvent apparaître dans l'outil côté staff (ex. pointage) **[Proposition]**.
 - **Famille d'activité** — les 5 familles UFOSTREET : Classique, Sport‑Citoyenneté, Cultures Urbaines, Freestyle Imposé, Rupture (+ 11 Story Insta traité comme défi parallèle).
 - **Activité / Défi** — appartient à une famille ; catalogue officiel (géré par l'architecte) + activités personnalisées créées par un comité **[Décidé]** (réutilisables dans ses tournois suivants).
 - **Atelier (station)** — instance physique d'un défi dans un tournoi : nom, défi, emplacement sur le plan, animateur·rices affecté·es.
@@ -141,7 +141,8 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - Les valeurs sont **modifiables** par le chargé de tournoi pour son tournoi ; les valeurs par défaut viennent du dispositif.
 - Le **score du match** (ex. 4–2) est saisi pour l'affichage et les statistiques ; les **points de classement** sont dérivés par le barème. Les règles internes à chaque sport (buts doubles, pénalités de fautes) ne sont pas modélisées : elles servent sur le terrain à déterminer le score **[Proposition]**.
 - En cas d'égalité sur un défi, le livret prévoit que toutes les équipes à égalité gagnent le maximum de points pour certains formats : géré par l'option « égalité = victoire pour tous » sur le barème.
-- **Composition du classement préliminaire** (livret : « tous les défis rapportent des points qui s'accumulent ») : points des rotations + défis rupture + 11 Story + bonus reportés. **Classement final** : places 1 à 4 issues des demi-finales/finale (et de la petite finale si jouée, sinon 3e ex æquo), places suivantes selon le classement préliminaire **[Proposition]**.
+- **Composition du classement préliminaire** (livret : « tous les défis rapportent des points qui s'accumulent ») : points des rotations + défis rupture + 11 Story + bonus reportés.
+- **Classement final [Décidé : phase finale optionnelle]** : si le chargé n'a pas retenu de phase finale, le classement final **est** le classement préliminaire. Sinon, les places décidées par la phase finale (voir module 5) priment, les autres places suivent le classement préliminaire.
 - Le barème V = 4 / N = 2 / D = 2 (nul = défaite) est **conforme au livret** : la défaite rapporte des points de participation, volonté pédagogique.
 - **Départage au classement général** : non défini dans le livret. Par défaut **[Proposition]** : 1) points, 2) nombre de victoires, 3) confrontation directe, 4) points des défis classiques, 5) tirage au sort par la table de marque. Ordre modifiable par tournoi. → À confirmer avec le cahier des charges.
 
@@ -201,18 +202,37 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - Gestion des imprévus : retard (décaler tous les créneaux suivants), forfait en cours de journée (rencontres concernées marquées forfait, points selon règle paramétrable), atelier fermé.
 - Défi 11 Story : case « contrat rempli » par équipe, saisie par la table de marque avant l'heure limite.
 
-### Module 5 — Phase finale
-- Qualification automatique depuis le classement préliminaire (4 premiers par défaut → demi-finales 1–4 et 2–3) ; nombre de qualifiés paramétrable **[Proposition]**.
-- Format UFOSTREET par défaut :
-  - Demi-finales : 2 périodes ≥ 6 min, format au choix (Foot/Foot, Basket/Foot, Workout‑Parkour/Foot).
-  - Finale : 4 périodes — Panna 3 min (1 pt), match urbain surprise (1 pt), Basket 3c3 (1 pt par panier), Foot à 5 (buts) ; score cumulé.
+### Module 5 — Phase finale (optionnelle)
+À la création du tournoi, le chargé répond à : **« Y aura-t-il une phase finale ? »** **[Décidé]** Choix principaux proposés :
+
+| Choix | Qualifiés | Rencontres |
+|---|---|---|
+| **Aucune** — classement seul | — | Le classement préliminaire est le classement final. |
+| **Finale seule** | 2 premiers | 1 finale |
+| **Demi-finales + finale** (défaut UFOSTREET, règlement fédéral) | 4 premiers | 1–4, 2–3, puis finale ; petite finale en option |
+| **Quarts + demi-finales + finale** | 8 premiers | tableau à élimination directe ; matchs de classement 5–8 en option |
+| **Tableau complet** | toutes les équipes | élimination directe, exemptions automatiques si nombre non puissance de 2 |
+| **Matchs de classement pour tous** | toutes les équipes | 1er contre 2e, 3e contre 4e, 5e contre 6e… chaque équipe joue un dernier match qui fixe sa place |
+| **Poule finale** | N premiers (choisi) | mini-championnat entre qualifiés, points selon le barème choisi |
+| **Personnalisé** | choisi | le chargé compose ses tours (nombre de qualifiés, appariements, tours) |
+
+- Réglages communs : nombre de qualifiés, appariements (selon le classement 1–4/2–3, ou tirage au sort), petite finale oui/non, durée et **composition de chaque rencontre en périodes** (activité par période, règle de points de la période).
+- Gabarits UFOSTREET pré-remplis : demi-finales 2 périodes ≥ 6 min (Foot/Foot, Basket/Foot ou Workout‑Parkour/Foot) ; finale 4 périodes — Panna 3 min (1 pt), match urbain surprise (1 pt), Basket 3c3 (1 pt par panier), Foot à 5 (buts) ; score cumulé.
+- Égalité en fin de rencontre : règle de départage choisie (mort subite / tirs au but, prolongation, meilleur classement préliminaire).
 - Saisie période par période, score cumulé en direct sur l'écran géant.
-- Match pour la 3e place en option **[Proposition]**.
+- Le choix peut être modifié jusqu'au lancement de la phase finale ; une phase finale peut aussi être ajoutée le jour J.
 - Bonus de points qualificatifs (0/2/4) importés ou saisis par équipe pour les finales départementales.
 
 ### Module 6 — Après-tournoi
 - Page de résultats publique permanente : podium, classement final, tous les scores.
-- Statistiques : par équipe (points, V/N/D, points par famille de défi), par défi, participation (équipes, joueur·ses, filles/garçons si renseigné, QPV/ZRR) — utiles aux bilans et financeurs **[Proposition]**.
+- Statistiques **[Décidé : le plus complet possible ; liste ci-dessous = Proposition]**, affichables en direct pendant le tournoi et figées à la fin :
+  - **Sportives — équipes** : points, rang et **évolution du rang rotation après rotation** (graphique), V/N/D, points par famille de défi, meilleure attaque / défense (buts, paniers), plus large victoire, série de victoires, taux de réussite en coopération, résultats rupture et 11 Story, parcours en phase finale.
+  - **Sportives — défis/ateliers** : nombre de rencontres, score moyen, part de nuls, taux de réussite des défis coopération, défi le plus disputé (écarts les plus faibles).
+  - **Participation** : équipes et joueur·ses inscrits, **pré-inscrits vs présents (taux de présence)**, inscrits en amont vs sur place, forfaits, **répartition par âge** (tranches et moyenne, depuis la date de naissance), filles/garçons et **part de mixité des équipes**, structures d'origine, **origine géographique** (communes, codes postaux, part en QPV/ZRR — croisement adresse / quartiers prioritaires si la base officielle est disponible), première participation vs équipes déjà venues.
+  - **Organisation** : durée prévue vs réelle, retard cumulé, nombre de corrections de score, nombre de membres du staff, rencontres saisies par atelier.
+  - **Audience** : nombre de consultations de la page publique et pic de connexions simultanées (compteur interne, sans traceur publicitaire).
+  - **Saison / comité / national** : tournois, équipes, joueur·ses cumulés, fidélisation d'un RDV à l'autre, comparaison entre événements, carte des participants.
+  - Toutes les statistiques personnelles sont **agrégées** ; aucune donnée nominative dans les statistiques publiques.
 - Exports : CSV/Excel des résultats et des participants, PDF du palmarès.
 - Archivage : le tournoi passe en lecture seule ; données personnelles des mineurs purgées ou anonymisées après une durée paramétrable (par défaut 12 mois) **[Proposition]**.
 - Tableau de bord comité / architecte : nombre de tournois, d'équipes, de participants, sur une saison.
@@ -220,7 +240,8 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 ## 11. Sécurité et RGPD
 
 - Hébergement des données dans l'UE (région Supabase Francfort ou Paris).
-- Pages publiques : nom d'équipe, scores, classement — **jamais** de nom complet, contact ou date de naissance de joueur·se.
+- Pages publiques : nom d'équipe, scores, classement — **jamais** de nom complet, contact, adresse ou date de naissance de joueur·se.
+- Données personnelles des joueur·ses (nom, date de naissance, adresse) **[Décidé]** : accès restreint au chargé de tournoi et à l'architecte (RLS), jamais dans les instantanés publics ni les journaux ; exports nominatifs tracés. Seul l'appel de suggestion d'adresse sort vers l'API Adresse de l'État (texte saisi uniquement, sans nom).
 - Autorisation parentale **[Proposition, à faire valider par le référent RGPD UFOLEP]** : le·la référent·e adulte atteste, pour chaque joueur·se mineur·e, détenir l'autorisation écrite du responsable légal (case par joueur·se + attestation globale horodatée). Pas de dépôt de document dans l'outil en V1 (moins de données sensibles stockées). Mentions légales et politique de confidentialité à fournir.
 - Droits appliqués en base (RLS) ; chaque correction de score et attribution de rôle tracée.
 - Pages publiques non indexées par défaut (option par tournoi) **[Proposition]**.
