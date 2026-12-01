@@ -2,29 +2,38 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { UFOSTREET_DEFAULT_RULES } from "@/domain/scoring/rules";
 import { asUser, createUser, db, expectDenied } from "./harness";
 
+let architect: string;
+let noRole: string;
 let manager54: string;
 let manager57: string;
 let c54: string;
 let c57: string;
 let programId: string;
-let familyId = "urban";
+const familyId = "urban";
 
 async function committeeId(code: string): Promise<string> {
   const rows = await db.query<{ id: string }>("select id from committees where code = $1", [code]);
   return rows[0].id;
 }
 
-const insertActivity = (name: string, committee: string | null, rule = '{"type":"versus","win":4,"draw":2,"loss":2}') =>
+const insertActivity = (
+  name: string,
+  committee: string | null,
+  rule = '{"type":"versus","win":4,"draw":2,"loss":2}',
+): [string, unknown[]] =>
   [
     `insert into activities (program_id, family_id, committee_id, name, default_rule)
      values ($1, $2, $3, $4, $5::jsonb)`,
     [programId, familyId, committee, name, rule],
-  ] as const;
+  ];
 
 beforeAll(async () => {
   c54 = await committeeId("54");
   c57 = await committeeId("57");
   programId = (await db.query<{ id: string }>("select id from programs where slug = 'ufostreet'"))[0].id;
+  architect = await createUser();
+  noRole = await createUser();
+  await db.query("insert into role_assignments (user_id, role) values ($1, 'architect')", [architect]);
   manager54 = await createUser();
   manager57 = await createUser();
   await db.query(
@@ -122,5 +131,54 @@ describe("RLS catalogue", () => {
     );
     const fam = await asUser(null, (q) => q("select id from activity_families"));
     expect(fam).toHaveLength(6);
+  });
+
+  it("lecture authentifiée du catalogue officiel", async () => {
+    for (const u of [manager54, noRole]) {
+      const rows = await asUser(u, (q) =>
+        q("select id from activities where name = 'Basket 3c3' and committee_id is null"),
+      );
+      expect(rows).toHaveLength(1);
+    }
+  });
+
+  it("une activité officielle archivée n'est visible que de l'architecte", async () => {
+    await db.query(
+      `insert into activities (program_id, family_id, committee_id, name, default_rule, is_archived)
+       values ($1, $2, null, 'Archivée officielle', '{"type":"versus","win":4,"draw":2,"loss":2}', true)`,
+      [programId, familyId],
+    );
+    const sql = "select id from activities where name = 'Archivée officielle'";
+    expect(await asUser(manager54, (q) => q(sql))).toHaveLength(0);
+    expect(await asUser(null, (q) => q(sql))).toHaveLength(0);
+    expect(await asUser(architect, (q) => q(sql))).toHaveLength(1);
+  });
+
+  it("les familles sont lisibles par un utilisateur authentifié", async () => {
+    expect(await asUser(noRole, (q) => q("select id from activity_families"))).toHaveLength(6);
+  });
+
+  it("un chargé ne peut pas attribuer une activité à un autre profil", async () => {
+    await expectDenied(
+      asUser(manager54, (q) =>
+        q(
+          `insert into activities (program_id, family_id, committee_id, name, default_rule, created_by)
+           values ($1, $2, $3, 'Usurpée', '{"type":"versus","win":4,"draw":2,"loss":2}', $4)`,
+          [programId, familyId, c54, manager57],
+        ),
+      ),
+    );
+  });
+
+  it("created_by prend l'identité du chargé par défaut", async () => {
+    const rows = await asUser(manager54, (q) =>
+      q<{ created_by: string }>(
+        `insert into activities (program_id, family_id, committee_id, name, default_rule)
+         values ($1, $2, $3, 'Auto-attribuée', '{"type":"versus","win":4,"draw":2,"loss":2}')
+         returning created_by`,
+        [programId, familyId, c54],
+      ),
+    );
+    expect(rows[0].created_by).toBe(manager54);
   });
 });

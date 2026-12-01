@@ -18,7 +18,7 @@ create table public.activities (
   default_rule jsonb not null,
   default_duration_minutes int not null default 10,
   is_archived boolean not null default false,
-  created_by uuid references public.profiles on delete set null,
+  created_by uuid default auth.uid() references public.profiles on delete set null,
   created_at timestamptz default now(),
   constraint activities_duration_check check (default_duration_minutes >= 1),
   constraint activities_rule_type_check check (
@@ -77,6 +77,7 @@ create policy activities_insert on public.activities
     (select public.is_architect())
     or (
       committee_id is not null
+      and created_by = (select auth.uid())
       and (select public.has_committee_role(
         committee_id, array['tournament_manager']::public.app_role[]
       ))

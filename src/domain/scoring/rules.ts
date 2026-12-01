@@ -35,7 +35,12 @@ export const scoringRuleSchema = z.discriminatedUnion("type", [
     others: points,
   }),
   z.object({ type: z.literal("contract"), fulfilled: points, failed: points }),
-]) as z.ZodType<ScoringRule>;
+]);
+
+// Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
+type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const _schemaMatchesType: Equal<z.infer<typeof scoringRuleSchema>, ScoringRule> = true;
+void _schemaMatchesType;
 
 /** Barèmes par défaut du livret UFOSTREET. */
 export const UFOSTREET_DEFAULT_RULES: Record<
