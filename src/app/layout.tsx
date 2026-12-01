@@ -1,16 +1,7 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { ProgramTheme } from "@/components/theme/ProgramTheme";
+import { PROVISIONAL_UFOSTREET_THEME } from "@/domain/theme/tokens";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Plateforme de tournois UFOLEP",
@@ -22,12 +13,12 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Thème provisoire : il sera chargé depuis le dispositif en base dans une tâche suivante.
   return (
-    <html
-      lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="fr" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">
+        <ProgramTheme theme={PROVISIONAL_UFOSTREET_THEME}>{children}</ProgramTheme>
+      </body>
     </html>
   );
 }

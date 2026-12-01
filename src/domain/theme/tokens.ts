@@ -1,0 +1,123 @@
+import { z } from "zod";
+
+export type ThemeTokens = {
+  colors: {
+    primary: string;
+    onPrimary: string;
+    secondary: string;
+    onSecondary: string;
+    accent: string;
+    background: string;
+    surface: string;
+    text: string;
+    muted: string;
+  };
+  /** Noms de familles Google Fonts. */
+  fonts: { heading: string; body: string };
+  /** Chemin dans le bucket `program-assets`. */
+  logoPath: string | null;
+};
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "doit être une couleur au format #RRGGBB");
+
+// Les noms de police finissent dans du CSS et une URL Google Fonts : alphabet restreint.
+const fontName = z
+  .string()
+  .min(1, "ne peut pas être vide")
+  .max(60, "ne peut pas dépasser 60 caractères")
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 -]*$/, "ne peut contenir que des lettres, chiffres, espaces et tirets");
+
+const logoPath = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9/_.-]*$/i, "doit être un chemin relatif simple")
+  .refine((p) => !p.includes(".."), "ne peut pas contenir « .. »")
+  .nullable();
+
+export const themeTokensSchema = z.object({
+  colors: z.object({
+    primary: hexColor,
+    onPrimary: hexColor,
+    secondary: hexColor,
+    onSecondary: hexColor,
+    accent: hexColor,
+    background: hexColor,
+    surface: hexColor,
+    text: hexColor,
+    muted: hexColor,
+  }),
+  fonts: z.object({ heading: fontName, body: fontName }),
+  logoPath,
+});
+
+// Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
+type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const _schemaMatchesType: Equal<z.infer<typeof themeTokensSchema>, ThemeTokens> = true;
+void _schemaMatchesType;
+
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+/** Rapport de contraste WCAG 2.x entre deux couleurs `#RRGGBB`. */
+export function contrastRatio(hexA: string, hexB: string): number {
+  const a = luminance(hexA);
+  const b = luminance(hexB);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const MIN_CONTRAST = 4.5;
+
+const CONTRAST_CHECKS: ReadonlyArray<{
+  fg: keyof ThemeTokens["colors"];
+  bg: keyof ThemeTokens["colors"];
+  label: string;
+}> = [
+  { fg: "text", bg: "background", label: "le texte et le fond" },
+  { fg: "text", bg: "surface", label: "le texte et les surfaces" },
+  { fg: "onPrimary", bg: "primary", label: "le texte sur couleur principale et la couleur principale" },
+  { fg: "onSecondary", bg: "secondary", label: "le texte sur couleur secondaire et la couleur secondaire" },
+];
+
+export function validateTheme(
+  input: unknown,
+): { ok: true; theme: ThemeTokens } | { ok: false; errors: string[] } {
+  const parsed = themeTokensSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((i) => `${i.path.join(".") || "thème"} : ${i.message}`),
+    };
+  }
+  const theme = parsed.data;
+  const errors: string[] = [];
+  for (const { fg, bg, label } of CONTRAST_CHECKS) {
+    const ratio = contrastRatio(theme.colors[fg], theme.colors[bg]);
+    if (ratio < MIN_CONTRAST) {
+      // Troncature (pas d'arrondi) pour ne jamais afficher « 4.5 » sous le seuil.
+      const shown = (Math.floor(ratio * 10) / 10).toFixed(1);
+      errors.push(`Contraste insuffisant entre ${label} (${shown}:1, minimum ${MIN_CONTRAST}:1)`);
+    }
+  }
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, theme };
+}
+
+/** Thème neutre en attendant la charte graphique ; identique au thème de `supabase/seed.sql`. */
+export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
+  colors: {
+    primary: "#1F2937",
+    onPrimary: "#FFFFFF",
+    secondary: "#374151",
+    onSecondary: "#FFFFFF",
+    accent: "#2563EB",
+    background: "#FFFFFF",
+    surface: "#F3F4F6",
+    text: "#111827",
+    muted: "#6B7280",
+  },
+  fonts: { heading: "Inter", body: "Inter" },
+  logoPath: null,
+};
