@@ -171,6 +171,14 @@ describe("submit_access_request", () => {
     expect(ok).toHaveLength(1);
   });
 
+  it("message > 2000 caractères → TEXT_TOO_LONG", async () => {
+    const u = await createUser();
+    await expectRaise(
+      asUser(u, (q) => q(submit, [f.c54, "Animateur", "x".repeat(2001)])),
+      "TEXT_TOO_LONG",
+    );
+  });
+
   it("comité inconnu → COMMITTEE_NOT_FOUND", async () => {
     const u = await createUser();
     const rows = await db.query<{ id: string }>("select gen_random_uuid() id");
@@ -320,6 +328,55 @@ describe("decide_access_request", () => {
       expect((await request(r57)).status).toBe("pending");
     } finally {
       await db.query("update platform_settings set committee_managers_enabled = false");
+    }
+  });
+
+  it("personne ne décide de sa propre demande (responsable de comité, architecte)", async () => {
+    // Le·la responsable de comité 54 demande le 54 puis tente de s'approuver.
+    const own = await submitCommitted(f.committeeManager54, f.c54);
+    await db.query("update platform_settings set committee_managers_enabled = true");
+    try {
+      await expectRaise(
+        asUser(f.committeeManager54, (q) => q(decide, [own, true, null])),
+        "CANNOT_DECIDE_OWN_REQUEST",
+      );
+    } finally {
+      await db.query("update platform_settings set committee_managers_enabled = false");
+    }
+    expect((await request(own)).status).toBe("pending");
+    expect(await roleCount(f.committeeManager54, f.c54)).toBe(0);
+    const ownArch = await submitCommitted(f.architect2, f.c57);
+    await expectRaise(
+      asUser(f.architect2, (q) => q(decide, [ownArch, true, null])),
+      "CANNOT_DECIDE_OWN_REQUEST",
+    );
+    // un autre architecte peut décider
+    await decideCommitted(f.architect, ownArch, false);
+    await decideCommitted(f.architect, own, false);
+  });
+
+  it("note > 2000 caractères → TEXT_TOO_LONG", async () => {
+    const u = await createUser();
+    const id = await submitCommitted(u, f.c54);
+    await expectRaise(
+      asUser(f.architect, (q) => q(decide, [id, true, "x".repeat(2001)])),
+      "TEXT_TOO_LONG",
+    );
+  });
+
+  it("approbation sur un comité désactivé → COMMITTEE_NOT_FOUND ; le refus reste possible", async () => {
+    const u = await createUser();
+    const id = await submitCommitted(u, f.c57);
+    await db.query("update committees set is_active = false where id = $1", [f.c57]);
+    try {
+      await expectRaise(
+        asUser(f.architect, (q) => q(decide, [id, true, null])),
+        "COMMITTEE_NOT_FOUND",
+      );
+      await decideCommitted(f.architect, id, false);
+      expect((await request(id)).status).toBe("rejected");
+    } finally {
+      await db.query("update committees set is_active = true where id = $1", [f.c57]);
     }
   });
 });

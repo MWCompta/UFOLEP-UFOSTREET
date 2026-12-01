@@ -150,6 +150,43 @@ describe("grant_role", () => {
     );
   });
 
+  it("cible non confirmée → INVALID_TARGET ; comité désactivé → COMMITTEE_NOT_FOUND", async () => {
+    const unconfirmed = await createUser({ confirmed: false });
+    await expectRaise(
+      asUser(f.architectA, (q) => q(grant, [unconfirmed, "tournament_manager", f.c54, null])),
+      "INVALID_TARGET",
+    );
+    const x = await createUser();
+    await db.query("update committees set is_active = false where id = $1", [f.c57]);
+    try {
+      await expectRaise(
+        asUser(f.architectA, (q) => q(grant, [x, "tournament_manager", f.c57, null])),
+        "COMMITTEE_NOT_FOUND",
+      );
+    } finally {
+      await db.query("update committees set is_active = true where id = $1", [f.c57]);
+    }
+  });
+
+  it("responsable de comité (fonction activée) ne s'attribue pas tournament_manager ; l'architecte peut", async () => {
+    await db.query("update platform_settings set committee_managers_enabled = true");
+    try {
+      await expectRaise(
+        asUser(f.committeeManager54, (q) =>
+          q(grant, [f.committeeManager54, "tournament_manager", f.c54, null]),
+        ),
+        "CANNOT_MODIFY_OWN_ROLES",
+      );
+    } finally {
+      await db.query("update platform_settings set committee_managers_enabled = false");
+    }
+    await asUser(f.architectA, async (q) => {
+      const [{ id }] = await q<{ id: string }>(grant, [f.architectA, "tournament_manager", f.c54, null]);
+      await q(revoke, [id]);
+      expect(await q("select 1 from role_assignments where id = $1", [id])).toHaveLength(0);
+    });
+  });
+
   it("grant_role(x, 'staff', null, tournoi) → USE_TOURNAMENT_STAFF_FLOW", async () => {
     const x = await createUser();
     await expectRaise(
@@ -217,6 +254,48 @@ describe("revoke_role", () => {
     expect(res.audit[0].details).toMatchObject({ user_id: x, role: "tournament_manager" });
   });
 
+  it("responsable de comité (fonction activée) : retire tournament_manager 54 ; pas 57, pas committee_manager, pas son propre rôle", async () => {
+    const x54 = await createUser();
+    const x57 = await createUser();
+    const otherCm = await createUser();
+    await db.query(
+      `insert into role_assignments (user_id, role, committee_id) values
+       ($1, 'tournament_manager', $4), ($2, 'tournament_manager', $5),
+       ($3, 'committee_manager', $4), ($6, 'tournament_manager', $4)`,
+      [x54, x57, otherCm, f.c54, f.c57, f.committeeManager54],
+    );
+    const id54 = await assignmentId(x54, "tournament_manager");
+    const id57 = await assignmentId(x57, "tournament_manager");
+    const idCm = await assignmentId(otherCm, "committee_manager");
+    const idOwn = await assignmentId(f.committeeManager54, "tournament_manager");
+    await db.query("update platform_settings set committee_managers_enabled = true");
+    try {
+      await asUser(f.committeeManager54, async (q) => {
+        await q(revoke, [id54]);
+        expect(await q("select 1 from role_assignments where id = $1", [id54])).toHaveLength(0);
+      });
+      await expectRaise(asUser(f.committeeManager54, (q) => q(revoke, [id57])), "FORBIDDEN");
+      await expectRaise(asUser(f.committeeManager54, (q) => q(revoke, [idCm])), "FORBIDDEN");
+      await expectRaise(
+        asUser(f.committeeManager54, (q) => q(revoke, [idOwn])),
+        "CANNOT_MODIFY_OWN_ROLES",
+      );
+    } finally {
+      await db.query("update platform_settings set committee_managers_enabled = false");
+      await db.query("delete from role_assignments where id = $1", [idOwn]);
+    }
+  });
+
+  it("attribution staff : architecte → USE_TOURNAMENT_STAFF_FLOW ; chargé → FORBIDDEN", async () => {
+    const x = await createUser();
+    const [{ id }] = await db.query<{ id: string }>(
+      "insert into role_assignments (user_id, role, tournament_id) values ($1, 'staff', gen_random_uuid()) returning id",
+      [x],
+    );
+    await expectRaise(asUser(f.architectA, (q) => q(revoke, [id])), "USE_TOURNAMENT_STAFF_FLOW");
+    await expectRaise(asUser(f.manager54, (q) => q(revoke, [id])), "FORBIDDEN");
+  });
+
   it("attribution inconnue → FORBIDDEN", async () => {
     await expectRaise(
       asUser(f.architectA, (q) => q(revoke, ["00000000-0000-0000-0000-000000000000"])),
@@ -228,6 +307,12 @@ describe("revoke_role", () => {
     expect(await architectIds()).toEqual([f.architectA, f.architectB].sort());
     const idA = await assignmentId(f.architectA, "architect");
     const idB = await assignmentId(f.architectB, "architect");
+    // un architecte retire son propre rôle tant qu'il en reste un autre
+    await asUser(f.architectA, async (q) => {
+      await q(revoke, [idA]);
+      const [{ v }] = await q<{ v: boolean }>("select public.is_architect() v");
+      expect(v).toBe(false);
+    });
     await asUser(f.architectA, async (q) => {
       await q(revoke, [idB]);
       expect(await q("select 1 from role_assignments where role = 'architect'")).toHaveLength(1);

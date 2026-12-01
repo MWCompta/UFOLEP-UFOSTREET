@@ -56,6 +56,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_title text := btrim(p_function_title);
+  v_message text := nullif(btrim(p_message), '');
   v_id uuid;
 begin
   -- Compte e-mail confirmé obligatoire : exclut les sessions anonymes (staff).
@@ -71,6 +72,10 @@ begin
 
   if v_title is null or char_length(v_title) not between 1 and 120 then
     raise exception 'INVALID_FUNCTION_TITLE' using errcode = 'P0001';
+  end if;
+
+  if char_length(v_message) > 2000 then
+    raise exception 'TEXT_TOO_LONG' using errcode = 'P0001';
   end if;
 
   if not exists (
@@ -98,7 +103,7 @@ begin
 
   begin
     insert into public.access_requests (user_id, committee_id, function_title, message)
-    values (v_uid, p_committee_id, v_title, nullif(btrim(p_message), ''))
+    values (v_uid, p_committee_id, v_title, v_message)
     returning id into v_id;
   exception when unique_violation then
     -- Soumission concurrente : l'index partiel tranche.
@@ -130,10 +135,15 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_committee_id uuid;
+  v_note text := nullif(btrim(p_note), '');
   v_req public.access_requests;
 begin
   if p_approve is null then
     raise exception 'INVALID_DECISION' using errcode = 'P0001';
+  end if;
+
+  if char_length(v_note) > 2000 then
+    raise exception 'TEXT_TOO_LONG' using errcode = 'P0001';
   end if;
 
   -- Droits vérifiés avant tout verrou (committee_id n'est jamais modifié).
@@ -149,8 +159,25 @@ begin
   where ar.id = p_request_id
   for update;
 
+  if not found then
+    -- Supprimée entre-temps (suppression du compte demandeur).
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  -- Personne ne décide de sa propre demande, architecte compris.
+  if v_req.user_id = v_uid then
+    raise exception 'CANNOT_DECIDE_OWN_REQUEST' using errcode = 'P0001';
+  end if;
+
   if v_req.status <> 'pending' then
     raise exception 'REQUEST_ALREADY_DECIDED' using errcode = 'P0001';
+  end if;
+
+  if p_approve and not exists (
+    select 1 from public.committees c
+    where c.id = v_req.committee_id and c.is_active is not false
+  ) then
+    raise exception 'COMMITTEE_NOT_FOUND' using errcode = 'P0001';
   end if;
 
   if p_approve then
@@ -163,7 +190,7 @@ begin
   set status = case when p_approve then 'approved' else 'rejected' end::public.access_request_status,
       decided_by = v_uid,
       decided_at = now(),
-      decision_note = nullif(btrim(p_note), '')
+      decision_note = v_note
   where id = p_request_id;
 
   insert into public.audit_log (actor_id, action, entity, entity_id, details)
@@ -175,7 +202,7 @@ begin
     jsonb_build_object(
       'user_id', v_req.user_id,
       'committee_id', v_req.committee_id,
-      'note', nullif(btrim(p_note), '')
+      'note', v_note
     )
   );
 end;
@@ -230,16 +257,27 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
-  -- Jamais de rôle de gestion pour une session anonyme.
+  -- Hors architecte, personne ne modifie ses propres rôles.
+  if p_user_id = v_uid and not public.is_architect() then
+    raise exception 'CANNOT_MODIFY_OWN_ROLES' using errcode = 'P0001';
+  end if;
+
+  -- Cible : compte e-mail confirmé (mêmes règles que submit_access_request) ;
+  -- jamais de rôle de gestion pour une session anonyme.
   if not exists (
-    select 1 from public.profiles p
-    where p.id = p_user_id and not p.is_anonymous
+    select 1 from auth.users u
+    join public.profiles p on p.id = u.id
+    where u.id = p_user_id
+      and u.email is not null
+      and u.email_confirmed_at is not null
+      and not coalesce(u.is_anonymous, false)
   ) then
     raise exception 'INVALID_TARGET' using errcode = 'P0001';
   end if;
 
   if p_committee_id is not null and not exists (
-    select 1 from public.committees c where c.id = p_committee_id
+    select 1 from public.committees c
+    where c.id = p_committee_id and c.is_active is not false
   ) then
     raise exception 'COMMITTEE_NOT_FOUND' using errcode = 'P0001';
   end if;
@@ -283,14 +321,23 @@ declare
 begin
   select * into v_ra from public.role_assignments ra where ra.id = p_assignment_id;
 
-  if found and v_ra.role = 'staff' then
+  -- Attribution inconnue et absence de droits renvoient le même code
+  -- (aucun indice sur l'existence ni le type de l'attribution).
+  if v_uid is null or not found
+     or not (
+       case when v_ra.role = 'staff' then public.is_architect()
+            else public.can_manage_role(v_ra.role, v_ra.committee_id) end
+     ) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  if v_ra.role = 'staff' then
     raise exception 'USE_TOURNAMENT_STAFF_FLOW' using errcode = 'P0001';
   end if;
 
-  -- Attribution inconnue et absence de droits renvoient le même code.
-  if v_uid is null or not found
-     or not public.can_manage_role(v_ra.role, v_ra.committee_id) then
-    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  -- Hors architecte, personne ne modifie ses propres rôles.
+  if v_ra.user_id = v_uid and not public.is_architect() then
+    raise exception 'CANNOT_MODIFY_OWN_ROLES' using errcode = 'P0001';
   end if;
 
   if v_ra.role = 'architect' then
