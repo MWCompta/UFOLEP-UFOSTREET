@@ -1,4 +1,7 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { getSessionUser } from "@/lib/auth/session";
+import { homePathFor } from "@/lib/auth/session-model";
 import { sendMagicLink, signInWithPassword } from "./actions";
 
 const ERREURS: Record<string, string> = {
@@ -31,6 +34,12 @@ async function Messages({ searchParams }: { searchParams: Promise<{ erreur?: str
   );
 }
 
+async function RedirectIfSignedIn() {
+  const user = await getSessionUser();
+  if (user) redirect(homePathFor(user));
+  return null;
+}
+
 export default function ConnexionPage({
   searchParams,
 }: {
@@ -40,6 +49,7 @@ export default function ConnexionPage({
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="font-heading text-3xl">Connexion</h1>
       <Suspense>
+        <RedirectIfSignedIn />
         <Messages searchParams={searchParams} />
       </Suspense>
 

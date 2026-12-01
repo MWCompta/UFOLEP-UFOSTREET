@@ -14,42 +14,73 @@ async function main() {
   }
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  const { data: profile, error: pErr } = await db
+  const { data: profiles, error: pErr } = await db
     .from("profiles")
     .select("id")
-    .ilike("email", email)
-    .maybeSingle();
+    .eq("email", email)
+    .limit(2);
   if (pErr) throw pErr;
-  if (!profile) throw new Error(`Aucun compte avec l'e-mail ${email} : l'utilisateur doit d'abord se connecter une fois.`);
+  if (!profiles || profiles.length === 0) {
+    throw new Error(`Aucun compte avec l'e-mail ${email} : l'utilisateur doit d'abord se connecter une fois.`);
+  }
+  if (profiles.length > 1) throw new Error(`Plusieurs comptes correspondent à ${email} : abandon.`);
+  const userId = profiles[0].id;
 
   const { data: existing, error: eErr } = await db
     .from("role_assignments")
     .select("id")
-    .eq("user_id", profile.id)
+    .eq("user_id", userId)
     .eq("role", "architect")
     .maybeSingle();
   if (eErr) throw eErr;
+
+  let assignmentId: string;
+  let fresh = false;
   if (existing) {
-    console.log(`${email} est déjà architecte : rien à faire.`);
-    return;
+    assignmentId = existing.id;
+  } else {
+    const { data: created, error: iErr } = await db
+      .from("role_assignments")
+      .insert({ user_id: userId, role: "architect" })
+      .select("id")
+      .single();
+    if (iErr) throw iErr;
+    assignmentId = created.id;
+    fresh = true;
   }
 
-  const { data: created, error: iErr } = await db
-    .from("role_assignments")
-    .insert({ user_id: profile.id, role: "architect" })
+  const { data: audit, error: sErr } = await db
+    .from("audit_log")
     .select("id")
-    .single();
-  if (iErr) throw iErr;
+    .eq("action", "role.granted")
+    .eq("entity", "role_assignment")
+    .eq("entity_id", assignmentId)
+    .limit(1);
+  if (sErr) {
+    if (fresh) await db.from("role_assignments").delete().eq("id", assignmentId);
+    throw sErr;
+  }
 
-  const { error: aErr } = await db.from("audit_log").insert({
-    actor_id: null,
-    action: "role.granted",
-    entity: "role_assignments",
-    entity_id: created.id,
-    details: { bootstrap: true },
-  });
-  if (aErr) throw aErr;
-  console.log(`Rôle architect attribué à ${email}.`);
+  if (!audit || audit.length === 0) {
+    const { error: aErr } = await db.from("audit_log").insert({
+      actor_id: null,
+      action: "role.granted",
+      entity: "role_assignment",
+      entity_id: assignmentId,
+      details: { bootstrap: true, user_id: userId, role: "architect" },
+    });
+    if (aErr) {
+      if (fresh) await db.from("role_assignments").delete().eq("id", assignmentId);
+      throw aErr;
+    }
+    console.log(
+      fresh
+        ? `Rôle architect attribué à ${email}.`
+        : `${email} était déjà architecte ; ligne d'audit manquante ajoutée.`,
+    );
+    return;
+  }
+  console.log(`${email} est déjà architecte : rien à faire.`);
 }
 
 main().catch((e) => {

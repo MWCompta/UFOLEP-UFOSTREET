@@ -30,5 +30,3 @@ export async function requireArchitect(): Promise<SessionUser> {
   if (!isArchitect(user)) notFound();
   return user;
 }
-
-export { homePathFor } from "./session-model";

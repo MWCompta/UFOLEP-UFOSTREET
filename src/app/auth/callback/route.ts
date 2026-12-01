@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionUser, homePathFor } from "@/lib/auth/session";
+import { getSessionUser } from "@/lib/auth/session";
+import { homePathFor } from "@/lib/auth/session-model";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 function safeNext(next: string | null): string | null {
