@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROVISIONAL_UFOSTREET_THEME, contrastRatio, validateTheme } from "@/domain/theme/tokens";
+import { PROVISIONAL_UFOSTREET_THEME, THEME_FONTS, contrastRatio, resolveTheme, validateTheme } from "@/domain/theme/tokens";
 import { themeToCssVars } from "@/domain/theme/css-vars";
 
 const withColors = (c: Partial<typeof PROVISIONAL_UFOSTREET_THEME.colors>) => ({
@@ -41,6 +41,14 @@ describe("validateTheme", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toMatch(/Contraste insuffisant entre le texte et le fond \(4\.4:1, minimum 4\.5:1\)/);
   });
+  it.each(THEME_FONTS)("accepte la police %s", (font) => {
+    expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: font, body: font } }).ok).toBe(true);
+  });
+  it("refuse une police hors liste", () => {
+    const r = validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: "Comic Sans", body: "Inter" } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toContain("fonts.heading");
+  });
   it("refuse un nom de police dangereux", () => {
     const r = validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: 'x"; } body{', body: "Inter" } });
     expect(r.ok).toBe(false);
@@ -65,5 +73,29 @@ describe("themeToCssVars", () => {
   it("expose les polices avec repli générique", () => {
     expect(vars["--font-heading"]).toBe('"Inter", system-ui, sans-serif');
     expect(vars["--font-body"]).toBe('"Inter", system-ui, sans-serif');
+  });
+});
+
+describe("resolveTheme", () => {
+  it("renvoie le thème valide tel quel", () => {
+    const theme = { ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: "Oswald", body: "Roboto" } };
+    expect(resolveTheme(theme)).toEqual(theme);
+  });
+  it("retombe sur le thème provisoire si l'entrée est malveillante ou invalide", () => {
+    const evil = withColors({ primary: "red; } body { display:none" });
+    expect(resolveTheme(evil)).toBe(PROVISIONAL_UFOSTREET_THEME);
+    expect(resolveTheme(undefined)).toBe(PROVISIONAL_UFOSTREET_THEME);
+  });
+});
+
+describe("themeToCssVars (clés)", () => {
+  it("renvoie exactement les 11 variables attendues", () => {
+    expect(Object.keys(themeToCssVars(PROVISIONAL_UFOSTREET_THEME)).sort()).toEqual(
+      [
+        "--color-accent", "--color-background", "--color-muted", "--color-on-primary",
+        "--color-on-secondary", "--color-primary", "--color-secondary", "--color-surface",
+        "--color-text", "--font-body", "--font-heading",
+      ],
+    );
   });
 });

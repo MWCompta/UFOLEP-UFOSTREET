@@ -12,20 +12,19 @@ export type ThemeTokens = {
     text: string;
     muted: string;
   };
-  /** Noms de familles Google Fonts. */
-  fonts: { heading: string; body: string };
+  /** Familles autohébergées, parmi `THEME_FONTS`. */
+  fonts: { heading: ThemeFont; body: ThemeFont };
   /** Chemin dans le bucket `program-assets`. */
   logoPath: string | null;
 };
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "doit être une couleur au format #RRGGBB");
 
-// Les noms de police finissent dans du CSS et une URL Google Fonts : alphabet restreint.
-const fontName = z
-  .string()
-  .min(1, "ne peut pas être vide")
-  .max(60, "ne peut pas dépasser 60 caractères")
-  .regex(/^[A-Za-z0-9][A-Za-z0-9 -]*$/, "ne peut contenir que des lettres, chiffres, espaces et tirets");
+/** Polices autohébergées (paquets @fontsource) : aucune requête vers un tiers. */
+export const THEME_FONTS = ["Inter", "Montserrat", "Poppins", "Roboto", "Oswald", "Bebas Neue"] as const;
+export type ThemeFont = (typeof THEME_FONTS)[number];
+
+const fontName = z.enum(THEME_FONTS, { error: "doit être l'une des polices proposées" });
 
 const logoPath = z
   .string()
@@ -121,3 +120,9 @@ export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
   fonts: { heading: "Inter", body: "Inter" },
   logoPath: null,
 };
+
+/** Thème utilisable : l'entrée si elle est valide, sinon le thème provisoire. */
+export function resolveTheme(input: unknown): ThemeTokens {
+  const result = validateTheme(input);
+  return result.ok ? result.theme : PROVISIONAL_UFOSTREET_THEME;
+}
