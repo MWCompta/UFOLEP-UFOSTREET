@@ -51,10 +51,18 @@ export async function asUser<T>(
     await client.query("begin");
     const role = userId === null ? "anon" : "authenticated";
     await client.query(`set local role ${role}`);
-    const claims =
-      userId === null
-        ? { role: "anon" }
-        : { sub: userId, role: "authenticated" };
+    let claims: Record<string, unknown> = { role: "anon" };
+    if (userId !== null) {
+      const u = await db.query<{ is_anonymous: boolean }>(
+        "select is_anonymous from auth.users where id = $1",
+        [userId],
+      );
+      claims = {
+        sub: userId,
+        role: "authenticated",
+        ...(u[0]?.is_anonymous ? { is_anonymous: true } : {}),
+      };
+    }
     await client.query("select set_config('request.jwt.claims', $1, true)", [
       JSON.stringify(claims),
     ]);

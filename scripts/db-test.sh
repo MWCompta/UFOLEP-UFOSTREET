@@ -19,6 +19,7 @@ fi
 if [ -f "$DATA/postmaster.pid" ]; then
   as_pg "$PGBIN/pg_ctl" -D "$DATA" -m immediate stop >/dev/null 2>&1 || true
 fi
+[ -n "$DATA" ] && [ "$DATA" != "/" ] && [ "${DATA##*/}" = "ufolep-pgtest" ] || { echo "Refus de supprimer $DATA" >&2; exit 1; }
 rm -rf "$DATA"
 mkdir -p "$DATA"
 [ "$(id -u)" -eq 0 ] && chown "$PGUSER_OS" "$DATA"

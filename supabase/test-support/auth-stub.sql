@@ -33,3 +33,8 @@ do $$ begin
 end $$;
 
 grant usage on schema public, auth to anon, authenticated, service_role;
+
+-- Émule les privilèges par défaut de Supabase pour les objets créés par postgres.
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
