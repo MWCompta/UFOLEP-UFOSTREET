@@ -107,3 +107,63 @@ insert into public.committees (code, name, department, region) values
   ('974', 'Comité UFOLEP La Réunion', 'La Réunion', 'La Réunion'),
   ('976', 'Comité UFOLEP Mayotte', 'Mayotte', 'Mayotte')
 on conflict (code) do nothing;
+
+-- Familles d'activités
+insert into public.activity_families (id, label, sort_order, in_rotation) values
+  ('classic', 'Classique', 1, true),
+  ('citizenship', 'Sport-Citoyenneté', 2, true),
+  ('urban', 'Cultures urbaines', 3, true),
+  ('freestyle', 'Freestyle imposé', 4, true),
+  ('rupture', 'Rupture', 5, false),
+  ('social', '11 Story Insta', 6, false)
+on conflict (id) do nothing;
+
+-- Catalogue officiel UFOSTREET (committee_id null)
+insert into public.activities (program_id, family_id, committee_id, name, default_rule, default_duration_minutes)
+select p.id, v.family_id, null, v.name, v.rule::jsonb, v.duration
+from public.programs p
+cross join (values
+  ('classic', 'Foot à 5', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('classic', 'Basket 3c3', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('classic', 'Panna', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('citizenship', 'Santé', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('citizenship', 'Égalité', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('citizenship', 'Liberté', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('citizenship', 'Prévention', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('citizenship', 'Transition écologique', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Foot à 5 / Street Soccer', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Basket 3c3 / Street Basket', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Workout / Fitness', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Street Workout', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Freestyle', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Danse urbaine', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Double Dutch', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Parkour', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Art du déplacement', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'FreeRun', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Chase Tag', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Athlétisme / Golden blocks', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Wheeling', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'BMX', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Skateboard', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Trottinette', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Roller', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'HomeBall', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Street Golf', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Rap / Slam / Beat Box', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Graff', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Scratch / DJing', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Photographie', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Vidéo / Court métrage', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('urban', 'Baseball5', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('freestyle', 'Foot', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('freestyle', 'Basket', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('freestyle', 'Breaking', '{"type":"versus","win":4,"draw":2,"loss":2}', 10),
+  ('rupture', '1 contre 1', '{"type":"winners","winner":3,"other":0}', 20),
+  ('rupture', 'Agilité', '{"type":"winners","winner":3,"other":0}', 20),
+  ('rupture', 'Parkour/Workout', '{"type":"winners","winner":3,"other":0}', 20),
+  ('rupture', 'Talent UFO STREET', '{"type":"ranking","places":[6,4,3],"others":2}', 30),
+  ('social', '11 Story Insta', '{"type":"contract","fulfilled":6,"failed":0}', 10)
+) as v (family_id, name, rule, duration)
+where p.slug = 'ufostreet'
+on conflict (program_id, committee_id, name) do nothing;
