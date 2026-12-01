@@ -92,7 +92,6 @@ tests/
 **Interfaces:**
 - Produces: scripts npm `dev`, `build`, `lint`, `typecheck`, `test:unit` (`vitest run tests/unit`), `test:db` (`bash scripts/db-test.sh && vitest run tests/db`), `test:e2e` (`playwright test --trace off`). Alias d'import `@/` → `src/`.
 
-- [ ] **Step 0:** Dans `supabase/config.toml` (après `supabase init`, Task 2), activer `[auth] enable_anonymous_sign_ins = true` (utilisé par l'accès staff sans compte du module 2).
 - [ ] **Step 1:** `pnpm create next-app@latest . --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-pnpm` (dans le dépôt existant, sans écraser `docs/`). Ajouter `vitest`, `@vitest/coverage-v8`, `zod`, `@supabase/supabase-js`, `@supabase/ssr`, `pg`, `@types/pg`, `supabase` (CLI, dev), `@playwright/test`, `tsx`.
 - [ ] **Step 2: Test de fumée** `tests/unit/smoke.test.ts` : `expect(1 + 1).toBe(2)` — vérifie seulement que Vitest est câblé.
 - [ ] **Step 3:** `src/app/page.tsx` : page d'accueil minimale « Plateforme de tournois UFOLEP » avec liens « Se connecter » (`/connexion`) et « Demander un accès organisateur » (`/demande-acces`). `lang="fr"` dans `layout.tsx`.
@@ -124,7 +123,7 @@ tests/
   - `asUser(null, q => q('select auth.uid() as id'))` renvoie `null`.
   - `asUser(id, q => q("select current_user"))` renvoie `authenticated`.
 - [ ] **Step 2:** Lancer `pnpm test:db` → échec (rien n'existe).
-- [ ] **Step 3:** Écrire stub, script et harness.
+- [ ] **Step 3:** Écrire stub, script et harness. Dans `supabase/config.toml`, activer `[auth] enable_anonymous_sign_ins = true` (accès staff sans compte, module 2).
 - [ ] **Step 4:** `pnpm test:db` → PASS.
 - [ ] **Step 5:** Job CI `db` : `sudo apt-get install -y postgresql-16` (si absent), puis `pnpm test:db`.
 - [ ] **Step 6: Commit** `test: banc PostgreSQL local avec stub auth Supabase`
