@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { grantArchitect } from "./lib/grant-architect";
+import { E2E_PASSWORD } from "./lib/e2e-constants";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const PASSWORD = process.env.E2E_PASSWORD ?? "Test-ufolep-2026!";
+const PASSWORD = E2E_PASSWORD;
 
 async function ensureUser(db: SupabaseClient, email: string, firstName: string, lastName: string) {
   const { data: existing, error } = await db.from("profiles").select("id").eq("email", email).maybeSingle();

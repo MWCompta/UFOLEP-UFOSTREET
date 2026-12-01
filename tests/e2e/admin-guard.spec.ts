@@ -5,7 +5,7 @@ test("un utilisateur non architecte obtient une 404 sur /admin/demandes", async 
   await login(page, "demandeur@test.local");
   await page.goto("/admin/demandes");
   // Le rendu en streaming renvoie déjà 200 : on vérifie la page 404 et l'absence du contenu admin.
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Demandes d'accès" })).toHaveCount(0);
 });
 

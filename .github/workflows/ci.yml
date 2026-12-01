@@ -48,7 +48,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm supabase start
+      - run: pnpm supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
       - name: Exporter l'environnement Supabase
         run: |
           eval "$(pnpm --silent supabase status -o env)"
@@ -63,7 +63,7 @@ jobs:
       - run: pnpm build
       - name: Démarrer l'application
         run: |
-          pnpm start &
+          pnpm start > server.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fs http://localhost:3000 > /dev/null && exit 0
             sleep 1
@@ -71,3 +71,12 @@ jobs:
           echo "L'application n'a pas démarré" >&2
           exit 1
       - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-diagnostics
+          path: |
+            playwright-report
+            test-results
+            server.log
+          if-no-files-found: ignore
