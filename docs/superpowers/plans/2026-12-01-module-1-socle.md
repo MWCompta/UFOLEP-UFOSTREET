@@ -92,6 +92,7 @@ tests/
 **Interfaces:**
 - Produces: scripts npm `dev`, `build`, `lint`, `typecheck`, `test:unit` (`vitest run tests/unit`), `test:db` (`bash scripts/db-test.sh && vitest run tests/db`), `test:e2e` (`playwright test --trace off`). Alias d'import `@/` → `src/`.
 
+- [ ] **Step 0:** Dans `supabase/config.toml` (après `supabase init`, Task 2), activer `[auth] enable_anonymous_sign_ins = true` (utilisé par l'accès staff sans compte du module 2).
 - [ ] **Step 1:** `pnpm create next-app@latest . --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-pnpm` (dans le dépôt existant, sans écraser `docs/`). Ajouter `vitest`, `@vitest/coverage-v8`, `zod`, `@supabase/supabase-js`, `@supabase/ssr`, `pg`, `@types/pg`, `supabase` (CLI, dev), `@playwright/test`, `tsx`.
 - [ ] **Step 2: Test de fumée** `tests/unit/smoke.test.ts` : `expect(1 + 1).toBe(2)` — vérifie seulement que Vitest est câblé.
 - [ ] **Step 3:** `src/app/page.tsx` : page d'accueil minimale « Plateforme de tournois UFOLEP » avec liens « Se connecter » (`/connexion`) et « Demander un accès organisateur » (`/demande-acces`). `lang="fr"` dans `layout.tsx`.
@@ -110,11 +111,11 @@ tests/
 
 **Interfaces:**
 - Produces:
-  - `auth-stub.sql` : schéma `auth` avec `auth.users(id uuid pk, email text unique, email_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}')`, fonctions `auth.uid() returns uuid` et `auth.jwt() returns jsonb` lisant `current_setting('request.jwt.claims', true)`, rôles `anon`, `authenticated` (NOLOGIN) et `service_role` (NOLOGIN, BYPASSRLS), `grant usage on schema public, auth` aux trois rôles. Le stub n'est **jamais** appliqué sur Supabase.
+  - `auth-stub.sql` : schéma `auth` avec `auth.users(id uuid pk, email text unique, email_confirmed_at timestamptz, is_anonymous bool not null default false, raw_user_meta_data jsonb default '{}')`, fonctions `auth.uid() returns uuid` et `auth.jwt() returns jsonb` lisant `current_setting('request.jwt.claims', true)`, rôles `anon`, `authenticated` (NOLOGIN) et `service_role` (NOLOGIN, BYPASSRLS), `grant usage on schema public, auth` aux trois rôles. Le stub n'est **jamais** appliqué sur Supabase.
   - `scripts/db-test.sh` : `initdb` dans un dossier temporaire, démarre PostgreSQL 16 sur le port **54329**, applique `auth-stub.sql`, puis toutes les migrations `supabase/migrations/*.sql` dans l'ordre, puis `supabase/seed.sql`. Idempotent : arrête et recrée l'instance si elle existe.
   - `tests/db/harness.ts` :
     - `export const db: { query<T>(sql: string, params?: unknown[]): Promise<T[]> }` (connexion superuser, `TEST_DATABASE_URL`)
-    - `export async function createUser(opts?: { email?: string; confirmed?: boolean }): Promise<string>` → insère dans `auth.users`, renvoie l'id
+    - `export async function createUser(opts?: { email?: string; confirmed?: boolean; anonymous?: boolean }): Promise<string>` → insère dans `auth.users`, renvoie l'id
     - `export async function asUser<T>(userId: string | null, fn: (q: Query) => Promise<T>): Promise<T>` → transaction, `set local role authenticated` (ou `anon` si `null`), `set local request.jwt.claims = '{"sub": "<id>", "role": "authenticated"}'`, exécute `fn`, **rollback** systématique.
     - `export async function expectDenied(p: Promise<unknown>): Promise<void>` → réussit si la requête lève une erreur PostgreSQL de droits (`42501`) ou d'exception levée par une fonction (`P0001`).
 
@@ -140,7 +141,7 @@ tests/
   - `type app_role as enum ('architect','committee_manager','tournament_manager','staff')`
   - `programs(id uuid pk default gen_random_uuid(), slug text unique not null, name text not null, theme jsonb not null, is_active bool not null default true, created_at timestamptz default now())`
   - `committees(id uuid pk, code text unique not null, name text not null, department text not null, region text, is_active bool default true)`
-  - `profiles(id uuid pk references auth.users on delete cascade, email text not null, first_name text, last_name text, created_at timestamptz default now())` + trigger `on auth.users insert` → crée le profil (prénom/nom depuis `raw_user_meta_data`).
+  - `profiles(id uuid pk references auth.users on delete cascade, email text, first_name text, last_name text, is_anonymous bool not null default false, created_at timestamptz default now())` — `email` **nullable** : le staff accède sans compte via une session anonyme Supabase (module 2, spec §5) ; trigger `on auth.users insert` → crée le profil (prénom/nom depuis `raw_user_meta_data`, `is_anonymous` depuis `auth.users.is_anonymous`).
   - `role_assignments(id uuid pk, user_id uuid not null references profiles on delete cascade, role app_role not null, committee_id uuid references committees, tournament_id uuid, granted_by uuid references profiles, created_at timestamptz default now())` ; contrainte `unique nulls not distinct (user_id, role, committee_id, tournament_id)` ; `check` de périmètre :
     - `architect` → `committee_id is null and tournament_id is null`
     - `committee_manager`, `tournament_manager` → `committee_id is not null and tournament_id is null`
@@ -157,6 +158,7 @@ tests/
   - `tournament_manager` sans `committee_id` → `23514`.
   - doublon exact `(user, tournament_manager, comité 54)` → `23505`.
   - `createUser({email:'a@x.fr'})` crée une ligne `profiles` avec le même id et l'e-mail.
+  - `createUser({anonymous:true})` crée un profil avec `email` nul et `is_anonymous = true`.
   - `select count(*) from committees` ≥ 101 ; le comité `54` existe avec `name = 'Comité UFOLEP Meurthe-et-Moselle'`.
   - `platform_settings.public_refresh_seconds = 10` ; `update ... set public_refresh_seconds = 2` → `23514`.
 - [ ] **Step 2:** `pnpm test:db` → FAIL.
@@ -220,6 +222,7 @@ tests/
 
 - [ ] **Step 1: Tests** `tests/db/access-requests.test.ts` :
   - utilisateur non confirmé → `submit_access_request` lève `EMAIL_NOT_CONFIRMED`.
+  - utilisateur anonyme (`createUser({anonymous:true})`) → `submit_access_request` lève `EMAIL_NOT_CONFIRMED`.
   - utilisateur confirmé → renvoie un id, statut `pending`, une ligne `audit_log` `access_request.submitted`.
   - deuxième soumission → `REQUEST_ALREADY_PENDING`.
   - un chargé 54 qui redemande le 54 → `ALREADY_GRANTED`.
