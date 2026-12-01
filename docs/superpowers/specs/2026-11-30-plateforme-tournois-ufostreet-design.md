@@ -87,8 +87,11 @@ Les rôles sont **rattachés à un périmètre** (plateforme, comité, tournoi) 
 
 Plus tard (C) : la validation est déléguée au responsable du comité concerné ; l'architecte garde la main.
 
-### Comptes staff [Proposition]
-Le staff n'a pas à passer par la demande d'accès : le chargé de tournoi l'invite par e-mail **ou** génère un **lien/QR code d'accès staff** à durée limitée (le jour du tournoi), avec choix du rôle et des ateliers. Le staff s'identifie par lien magique e-mail ou par ce lien. Révocable à tout moment.
+### Accès staff — sans compte [Décidé]
+Le staff **ne crée aucun compte** (ni e-mail, ni mot de passe). Le chargé de tournoi génère, pour chaque membre ou pour un atelier, un **lien / QR code d'accès staff** : rôle (saisie des scores, table de marque, accueil-inscriptions), ateliers concernés, validité (par défaut : le jour du tournoi). La personne scanne, saisit son prénom, et accède immédiatement à ses fonctions.
+- Technique **[Proposition]** : le lien porte un jeton secret à usage limité ; à l'ouverture, une **session anonyme** Supabase est créée en arrière-plan et reçoit le rôle `staff` sur ce tournoi (et ces ateliers). Toute saisie reste tracée (prénom saisi + jeton utilisé).
+- Le chargé voit la liste des accès actifs, peut en **révoquer** un à tout moment (la session perd ses droits immédiatement) ; tous expirent automatiquement à la fin de validité.
+- Pas d'accès aux données personnelles des joueur·ses pour le staff (voir §7).
 
 ### Authentification [Proposition]
 Supabase Auth : e-mail + mot de passe et lien magique. Sécurité d'accès appliquée **dans la base** (Row Level Security PostgreSQL) en plus de l'application, pour qu'une faille d'interface ne suffise jamais à lire ou modifier les données d'un autre comité.
@@ -150,7 +153,9 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - **Composition du classement préliminaire** (livret : « tous les défis rapportent des points qui s'accumulent ») : points des rotations + défis rupture + 11 Story + bonus reportés.
 - **Classement final [Décidé : phase finale optionnelle]** : si le chargé n'a pas retenu de phase finale, le classement final **est** le classement préliminaire. Sinon, les places décidées par la phase finale (voir module 5) priment, les autres places suivent le classement préliminaire.
 - Le barème V = 4 / N = 2 / D = 2 (nul = défaite) est **conforme au livret** : la défaite rapporte des points de participation, volonté pédagogique.
-- **Départage au classement général** : non défini dans le livret. Par défaut **[Proposition]** : 1) points, 2) nombre de victoires, 3) confrontation directe, 4) points des défis classiques, 5) tirage au sort par la table de marque. Ordre modifiable par tournoi. → À confirmer avec le cahier des charges.
+- **Forfait** : points attribués à l'équipe forfait réglables par tournoi (défaut 0) ; l'adversaire reçoit les points d'une victoire.
+- **Départage au classement général** : non défini dans le livret ni le cahier des charges. Critères disponibles, ordre choisi par le chargé : points, différence de buts/points marqués, buts/points marqués, nombre de victoires, confrontation directe, points des défis classiques, tirage au sort par la table de marque. Défaut **[Proposition]** = celui du Comité 54 en 2026 : points → différence → marqués → tirage au sort.
+- Constat : le Comité 54 utilisait en 2026 V = 4 / N = 2 / **D = 1** / forfait = 0 et +4 au gagnant d'une rupture, différent du livret (D = 2, rupture 3). D'où l'importance de barèmes entièrement réglables par tournoi ; les valeurs du livret restent les défauts du dispositif, modifiables par l'architecte.
 
 ## 9. Temps réel et tenue en charge
 
@@ -176,21 +181,23 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 ### Module 2 — Création et paramétrage du tournoi, inscriptions
 - Assistant de création en étapes (simple), avec réglages avancés repliés :
   infos générales → catégories → défis/ateliers (choix dans le catalogue, ou création d'activité personnalisée) → barèmes → format (préliminaire, ruptures, 11 Story, finale) → inscriptions → staff → publication.
-- **Gabarit UFOSTREET** pré-rempli selon le livret (tableau reproduit en annexe A) : le tableau « nombre d'équipes → nombre de défis par famille » propose automatiquement la répartition ; le chargé peut s'en écarter (avertissement si non conforme au règlement fédéral, sans blocage) **[Proposition]**.
-- Contraintes du règlement exposées comme valeurs par défaut : durée de défi ≥ 8 min, au moins 2 ruptures pour un RDV / 4 pour une finale, demi-finales 2 × 6 min, finale 4 périodes.
+- **Choix libre des familles et des ateliers [Décidé]** : le chargé sélectionne les familles et les ateliers qu'il veut, sans minimum ni maximum imposé, même si la répartition est déséquilibrée. L'outil affiche **à titre indicatif** la répartition suggérée par le livret (annexe A) pour son nombre d'équipes — une suggestion, jamais un blocage ni un avertissement.
+- Valeurs réglementaires proposées par défaut, toutes modifiables : durée de défi 10 min (règlement : ≥ 8 min), ruptures (règlement : 2 pour un RDV, 4 pour une finale), demi-finales 2 × 6 min, finale 4 périodes.
+- **Atelier** = activité + **terrain / emplacement** (libellé libre, ex. « Terrain A ») + **éducateur·rices** (prénoms) — repris tels quels sur les documents imprimés.
 - **Inscriptions en amont** **[Décidé]** : formulaire public (lien/QR), rempli par le·la **référent·e adulte de l'équipe** pour toute l'équipe **[Proposition]**, champs paramétrables, plafond d'équipes, liste d'attente, date de clôture, autorisation parentale, validation par l'organisateur.
 - **Inscriptions sur place** **[Décidé]** : saisie rapide par le staff le jour J ; pointage de présence des équipes pré-inscrites ; gestion des forfaits avant génération du planning.
 - Duplication d'un tournoi existant comme modèle.
 
 ### Module 3 — Rotations, planning, plan du site
 - **Générateur de rotations** pour la phase préliminaire. Contraintes, par ordre de priorité :
-  1. chaque équipe passe au moins une fois sur chaque défi en rotation (règle fédérale) ;
+  1. chaque équipe passe au moins une fois sur chaque atelier en rotation ; si le nombre de tours dépasse le nombre d'ateliers, les passages supplémentaires sont **répartis équitablement** (écart d'au plus 1 passage entre ateliers pour une même équipe) ;
   2. une équipe ne joue qu'une rencontre par créneau ;
   3. chaque atelier accueille au plus une rencontre par créneau ;
   4. éviter de rencontrer deux fois le même adversaire ;
   5. équilibrer les temps morts (équipes au repos) ;
   6. limiter les déplacements entre ateliers éloignés (si distances renseignées) — facultatif.
-  Entrées : équipes, ateliers, heure de début, durée d'un créneau, temps de changement de station, insertion des ruptures. Le nombre de créneaux est **calculé** (assez pour que chaque équipe passe sur chaque défi), l'heure de fin en découle ; si elle dépasse une heure de fin souhaitée, l'outil l'indique et propose : réduire la durée des créneaux (plancher 8 min), retirer des défis, ou accepter un passage partiel (signalé) **[Proposition]**.
+  Entrées : équipes, ateliers, **nombre de tours** (proposé par défaut = nombre d'ateliers, modifiable — ex. Lunéville 2026 : 16 équipes, 8 ateliers, **12 tours**), heure de début, durée d'un tour (temps de changement inclus, ex. 12 min), pauses insérées après un tour donné (ruptures, goûter/récompenses, shows). L'heure de fin en découle ; si elle dépasse une heure de fin souhaitée, l'outil l'indique et propose de réduire la durée des tours ou le nombre de tours **[Proposition]**.
+  **Cas de référence** : la matrice réelle Lunéville 2026 (`docs/references/rotation-luneville-2026-16-equipes-8-ateliers-12-tours.json` — numéros d'équipes uniquement) respecte : chaque équipe joue à chaque tour, 1 à 2 passages par atelier, **aucun adversaire rencontré deux fois** (96 rencontres distinctes). Le générateur doit produire des rotations au moins aussi bonnes sur ce cas et sur les tailles 8, 10, 12, 14 équipes.
   Nombre d'équipes impair → une équipe au repos par créneau ou rencontre à trois sur un défi compatible, au choix du chargé.
 - Les phases rupture et 11 Story s'insèrent dans le déroulé (horaires).
 - **Temps forts non compétitifs** dans le déroulé : shows (Street Workout, DJ, danse hip-hop, freestyle foot/basket, rap, double dutch), inauguration / temps protocolaire, pauses. Ils figurent au planning, sur l'écran géant (« À suivre ») et sur les téléphones, sans points **[Proposition, d'après le cahier des charges]**.
@@ -198,7 +205,11 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - **Ajustement manuel** du planning après génération (glisser-déposer, échange d'équipes), avec détection de conflits.
 - **Plan du site** : import d'une image, placement des ateliers.
 - **Feuille de route par équipe** : page publique (sans compte) listant, créneau par créneau, l'heure, l'atelier (avec position sur le plan) et l'adversaire ; « prochaine station » mise en avant ; QR code par équipe imprimable.
-- Exports imprimables (PDF) : planning global, feuilles de route, fiches d'atelier pour animateur·rices.
+- **Documents PDF [Décidé]**, générés en un clic et imprimables (A4) :
+  - **Feuille de rotation par équipe** : en-tête (événement, date, lieu, nom et numéro d'équipe, catégorie), puis tour par tour : n° de tour, horaire, **terrain**, activité, **adversaire** ; pauses (rupture, goûter, show) intercalées ; QR code vers la page publique de l'équipe. Un PDF regroupant toutes les équipes (une page par équipe) ou une équipe à la fois.
+  - **Fiche par atelier** : en-tête (atelier, terrain, éducateur·rices, barème rappelé), puis tour par tour : n° de tour, horaire, **équipe A contre équipe B**, et cases vides pour noter le score à la main (secours papier) ; pauses intercalées.
+  - Planning global (grille tours × ateliers, comme l'onglet « Rotations globales » utilisé par le Comité 54).
+  - Fiche d'inscription papier d'équipe (secours, à rendre à la table de marque).
 
 ### Module 4 — Jour J : saisie, classement, présentateur, chrono
 - **Saisie mobile staff** : l'animateur·rice voit ses rencontres du créneau en cours ; saisit le score ou le résultat (V/N/D, réussite coop, classement) en quelques touches ; validation.
@@ -234,6 +245,7 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 
 ### Module 6 — Après-tournoi
 - Page de résultats publique permanente : podium, classement final, tous les scores.
+- **Visualisation radar [Décidé : intéressant, à préciser]** : graphique en toile d'araignée pour visualiser un profil. Par défaut **[Proposition]** : radar **par équipe**, un axe par famille d'activités (points obtenus rapportés au maximum possible). Radar **par joueur·se** : nécessite des données individuelles (voir §14).
 - Statistiques **[Décidé : le plus complet possible ; liste ci-dessous = Proposition]**, affichables en direct pendant le tournoi et figées à la fin :
   - **Sportives — équipes** : points, rang et **évolution du rang rotation après rotation** (graphique), V/N/D, points par famille de défi, meilleure attaque / défense (buts, paniers), plus large victoire, série de victoires, taux de réussite en coopération, résultats rupture et 11 Story, parcours en phase finale.
   - **Sportives — défis/ateliers** : nombre de rencontres, score moyen, part de nuls, taux de réussite des défis coopération, défi le plus disputé (écarts les plus faibles).
@@ -276,8 +288,14 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 
 ## 14. En attente du porteur
 
-- Charte graphique UFOSTREET (couleurs, logo, polices).
-- Cahier des charges complet du tournoi : peut modifier les barèmes par défaut, le départage, le format final ; le document sera mis à jour à réception.
+- Charte graphique UFOSTREET (couleurs, logo, polices) — les dossiers Google Drive cités au cahier des charges n'ont pas pu être consultés depuis l'environnement de développement.
+- **Cartes coachs** (« CHEH !!! −1 », « Le duel des coachs », « Double point ×2 ») : règles d'utilisation (qui les joue, quand, combien par équipe, effet exact sur les points) — à intégrer au module 4 comme **jokers** saisis par la table de marque et répercutés au classement.
+- **Radar joueur·se** : source du « radar UFOSTREET » et ses axes ; quelles données individuelles l'alimentent.
+
+## 15. Idées pour plus tard
+
+- **Championnat / UFOSTREET LEAGUE** : relier plusieurs RDV d'une même saison (classement cumulé, report automatique des bonus 0/2/4 vers la finale départementale). Non paramétré en V1 **[Décidé]** ; le modèle (saison, comité, équipes) le permet.
+- Tournois unisports et tournois familles sans classement (§1).
 
 ## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
 
