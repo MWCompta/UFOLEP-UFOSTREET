@@ -3,8 +3,8 @@
 - Date : 2026-11-30
 - Statut : validé le 2026-12-01 (avec amendements sur phases finales, données joueur·ses, statistiques)
 - Première échéance réelle : événement UFOSTREET du Comité 54, avril 2027. **Les 6 modules doivent être opérationnels pour cette date [Décidé : « le plus complet tout de suite »].** Ordre de réalisation : modules 1 → 6, test de charge et répétition générale en mars 2027.
-- Sources : échanges avec le porteur du projet ; *Livret Concept UFO STREET 2021* (règlement officiel UFOLEP)
-- À venir (fournis plus tard par le porteur) : charte graphique UFOSTREET, cahier des charges complet du tournoi
+- Sources : échanges avec le porteur du projet ; *Livret Concept UFO STREET 2021* (règlement officiel UFOLEP) ; *Cahier des charges Sport Société UFOSTREET 2026-2027* (seuls les éléments touchant au tournoi sont repris ; l'accompagnement national des comités — financements, kits, dotations, partenariats, autodiagnostic — est hors périmètre **[Décidé]**)
+- À venir (fournis plus tard par le porteur) : charte graphique UFOSTREET (couleurs, logos, polices)
 
 Légende : **[Décidé]** = choix du porteur du projet. **[Proposition]** = choix de conception fait pour lui, modifiable.
 
@@ -109,9 +109,15 @@ Entités principales (noms indicatifs) :
 - **Utilisateur**, **Attribution de rôle** (utilisateur, rôle, périmètre).
 - **Demande d'accès** — statut (en attente / validée / refusée), traçabilité.
 - **Tournoi** — comité, dispositif, nom, type d'événement (RDV UFOSTREET, finale départementale/régionale, autre), date(s), lieu, statut (brouillon → inscriptions ouvertes → inscriptions closes → en cours → terminé → archivé), visibilité, lien public (slug + QR).
-- **Catégorie** — un tournoi peut comporter plusieurs catégories (âge/mixité), chacune avec ses équipes et son classement ; le livret parle de « chaque catégorie engagée » **[Proposition]**. Les catégories **peuvent partager les mêmes ateliers et créneaux** : le générateur planifie alors toutes les catégories ensemble (un atelier = une rencontre par créneau, toutes catégories confondues). Deux équipes de catégories différentes ne se rencontrent jamais.
+- **Saison** — saison sportive (ex. 2026-2027, septembre → août). Elle porte les années de naissance de chaque catégorie, mises à jour chaque saison par l'architecte.
+- **Catégorie** — un tournoi peut comporter plusieurs catégories, chacune avec ses équipes et son classement. Catégories officielles UFOSTREET 2026-2027 (cahier des charges) **[Décidé]** :
+  - 11-14 ans « possiblement mixte » (nés 2013-2016) ;
+  - 15-17 ans « possiblement mixte » (nés 2010-2012) ;
+  - 11-14 ans féminin (nées 2013-2016) ;
+  - 15-17 ans féminin (nées 2010-2012).
+  Le chargé de tournoi coche celles qu'il organise ; il peut créer des catégories libres pour d'autres formats. À l'inscription, l'outil **contrôle l'année de naissance** de chaque joueur·se par rapport à la catégorie et, pour une catégorie féminine, le genre (qui devient alors obligatoire) ; un écart produit un avertissement que le chargé peut lever (dérogation tracée) **[Proposition]**. Les catégories **peuvent partager les mêmes ateliers et créneaux** : le générateur planifie alors toutes les catégories ensemble (un atelier = une rencontre par créneau, toutes catégories confondues). Deux équipes de catégories différentes ne se rencontrent jamais.
 - **Équipe** — nom, catégorie, structure d'origine, quartier (QPV/ZRR), référent·e adulte, joueur·ses, statut (pré-inscrite, confirmée, présente, forfait), points de bonus reportés.
-- **Joueur·se** **[Décidé]** — nom, prénom, date de naissance, adresse postale (numéro, voie, code postal, ville), genre (optionnel **[Proposition]**), autorisation parentale (oui/non). Saisie d'adresse **avec suggestions au fil de la frappe** via l'API Adresse de l'État (Base Adresse Nationale, gratuite, sans clé) ; saisie libre toujours possible si l'adresse n'est pas trouvée. Ces données ne sont visibles que du chargé de tournoi (et de l'architecte) — jamais du staff par défaut, jamais du public. Seuls le prénom et l'initiale du nom peuvent apparaître dans l'outil côté staff (ex. pointage) **[Proposition]**.
+- **Joueur·se** **[Décidé]** — nom, prénom, date de naissance, adresse postale (numéro, voie, code postal, ville), genre (optionnel **[Proposition]**, obligatoire en catégorie féminine), autorisation parentale (oui/non), **autorisation de droit à l'image** (oui/non — le cahier des charges demande d'être en règle ; les équipes sans autorisation sont signalées au staff photo/vidéo) **[Proposition]**, **affiliation UFOLEP** : licence (n°), UFOPASS, ou aucune (le cahier des charges compte les participant·es licencié·es/UFOPASS) **[Proposition]**. Saisie d'adresse **avec suggestions au fil de la frappe** via l'API Adresse de l'État (Base Adresse Nationale, gratuite, sans clé) ; saisie libre toujours possible si l'adresse n'est pas trouvée. Ces données ne sont visibles que du chargé de tournoi (et de l'architecte) — jamais du staff par défaut, jamais du public. Seuls le prénom et l'initiale du nom peuvent apparaître dans l'outil côté staff (ex. pointage) **[Proposition]**.
 - **Famille d'activité** — les 5 familles UFOSTREET : Classique, Sport‑Citoyenneté, Cultures Urbaines, Freestyle Imposé, Rupture (+ 11 Story Insta traité comme défi parallèle).
 - **Activité / Défi** — appartient à une famille ; catalogue officiel (géré par l'architecte) + activités personnalisées créées par un comité **[Décidé]** (réutilisables dans ses tournois suivants).
 - **Atelier (station)** — instance physique d'un défi dans un tournoi : nom, défi, emplacement sur le plan, animateur·rices affecté·es.
@@ -187,6 +193,8 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
   Entrées : équipes, ateliers, heure de début, durée d'un créneau, temps de changement de station, insertion des ruptures. Le nombre de créneaux est **calculé** (assez pour que chaque équipe passe sur chaque défi), l'heure de fin en découle ; si elle dépasse une heure de fin souhaitée, l'outil l'indique et propose : réduire la durée des créneaux (plancher 8 min), retirer des défis, ou accepter un passage partiel (signalé) **[Proposition]**.
   Nombre d'équipes impair → une équipe au repos par créneau ou rencontre à trois sur un défi compatible, au choix du chargé.
 - Les phases rupture et 11 Story s'insèrent dans le déroulé (horaires).
+- **Temps forts non compétitifs** dans le déroulé : shows (Street Workout, DJ, danse hip-hop, freestyle foot/basket, rap, double dutch), inauguration / temps protocolaire, pauses. Ils figurent au planning, sur l'écran géant (« À suivre ») et sur les téléphones, sans points **[Proposition, d'après le cahier des charges]**.
+- **Modèles de rotation prêts à l'emploi** : le cahier des charges mentionne des modèles fédéraux ; le générateur doit au minimum produire des rotations équivalentes, et les modèles fournis par le porteur serviront de cas de test.
 - **Ajustement manuel** du planning après génération (glisser-déposer, échange d'équipes), avec détection de conflits.
 - **Plan du site** : import d'une image, placement des ateliers.
 - **Feuille de route par équipe** : page publique (sans compte) listant, créneau par créneau, l'heure, l'atelier (avec position sur le plan) et l'adversaire ; « prochaine station » mise en avant ; QR code par équipe imprimable.
@@ -222,18 +230,20 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - Saisie période par période, score cumulé en direct sur l'écran géant.
 - Le choix peut être modifié jusqu'au lancement de la phase finale ; une phase finale peut aussi être ajoutée le jour J.
 - Bonus de points qualificatifs (0/2/4) importés ou saisis par équipe pour les finales départementales.
+- Rappel du cahier des charges : le classement général (somme de tous les défis) est établi **avant** les demi-finales/finale.
 
 ### Module 6 — Après-tournoi
 - Page de résultats publique permanente : podium, classement final, tous les scores.
 - Statistiques **[Décidé : le plus complet possible ; liste ci-dessous = Proposition]**, affichables en direct pendant le tournoi et figées à la fin :
   - **Sportives — équipes** : points, rang et **évolution du rang rotation après rotation** (graphique), V/N/D, points par famille de défi, meilleure attaque / défense (buts, paniers), plus large victoire, série de victoires, taux de réussite en coopération, résultats rupture et 11 Story, parcours en phase finale.
   - **Sportives — défis/ateliers** : nombre de rencontres, score moyen, part de nuls, taux de réussite des défis coopération, défi le plus disputé (écarts les plus faibles).
-  - **Participation** : équipes et joueur·ses inscrits, **pré-inscrits vs présents (taux de présence)**, inscrits en amont vs sur place, forfaits, **répartition par âge** (tranches et moyenne, depuis la date de naissance), filles/garçons et **part de mixité des équipes**, structures d'origine, **origine géographique** (communes, codes postaux, part en QPV/ZRR — croisement adresse / quartiers prioritaires si la base officielle est disponible), première participation vs équipes déjà venues.
+  - **Participation** : équipes et joueur·ses inscrits, **pré-inscrits vs présents (taux de présence)**, inscrits en amont vs sur place, forfaits, **répartition par âge** (tranches et moyenne, depuis la date de naissance), filles/garçons et **part de mixité des équipes**, structures d'origine, **origine géographique** (communes, codes postaux, part en QPV/ZRR — croisement adresse / quartiers prioritaires si la base officielle est disponible), première participation vs équipes déjà venues, **nombre de licencié·es UFOLEP et de UFOPASS** (avec repère du seuil de 250 participant·es cité au cahier des charges), autorisations droit à l'image.
   - **Organisation** : durée prévue vs réelle, retard cumulé, nombre de corrections de score, nombre de membres du staff, rencontres saisies par atelier.
   - **Audience** : nombre de consultations de la page publique et pic de connexions simultanées (compteur interne, sans traceur publicitaire).
   - **Saison / comité / national** : tournois, équipes, joueur·ses cumulés, fidélisation d'un RDV à l'autre, comparaison entre événements, carte des participants.
   - Toutes les statistiques personnelles sont **agrégées** ; aucune donnée nominative dans les statistiques publiques.
 - Exports : CSV/Excel des résultats et des participants, PDF du palmarès.
+- **Qualification nationale** : le cahier des charges autorise **une équipe qualifiée par tournoi et par catégorie** pour la finale nationale. L'outil propose l'équipe classée 1re de chaque catégorie, le chargé confirme (ou désigne une autre équipe en cas de désistement, motif tracé) ; export de la liste des qualifiées avec leur effectif (repère : 8 jeunes + 1 accompagnateur·rice pris en charge au national).
 - Archivage : le tournoi passe en lecture seule ; données personnelles des mineurs purgées ou anonymisées après une durée paramétrable (par défaut 12 mois) **[Proposition]**.
 - Tableau de bord comité / architecte : nombre de tournois, d'équipes, de participants, sur une saison.
 
