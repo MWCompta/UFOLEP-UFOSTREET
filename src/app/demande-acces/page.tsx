@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { accessRequestErrorMessage, GENERIC_ERROR } from "@/lib/access-requests/errors";
 import { getSessionUser } from "@/lib/auth/session";
@@ -25,7 +26,11 @@ const boxClass = "rounded border border-primary bg-surface p-3 text-sm";
 
 function Alert({ erreur }: { erreur?: string }) {
   if (!erreur) return null;
-  const message = ERREURS_INSCRIPTION[erreur] ?? (erreur === "inconnue" ? GENERIC_ERROR : accessRequestErrorMessage(erreur));
+  const message = Object.hasOwn(ERREURS_INSCRIPTION, erreur)
+    ? ERREURS_INSCRIPTION[erreur]
+    : erreur === "inconnue"
+      ? GENERIC_ERROR
+      : accessRequestErrorMessage(erreur);
   return (
     <p role="alert" className={boxClass}>
       {message}
@@ -66,7 +71,9 @@ function SignUpForm() {
         Créer mon compte
       </button>
       <p className="text-sm">
-        Déjà un compte ? <a href="/connexion" className="text-primary underline">Se connecter</a>
+        Déjà un compte ? <Link href="/connexion" className="text-primary underline">
+          Se connecter
+        </Link>
       </p>
     </form>
   );

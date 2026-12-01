@@ -50,14 +50,19 @@ async function notifyArchitects(args: {
   const origin = appBaseUrl(process.env);
   if (!origin) throw new Error("APP_URL est manquant");
   const admin = createAdminSupabase();
-  const [{ data: committee }, { data: architects }] = await Promise.all([
+  const [{ data: committee, error: committeeError }, { data: architects, error: architectsError }] = await Promise.all([
     admin.from("committees").select("name").eq("id", args.committeeId).maybeSingle(),
     admin.from("role_assignments").select("profiles(email)").eq("role", "architect"),
   ]);
+  if (committeeError) throw committeeError;
+  if (architectsError) throw architectsError;
   const to = (architects ?? [])
     .map((r) => (r.profiles as unknown as { email: string | null } | null)?.email)
     .filter((e): e is string => !!e);
-  if (to.length === 0) return;
+  if (to.length === 0) {
+    console.warn("Aucun architecte destinataire pour la notification de demande d'accès");
+    return;
+  }
   const mail = newAccessRequestEmail({
     requesterName: args.requesterName,
     requesterEmail: args.requesterEmail,
