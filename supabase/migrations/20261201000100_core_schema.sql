@@ -38,7 +38,7 @@ create table public.role_assignments (
   role public.app_role not null,
   committee_id uuid references public.committees,
   tournament_id uuid, -- clé étrangère ajoutée au module 2
-  granted_by uuid references public.profiles,
+  granted_by uuid references public.profiles on delete set null,
   created_at timestamptz default now(),
   constraint role_assignments_scope_unique
     unique nulls not distinct (user_id, role, committee_id, tournament_id),
@@ -97,3 +97,5 @@ $$;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;

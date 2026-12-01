@@ -97,6 +97,7 @@ revoke insert, update, delete on
 
 -- Écritures uniquement via fonctions security definer (RPC de la tâche 5).
 revoke insert, update, delete on public.role_assignments, public.audit_log from authenticated;
+revoke all on sequence public.audit_log_id_seq from anon, authenticated;
 
 -- Profils : créés par trigger, jamais supprimés directement ; seuls
 -- prénom et nom sont modifiables.
@@ -120,17 +121,17 @@ alter table public.audit_log enable row level security;
 -- programs
 create policy programs_select on public.programs
   for select to anon, authenticated
-  using (is_active or public.is_architect());
+  using (is_active or (select public.is_architect()));
 create policy programs_insert on public.programs
   for insert to authenticated
-  with check (public.is_architect());
+  with check ((select public.is_architect()));
 create policy programs_update on public.programs
   for update to authenticated
-  using (public.is_architect())
-  with check (public.is_architect());
+  using ((select public.is_architect()))
+  with check ((select public.is_architect()));
 create policy programs_delete on public.programs
   for delete to authenticated
-  using (public.is_architect());
+  using ((select public.is_architect()));
 
 -- committees
 create policy committees_select on public.committees
@@ -138,32 +139,32 @@ create policy committees_select on public.committees
   using (true);
 create policy committees_insert on public.committees
   for insert to authenticated
-  with check (public.is_architect());
+  with check ((select public.is_architect()));
 create policy committees_update on public.committees
   for update to authenticated
-  using (public.is_architect())
-  with check (public.is_architect());
+  using ((select public.is_architect()))
+  with check ((select public.is_architect()));
 create policy committees_delete on public.committees
   for delete to authenticated
-  using (public.is_architect());
+  using ((select public.is_architect()));
 
 -- profiles (aucune politique pour anon : 0 ligne)
 create policy profiles_select on public.profiles
   for select to authenticated
   using (
-    id = auth.uid()
-    or public.is_architect()
+    id = (select auth.uid())
+    or (select public.is_architect())
     or public.can_view_profile(id)
   );
 create policy profiles_update_own on public.profiles
   for update to authenticated
-  using (id = auth.uid())
-  with check (id = auth.uid());
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
 
 -- role_assignments : lecture seule ; aucune écriture directe.
 create policy role_assignments_select on public.role_assignments
   for select to authenticated
-  using (user_id = auth.uid() or public.is_architect());
+  using (user_id = (select auth.uid()) or (select public.is_architect()));
 
 -- platform_settings
 create policy platform_settings_select on public.platform_settings
@@ -171,19 +172,19 @@ create policy platform_settings_select on public.platform_settings
   using (true);
 create policy platform_settings_update on public.platform_settings
   for update to authenticated
-  using (public.is_architect())
-  with check (public.is_architect());
+  using ((select public.is_architect()))
+  with check ((select public.is_architect()));
 
 -- audit_log : lecture architecte ; aucune écriture directe.
 create policy audit_log_select on public.audit_log
   for select to authenticated
-  using (public.is_architect());
+  using ((select public.is_architect()));
 
 -- ---------------------------------------------------------------------------
 -- Journalisation
 -- ---------------------------------------------------------------------------
 
-create function public.audit_program_updated() returns trigger
+create function public.audit_program_change() returns trigger
 language plpgsql
 security definer
 set search_path = ''
@@ -192,10 +193,18 @@ begin
   insert into public.audit_log (actor_id, action, entity, entity_id, details)
   values (
     auth.uid(),
-    'program.updated',
+    case tg_op
+      when 'INSERT' then 'program.created'
+      when 'UPDATE' then 'program.updated'
+      else 'program.deleted'
+    end,
     'program',
-    new.id::text,
-    jsonb_build_object('old_theme', old.theme, 'new_theme', new.theme)
+    coalesce(new.id, old.id)::text,
+    case tg_op
+      when 'INSERT' then jsonb_build_object('new', to_jsonb(new))
+      when 'UPDATE' then jsonb_build_object('old_theme', old.theme, 'new_theme', new.theme)
+      else jsonb_build_object('old', to_jsonb(old))
+    end
   );
   return null;
 end;
@@ -219,12 +228,12 @@ begin
 end;
 $$;
 
-revoke all on function public.audit_program_updated() from public, anon, authenticated, service_role;
+revoke all on function public.audit_program_change() from public, anon, authenticated, service_role;
 revoke all on function public.audit_settings_updated() from public, anon, authenticated, service_role;
 
-create trigger programs_audit_update
-  after update on public.programs
-  for each row execute function public.audit_program_updated();
+create trigger programs_audit
+  after insert or update or delete on public.programs
+  for each row execute function public.audit_program_change();
 
 create trigger platform_settings_audit_update
   after update on public.platform_settings

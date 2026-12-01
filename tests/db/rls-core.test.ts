@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { asUser, createUser, db, expectDenied } from "./harness";
+import { asServiceRole, asUser, createUser, db, expectDenied } from "./harness";
 
 type Fixtures = {
   architect: string;
@@ -352,5 +352,64 @@ describe("RLS cœur — contrôles globaux", () => {
     expect(rows[0].entity).toBe("program");
     expect(rows[0].details.old_theme.colors.accent).toBe("#2563EB");
     expect(rows[0].details.new_theme.colors.accent).toBe("#FF0000");
+  });
+  it("l'architecte crée puis supprime un dispositif → audit program.created / program.deleted", async () => {
+    const rows = await asUser(f.architect, async (q) => {
+      const [{ id }] = await q<{ id: string }>(
+        `insert into programs (slug, name, theme) values ('rls-audit', 'Audit', '{}') returning id`,
+      );
+      await q("delete from programs where id = $1", [id]);
+      return q<{ action: string; actor_id: string; entity_id: string }>(
+        `select action, actor_id, entity_id from audit_log
+         where action in ('program.created', 'program.deleted') and entity_id = $1
+         order by id`,
+        [id],
+      );
+    });
+    expect(rows.map((r) => r.action)).toEqual(["program.created", "program.deleted"]);
+    expect(rows.every((r) => r.actor_id === f.architect)).toBe(true);
+  });
+
+  it("aucune table publique n'accorde TRUNCATE, REFERENCES ou TRIGGER à anon/authenticated", async () => {
+    const rows = await db.query(
+      `select c.relname, r.rolname, p.priv
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       cross join (values ('anon'), ('authenticated')) r(rolname)
+       cross join (values ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
+       where n.nspname = 'public' and c.relkind in ('r', 'p')
+         and has_table_privilege(r.rolname, c.oid, p.priv)`,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("anon/authenticated n'ont pas d'usage sur la séquence du journal", async () => {
+    const rows = await db.query<{ anon: boolean; auth: boolean }>(
+      `select has_sequence_privilege('anon', pg_get_serial_sequence('public.audit_log', 'id'), 'USAGE') anon,
+              has_sequence_privilege('authenticated', pg_get_serial_sequence('public.audit_log', 'id'), 'USAGE') auth`,
+    );
+    expect(rows).toEqual([{ anon: false, auth: false }]);
+  });
+
+  it("handle_new_user n'est exécutable ni par anon ni par authenticated", async () => {
+    const rows = await db.query<{ anon: boolean; auth: boolean }>(
+      `select has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE') anon,
+              has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE') auth`,
+    );
+    expect(rows).toEqual([{ anon: false, auth: false }]);
+  });
+
+  it("service_role (BYPASSRLS) lit le journal et modifie les paramètres", async () => {
+    const res = await asServiceRole(async (q) => {
+      await q("select id from audit_log limit 1");
+      const n = await q<{ n: string }>("select count(*) n from audit_log");
+      const updated = await q<{ public_refresh_seconds: number }>(
+        "update platform_settings set public_refresh_seconds = 20 returning public_refresh_seconds",
+      );
+      return { n: Number(n[0].n), updated };
+    });
+    const total = await db.query<{ n: string }>("select count(*) n from audit_log");
+    expect(res.n).toBe(Number(total[0].n));
+    expect(res.updated).toEqual([{ public_refresh_seconds: 20 }]);
   });
 });
