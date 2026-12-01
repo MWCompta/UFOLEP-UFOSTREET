@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run tests/unit",
-    "test:db": "bash scripts/db-test.sh && vitest run tests/db",
+    "test:db": "bash scripts/db-test.sh && vitest run tests/db --no-file-parallelism",
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
