@@ -56,7 +56,7 @@ Les comités, dispositifs et le catalogue de départ sont dans `supabase/seed.sq
 
 Deux familles de variables :
 
-- **À la construction du site (build)** : `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont intégrées au code au moment de `pnpm deploy`. Placez-les dans un fichier `.env.local` à la racine (ce fichier n'est jamais envoyé sur Git) :
+- **À la construction du site (build)** : `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont intégrées au code au moment de `pnpm run deploy`. Placez-les dans un fichier `.env.local` à la racine (ce fichier n'est jamais envoyé sur Git) :
 
   ```
   NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
@@ -70,11 +70,11 @@ Deux familles de variables :
 1. Premier déploiement (crée le site chez Cloudflare) :
 
    ```bash
-   pnpm deploy
+   pnpm run deploy
    ```
 
    À la fin, Cloudflare affiche l'adresse du site, par ex. `https://ufolep-tournois.<votre-compte>.workers.dev`. C'est votre `<APP_URL>` (sans `/` final).
-2. Enregistrez les secrets (chaque commande demande la valeur, qui ne s'affiche pas) :
+2. Tant que les secrets ci-dessous (APP_URL, clé service, Resend) ne sont pas enregistrés, le site n'est pas utilisable (demandes d'accès et e-mails échouent). Enregistrez-les (chaque commande demande la valeur, qui ne s'affiche pas), puis relancez `pnpm run deploy` si le site ne les prend pas en compte :
 
    ```bash
    pnpm exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY
@@ -86,20 +86,21 @@ Deux familles de variables :
 3. Dans Supabase, **Authentication > URL Configuration** :
    - **Site URL** : `<APP_URL>` ;
    - **Redirect URLs** : ajoutez exactement `<APP_URL>/auth/callback`. Pas de joker (`*`).
-4. Pour les déploiements suivants (après toute modification), un simple `pnpm deploy` suffit. Les secrets sont conservés.
+4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
 
-Pour tester en local avant de publier : `pnpm preview` (simule l'environnement Cloudflare sur votre ordinateur ; les variables d'exécution se lisent alors dans un fichier `.dev.vars`, lui aussi à ne jamais committer).
+Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
 
 ## 7. Nommer le premier architecte (vous)
 
 1. Ouvrez `<APP_URL>/connexion` et créez votre compte avec votre e-mail (confirmez par le lien reçu).
-2. Dans le terminal, avec dans l'environnement `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` (par exemple via `.env.local`) :
+2. Ajoutez temporairement `NEXT_PUBLIC_SUPABASE_URL` (déjà présent) et `SUPABASE_SERVICE_ROLE_KEY=<clé service_role>` dans `.env.local`, puis lancez dans le terminal :
 
    ```bash
    pnpm bootstrap:architect <votre-email>
    ```
 
-3. Reconnectez-vous : l'espace d'administration est accessible.
+3. **Supprimez ensuite la ligne `SUPABASE_SERVICE_ROLE_KEY` de `.env.local`** (ne la committez jamais).
+4. Reconnectez-vous : l'espace d'administration est accessible.
 
 ## 8. Essai complet d'une demande d'accès
 
