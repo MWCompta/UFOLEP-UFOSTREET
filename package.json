@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "bootstrap:architect": "tsx scripts/bootstrap-architect.ts",
     "test:unit": "vitest run tests/unit",
     "test:db": "bash scripts/db-test.sh && vitest run tests/db --no-file-parallelism",
     "test:e2e": "playwright test --trace off"
@@ -25,6 +26,7 @@
     "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
