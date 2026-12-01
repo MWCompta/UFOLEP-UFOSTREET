@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ThemeEditor } from "@/components/admin/ThemeEditor";
 import { Flash } from "@/components/ui/Flash";
 import { resolveTheme } from "@/domain/theme/tokens";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { saveTheme, uploadLogo } from "../actions";
 
@@ -14,6 +15,7 @@ export default async function DispositifPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { id } = await params;
   const { erreur, ok } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();

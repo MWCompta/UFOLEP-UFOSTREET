@@ -20,9 +20,7 @@ export async function grantRole(formData: FormData) {
     committeeId: committee === "" ? null : committee,
   });
   if (!parsed.success) redirect(back("erreur=INVALID_FORM"));
-  const { userId, role } = parsed.data;
-  const committeeId = role === "architect" ? null : parsed.data.committeeId;
-  if (role === "tournament_manager" && committeeId === null) redirect(back("erreur=INVALID_FORM"));
+  const { userId, role, committeeId } = parsed.data;
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("grant_role", {

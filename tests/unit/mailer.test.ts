@@ -35,7 +35,7 @@ describe("ConsoleMailer", () => {
     await new ConsoleMailer().send(msg);
     const out = String(info.mock.calls[0][0]);
     expect(out).toContain("Sujet");
-    expect(out).toContain("2");
+    expect(out).toContain("2 destinataire");
     expect(out).not.toContain("example.org");
     expect(out).not.toContain("Corps secret");
   });

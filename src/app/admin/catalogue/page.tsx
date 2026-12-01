@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { Flash } from "@/components/ui/Flash";
 import { UFOSTREET_DEFAULT_RULES, scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createActivity, setActivityArchived, updateActivity } from "./actions";
 
@@ -80,6 +81,7 @@ export default async function CataloguePage({
 }: {
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { erreur, ok } = await searchParams;
   const supabase = await createServerSupabase();
   const [{ data: families }, { data: programs }, { data: activities }] = await Promise.all([

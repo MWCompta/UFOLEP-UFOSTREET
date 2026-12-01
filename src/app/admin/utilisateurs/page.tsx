@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { Flash } from "@/components/ui/Flash";
+import { cleanSearch } from "@/lib/admin/search";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { grantRole, revokeRole } from "./actions";
 
@@ -19,16 +21,12 @@ const ROLES: Record<string, string> = {
   staff: "Animateur·rice",
 };
 
-/** Retire les caractères qui ont un sens dans un filtre PostgREST ou un motif LIKE. */
-function cleanSearch(q: string): string {
-  return q.replace(/[,()%_*\\"'.:]/g, " ").trim().slice(0, 80);
-}
-
 export default async function UtilisateursPage({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string; erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { q = "", erreur, ok } = await searchParams;
   const search = cleanSearch(q);
   const supabase = await createServerSupabase();

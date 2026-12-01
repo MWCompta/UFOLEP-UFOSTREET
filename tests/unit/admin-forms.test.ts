@@ -4,6 +4,7 @@ import { adminErrorMessage } from "@/lib/admin/errors";
 import {
   activityFormSchema,
   committeeFormSchema,
+  roleGrantSchema,
   ruleFromFields,
   settingsFormSchema,
 } from "@/lib/admin/forms";
@@ -112,5 +113,43 @@ describe("logoExtension", () => {
     expect(logoExtension({ type: "toString", size: 10 })).toBeNull();
     expect(logoExtension({ type: "image/png", size: 0 })).toBeNull();
     expect(logoExtension({ type: "image/png", size: 1024 * 1024 + 1 })).toBeNull();
+  });
+});
+
+describe("roleGrantSchema", () => {
+  const user = "0b5f1c7e-8f6e-4f0a-9d3a-1d2f3a4b5c6d";
+  const committee = "1c6a2d8f-9a7f-4a1b-8e4b-2e3a4b5c6d7e";
+  it("architecte : le comité est forcé à null", () => {
+    expect(roleGrantSchema.parse({ userId: user, role: "architect", committeeId: committee }).committeeId).toBeNull();
+  });
+  it("chargé·e de tournoi : comité obligatoire (uuid)", () => {
+    expect(roleGrantSchema.parse({ userId: user, role: "tournament_manager", committeeId: committee }).committeeId).toBe(
+      committee,
+    );
+    expect(() => roleGrantSchema.parse({ userId: user, role: "tournament_manager", committeeId: null })).toThrow();
+    expect(() => roleGrantSchema.parse({ userId: user, role: "tournament_manager", committeeId: "x" })).toThrow();
+  });
+  it("refuse les autres rôles", () => {
+    expect(() => roleGrantSchema.parse({ userId: user, role: "staff", committeeId: null })).toThrow();
+    expect(() => roleGrantSchema.parse({ userId: user, role: "committee_manager", committeeId: committee })).toThrow();
+  });
+});
+
+describe("hasImageSignature", () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const webp = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50]);
+  it("reconnaît png, jpeg et webp", async () => {
+    const { hasImageSignature } = await import("@/lib/admin/logo");
+    expect(hasImageSignature(png, "image/png")).toBe(true);
+    expect(hasImageSignature(jpg, "image/jpeg")).toBe(true);
+    expect(hasImageSignature(webp, "image/webp")).toBe(true);
+  });
+  it("refuse un type qui ne correspond pas aux octets", async () => {
+    const { hasImageSignature } = await import("@/lib/admin/logo");
+    expect(hasImageSignature(png, "image/jpeg")).toBe(false);
+    expect(hasImageSignature(jpg, "image/webp")).toBe(false);
+    expect(hasImageSignature(new TextEncoder().encode("<svg xmlns=..."), "image/png")).toBe(false);
+    expect(hasImageSignature(png, "toString")).toBe(false);
   });
 });

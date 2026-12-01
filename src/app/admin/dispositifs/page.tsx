@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Flash } from "@/components/ui/Flash";
 import { Cell, Table } from "@/components/ui/Table";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export default async function DispositifsPage({
@@ -8,6 +9,7 @@ export default async function DispositifsPage({
 }: {
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { erreur, ok } = await searchParams;
   const supabase = await createServerSupabase();
   const { data } = await supabase.from("programs").select("id, slug, name, is_active").order("name");

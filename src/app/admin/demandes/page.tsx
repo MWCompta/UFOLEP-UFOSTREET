@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { Flash } from "@/components/ui/Flash";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { approveRequest, rejectRequest } from "./actions";
 
@@ -25,6 +26,7 @@ export default async function DemandesPage({
 }: {
   searchParams: Promise<{ onglet?: string; erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { onglet, erreur, ok } = await searchParams;
   const treated = onglet === "traitees";
   const supabase = await createServerSupabase();

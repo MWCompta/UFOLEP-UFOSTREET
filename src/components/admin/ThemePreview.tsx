@@ -20,7 +20,7 @@ export function ThemePreview({ theme, logoUrl }: { theme: ThemeTokens; logoUrl: 
       </header>
       <div className="flex flex-col gap-3 p-4">
         <p>Texte courant du dispositif. <span className="text-muted">Texte secondaire.</span></p>
-        <button type="button" className="self-start rounded bg-accent px-4 py-2 font-semibold text-on-primary">
+        <button type="button" className="self-start rounded bg-primary px-4 py-2 font-semibold text-on-primary">
           Bouton d&apos;exemple
         </button>
         <div className="rounded bg-surface p-3">

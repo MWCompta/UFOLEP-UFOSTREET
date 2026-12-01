@@ -54,7 +54,6 @@ export function ThemeEditor({
       <div className="flex flex-col gap-6">
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="programId" value={programId} />
-          <input type="hidden" name="logoPath" value={initial.logoPath ?? ""} />
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 font-heading text-xl">Couleurs</legend>
             {COLOR_FIELDS.map(({ key, label }) => (

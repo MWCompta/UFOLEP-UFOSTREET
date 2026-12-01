@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { Flash } from "@/components/ui/Flash";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { saveSettings } from "./actions";
 
@@ -9,6 +10,7 @@ export default async function ParametresPage({
 }: {
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { erreur, ok } = await searchParams;
   const supabase = await createServerSupabase();
   const { data } = await supabase

@@ -28,11 +28,19 @@ export const activityFormSchema = z.object({
   rule: scoringRuleSchema,
 });
 
-export const roleGrantSchema = z.object({
-  userId: z.string().uuid(),
-  role: z.enum(["architect", "tournament_manager"]),
-  committeeId: z.string().uuid().nullable(),
-});
+/** Attribution de rôle : architecte => comité forcé à null ; chargé·e de tournoi => comité obligatoire. */
+export const roleGrantSchema = z
+  .object({
+    userId: z.string().uuid(),
+    role: z.enum(["architect", "tournament_manager"]),
+    committeeId: z.string().uuid().nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.role === "tournament_manager" && v.committeeId === null) {
+      ctx.addIssue({ code: "custom", path: ["committeeId"], message: "Comité obligatoire" });
+    }
+  })
+  .transform((v) => (v.role === "architect" ? { ...v, committeeId: null } : v));
 
 const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
 

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { Flash } from "@/components/ui/Flash";
+import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createCommittee, updateCommittee } from "./actions";
 
@@ -41,6 +42,7 @@ export default async function ComitesPage({
 }: {
   searchParams: Promise<{ q?: string; erreur?: string; ok?: string }>;
 }) {
+  await requireArchitect();
   const { q = "", erreur, ok } = await searchParams;
   const supabase = await createServerSupabase();
   const { data } = await supabase.from("committees").select("id, code, name, department, region, is_active");
