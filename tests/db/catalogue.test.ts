@@ -97,6 +97,25 @@ describe("RLS catalogue", () => {
     );
   });
 
+  it("le chargé 54 ne change pas l'auteur d'une activité, l'architecte le peut", async () => {
+    await db.query(...insertActivity("Auteur fixe", c54));
+    await db.query("update activities set created_by = $1 where name = 'Auteur fixe'", [manager54]);
+    await expectDenied(
+      asUser(manager54, (q) => q("update activities set created_by = $1 where name = 'Auteur fixe'", [noRole])),
+    );
+    await expectDenied(
+      asUser(manager54, (q) => q("update activities set created_by = null where name = 'Auteur fixe'")),
+    );
+    const own = await asUser(manager54, (q) =>
+      q("update activities set description = 'ok' where name = 'Auteur fixe' returning id"),
+    );
+    expect(own).toHaveLength(1);
+    const byArchitect = await asUser(architect, (q) =>
+      q("update activities set created_by = $1 where name = 'Auteur fixe' returning id", [noRole]),
+    );
+    expect(byArchitect).toHaveLength(1);
+  });
+
   it("le chargé 54 ne modifie pas une activité officielle", async () => {
     const rows = await asUser(manager54, (q) =>
       q("update activities set description = 'x' where name = 'Panna' and committee_id is null returning id"),

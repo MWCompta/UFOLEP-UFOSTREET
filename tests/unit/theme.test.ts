@@ -41,6 +41,16 @@ describe("validateTheme", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toMatch(/Contraste insuffisant entre le texte et le fond \(4\.4:1, minimum 4\.5:1\)/);
   });
+  it.each([
+    ["primary", "#FFFFFF", { background: "#FFFFFF", surface: "#F3F4F6" }, "la couleur principale et le fond"],
+    ["primary", "#F3F4F6", { background: "#000000", surface: "#F3F4F6", text: "#FFFFFF" }, "la couleur principale et les surfaces"],
+    ["muted", "#FFFFFF", { background: "#FFFFFF" }, "le texte discret et le fond"],
+    ["muted", "#9CA3AF", { background: "#000000", surface: "#F3F4F6", text: "#FFFFFF" }, "le texte discret et les surfaces"],
+  ] as const)("refuse un contraste insuffisant : %s %s", (key, value, extra, label) => {
+    const r = validateTheme(withColors({ ...extra, [key]: value }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toContain(label);
+  });
   it.each(THEME_FONTS)("accepte la police %s", (font) => {
     expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: font, body: font } }).ok).toBe(true);
   });

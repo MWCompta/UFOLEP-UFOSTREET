@@ -52,6 +52,38 @@ Les comités, dispositifs et le catalogue de départ sont dans `supabase/seed.sq
 3. **Domains** : ajoutez et validez votre domaine d'envoi (ajout de quelques lignes DNS chez votre hébergeur de nom de domaine). L'adresse d'expédition (`MAIL_FROM`) doit appartenir à ce domaine, par ex. `UFOLEP Tournois <tournois@votre-domaine.fr>`.
    Sans domaine validé, Resend n'envoie qu'à votre propre adresse : suffisant pour un essai, pas pour la mise en service.
 
+## 5 bis. Brancher Resend sur les e-mails de connexion (Supabase Auth)
+
+Le service d'e-mail intégré à Supabase n'envoie qu'aux membres de votre équipe Supabase : sans cette étape, les visiteurs ne recevront jamais leur lien de connexion. Dans Supabase :
+
+1. **Authentication > Emails > SMTP Settings** : activez **Custom SMTP** et renseignez :
+   - **Host** : `smtp.resend.com`
+   - **Port** : `465`
+   - **Username** : `resend`
+   - **Password** : votre clé API Resend (`RESEND_API_KEY`)
+   - **Sender email / name** : l'adresse de `MAIL_FROM` (par ex. `tournois@votre-domaine.fr`, nom « UFOLEP Tournois »).
+2. **Authentication > Emails > Templates** : remplacez les modèles ci-dessous. Le lien passe par `/auth/confirm` avec un jeton, ce qui fonctionne même si le lien est ouvert sur un autre appareil que celui de la demande.
+
+   **Confirm signup** — objet : `Confirmez votre adresse e-mail`
+
+   ```html
+   <h2>Bienvenue sur la plateforme de tournois UFOLEP</h2>
+   <p>Pour confirmer votre adresse e-mail et activer votre compte, cliquez sur le lien ci-dessous :</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup">Confirmer mon adresse e-mail</a></p>
+   <p>Si vous n'êtes pas à l'origine de cette demande, ignorez simplement ce message.</p>
+   ```
+
+   **Magic Link** — objet : `Votre lien de connexion`
+
+   ```html
+   <h2>Connexion à la plateforme de tournois UFOLEP</h2>
+   <p>Cliquez sur le lien ci-dessous pour vous connecter :</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=magiclink">Me connecter</a></p>
+   <p>Ce lien est à usage unique et expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>
+   ```
+
+3. Vérifiez que **Site URL** (étape 6) est bien `<APP_URL>` : les liens en dépendent.
+
 ## 6. Mettre en ligne (premier déploiement)
 
 Deux familles de variables :

@@ -1,7 +1,7 @@
 -- Seed : dispositif et comités (un par département).
 
 insert into public.programs (slug, name, theme) values
-  ('ufostreet', 'UFOSTREET', '{"colors":{"primary":"#1F2937","onPrimary":"#FFFFFF","secondary":"#374151","onSecondary":"#FFFFFF","accent":"#2563EB","background":"#FFFFFF","surface":"#F3F4F6","text":"#111827","muted":"#6B7280"},"fonts":{"heading":"Inter","body":"Inter"},"logoPath":null}'::jsonb)
+  ('ufostreet', 'UFOSTREET', '{"colors":{"primary":"#1F2937","onPrimary":"#FFFFFF","secondary":"#374151","onSecondary":"#FFFFFF","accent":"#2563EB","background":"#FFFFFF","surface":"#F3F4F6","text":"#111827","muted":"#4B5563"},"fonts":{"heading":"Inter","body":"Inter"},"logoPath":null}'::jsonb)
 on conflict (slug) do nothing;
 
 insert into public.committees (code, name, department, region) values

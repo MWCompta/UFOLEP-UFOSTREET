@@ -78,6 +78,10 @@ const CONTRAST_CHECKS: ReadonlyArray<{
   { fg: "text", bg: "background", label: "le texte et le fond" },
   { fg: "text", bg: "surface", label: "le texte et les surfaces" },
   { fg: "onPrimary", bg: "primary", label: "le texte sur couleur principale et la couleur principale" },
+  { fg: "primary", bg: "background", label: "la couleur principale et le fond" },
+  { fg: "primary", bg: "surface", label: "la couleur principale et les surfaces" },
+  { fg: "muted", bg: "background", label: "le texte discret et le fond" },
+  { fg: "muted", bg: "surface", label: "le texte discret et les surfaces" },
   { fg: "onSecondary", bg: "secondary", label: "le texte sur couleur secondaire et la couleur secondaire" },
 ];
 
@@ -115,7 +119,7 @@ export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
     background: "#FFFFFF",
     surface: "#F3F4F6",
     text: "#111827",
-    muted: "#6B7280",
+    muted: "#4B5563",
   },
   fonts: { heading: "Inter", body: "Inter" },
   logoPath: null,

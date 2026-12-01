@@ -1,11 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { homePathFor } from "@/lib/auth/session-model";
+import { safeNext } from "@/lib/auth/safe-next";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-function safeNext(next: string | null): string | null {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : null;
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);

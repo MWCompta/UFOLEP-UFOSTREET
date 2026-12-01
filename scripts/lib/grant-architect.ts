@@ -14,6 +14,16 @@ export async function grantArchitect(db: SupabaseClient, email: string): Promise
   if (profiles.length > 1) throw new Error(`Plusieurs comptes correspondent à ${email} : abandon.`);
   const userId = profiles[0].id;
 
+  const { data: authData, error: uErr } = await db.auth.admin.getUserById(userId);
+  if (uErr) throw uErr;
+  const authUser = authData.user;
+  if (!authUser || authUser.is_anonymous) {
+    throw new Error(`${email} est un compte anonyme : impossible d'en faire un architecte.`);
+  }
+  if (!authUser.email_confirmed_at) {
+    throw new Error(`L'e-mail ${email} n'est pas confirmé : l'utilisateur doit d'abord confirmer son adresse.`);
+  }
+
   const { data: existing, error: eErr } = await db
     .from("role_assignments")
     .select("id")

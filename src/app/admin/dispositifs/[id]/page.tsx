@@ -5,6 +5,7 @@ import { ThemeEditor } from "@/components/admin/ThemeEditor";
 import { Flash } from "@/components/ui/Flash";
 import { resolveTheme } from "@/domain/theme/tokens";
 import { requireArchitect } from "@/lib/auth/session";
+import { programLogoUrl } from "@/lib/theme/program-theme";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { saveTheme, uploadLogo } from "../actions";
 
@@ -25,9 +26,7 @@ export default async function DispositifPage({
   if (!program) notFound();
 
   const theme = resolveTheme(program.theme);
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const logoUrl =
-    theme.logoPath && base ? `${base}/storage/v1/object/public/program-assets/${theme.logoPath}` : null;
+  const logoUrl = programLogoUrl(theme.logoPath);
 
   return (
     <>

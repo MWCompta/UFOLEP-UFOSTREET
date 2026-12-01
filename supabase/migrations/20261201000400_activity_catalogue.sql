@@ -106,3 +106,26 @@ create policy activities_update on public.activities
 create policy activities_delete on public.activities
   for delete to authenticated
   using ((select public.is_architect()));
+
+-- L'auteur d'une activité ne change pas, sauf par l'architecte (ou un traitement
+-- interne sans utilisateur, par ex. la suppression d'un profil : set null).
+create function public.activities_protect_created_by()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.created_by is distinct from old.created_by
+     and (select auth.uid()) is not null
+     and not (select public.is_architect()) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.activities_protect_created_by() from public, anon, authenticated;
+
+create trigger activities_protect_created_by
+  before update on public.activities
+  for each row execute function public.activities_protect_created_by();
