@@ -47,6 +47,23 @@ type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const _schemaMatchesType: Equal<z.infer<typeof finalsConfigSchema>, FinalsConfig> = true;
 void _schemaMatchesType;
 
+/** Champs du formulaire « phase finale » qui ont un objet pour un format donné (true = activé). */
+export function finalsFieldState(format: FinalsFormat): {
+  qualifiers: boolean;
+  thirdPlace: boolean;
+  placementMatches: boolean;
+  seeding: boolean;
+  tieBreak: boolean;
+} {
+  return {
+    qualifiers: FREE_QUALIFIERS_FORMATS.includes(format),
+    thirdPlace: format === "semis" || format === "quarters",
+    placementMatches: format === "quarters",
+    seeding: format !== "none",
+    tieBreak: format !== "none",
+  };
+}
+
 export const DEFAULT_FINALS: FinalsConfig = {
   format: "semis",
   qualifiers: null,

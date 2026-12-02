@@ -25,3 +25,18 @@ h2,
 h3 {
   font-family: var(--font-heading);
 }
+
+button,
+[role="button"],
+a,
+summary,
+label[for],
+select,
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+
+:disabled {
+  cursor: not-allowed;
+}

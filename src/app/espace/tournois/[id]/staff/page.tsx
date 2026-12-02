@@ -1,14 +1,15 @@
 import { cookies } from "next/headers";
 import { RevealedToken } from "./RevealedToken";
+import { StaffRoleSelect } from "@/components/espace/StaffRoleSelect";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Field, TextInput } from "@/components/ui/Field";
 import { appBaseUrl } from "@/lib/app-url";
 import { qrSvg } from "@/lib/qr";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
-import { REVEAL_COOKIE, STAFF_ROLE_LABELS, STAFF_ROLES, staffAccessUrl, type StaffRole } from "@/lib/tournaments/staff";
+import { REVEAL_COOKIE, STAFF_ROLE_LABELS, staffAccessUrl, type StaffRole } from "@/lib/tournaments/staff";
 import { createStaffAccess, revokeStaffAccess } from "./actions";
 
 type TokenRow = {
@@ -92,15 +93,7 @@ export default async function StaffPage({
           <Field label="Libellé (ex. « Accueil samedi »)">
             <TextInput name="label" required maxLength={80} />
           </Field>
-          <Field label="Rôle">
-            <Select name="role" defaultValue="reception">
-              {STAFF_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {STAFF_ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <StaffRoleSelect />
           {workshops.length > 0 && (
             <fieldset className="flex flex-col gap-1 text-sm">
               <legend>Ateliers concernés (aucun = tous)</legend>

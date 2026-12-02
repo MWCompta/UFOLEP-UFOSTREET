@@ -16,6 +16,12 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   reception: "Accueil / inscriptions sur place",
 };
 
+export const STAFF_ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
+  scorer: "Saisit les résultats des rencontres de ses ateliers.",
+  scorekeeper: "Table de marque : voit toutes les rencontres, corrige les résultats, pilote le chrono et l'écran géant.",
+  reception: "Accueil : pointe les équipes présentes, déclare les forfaits, inscrit des équipes sur place.",
+};
+
 /** Cookie d'affichage unique du jeton en clair (« <id du jeton>.<jeton> »), durée de vie très courte. */
 export const REVEAL_COOKIE = "staff_reveal";
 export const REVEAL_TTL_SECONDS = 120;

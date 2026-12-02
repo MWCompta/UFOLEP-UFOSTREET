@@ -7,7 +7,7 @@ import { UFOSTREET_DEFAULT_RULES, scoringRuleSchema, type ScoringRule } from "@/
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { ruleFromFields } from "@/lib/admin/forms";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { customActivityFormSchema, workshopFormSchema } from "@/lib/tournaments/forms";
+import { applyDurationSchema, customActivityFormSchema, workshopFormSchema } from "@/lib/tournaments/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const str = (formData: FormData, name: string) => String(formData.get(name) ?? "");
@@ -187,5 +187,19 @@ export async function createCustomActivity(formData: FormData) {
     sort_order: await nextSortOrder(tournament.id),
   });
   if (workshopError) failure(tournament.id, workshopError);
+  done(tournament.id, "ok=1");
+}
+
+/** Applique la même durée à tous les ateliers du tournoi. */
+export async function applyDurationToAll(formData: FormData) {
+  const { tournament } = await requireTournamentManager(str(formData, "id"));
+  const parsed = applyDurationSchema.safeParse({ durationMinutes: str(formData, "durationMinutes") });
+  if (!parsed.success) done(tournament.id, "erreur=INVALID_WORKSHOP");
+  const supabase = await createServerSupabase();
+  const { error } = await supabase
+    .from("workshops")
+    .update({ duration_minutes: parsed.data.durationMinutes })
+    .eq("tournament_id", tournament.id);
+  if (error) failure(tournament.id, error);
   done(tournament.id, "ok=1");
 }
