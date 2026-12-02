@@ -198,7 +198,7 @@ describe("access_requests — RLS", () => {
     expect(await asUser(u, (q) => q(sql, [id]))).toHaveLength(1);
     expect(await asUser(other, (q) => q(sql, [id]))).toHaveLength(0);
     expect(await asUser(f.manager54, (q) => q(sql, [id]))).toHaveLength(0);
-    expect(await asUser(null, (q) => q(sql, [id]))).toHaveLength(0);
+    await expectDenied(asUser(null, (q) => q(sql, [id])));
     expect(await asUser(f.architect, (q) => q(sql, [id]))).toHaveLength(1);
   });
 

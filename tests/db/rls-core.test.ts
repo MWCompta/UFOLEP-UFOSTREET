@@ -65,12 +65,10 @@ describe("RLS cœur — anon", () => {
   });
 
   it("ne lit aucun profil, aucun rôle, aucun journal", async () => {
-    const rows = await asUser(null, async (q) => [
-      ...(await q("select id from profiles")),
-      ...(await q("select id from role_assignments")),
-      ...(await q("select id from audit_log")),
-    ]);
-    expect(rows).toHaveLength(0);
+    // anon n'a aucun droit de lecture sur ces tables (refus avant même la RLS).
+    await expectDenied(asUser(null, (q) => q("select id from profiles")));
+    await expectDenied(asUser(null, (q) => q("select id from role_assignments")));
+    await expectDenied(asUser(null, (q) => q("select id from audit_log")));
   });
 
   it("n'écrit nulle part", async () => {

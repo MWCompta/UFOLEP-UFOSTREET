@@ -25,15 +25,12 @@ describe("harness", () => {
     await expect(expectDenied(Promise.resolve(1))).rejects.toThrow();
   });
 
-  it("les privilèges par défaut s'appliquent aux tables créées par postgres", async () => {
+  it("comme Supabase récent : une nouvelle table n'est lisible par personne sans grant explicite", async () => {
     await db.query("create table public.harness_grants (a int)");
     try {
-      await db.query("insert into public.harness_grants values (1)");
       const id = await createUser();
-      const auth = await asUser(id, (q) => q("select * from public.harness_grants"));
-      const anon = await asUser(null, (q) => q("select * from public.harness_grants"));
-      expect(auth).toHaveLength(1);
-      expect(anon).toHaveLength(1);
+      await expectDenied(asUser(id, (q) => q("select * from public.harness_grants")));
+      await expectDenied(asUser(null, (q) => q("select * from public.harness_grants")));
     } finally {
       await db.query("drop table public.harness_grants");
     }

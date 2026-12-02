@@ -34,7 +34,5 @@ end $$;
 
 grant usage on schema public, auth to anon, authenticated, service_role;
 
--- Émule les privilèges par défaut de Supabase pour les objets créés par postgres.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+-- Comme les projets Supabase récents : AUCUN droit par défaut sur les nouvelles tables.
+-- Chaque migration doit accorder explicitement ses droits (voir 20261202000600_explicit_table_grants.sql).
