@@ -21,8 +21,27 @@ describe("droits de table explicites", () => {
       expect(r.svc_sel, `${r.relname} lisible par service_role`).toBe(true);
     }
     const anonReadable = rows.filter((r) => r.anon_sel).map((r) => r.relname);
-    expect(anonReadable).toEqual(["activities", "activity_families", "committees", "platform_settings", "programs"]);
+    expect(anonReadable).toEqual([
+      "activities",
+      "activity_families",
+      "category_templates",
+      "committees",
+      "platform_settings",
+      "programs",
+      "seasons",
+      "tournament_categories",
+      "tournaments",
+      "workshops",
+    ]);
     const authInsert = rows.filter((r) => r.auth_ins).map((r) => r.relname);
-    expect(authInsert).toEqual(["activities", "activity_families", "committees", "programs"]);
+    expect(authInsert).toEqual([
+      "activities",
+      "activity_families",
+      "committees",
+      "programs",
+      "tournament_categories",
+      "tournaments",
+      "workshops",
+    ]);
   });
 });
