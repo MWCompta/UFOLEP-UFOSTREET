@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scoringRuleSchema } from "@/domain/scoring/rules";
 import { EVENT_TYPES } from "@/domain/tournament/settings";
 import { TOURNAMENT_STATUSES } from "@/domain/tournament/status";
 
@@ -44,3 +45,36 @@ export const duplicateFormSchema = z
   .refine(datesOrdered, datesIssue);
 
 export const statusFormSchema = z.enum(TOURNAMENT_STATUSES);
+
+export const workshopFormSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  locationLabel: z.string().trim().max(120),
+  educators: z.string().trim().max(300),
+  durationMinutes: z.coerce.number().int().min(1).max(240),
+  rule: scoringRuleSchema,
+});
+
+const optionalYear = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z.coerce.number().int().min(1900).max(2100).nullable(),
+);
+
+export const GENDER_RULES = ["any", "mixed", "female"] as const;
+
+export const customCategoryFormSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    birthYearMin: optionalYear,
+    birthYearMax: optionalYear,
+    genderRule: z.enum(GENDER_RULES),
+  })
+  .refine((v) => v.birthYearMin === null || v.birthYearMax === null || v.birthYearMin <= v.birthYearMax, {
+    message: "L'année de début ne peut pas dépasser l'année de fin.",
+    path: ["birthYearMax"],
+  });
+
+export const customActivityFormSchema = z.object({
+  familyId: z.string().trim().min(1).max(50),
+  name: z.string().trim().min(1).max(120),
+  durationMinutes: z.coerce.number().int().min(1).max(240),
+});

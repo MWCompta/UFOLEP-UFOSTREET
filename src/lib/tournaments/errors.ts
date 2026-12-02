@@ -14,7 +14,10 @@ const MESSAGES: Record<string, string> = {
   INVALID_SETTINGS: "Réglages du tournoi invalides.",
   // Ateliers, catégories
   ACTIVITY_NOT_AVAILABLE: "Cette activité n'est pas disponible pour ce tournoi.",
+  ACTIVITY_NAME_TAKEN: "Une activité de ce nom existe déjà pour ce comité.",
+  WORKSHOP_NOT_FOUND: "Atelier introuvable pour ce tournoi.",
   INVALID_WORKSHOP: "Atelier invalide.",
+  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes.",
   CATEGORY_NOT_FOUND: "Catégorie introuvable pour ce tournoi.",
   // Inscriptions
   REGISTRATION_CLOSED: "Les inscriptions sont fermées pour ce tournoi.",
