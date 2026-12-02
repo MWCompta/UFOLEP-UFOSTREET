@@ -350,6 +350,7 @@ declare
   v_name text := btrim(p_display_name);
   v_hash text;
   v_tok record;
+  v_changed int;
 begin
   if v_uid is null or coalesce(auth.jwt() ->> 'is_anonymous', '') <> 'true' then
     raise exception 'ANONYMOUS_SESSION_REQUIRED' using errcode = 'P0001';
@@ -376,17 +377,22 @@ begin
 
   insert into public.staff_grants (token_id, user_id, display_name)
   values (v_tok.id, v_uid, v_name)
-  on conflict (token_id, user_id) do update set display_name = excluded.display_name;
+  on conflict (token_id, user_id) do update set display_name = excluded.display_name
+    where public.staff_grants.display_name is distinct from excluded.display_name;
+  get diagnostics v_changed = row_count;
 
-  -- Journal : prénom seulement (jamais le jeton ni son empreinte).
-  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  -- Journal (accès créé ou prénom modifié) : prénom seulement, jamais le jeton
+  -- ni son empreinte.
+  if v_changed > 0 then
+    insert into public.audit_log (actor_id, action, entity, entity_id, details)
   values (
     v_uid,
     'staff_token.redeemed',
     'staff_token',
     v_tok.id::text,
     jsonb_build_object('tournament_id', v_tok.tournament_id, 'display_name', v_name)
-  );
+    );
+  end if;
 
   return jsonb_build_object(
     'tournament_id', v_tok.tournament_id,
@@ -429,8 +435,9 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Inscription sur place : validations de _register_team (communes avec
--- l'inscription en ligne) et capacité ; pas de fenêtre en ligne (ouvert, fermé
--- ou en cours). Statut direct « present », numéro attribué.
+-- l'inscription en ligne) ; ni fenêtre en ligne (ouvert, fermé ou en cours) ni
+-- plafond maxTeams (propre aux inscriptions en ligne). Statut direct « present »,
+-- numéro attribué. Journal : prénom du staff s'il s'agit d'un staff.
 create function public.add_onsite_team(
   p_tournament_id uuid,
   p_idempotency_key uuid,
@@ -444,8 +451,8 @@ as $$
 declare
   v_t public.tournaments;
   v_existing jsonb;
-  v_max_teams int;
-  v_active int;
+  v_result jsonb;
+  v_staff_name text;
 begin
   if not public._can_receive(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -468,19 +475,16 @@ begin
     raise exception 'REGISTRATION_CLOSED' using errcode = 'P0001';
   end if;
 
-  v_max_teams := public._setting_int(
-    case when jsonb_typeof(v_t.settings -> 'registration') = 'object'
-         then v_t.settings -> 'registration' else '{}'::jsonb end,
-    'maxTeams');
-  if v_max_teams is not null then
-    select count(*) into v_active from public.teams tm
-    where tm.tournament_id = v_t.id and tm.status in ('pending', 'confirmed', 'present');
-    if v_active >= v_max_teams then
-      raise exception 'REGISTRATION_FULL' using errcode = 'P0001';
-    end if;
-  end if;
+  v_result := public._register_team(v_t.id, p_idempotency_key, p_team, p_players, 'onsite', 'present');
 
-  return public._register_team(v_t.id, p_idempotency_key, p_team, p_players, 'onsite', 'present');
+  -- Nouvelle équipe (le rejeu est renvoyé plus haut) : prénom du staff au journal.
+  v_staff_name := public._staff_display_name(v_t.id);
+  if v_staff_name is not null then
+    update public.audit_log a
+    set details = a.details || jsonb_build_object('staff_name', v_staff_name)
+    where a.action = 'team.registered' and a.entity_id = v_result ->> 'team_id';
+  end if;
+  return v_result;
 end;
 $$;
 

@@ -202,6 +202,8 @@ beforeAll(async () => {
 describe("jeton staff : création et échange", () => {
   it("le chargé crée un jeton accueil ; un utilisateur anonyme l'échange avec « Samir »", async () => {
     const t = await seedTournament();
+    // Rejouable sans réinitialiser la base : l'empreinte est unique.
+    await db.query("delete from staff_tokens where token_hash = $1", [await hashStaffToken("jeton-test")]);
     const { id } = await createToken(t, { token: "jeton-test" });
 
     const stored = await one<{ token_hash: string; staff_role: string; created_by: string; expires_at: Date }>(
@@ -257,22 +259,28 @@ describe("jeton staff : création et échange", () => {
       // Un second échange met à jour le prénom sans dupliquer l'accès.
       await tx.q(REDEEM, ["jeton-test", "Sami"]);
       expect(await tx.q("select display_name from staff_grants")).toEqual([{ display_name: "Sami" }]);
+      // Même prénom : rien de nouveau au journal.
+      await tx.q(REDEEM, ["jeton-test", "Sami"]);
       await tx.commit();
     } finally {
       await tx.rollback();
     }
 
     const redeemed = await db.query<{ actor_id: string; details: Record<string, unknown> }>(
-      "select actor_id, details from audit_log where action = 'staff_token.redeemed' and entity_id = $1",
+      "select actor_id, details from audit_log where action = 'staff_token.redeemed' and entity_id = $1 order by id",
       [id],
     );
-    expect(redeemed.length).toBeGreaterThanOrEqual(1);
-    expect(redeemed[0].actor_id).toBe(u);
+    // Accès créé, puis prénom modifié ; le troisième échange (identique) n'est pas journalisé.
+    expect(redeemed).toEqual([
+      { actor_id: u, details: { tournament_id: t.id, display_name: "Samir" } },
+      { actor_id: u, details: { tournament_id: t.id, display_name: "Sami" } },
+    ]);
     expect(JSON.stringify(redeemed)).not.toContain("jeton-test");
   });
 
   it("empreinte SQL identique à hashStaffToken, y compris hors ASCII (UTF-8)", async () => {
     const t = await seedTournament();
+    await db.query("delete from staff_tokens where token_hash = $1", [await hashStaffToken("jéton-ü-✓")]);
     await createToken(t, { token: "jéton-ü-✓" });
     const u = await createUser({ anonymous: true });
     const r = await asUser(u, (q) => q<{ r: Context }>(REDEEM, ["jéton-ü-✓", "Samir"]));
@@ -506,10 +514,10 @@ describe("accueil : staff reception", () => {
       [teamId],
     );
     expect(audit.actor_id).toBe(staff);
-    expect(audit.details).toMatchObject({ via: "onsite", status: "present", number: 2 });
+    expect(audit.details).toMatchObject({ via: "onsite", status: "present", number: 2, staff_name: "Samir" });
   });
 
-  it("add_onsite_team : mêmes validations que l'inscription en ligne, hors fenêtre", async () => {
+  it("add_onsite_team : mêmes validations que l'inscription en ligne, hors fenêtre et hors plafond", async () => {
     const t = await seedTournament({ status: "registration_closed", registration: { online: false } });
     const { token } = await createToken(t);
     const staff = await staffFor(token);
@@ -526,20 +534,33 @@ describe("accueil : staff reception", () => {
     );
     await expectRaise(asUser(staff, (q) => addOnsite(q, t, { referent_email: "pas-un-mail" })), "INVALID_TEAM");
 
-    const full = await seedTournament({ status: "in_progress", registration: { maxTeams: 1 } });
+    // Plafond maxTeams atteint (en ligne : complet) : l'inscription sur place reste possible.
+    const full = await seedTournament({ status: "in_progress", registration: { maxTeams: 1, waitlist: false } });
     await seedTeam(full, "present");
-    await expectRaise(asUser(f.manager54, (q) => addOnsite(q, full)), "REGISTRATION_FULL");
+    const onsite = await asUser(f.manager54, (q) => addOnsite(q, full));
+    expect(onsite[0].r.status).toBe("present");
 
-    for (const status of ["draft", "finished"]) {
+    for (const status of ["draft", "finished", "archived"]) {
       const closed = await seedTournament({ status });
       await expectRaise(asUser(f.manager54, (q) => addOnsite(q, closed)), "REGISTRATION_CLOSED");
     }
   });
 
-  it("le chargé peut aussi inscrire sur place ; chargé 57 → FORBIDDEN", async () => {
+  it("le chargé peut aussi inscrire sur place (journal sans prénom) ; chargé 57 → FORBIDDEN", async () => {
     const t = await seedTournament();
-    const r = await asUser(f.manager54, (q) => addOnsite(q, t));
+    const r = await callCommitted<{ r: { team_id: string; status: string } }>(f.manager54, ADD_ONSITE, [
+      t.id,
+      crypto.randomUUID(),
+      JSON.stringify(team(t)),
+      JSON.stringify([player(), player({ first_name: "Noé" }), player({ first_name: "Ali" })]),
+    ]);
     expect(r[0].r.status).toBe("present");
+    const audit = await one<{ actor_id: string; details: Record<string, unknown> }>(
+      "select actor_id, details from audit_log where action = 'team.registered' and entity_id = $1",
+      [r[0].r.team_id],
+    );
+    expect(audit.actor_id).toBe(f.manager54);
+    expect(audit.details).not.toHaveProperty("staff_name");
     await expectRaise(asUser(f.manager57, (q) => addOnsite(q, t)), "FORBIDDEN");
     await expectDenied(asUser(null, (q) => addOnsite(q, t)));
   });
