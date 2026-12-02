@@ -80,11 +80,17 @@ export function TeamForm({
   startsOn,
   categories,
   rules,
+  submitAction,
 }: {
   slug: string;
   startsOn: string;
   categories: CategoryOption[];
   rules: RegistrationRules;
+  /**
+   * Remplace l'envoi public (inscription manuelle par le chargé, session connectée) :
+   * ni champ piège ni mention RGPD dans ce cas.
+   */
+  submitAction?: (input: unknown) => Promise<SubmitResult>;
 }) {
   const nextKey = useRef(rules.minPlayers);
   // Clé d'idempotence : une par chargement du formulaire (nouvel essai sans doublon).
@@ -124,7 +130,8 @@ export function TeamForm({
     setError(null);
     startTransition(async () => {
       try {
-        const result = await submitRegistration(slug, {
+        const send = submitAction ?? ((input: unknown) => submitRegistration(slug, input));
+        const result = await send({
           idempotencyKey,
           contact_fax: contactFax,
           team,
@@ -377,19 +384,21 @@ export function TeamForm({
       </section>
 
       {/* Champ piège : invisible pour les humains, rempli par les robots. */}
-      <div aria-hidden="true" className="absolute -left-[10000px] h-0 w-0 overflow-hidden">
-        <label>
-          Ne pas remplir
-          <input
-            type="text"
-            name="contact_fax"
-            tabIndex={-1}
-            autoComplete="off"
-            value={contactFax}
-            onChange={(e) => setContactFax(e.target.value)}
-          />
-        </label>
-      </div>
+      {!submitAction && (
+        <div aria-hidden="true" className="absolute -left-[10000px] h-0 w-0 overflow-hidden">
+          <label>
+            Ne pas remplir
+            <input
+              type="text"
+              name="contact_fax"
+              tabIndex={-1}
+              autoComplete="off"
+              value={contactFax}
+              onChange={(e) => setContactFax(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
 
       {error && (
         <p ref={errorRef} tabIndex={-1} role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
@@ -399,7 +408,7 @@ export function TeamForm({
       <Button type="submit" disabled={pending} className="py-3 text-base">
         {pending ? "Envoi en cours..." : "Envoyer l'inscription"}
       </Button>
-      <p className="text-xs text-muted">{RGPD_TEXT}</p>
+      {!submitAction && <p className="text-xs text-muted">{RGPD_TEXT}</p>}
     </form>
   );
 }
