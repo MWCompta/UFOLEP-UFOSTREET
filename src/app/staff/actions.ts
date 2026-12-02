@@ -58,3 +58,10 @@ export async function addOnsiteTeam(tournamentId: string, input: unknown): Promi
   revalidatePath("/staff");
   return { ok: true, reference: result.reference, status: result.status };
 }
+
+/** Fin de session sur un téléphone partagé. */
+export async function staffSignOut() {
+  const supabase = await createServerSupabase();
+  await supabase.auth.signOut();
+  redirect("/");
+}

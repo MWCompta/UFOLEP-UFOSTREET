@@ -21,3 +21,23 @@ describe("defaultStaffExpiry", () => {
     expect(() => defaultStaffExpiry("pas une date")).toThrow();
   });
 });
+
+import { parseStaffHash, staffAccessUrl } from "@/lib/tournaments/staff";
+
+describe("staffAccessUrl / parseStaffHash", () => {
+  it("place le jeton dans le fragment, jamais dans le chemin", () => {
+    const url = staffAccessUrl("https://exemple.test/", "abc_DEF-123");
+    expect(url).toBe("https://exemple.test/staff/acces#abc_DEF-123");
+    expect(new URL(url).pathname).toBe("/staff/acces");
+  });
+  it("lit le jeton du fragment", () => {
+    expect(parseStaffHash("#abc_DEF-123")).toBe("abc_DEF-123");
+    expect(parseStaffHash("abc")).toBe("abc");
+  });
+  it("refuse vide ou invalide", () => {
+    expect(parseStaffHash("")).toBeNull();
+    expect(parseStaffHash("#")).toBeNull();
+    expect(parseStaffHash("#a b")).toBeNull();
+    expect(parseStaffHash("#" + "a".repeat(201))).toBeNull();
+  });
+});

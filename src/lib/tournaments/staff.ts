@@ -19,3 +19,14 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
 /** Cookie d'affichage unique du jeton en clair (« <id du jeton>.<jeton> »), durée de vie très courte. */
 export const REVEAL_COOKIE = "staff_reveal";
 export const REVEAL_TTL_SECONDS = 120;
+
+/** Lien d'accès staff : le jeton est dans le fragment (#), qui n'atteint jamais le serveur ni ses journaux. */
+export function staffAccessUrl(base: string, token: string): string {
+  return `${base.replace(/\/+$/, "")}/staff/acces#${token}`;
+}
+
+/** Jeton lu dans `location.hash` (« #<jeton> »), ou null si absent ou de forme invalide (base64url, 200 max). */
+export function parseStaffHash(hash: string): string | null {
+  const token = hash.startsWith("#") ? hash.slice(1) : hash;
+  return /^[A-Za-z0-9_-]{1,200}$/.test(token) ? token : null;
+}

@@ -7,7 +7,8 @@ import { appBaseUrl } from "@/lib/app-url";
 import { qrSvg } from "@/lib/qr";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { REVEAL_COOKIE, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@/lib/tournaments/staff";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import { REVEAL_COOKIE, STAFF_ROLE_LABELS, STAFF_ROLES, staffAccessUrl, type StaffRole } from "@/lib/tournaments/staff";
 import { createStaffAccess, revokeStaffAccess } from "./actions";
 
 type TokenRow = {
@@ -37,16 +38,24 @@ export default async function StaffPage({
   const { tournament: t } = await requireTournamentManager(id);
 
   const supabase = await createServerSupabase();
-  const [tokensRes, grantsRes, workshopsRes] = await Promise.all([
+  const [tokensRes, workshopsRes] = await Promise.all([
     supabase
       .from("staff_tokens")
       .select("id, label, staff_role, workshop_ids, expires_at, revoked_at")
       .eq("tournament_id", id)
       .order("created_at", { ascending: false }),
-    supabase.from("staff_grants").select("token_id, display_name").order("created_at"),
     supabase.from("workshops").select("id, label").eq("tournament_id", id).order("sort_order"),
   ]);
   const tokens = (tokensRes.data ?? []) as TokenRow[];
+  const grantsRes =
+    tokens.length > 0
+      ? await supabase
+          .from("staff_grants")
+          .select("token_id, display_name")
+          .in("token_id", tokens.map((k) => k.id))
+          .order("created_at")
+      : { data: [], error: null };
+  const loadFailed = Boolean(tokensRes.error || grantsRes.error);
   const workshops = (workshopsRes.data ?? []) as { id: string; label: string }[];
   const workshopLabel = new Map(workshops.map((w) => [w.id, w.label]));
   const namesByToken = new Map<string, string[]>();
@@ -61,7 +70,7 @@ export default async function StaffPage({
   if (raw && base) {
     const [tokenId, token] = raw.split(".");
     if (tokenId && token && tokens.some((k) => k.id === tokenId && !k.revoked_at)) {
-      const link = `${base}/staff/${token}`;
+      const link = staffAccessUrl(base, token);
       reveal = { link, svg: await qrSvg(link) };
     }
   }
@@ -112,7 +121,11 @@ export default async function StaffPage({
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Accès ({tokens.length})</h2>
-        {tokens.length === 0 ? (
+        {loadFailed ? (
+          <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+            {tournamentErrorMessage("")}
+          </p>
+        ) : tokens.length === 0 ? (
           <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
             Aucun accès staff pour le moment.
           </p>

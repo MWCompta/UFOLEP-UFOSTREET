@@ -8,12 +8,21 @@ import { TextInput } from "@/components/ui/Field";
 import type { GenderRule } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { STAFF_ROLE_LABELS, type StaffRole } from "@/lib/tournaments/staff";
 import { TEAM_STATUS_LABELS, type TeamStatus } from "@/lib/tournaments/teams";
-import { addOnsiteTeam, checkInTeam, forfeitTeam } from "./actions";
+import {
+  addOnsiteTeam,
+  checkInTeam,
+  forfeitTeam,
+  staffSignOut,
+} from "./actions";
 import { OnsiteTeam } from "./OnsiteTeam";
 
-export const metadata: Metadata = { title: "Accès staff", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "Accès staff",
+  robots: { index: false, follow: false },
+};
 
 const accessSchema = z.object({
   tournament_id: z.string().uuid(),
@@ -34,13 +43,20 @@ type StaffTeam = {
   player_count: number;
 };
 
-const time = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
+const time = new Intl.DateTimeFormat("fr-FR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Paris",
+});
 
 function Expired() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 p-4 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
-      <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+      <p
+        role="status"
+        className="rounded border border-muted bg-surface p-3 text-sm"
+      >
         Accès expiré ou révoqué.
       </p>
       <Link href="/" className="text-primary underline">
@@ -50,24 +66,61 @@ function Expired() {
   );
 }
 
-async function Reception({ access, q }: { access: Access; q: string }) {
+function Failed() {
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 p-4 md:p-6">
+      <h1 className="font-heading text-3xl">Accès staff</h1>
+      <p
+        role="alert"
+        className="rounded border border-primary bg-surface p-3 text-sm"
+      >
+        {tournamentErrorMessage("")}
+      </p>
+    </main>
+  );
+}
+
+async function Reception({
+  access,
+  q,
+  showSearch,
+}: {
+  access: Access;
+  q: string;
+  showSearch: boolean;
+}) {
   const supabase = await createServerSupabase();
-  const [{ data: teamRows }, { data: row }, { data: cats }] = await Promise.all([
-    supabase.rpc("staff_team_list", { p_tournament_id: access.tournament_id }),
-    supabase.from("tournaments").select(TOURNAMENT_COLUMNS).eq("id", access.tournament_id).maybeSingle(),
-    supabase
-      .from("tournament_categories")
-      .select("id, label, birth_year_min, birth_year_max, gender_rule")
-      .eq("tournament_id", access.tournament_id)
-      .order("sort_order"),
-  ]);
+  const [{ data: teamRows }, { data: row }, { data: cats }] = await Promise.all(
+    [
+      supabase.rpc("staff_team_list", {
+        p_tournament_id: access.tournament_id,
+      }),
+      supabase
+        .from("tournaments")
+        .select(TOURNAMENT_COLUMNS)
+        .eq("id", access.tournament_id)
+        .maybeSingle(),
+      supabase
+        .from("tournament_categories")
+        .select("id, label, birth_year_min, birth_year_max, gender_rule")
+        .eq("tournament_id", access.tournament_id)
+        .order("sort_order"),
+    ],
+  );
   const teams = (teamRows ?? []) as StaffTeam[];
   const needle = q.trim().toLowerCase();
   const shown = needle
-    ? teams.filter((t) => t.name.toLowerCase().includes(needle) || (t.number !== null && String(t.number) === needle.replace(/^n°\s*/, "")))
+    ? teams.filter(
+        (t) =>
+          t.name.toLowerCase().includes(needle) ||
+          (t.number !== null &&
+            String(t.number) === needle.replace(/^n°\s*/, "")),
+      )
     : teams;
 
-  const tournament = row ? toTournamentRow(row as Record<string, unknown>) : null;
+  const tournament = row
+    ? toTournamentRow(row as Record<string, unknown>)
+    : null;
   const categories: CategoryOption[] = (cats ?? []).map((c) => ({
     id: c.id as string,
     label: c.label as string,
@@ -78,32 +131,50 @@ async function Reception({ access, q }: { access: Access; q: string }) {
 
   return (
     <>
-      <form method="get" role="search" className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Rechercher une équipe (nom ou numéro)
-          <TextInput name="q" defaultValue={q} />
-        </label>
-        <Button variant="secondary">Rechercher</Button>
-      </form>
+      {showSearch && (
+        <form
+          method="get"
+          role="search"
+          className="flex flex-wrap items-end gap-2"
+        >
+          <label className="flex flex-col gap-1 text-sm">
+            Rechercher une équipe (nom ou numéro)
+            <TextInput name="q" defaultValue={q} />
+          </label>
+          <Button variant="secondary">Rechercher</Button>
+        </form>
+      )}
 
       {shown.length === 0 ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
-          {teams.length === 0 ? "Aucune équipe inscrite." : "Aucune équipe ne correspond."}
+        <p
+          role="status"
+          className="rounded border border-muted bg-surface p-3 text-sm"
+        >
+          {teams.length === 0
+            ? "Aucune équipe inscrite."
+            : "Aucune équipe ne correspond."}
         </p>
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((tm) => (
-            <li key={tm.id} className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
+            <li
+              key={tm.id}
+              className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold">
-                  <span className="font-mono">{tm.number !== null ? `N° ${tm.number}` : "N° —"}</span> {tm.name}
+                  <span className="font-mono">
+                    {tm.number !== null ? `N° ${tm.number}` : "N° —"}
+                  </span>{" "}
+                  {tm.name}
                 </p>
                 <span className="rounded border border-primary px-2 py-0.5 text-sm text-primary">
                   {TEAM_STATUS_LABELS[tm.status] ?? tm.status}
                 </span>
               </div>
               <p className="text-sm text-muted">
-                {tm.category_label} · {tm.player_count} joueur·se{tm.player_count > 1 ? "s" : ""}
+                {tm.category_label} · {tm.player_count} joueur·se
+                {tm.player_count > 1 ? "s" : ""}
               </p>
               <div className="flex flex-wrap gap-2">
                 {(tm.status === "pending" || tm.status === "confirmed") && (
@@ -125,11 +196,16 @@ async function Reception({ access, q }: { access: Access; q: string }) {
       )}
 
       <details className="rounded border border-muted bg-surface p-3">
-        <summary className="cursor-pointer font-semibold">Inscrire une équipe sur place</summary>
+        <summary className="cursor-pointer font-semibold">
+          Inscrire une équipe sur place
+        </summary>
         <div className="mt-3">
-          {!tournament || !tournament.settingsValid || categories.length === 0 ? (
+          {!tournament ||
+          !tournament.settingsValid ||
+          categories.length === 0 ? (
             <p role="status" className="text-sm">
-              Les inscriptions sur place ne sont pas disponibles : réglages ou catégories manquants.
+              Les inscriptions sur place ne sont pas disponibles : réglages ou
+              catégories manquants.
             </p>
           ) : (
             <OnsiteTeam
@@ -156,33 +232,58 @@ export default async function StaffPage({
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user?.is_anonymous) return <Expired />;
 
-  const { data } = await supabase.rpc("staff_context");
-  const parsed = z.array(accessSchema).safeParse(data);
-  if (!parsed.success || parsed.data.length === 0) return <Expired />;
-
-  const accesses = parsed.data;
+  const { data, error } = await supabase.rpc("staff_context");
+  if (
+    error ||
+    (data !== null && !z.array(accessSchema).safeParse(data).success)
+  )
+    return <Failed />;
+  if (data === null) return <Expired />;
+  // Un seul panneau par tournoi et rôle (plusieurs jetons peuvent ouvrir le même accès).
+  const seen = new Set<string>();
+  const accesses = (data as Access[]).filter((a) => {
+    const key = `${a.tournament_id}:${a.staff_role}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (accesses.length === 0) return <Expired />;
+  const firstReception = accesses.find((a) => a.staff_role === "reception");
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-4 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
       <TournamentFlash erreur={erreur} ok={ok} />
       {accesses.map((a) => (
-        <section key={`${a.tournament_id}-${a.staff_role}`} className="flex flex-col gap-3">
+        <section
+          key={`${a.tournament_id}-${a.staff_role}`}
+          className="flex flex-col gap-3"
+        >
           <header>
             <h2 className="font-heading text-xl">{a.tournament_name}</h2>
             <p className="text-sm text-muted">
-              {a.display_name} · {STAFF_ROLE_LABELS[a.staff_role as StaffRole]} · accès jusqu&apos;au{" "}
-              {time.format(new Date(a.expires_at))}
+              {a.display_name} · {STAFF_ROLE_LABELS[a.staff_role as StaffRole]}{" "}
+              · accès jusqu&apos;au {time.format(new Date(a.expires_at))}
             </p>
           </header>
           {a.staff_role === "reception" ? (
-            <Reception access={a} q={q ?? ""} />
+            <Reception
+              access={a}
+              q={a === firstReception ? (q ?? "") : ""}
+              showSearch={a === firstReception}
+            />
           ) : (
-            <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+            <p
+              role="status"
+              className="rounded border border-muted bg-surface p-3 text-sm"
+            >
               La saisie des scores arrive bientôt.
             </p>
           )}
         </section>
       ))}
+      <form action={staffSignOut}>
+        <Button variant="secondary">Se déconnecter</Button>
+      </form>
     </main>
   );
 }
