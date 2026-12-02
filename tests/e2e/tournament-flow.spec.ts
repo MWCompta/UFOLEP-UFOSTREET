@@ -8,6 +8,7 @@ import { deleteE2eTournaments, forceTournamentSlug, login } from "./helpers";
 test.describe.configure({ mode: "serial", retries: 0 });
 
 const SLUG = `e2e-${Math.random().toString(36).slice(2, 8)}`;
+// defaultBrowserType n'est pas acceptable dans newContext() : on le neutralise, le navigateur reste chromium.
 const PIXEL_7 = { ...devices["Pixel 7"], defaultBrowserType: undefined };
 
 const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
@@ -117,8 +118,8 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await charge.getByRole("button", { name: "Créer l'accès" }).click();
   const reveal = charge.getByRole("region", { name: "Nouvel accès" });
   await expect(reveal).toBeVisible();
-  staffLink = (await reveal.locator("p.font-mono").innerText()).trim();
-  expect(staffLink).toMatch(/^http:\/\/localhost:3000\/staff\/acces#.+/);
+  staffLink = (await reveal.getByTestId("staff-link").innerText()).trim();
+  expect(staffLink.startsWith(`${process.env.APP_URL ?? "http://localhost:3000"}/staff/acces#`)).toBe(true);
 
   // Le staff ouvre ce lien exact dans un contexte neuf.
   const staffCtx = await browser.newContext();

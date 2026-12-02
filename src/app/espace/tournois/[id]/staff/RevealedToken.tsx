@@ -48,7 +48,7 @@ export function RevealedToken({
       <p className="text-sm">
         Ce lien ne sera plus jamais affiché : copiez-le ou faites scanner le QR code avant de quitter cette page.
       </p>
-      <p className="break-all font-mono text-sm">{shown.link}</p>
+      <p data-testid="staff-link" className="break-all font-mono text-sm">{shown.link}</p>
       <button
         type="button"
         onClick={copy}

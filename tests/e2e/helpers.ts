@@ -40,9 +40,13 @@ export async function resetRequester(email: string) {
  * garde-fou de suppression le temps d'une transaction.
  */
 export async function deleteE2eTournaments() {
-  const client = new Client({
-    connectionString: process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
-  });
+  const connectionString = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  // Garde-fou : cette suppression ne doit jamais viser autre chose qu'une base locale.
+  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, "");
+  if (host.includes("supabase.co") || !["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`deleteE2eTournaments refuse l'hôte « ${host} » : base locale uniquement.`);
+  }
+  const client = new Client({ connectionString });
   await client.connect();
   try {
     await client.query("begin");
