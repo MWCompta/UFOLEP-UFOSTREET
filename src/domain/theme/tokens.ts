@@ -1,0 +1,132 @@
+import { z } from "zod";
+
+export type ThemeTokens = {
+  colors: {
+    primary: string;
+    onPrimary: string;
+    secondary: string;
+    onSecondary: string;
+    accent: string;
+    background: string;
+    surface: string;
+    text: string;
+    muted: string;
+  };
+  /** Familles autohébergées, parmi `THEME_FONTS`. */
+  fonts: { heading: ThemeFont; body: ThemeFont };
+  /** Chemin dans le bucket `program-assets`. */
+  logoPath: string | null;
+};
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "doit être une couleur au format #RRGGBB");
+
+/** Polices autohébergées (paquets @fontsource) : aucune requête vers un tiers. */
+export const THEME_FONTS = ["Inter", "Montserrat", "Poppins", "Roboto", "Oswald", "Bebas Neue"] as const;
+export type ThemeFont = (typeof THEME_FONTS)[number];
+
+const fontName = z.enum(THEME_FONTS, { error: "doit être l'une des polices proposées" });
+
+const logoPath = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9/_.-]*$/i, "doit être un chemin relatif simple")
+  .refine((p) => !p.includes(".."), "ne peut pas contenir « .. »")
+  .nullable();
+
+export const themeTokensSchema = z.object({
+  colors: z.object({
+    primary: hexColor,
+    onPrimary: hexColor,
+    secondary: hexColor,
+    onSecondary: hexColor,
+    accent: hexColor,
+    background: hexColor,
+    surface: hexColor,
+    text: hexColor,
+    muted: hexColor,
+  }),
+  fonts: z.object({ heading: fontName, body: fontName }),
+  logoPath,
+});
+
+// Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
+type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+const _schemaMatchesType: Equal<z.infer<typeof themeTokensSchema>, ThemeTokens> = true;
+void _schemaMatchesType;
+
+function luminance(hex: string): number {
+  const channel = (i: number) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
+}
+
+/** Rapport de contraste WCAG 2.x entre deux couleurs `#RRGGBB`. */
+export function contrastRatio(hexA: string, hexB: string): number {
+  const a = luminance(hexA);
+  const b = luminance(hexB);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const MIN_CONTRAST = 4.5;
+
+const CONTRAST_CHECKS: ReadonlyArray<{
+  fg: keyof ThemeTokens["colors"];
+  bg: keyof ThemeTokens["colors"];
+  label: string;
+}> = [
+  { fg: "text", bg: "background", label: "le texte et le fond" },
+  { fg: "text", bg: "surface", label: "le texte et les surfaces" },
+  { fg: "onPrimary", bg: "primary", label: "le texte sur couleur principale et la couleur principale" },
+  { fg: "primary", bg: "background", label: "la couleur principale et le fond" },
+  { fg: "primary", bg: "surface", label: "la couleur principale et les surfaces" },
+  { fg: "muted", bg: "background", label: "le texte discret et le fond" },
+  { fg: "muted", bg: "surface", label: "le texte discret et les surfaces" },
+  { fg: "onSecondary", bg: "secondary", label: "le texte sur couleur secondaire et la couleur secondaire" },
+];
+
+export function validateTheme(
+  input: unknown,
+): { ok: true; theme: ThemeTokens } | { ok: false; errors: string[] } {
+  const parsed = themeTokensSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((i) => `${i.path.join(".") || "thème"} : ${i.message}`),
+    };
+  }
+  const theme = parsed.data;
+  const errors: string[] = [];
+  for (const { fg, bg, label } of CONTRAST_CHECKS) {
+    const ratio = contrastRatio(theme.colors[fg], theme.colors[bg]);
+    if (ratio < MIN_CONTRAST) {
+      // Troncature (pas d'arrondi) pour ne jamais afficher « 4.5 » sous le seuil.
+      const shown = (Math.floor(ratio * 10) / 10).toFixed(1);
+      errors.push(`Contraste insuffisant entre ${label} (${shown}:1, minimum ${MIN_CONTRAST}:1)`);
+    }
+  }
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, theme };
+}
+
+/** Thème neutre en attendant la charte graphique ; identique au thème de `supabase/seed.sql`. */
+export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
+  colors: {
+    primary: "#111111",
+    onPrimary: "#FFFFFF",
+    secondary: "#FFD400",
+    onSecondary: "#111111",
+    accent: "#E4002B",
+    background: "#FFFFFF",
+    surface: "#F4F4F4",
+    text: "#111111",
+    muted: "#4B5563",
+  },
+  fonts: { heading: "Bebas Neue", body: "Inter" },
+  logoPath: null,
+};
+
+/** Thème utilisable : l'entrée si elle est valide, sinon le thème provisoire. */
+export function resolveTheme(input: unknown): ThemeTokens {
+  const result = validateTheme(input);
+  return result.ok ? result.theme : PROVISIONAL_UFOSTREET_THEME;
+}

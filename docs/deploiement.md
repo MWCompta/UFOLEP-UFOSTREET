@@ -1,0 +1,151 @@
+# Mise en ligne de la plateforme (Supabase + Cloudflare)
+
+Ce guide est écrit pour une personne qui n'est pas développeuse. Comptez 1 h à 1 h 30. Tout est gratuit à cette échelle.
+
+Vous aurez besoin : d'un ordinateur avec le projet installé (`pnpm install` déjà fait), d'une adresse e-mail, et de pouvoir copier-coller des commandes dans un terminal ouvert dans le dossier du projet.
+
+Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https://ufostreet.mon-compte.workers.dev`). Vous la connaîtrez à l'étape 6.
+
+## 1. Créer le projet Supabase (base de données et connexion)
+
+1. Créez un compte gratuit sur <https://supabase.com> puis cliquez sur « New project ».
+2. Choisissez une région en Europe : **Frankfurt (eu-central-1)** ou **Paris (eu-west-3)**. Ne choisissez jamais une région hors UE (données personnelles de mineur·es).
+3. Notez le mot de passe de base de données choisi (gestionnaire de mots de passe).
+4. Attendez la fin de la création (2 à 3 minutes).
+5. Menu **Authentication > Sign In / Providers** : activez **Allow anonymous sign-ins**.
+6. Menu **Project Settings > API** : relevez trois valeurs, utilisées plus loin :
+   - `Project URL` (devient `NEXT_PUBLIC_SUPABASE_URL`) ;
+   - clé `anon` / publishable (devient `NEXT_PUBLIC_SUPABASE_ANON_KEY`) ;
+   - clé `service_role` / secret (devient `SUPABASE_SERVICE_ROLE_KEY`). **Cette clé est secrète** : voir la liste « À ne pas faire ».
+7. Notez aussi la « Project ref » (les lettres dans l'URL du tableau de bord, `https://supabase.com/dashboard/project/<ref>`).
+
+## 2. Envoyer la structure de la base
+
+Dans le terminal, à la racine du projet :
+
+```bash
+pnpm exec supabase login
+pnpm supabase link --project-ref <ref>
+pnpm supabase db push
+```
+
+`link` demande le mot de passe de base de données de l'étape 1. `db push` crée toutes les tables et règles de sécurité.
+
+## 3. Charger les données de départ
+
+Les comités, dispositifs et le catalogue de départ sont dans `supabase/seed.sql`. Deux possibilités :
+
+- **Sans terminal** : dans Supabase, menu **SQL Editor > New query**, collez tout le contenu du fichier `supabase/seed.sql`, puis **Run**.
+- **Avec psql** : `psql "<chaîne de connexion>" -f supabase/seed.sql` (la chaîne se trouve dans **Project Settings > Database > Connection string**).
+
+À faire une seule fois.
+
+## 4. Compte Cloudflare
+
+1. Créez un compte gratuit sur <https://dash.cloudflare.com/sign-up>.
+2. Dans le terminal : `pnpm exec wrangler login` (une page web s'ouvre, acceptez).
+
+## 5. Compte Resend (envoi des e-mails)
+
+1. Créez un compte gratuit sur <https://resend.com>.
+2. **API Keys > Create API Key** : copiez la clé (`RESEND_API_KEY`).
+3. **Domains** : ajoutez et validez votre domaine d'envoi (ajout de quelques lignes DNS chez votre hébergeur de nom de domaine). L'adresse d'expédition (`MAIL_FROM`) doit appartenir à ce domaine, par ex. `UFOLEP Tournois <tournois@votre-domaine.fr>`.
+   Sans domaine validé, Resend n'envoie qu'à votre propre adresse : suffisant pour un essai, pas pour la mise en service.
+
+## 5 bis. Brancher Resend sur les e-mails de connexion (Supabase Auth)
+
+Le service d'e-mail intégré à Supabase n'envoie qu'aux membres de votre équipe Supabase : sans cette étape, les visiteurs ne recevront jamais leur lien de connexion. Dans Supabase :
+
+1. **Authentication > Emails > SMTP Settings** : activez **Custom SMTP** et renseignez :
+   - **Host** : `smtp.resend.com`
+   - **Port** : `465`
+   - **Username** : `resend`
+   - **Password** : votre clé API Resend (`RESEND_API_KEY`)
+   - **Sender email / name** : l'adresse de `MAIL_FROM` (par ex. `tournois@votre-domaine.fr`, nom « UFOLEP Tournois »).
+2. **Authentication > Emails > Templates** : remplacez les modèles ci-dessous. Le lien passe par `/auth/confirm` avec un jeton, ce qui fonctionne même si le lien est ouvert sur un autre appareil que celui de la demande.
+
+   **Confirm signup** — objet : `Confirmez votre adresse e-mail`
+
+   ```html
+   <h2>Bienvenue sur la plateforme de tournois UFOLEP</h2>
+   <p>Pour confirmer votre adresse e-mail et activer votre compte, cliquez sur le lien ci-dessous :</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=signup">Confirmer mon adresse e-mail</a></p>
+   <p>Si vous n'êtes pas à l'origine de cette demande, ignorez simplement ce message.</p>
+   ```
+
+   **Magic Link** — objet : `Votre lien de connexion`
+
+   ```html
+   <h2>Connexion à la plateforme de tournois UFOLEP</h2>
+   <p>Cliquez sur le lien ci-dessous pour vous connecter :</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=magiclink">Me connecter</a></p>
+   <p>Ce lien est à usage unique et expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>
+   ```
+
+3. Vérifiez que **Site URL** (étape 6) est bien `<APP_URL>` : les liens en dépendent.
+
+## 6. Mettre en ligne (premier déploiement)
+
+Deux familles de variables :
+
+- **À la construction du site (build)** : `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont intégrées au code au moment de `pnpm run deploy`. Placez-les dans un fichier `.env.local` à la racine (ce fichier n'est jamais envoyé sur Git) :
+
+  ```
+  NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+  NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
+  ```
+
+- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`. Elles sont stockées chez Cloudflare, pas dans le code.
+
+Étapes :
+
+1. Premier déploiement (crée le site chez Cloudflare) :
+
+   ```bash
+   pnpm run deploy
+   ```
+
+   À la fin, Cloudflare affiche l'adresse du site, par ex. `https://ufostreet.<votre-compte>.workers.dev`. C'est votre `<APP_URL>` (sans `/` final).
+2. Tant que les secrets ci-dessous (APP_URL, clé service, Resend) ne sont pas enregistrés, le site n'est pas utilisable (demandes d'accès et e-mails échouent). Enregistrez-les (chaque commande demande la valeur, qui ne s'affiche pas), puis relancez `pnpm run deploy` si le site ne les prend pas en compte :
+
+   ```bash
+   pnpm exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+   pnpm exec wrangler secret put RESEND_API_KEY
+   pnpm exec wrangler secret put MAIL_FROM
+   pnpm exec wrangler secret put APP_URL
+   ```
+
+3. Dans Supabase, **Authentication > URL Configuration** :
+   - **Site URL** : `<APP_URL>` ;
+   - **Redirect URLs** : ajoutez exactement `<APP_URL>/auth/callback`. Pas de joker (`*`).
+4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
+
+Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+
+## 7. Nommer le premier architecte (vous)
+
+1. Ouvrez `<APP_URL>/connexion` et créez votre compte avec votre e-mail (confirmez par le lien reçu).
+2. Ajoutez temporairement `NEXT_PUBLIC_SUPABASE_URL` (déjà présent) et `SUPABASE_SERVICE_ROLE_KEY=<clé service_role>` dans `.env.local`, puis lancez dans le terminal :
+
+   ```bash
+   pnpm bootstrap:architect <votre-email>
+   ```
+
+3. **Supprimez ensuite la ligne `SUPABASE_SERVICE_ROLE_KEY` de `.env.local`** (ne la committez jamais).
+4. Reconnectez-vous : l'espace d'administration est accessible.
+
+## 8. Essai complet d'une demande d'accès
+
+1. Dans une fenêtre de navigation privée, ouvrez `<APP_URL>/demande-acces` et déposez une demande.
+2. Reconnectez-vous en architecte, ouvrez **Demandes**, acceptez la demande.
+3. Vérifiez que l'e-mail est bien reçu et que la personne accède à son espace.
+
+Si l'e-mail n'arrive pas : vérifiez le domaine dans Resend et la valeur de `MAIL_FROM`.
+
+## À ne pas faire
+
+- Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
+- Ne jamais partager la clé `service_role` (ni par e-mail, ni dans une discussion, ni dans une capture d'écran) : elle donne accès à toutes les données. En cas de fuite, régénérez-la dans Supabase et refaites `wrangler secret put`.
+- Ne jamais ajouter d'URL de redirection avec joker (`*`) dans Supabase : seule `<APP_URL>/auth/callback` exacte est autorisée.
+- Ne jamais créer le projet Supabase hors de l'UE.
+- Ne jamais préfixer par `NEXT_PUBLIC_` une valeur secrète : tout ce qui porte ce préfixe est visible par n'importe qui.
