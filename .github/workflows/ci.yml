@@ -27,11 +27,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Installer PostgreSQL 16 si absent
+      - name: Installer PostgreSQL (version de la distribution) si absent
         run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+          if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y postgresql-16
+            sudo apt-get install -y postgresql
           fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
@@ -56,6 +56,7 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "RATE_LIMIT_SALT=ci-e2e-salt-0123456789abcdef0123456789"
           } >> "$GITHUB_ENV"
       - run: pnpm supabase db reset
       - run: pnpm exec tsx scripts/e2e-setup.ts

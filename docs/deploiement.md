@@ -95,7 +95,7 @@ Deux familles de variables :
   NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
   ```
 
-- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`. Elles sont stockées chez Cloudflare, pas dans le code.
+- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY` (obligatoire aussi pour l'inscription publique des équipes, qui passe par le serveur), `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`, `RATE_LIMIT_SALT` (limitation de débit des inscriptions : chaîne aléatoire d'au moins 32 caractères, ex. `openssl rand -base64 32`). Elles sont stockées chez Cloudflare, pas dans le code.
 
 Étapes :
 
@@ -113,14 +113,16 @@ Deux familles de variables :
    pnpm exec wrangler secret put RESEND_API_KEY
    pnpm exec wrangler secret put MAIL_FROM
    pnpm exec wrangler secret put APP_URL
+   pnpm exec wrangler secret put RATE_LIMIT_SALT
    ```
 
 3. Dans Supabase, **Authentication > URL Configuration** :
    - **Site URL** : `<APP_URL>` ;
    - **Redirect URLs** : ajoutez exactement `<APP_URL>/auth/callback`. Pas de joker (`*`).
+   Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
 4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
 
-Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
 
 ## 7. Nommer le premier architecte (vous)
 
@@ -141,6 +143,17 @@ Pour tester en local avant de publier : `pnpm run preview` (simule l'environneme
 3. Vérifiez que l'e-mail est bien reçu et que la personne accède à son espace.
 
 Si l'e-mail n'arrive pas : vérifiez le domaine dans Resend et la valeur de `MAIL_FROM`.
+
+## 9. Mises à jour de la base (nouveaux modules)
+
+Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à appliquer **dans l'ordre**).
+
+- Avec la ligne de commande : `pnpm supabase link --project-ref <ref>` puis `pnpm supabase db push` (seules les migrations absentes de la base sont envoyées).
+- Sans terminal : copier le contenu de chaque nouveau fichier, dans l'ordre, dans **SQL Editor → New query → Run**, puis noter sa version dans `supabase_migrations.schema_migrations`.
+- Rappel important : Supabase **n'accorde aucun droit par défaut** sur les nouvelles tables. Chaque migration contient ses propres `grant` ; ne jamais les retirer, sinon le site ne peut plus lire les données (symptôme : connexion qui « boucle » ou pages vides).
+- Après une mise à jour du code qui en dépend, redéployer le site (fusion dans `main` → déploiement automatique).
+
+Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
 
 ## À ne pas faire
 

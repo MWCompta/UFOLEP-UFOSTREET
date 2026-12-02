@@ -24,6 +24,31 @@ async function ensureUser(db: SupabaseClient, email: string, firstName: string, 
   console.log(`${email} créé.`);
 }
 
+/** Chargé de tournoi confirmé du comité 54 (rôle tournament_manager), idempotent. */
+async function ensureCommitteeManager(db: SupabaseClient, email: string, committeeCode: string) {
+  const { data: profile, error: pErr } = await db.from("profiles").select("id").eq("email", email).single();
+  if (pErr) throw pErr;
+  const { data: committee, error: cErr } = await db.from("committees").select("id").eq("code", committeeCode).single();
+  if (cErr) throw cErr;
+  const { data: existing, error: eErr } = await db
+    .from("role_assignments")
+    .select("id")
+    .eq("user_id", profile.id)
+    .eq("role", "tournament_manager")
+    .eq("committee_id", committee.id)
+    .maybeSingle();
+  if (eErr) throw eErr;
+  if (existing) {
+    console.log(`${email} est déjà chargé du comité ${committeeCode}.`);
+    return;
+  }
+  const { error } = await db
+    .from("role_assignments")
+    .insert({ user_id: profile.id, role: "tournament_manager", committee_id: committee.id });
+  if (error) throw error;
+  console.log(`${email} chargé du comité ${committeeCode}.`);
+}
+
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -34,6 +59,8 @@ async function main() {
 
   await ensureUser(db, "architecte@test.local", "Archi", "Tecte");
   await ensureUser(db, "demandeur@test.local", "Demandeur", "Test");
+  await ensureUser(db, "charge54@test.local", "Charlotte", "Cinquante-Quatre");
+  await ensureCommitteeManager(db, "charge54@test.local", "54");
   console.log(await grantArchitect(db, "architecte@test.local"));
 }
 

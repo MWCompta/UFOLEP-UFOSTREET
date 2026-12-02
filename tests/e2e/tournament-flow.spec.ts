@@ -1,0 +1,189 @@
+import { expect, test, devices, type Page } from "@playwright/test";
+import { deleteE2eTournaments, forceTournamentSlug, login } from "./helpers";
+
+// Parcours complet : le chargé crée et ouvre un tournoi, un visiteur inscrit une équipe, le chargé la
+// confirme, puis le staff (sans compte) accueille les équipes jusqu'à la révocation de son accès.
+// L'état de la base change : les tournois `e2e-*` sont supprimés avant chaque exécution et aucune
+// relance automatique n'est faite (retries 0).
+test.describe.configure({ mode: "serial", retries: 0 });
+
+const SLUG = `e2e-${Math.random().toString(36).slice(2, 8)}`;
+// defaultBrowserType n'est pas acceptable dans newContext() : on le neutralise, le navigateur reste chromium.
+const PIXEL_7 = { ...devices["Pixel 7"], defaultBrowserType: undefined };
+
+const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+/** L'autocomplétion d'adresse appelle data.geopf.fr depuis le navigateur : jamais de dépendance réseau. */
+async function blockAddressApi(page: Page) {
+  await page.route("**://data.geopf.fr/**", (route) =>
+    route.fulfill({ json: { type: "FeatureCollection", features: [] } }),
+  );
+}
+
+async function fillPlayer(page: Page, index: number, lastName: string, firstName: string) {
+  const player = page.getByRole("group", { name: `Joueur·se ${index}`, exact: true });
+  await player.getByLabel("Nom", { exact: true }).fill(lastName);
+  await player.getByLabel("Prénom", { exact: true }).fill(firstName);
+  await player.getByLabel("Date de naissance").fill("2014-05-12");
+  await player.getByLabel("Voie").fill("rue des Tests");
+  await player.getByLabel("Code postal").fill("54300");
+  await player.getByLabel("Ville").fill("Lunéville");
+  await player.getByLabel(/Autorisation parentale/).check();
+  await player.getByLabel(/Droit à l'image/).check();
+}
+
+async function fillTeam(page: Page, name: string, tag: string) {
+  await page.getByLabel("Nom de l'équipe").fill(name);
+  await page.getByLabel("Catégorie").selectOption({ label: "11-14 ans (possiblement mixte)" });
+  await page.getByLabel("Nom et prénom", { exact: true }).fill(`Référent ${name}`);
+  await page.getByLabel("Adresse e-mail").fill(`${tag}@test.local`);
+  await page.getByLabel(/^Téléphone/).fill("0612345678");
+  for (let i = 1; i <= 3; i++) await fillPlayer(page, i, `${tag}${i}`, `Joueur${i}`);
+  await page.getByLabel(/J'atteste détenir l'autorisation écrite du responsable légal/).check();
+}
+
+let tournamentId = "";
+let staffLink = "";
+
+test.beforeAll(async () => {
+  await deleteE2eTournaments();
+});
+
+test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", async ({ browser }) => {
+  test.setTimeout(180_000);
+
+  // 1. Le chargé du comité 54 crée et ouvre le tournoi.
+  const chargeCtx = await browser.newContext();
+  const charge = await chargeCtx.newPage();
+  await login(charge, "charge54@test.local");
+
+  await charge.goto("/espace/tournois/nouveau");
+  await charge.getByLabel("Nom du tournoi").fill("E2E RDV Lunéville");
+  await charge.getByLabel("Début", { exact: true }).fill(isoDay(7));
+  await charge.getByLabel("Fin", { exact: true }).fill(isoDay(7));
+  await charge.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
+  await charge.getByRole("button", { name: "Créer le tournoi" }).click();
+  await charge.waitForURL(/\/espace\/tournois\/[0-9a-f-]{36}\/infos/);
+  tournamentId = /tournois\/([0-9a-f-]{36})\//.exec(charge.url())![1];
+  await forceTournamentSlug(tournamentId, SLUG);
+  const base = `/espace/tournois/${tournamentId}`;
+
+  await charge.goto(`${base}/categories`);
+  await charge.getByLabel("11-14 ans (possiblement mixte)").check();
+  await charge.getByRole("button", { name: "Enregistrer la sélection" }).click();
+  await expect(charge.getByRole("list").filter({ hasText: "nés 2013–2016" })).toBeVisible();
+
+  await charge.goto(`${base}/ateliers`);
+  await charge.getByRole("button", { name: "Ajouter Foot à 5", exact: true }).click();
+  await expect(charge.getByRole("listitem").filter({ hasText: "Foot à 5" }).first()).toBeVisible();
+  await charge.getByRole("button", { name: "Ajouter Basket 3c3", exact: true }).click();
+  await expect(charge.getByRole("button", { name: "Supprimer Basket 3c3" })).toBeVisible();
+  await expect(charge.getByRole("button", { name: "Supprimer Foot à 5" })).toBeVisible();
+
+  await charge.goto(`${base}/inscriptions`);
+  await charge.getByLabel("Inscriptions en ligne").selectOption("oui");
+  await charge.getByLabel("Plafond d'équipes").fill("8");
+  await charge.getByLabel("Joueur·ses par équipe (minimum)").fill("3");
+  await charge.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(charge.getByRole("status").filter({ hasText: "Modification enregistrée." })).toBeVisible();
+
+  await charge.goto(`${base}/infos`);
+  await charge.getByRole("button", { name: "Passer à « Inscriptions ouvertes »" }).click();
+  await expect(charge.getByText("Statut actuel :")).toContainText("Inscriptions ouvertes");
+
+  // 2. Un visiteur inscrit « Les Comètes ».
+  const visitorCtx = await browser.newContext();
+  const visitor = await visitorCtx.newPage();
+  await blockAddressApi(visitor);
+  await visitor.goto(`/t/${SLUG}`);
+  await expect(visitor.getByRole("heading", { name: "E2E RDV Lunéville" })).toBeVisible();
+  await visitor.getByRole("link", { name: "Inscrire une équipe" }).click();
+  await visitor.waitForURL(`**/t/${SLUG}/inscription`);
+  await fillTeam(visitor, "Les Comètes", "cometes");
+  await visitor.getByRole("button", { name: "Envoyer l'inscription" }).click();
+  await expect(visitor.getByRole("heading", { name: "Inscription enregistrée" })).toBeVisible();
+  await expect(visitor.getByText("En attente de validation par l'organisateur.")).toBeVisible();
+  await expect(visitor.getByText("Votre référence :").locator("strong")).toHaveText(/\S+/);
+  await visitorCtx.close();
+
+  // 3. Le chargé confirme l'équipe : elle reçoit le numéro 1.
+  await charge.goto(`${base}/equipes`);
+  await charge.getByRole("button", { name: /^Confirmer\s*:\s*Les Comètes/ }).click();
+  const cometes = charge.getByRole("listitem").filter({ hasText: "Les Comètes" });
+  await expect(cometes).toContainText("N° 1");
+  await expect(cometes).toContainText("Confirmée");
+  // Fiche de l'équipe : l'attestation globale d'autorisation parentale est horodatée.
+  await cometes.getByRole("link", { name: "Les Comètes" }).click();
+  await expect(charge.getByText(/Attestation d'autorisation parentale.*cochée le \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
+
+  // 4. Le chargé crée l'accès « Accueil » et récupère le lien.
+  await charge.goto(`${base}/staff`);
+  await charge.getByLabel(/^Libellé/).fill("Accueil");
+  await charge.getByRole("button", { name: "Créer l'accès" }).click();
+  const reveal = charge.getByRole("region", { name: "Nouvel accès" });
+  await expect(reveal).toBeVisible();
+  staffLink = (await reveal.getByTestId("staff-link").innerText()).trim();
+  expect(staffLink.startsWith(`${process.env.APP_URL ?? "http://localhost:3000"}/staff/acces#`)).toBe(true);
+
+  // Lien au jeton inconnu : échange refusé, et le fragment ne revient pas dans l'adresse.
+  const badCtx = await browser.newContext();
+  const bad = await badCtx.newPage();
+  const badToken = "x".repeat(43);
+  await bad.goto(`/staff/acces#${badToken}`);
+  await bad.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
+  await bad.getByLabel("Votre prénom").fill("Intrus");
+  await bad.getByRole("button", { name: "Accéder" }).click();
+  await expect(bad.getByRole("alert").filter({ hasText: "Ce lien d'accès n'est plus valable." })).toBeVisible();
+  expect(new URL(bad.url()).hash).toBe("");
+  expect(bad.url()).not.toContain(badToken);
+  await badCtx.close();
+
+  // Le staff ouvre ce lien exact dans un contexte neuf.
+  const staffCtx = await browser.newContext();
+  const staff = await staffCtx.newPage();
+  await blockAddressApi(staff);
+  await staff.goto(staffLink);
+  await staff.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
+  expect(new URL(staff.url()).hash).toBe("");
+  await staff.getByLabel("Votre prénom").fill("Samir");
+  await staff.getByRole("button", { name: "Accéder" }).click();
+  await staff.waitForURL((url) => url.pathname === "/staff" && url.hash === "");
+  await expect(staff.getByRole("heading", { name: "E2E RDV Lunéville" })).toBeVisible();
+  await expect(staff.getByText("Samir")).toBeVisible();
+
+  const cometesStaff = staff.getByRole("listitem").filter({ hasText: "Les Comètes" });
+  await expect(cometesStaff).toContainText("N° 1");
+  await cometesStaff.getByRole("button", { name: "Présente : Les Comètes" }).click();
+  await expect(cometesStaff.getByText("Présente", { exact: true })).toBeVisible();
+
+  // Inscription sur place de « Les Lynx ».
+  await staff.getByText("Inscrire une équipe sur place").click();
+  await fillTeam(staff, "Les Lynx", "lynx");
+  await staff.getByRole("button", { name: "Envoyer l'inscription" }).click();
+  await expect(staff.getByRole("heading", { name: "Inscription enregistrée" })).toBeVisible();
+  await staff.goto("/staff");
+  await expect(staff.getByRole("listitem").filter({ hasText: "Les Lynx" })).toBeVisible();
+
+  // 5. Le chargé révoque l'accès : le staff est refusé au rechargement.
+  await charge.goto(`${base}/staff`);
+  await expect(charge.getByText("1 personne connectée : Samir")).toBeVisible();
+  await charge.getByRole("button", { name: "Révoquer « Accueil »" }).click();
+  await expect(charge.getByText("Révoqué", { exact: true })).toBeVisible();
+  await staff.reload();
+  await expect(staff.getByText("Accès expiré ou révoqué.")).toBeVisible();
+
+  await staffCtx.close();
+  await chargeCtx.close();
+});
+
+test("mobile : le formulaire d'inscription n'a pas de défilement horizontal", async ({ browser }) => {
+  expect(tournamentId, "dépend du parcours précédent").not.toBe("");
+  const ctx = await browser.newContext(PIXEL_7);
+  const page = await ctx.newPage();
+  await blockAddressApi(page);
+  await page.goto(`/t/${SLUG}/inscription`);
+  await expect(page.getByRole("heading", { name: "Inscrire une équipe" })).toBeVisible();
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(fits).toBe(true);
+  await ctx.close();
+});

@@ -1,0 +1,46 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [6.4947, 48.5924] },
+      "properties": {
+        "label": "1 Rue de l'Exemple 54300 Lunéville",
+        "score": 0.95,
+        "housenumber": "1",
+        "id": "54329_0001_00001",
+        "type": "housenumber",
+        "name": "1 Rue de l'Exemple",
+        "postcode": "54300",
+        "citycode": "54329",
+        "city": "Lunéville",
+        "street": "Rue de l'Exemple"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [6.4950, 48.5930] },
+      "properties": {
+        "label": "Rue de l'Exemple 54300 Lunéville",
+        "score": 0.8,
+        "id": "54329_0001",
+        "type": "street",
+        "name": "Rue de l'Exemple",
+        "postcode": "54300",
+        "citycode": "54329",
+        "city": "Lunéville"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [6.5, 48.6] },
+      "properties": {
+        "label": "Rue Sans Code Postal Lunéville",
+        "id": "54329_0002",
+        "type": "street",
+        "name": "Rue Sans Code Postal",
+        "city": "Lunéville"
+      }
+    }
+  ]
+}

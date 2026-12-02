@@ -1,0 +1,177 @@
+import Link from "next/link";
+import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Field";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { requireTournamentManager } from "@/lib/tournaments/access";
+import {
+  TEAM_STATUS_LABELS,
+  TEAM_STATUSES,
+  teamWarnings,
+  toCategoryRule,
+  type TeamStatus,
+} from "@/lib/tournaments/teams";
+import { promoteWaitlist } from "./actions";
+
+type CategoryRow = {
+  id: string;
+  label: string;
+  birth_year_min: number | null;
+  birth_year_max: number | null;
+  gender_rule: string;
+};
+type TeamRow = {
+  id: string;
+  number: number | null;
+  name: string;
+  organization: string;
+  status: TeamStatus;
+  category_id: string;
+  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null }[];
+};
+
+export default async function TeamsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; categorie?: string; statut?: string }>;
+}) {
+  const { id } = await params;
+  const { erreur, ok, categorie, statut } = await searchParams;
+  const { tournament: t } = await requireTournamentManager(id);
+
+  const supabase = await createServerSupabase();
+  const [cats, teamsRes] = await Promise.all([
+    supabase
+      .from("tournament_categories")
+      .select("id, label, birth_year_min, birth_year_max, gender_rule")
+      .eq("tournament_id", id)
+      .order("sort_order"),
+    supabase
+      .from("teams")
+      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver)")
+      .eq("tournament_id", id)
+      .order("number", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true }),
+  ]);
+  const categories = (cats.data ?? []) as CategoryRow[];
+  const allTeams = (teamsRes.data ?? []) as unknown as TeamRow[];
+  const byCategory = new Map(categories.map((c) => [c.id, c]));
+
+  const categoryFilter = categories.some((c) => c.id === categorie) ? categorie : "";
+  const statusFilter = (TEAM_STATUSES as readonly string[]).includes(statut ?? "") ? statut : "";
+  const teams = allTeams.filter(
+    (tm) => (!categoryFilter || tm.category_id === categoryFilter) && (!statusFilter || tm.status === statusFilter),
+  );
+  const waitlisted = allTeams.filter((tm) => tm.status === "waitlisted").length;
+  const today = new Date();
+
+  return (
+    <>
+      <TournamentFlash erreur={erreur} ok={ok} />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-xl">Équipes ({allTeams.length})</h2>
+        <div className="flex flex-wrap gap-2">
+          {waitlisted > 0 && (
+            <form action={promoteWaitlist}>
+              <input type="hidden" name="id" value={t.id} />
+              <Button variant="secondary">Promouvoir la liste d&apos;attente</Button>
+            </form>
+          )}
+          <Link
+            href={`/espace/tournois/${t.id}/equipes/nouvelle`}
+            className="rounded bg-primary px-3 py-2 text-sm font-semibold text-on-primary"
+          >
+            Ajouter une équipe
+          </Link>
+        </div>
+      </div>
+
+      <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Filtrer les équipes">
+        <label className="flex flex-col gap-1 text-sm">
+          Catégorie
+          <Select name="categorie" defaultValue={categoryFilter}>
+            <option value="">Toutes</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Statut
+          <Select name="statut" defaultValue={statusFilter}>
+            <option value="">Tous</option>
+            {TEAM_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {TEAM_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <Button variant="secondary">Filtrer</Button>
+      </form>
+
+      {teams.length === 0 ? (
+        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          {allTeams.length === 0 ? "Aucune équipe inscrite pour le moment." : "Aucune équipe ne correspond à ces filtres."}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {teams.map((tm) => {
+            const category = byCategory.get(tm.category_id);
+            const warnings = category
+              ? teamWarnings(
+                  tm.players.map((p) => ({
+                    id: p.id,
+                    birthDate: p.birth_date,
+                    gender: p.gender,
+                    eligibilityWaiver: p.eligibility_waiver,
+                  })),
+                  toCategoryRule(category),
+                  today,
+                ).length
+              : 0;
+            return (
+              <li key={tm.id} className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">
+                    <span className="font-mono">{tm.number !== null ? `N° ${tm.number}` : "N° —"}</span>{" "}
+                    <Link href={`/espace/tournois/${t.id}/equipes/${tm.id}`} className="text-primary underline">
+                      {tm.name}
+                    </Link>
+                  </p>
+                  <span className="rounded border border-primary px-2 py-0.5 text-sm text-primary">
+                    {TEAM_STATUS_LABELS[tm.status]}
+                  </span>
+                </div>
+                <p className="text-sm text-muted">
+                  {category?.label ?? "Catégorie inconnue"}
+                  {tm.organization ? ` · ${tm.organization}` : ""} · {tm.players.length} joueur·se
+                  {tm.players.length > 1 ? "s" : ""}
+                </p>
+                {warnings > 0 && (
+                  <p className="w-fit rounded border border-text px-2 py-0.5 text-sm font-semibold">
+                    <span aria-hidden="true">⚠ </span>
+                    {warnings} avertissement{warnings > 1 ? "s" : ""} d&apos;éligibilité
+                  </p>
+                )}
+                <TeamStatusButtons
+                  tournamentId={t.id}
+                  teamId={tm.id}
+                  teamName={tm.name}
+                  status={tm.status}
+                  from="liste"
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}

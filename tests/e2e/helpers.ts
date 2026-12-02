@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { Client } from "pg";
 import { E2E_PASSWORD } from "../../scripts/lib/e2e-constants";
+
+function serviceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont requis");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 
 export async function login(page: Page, email: string) {
   await page.goto("/connexion");
@@ -12,10 +20,7 @@ export async function login(page: Page, email: string) {
 
 /** Remet le demandeur à zéro : ni demande d'accès, ni rôle d'organisateur. */
 export async function resetRequester(email: string) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont requis");
-  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = serviceClient();
   const { data: profile, error } = await db.from("profiles").select("id").eq("email", email).single();
   if (error) throw error;
   const r1 = await db.from("access_requests").delete().eq("user_id", profile.id);
@@ -26,4 +31,40 @@ export async function resetRequester(email: string) {
     .eq("user_id", profile.id)
     .eq("role", "tournament_manager");
   if (r2.error) throw r2.error;
+}
+
+/**
+ * Supprime les tournois de test (slug préfixé `e2e-`) ; les tables liées partent en cascade.
+ * La base n'autorise la suppression que des brouillons et aucun retour au brouillon : on passe par
+ * une connexion directe (base locale de `supabase start`, ou E2E_DB_URL) qui suspend le seul
+ * garde-fou de suppression le temps d'une transaction.
+ */
+export async function deleteE2eTournaments() {
+  const connectionString = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  // Garde-fou : cette suppression ne doit jamais viser autre chose qu'une base locale.
+  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, "");
+  if (host.includes("supabase.co") || !["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`deleteE2eTournaments refuse l'hôte « ${host} » : base locale uniquement.`);
+  }
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    await client.query("begin");
+    await client.query("alter table public.tournaments disable trigger tournaments_delete_guard");
+    await client.query("delete from public.tournaments where slug like 'e2e-%'");
+    await client.query("alter table public.tournaments enable trigger tournaments_delete_guard");
+    await client.query("commit");
+  } catch (e) {
+    await client.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Force le slug d'un tournoi créé par l'interface (le slug généré n'est pas prévisible). */
+export async function forceTournamentSlug(tournamentId: string, slug: string) {
+  const db = serviceClient();
+  const { error } = await db.from("tournaments").update({ slug }).eq("id", tournamentId);
+  if (error) throw error;
 }

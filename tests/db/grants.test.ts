@@ -5,6 +5,8 @@ import { db } from "./harness";
 // (Les projets Supabase récents n'accordent rien par défaut : un oubli casse l'API en production.)
 type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: boolean; svc_sel: boolean };
 
+const INTERNAL_TABLES = ["registration_attempts"];
+
 describe("droits de table explicites", () => {
   it("chaque table publique est lisible par les utilisateurs connectés et le rôle de service", async () => {
     const rows = await db.query<Row>(`
@@ -17,12 +19,132 @@ describe("droits de table explicites", () => {
       where n.nspname = 'public' and c.relkind = 'r' order by 1`);
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
+      // registration_attempts : table interne (limitation de débit), rôle de service uniquement.
+      if (INTERNAL_TABLES.includes(r.relname)) continue;
       expect(r.auth_sel, `${r.relname} lisible par authenticated`).toBe(true);
       expect(r.svc_sel, `${r.relname} lisible par service_role`).toBe(true);
     }
     const anonReadable = rows.filter((r) => r.anon_sel).map((r) => r.relname);
-    expect(anonReadable).toEqual(["activities", "activity_families", "committees", "platform_settings", "programs"]);
+    expect(anonReadable).toEqual([
+      "activities",
+      "activity_families",
+      "category_templates",
+      "committees",
+      "platform_settings",
+      "programs",
+      "seasons",
+      "tournament_categories",
+    ]);
+    // tournaments / workshops : lecture anon colonne par colonne (voir plus bas).
+    // teams, players : données personnelles, jamais anon (le public passe par la vue public_teams).
+    expect(anonReadable).not.toContain("teams");
+    expect(anonReadable).not.toContain("players");
     const authInsert = rows.filter((r) => r.auth_ins).map((r) => r.relname);
-    expect(authInsert).toEqual(["activities", "activity_families", "committees", "programs"]);
+    expect(authInsert).toEqual([
+      "activities",
+      "activity_families",
+      "committees",
+      "programs",
+      "tournament_categories",
+      "tournaments",
+      "workshops",
+    ]);
+  });
+
+  it("teams / players : aucun droit anon, aucun insert direct ; vue public_teams en lecture seule", async () => {
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_ins: boolean; svc_ins: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select')
+          or has_table_privilege('anon', c.oid, 'insert, update, delete, truncate, references, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'insert') auth_ins,
+        has_table_privilege('service_role', c.oid, 'insert') svc_ins
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('teams', 'players') order by 1`);
+    expect(rows).toEqual([
+      { relname: "players", anon_any: false, auth_ins: false, svc_ins: true },
+      { relname: "teams", anon_any: false, auth_ins: false, svc_ins: true },
+    ]);
+    const view = await db.query<{ anon_sel: boolean; anon_write: boolean; auth_write: boolean }>(`
+      select has_table_privilege('anon', 'public.public_teams', 'select') anon_sel,
+        has_table_privilege('anon', 'public.public_teams', 'insert, update, delete') anon_write,
+        has_table_privilege('authenticated', 'public.public_teams', 'insert, update, delete') auth_write`);
+    expect(view).toEqual([{ anon_sel: true, anon_write: false, auth_write: false }]);
+  });
+
+  it("staff_tokens / staff_grants : aucun droit anon ; authenticated en lecture seule (écritures par RPC)", async () => {
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select')
+          or has_table_privilege('anon', c.oid, 'insert, update, delete, truncate, references, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, references, trigger') auth_write
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('staff_tokens', 'staff_grants') order by 1`);
+    expect(rows).toEqual([
+      { relname: "staff_grants", anon_any: false, auth_sel: true, auth_write: false },
+      { relname: "staff_tokens", anon_any: false, auth_sel: true, auth_write: false },
+    ]);
+  });
+
+  it("registration_attempts : service_role uniquement (aucun droit anon ni authenticated)", async () => {
+    const rows = await db.query<{ anon_any: boolean; auth_any: boolean; svc_sel: boolean; rls: boolean }>(`
+      select
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_any_column_privilege('authenticated', c.oid, 'select, insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_any,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'registration_attempts'`);
+    expect(rows).toEqual([{ anon_any: false, auth_any: false, svc_sel: true, rls: true }]);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean }>(`
+      select has_function_privilege('anon', 'public.check_registration_rate(text, text)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.check_registration_rate(text, text)', 'execute') auth_x`);
+    expect(fn).toEqual([{ anon_x: false, auth_x: false }]);
+    const svc = await db.query<{ rate: boolean; submit: boolean; open_to_public: boolean }>(`
+      select has_function_privilege('service_role', 'public.check_registration_rate(text, text)', 'execute') rate,
+        has_function_privilege('service_role', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute') submit,
+        has_function_privilege('anon', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute')
+          or has_function_privilege('authenticated', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute') open_to_public`);
+    expect(svc).toEqual([{ rate: true, submit: true, open_to_public: false }]);
+  });
+
+  it("workshops : anon lit les colonnes publiques mais pas educators", async () => {
+    const r = await db.query<{ label: boolean; educators: boolean }>(
+      `select has_column_privilege('anon', 'public.workshops', 'label', 'select') label,
+              has_column_privilege('anon', 'public.workshops', 'educators', 'select') educators`);
+    expect(r[0]).toEqual({ label: true, educators: false });
+  });
+
+  it("tournaments : anon lit les colonnes des pages publiques mais pas created_by", async () => {
+    const rows = await db.query<{ attname: string; anon_sel: boolean }>(
+      `select a.attname, has_column_privilege('anon', 'public.tournaments', a.attname, 'select') anon_sel
+       from pg_attribute a
+       where a.attrelid = 'public.tournaments'::regclass and a.attnum > 0 and not a.attisdropped
+       order by a.attnum`);
+    const readable = rows.filter((r) => r.anon_sel).map((r) => r.attname);
+    expect(rows.filter((r) => !r.anon_sel).map((r) => r.attname)).toEqual(["created_by"]);
+    // Colonnes lues par les pages publiques : TOURNAMENT_COLUMNS (src/lib/tournaments/access.ts).
+    const publicColumns =
+      "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals";
+    for (const column of publicColumns.split(", ")) {
+      expect(readable, `tournaments.${column} lisible par anon`).toContain(column);
+    }
+  });
+
+  it("tournaments / workshops : aucun droit d'écriture anon (révocation de table avant les droits par colonne)", async () => {
+    const rows = await db.query<{ relname: string; anon_table: boolean; anon_write: boolean }>(`
+      select c.relname,
+        has_table_privilege('anon', c.oid, 'select') anon_table,
+        has_any_column_privilege('anon', c.oid, 'insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_write
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('tournaments', 'workshops') order by 1`);
+    expect(rows).toEqual([
+      { relname: "tournaments", anon_table: false, anon_write: false },
+      { relname: "workshops", anon_table: false, anon_write: false },
+    ]);
   });
 });

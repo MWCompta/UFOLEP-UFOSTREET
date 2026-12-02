@@ -1,0 +1,78 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { TournamentTabs } from "@/components/espace/TournamentTabs";
+import { STATUS_LABELS } from "@/domain/tournament/status";
+import { requireTournamentManager } from "@/lib/tournaments/access";
+import { createServerSupabase } from "@/lib/supabase/server";
+
+async function TournamentShell({
+  params,
+  children,
+}: {
+  params: Promise<{ id: string }>;
+  children: ReactNode;
+}) {
+  const { id } = await params;
+  const { tournament } = await requireTournamentManager(id);
+  const supabase = await createServerSupabase();
+  const [categories, workshops] = await Promise.all([
+    supabase.from("tournament_categories").select("id", { count: "exact", head: true }).eq("tournament_id", id),
+    supabase.from("workshops").select("id", { count: "exact", head: true }).eq("tournament_id", id),
+  ]);
+
+  const checklist = [
+    { label: "Au moins une catégorie", done: (categories.count ?? 0) >= 1, href: "categories" },
+    { label: "Au moins un atelier", done: (workshops.count ?? 0) >= 1, href: "ateliers" },
+    { label: "Format de phase finale choisi", done: tournament.finalsValid && tournament.settings.configured.format, href: "format" },
+    { label: "Inscriptions paramétrées", done: tournament.settingsValid && tournament.settings.configured.registration, href: "inscriptions" },
+  ];
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-4 p-4 md:p-6">
+      <Link href="/espace/tournois" className="text-sm text-primary underline">
+        Mes tournois
+      </Link>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-heading text-3xl">{tournament.name}</h1>
+        <span className="rounded border border-primary px-2 py-1 text-sm text-primary">
+          {STATUS_LABELS[tournament.status]}
+        </span>
+      </header>
+      <TournamentTabs tournamentId={id} />
+      <section aria-label="Liste de contrôle" className="rounded border border-muted bg-surface p-3">
+        <h2 className="mb-2 text-sm font-semibold">Avant d&apos;ouvrir les inscriptions</h2>
+        <ul className="flex flex-col gap-1 text-sm">
+          {checklist.map((c) => (
+            <li key={c.href} className="flex items-center gap-2">
+              <span aria-hidden="true">{c.done ? "✓" : "○"}</span>
+              {c.done ? (
+                <span>
+                  {c.label} <span className="sr-only">(fait)</span>
+                </span>
+              ) : (
+                <Link href={`/espace/tournois/${id}/${c.href}`} className="text-primary underline">
+                  {c.label} <span className="text-muted">(à faire)</span>
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="flex flex-col gap-6">{children}</div>
+    </main>
+  );
+}
+
+export default function TournamentLayout({
+  params,
+  children,
+}: {
+  params: Promise<{ id: string }>;
+  children: ReactNode;
+}) {
+  return (
+    <Suspense fallback={<p className="p-6">Chargement…</p>}>
+      <TournamentShell params={params}>{children}</TournamentShell>
+    </Suspense>
+  );
+}
