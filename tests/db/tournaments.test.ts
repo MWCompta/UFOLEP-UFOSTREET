@@ -285,3 +285,131 @@ describe("comité figé et suppression", () => {
     );
   });
 });
+
+describe("ateliers : activité disponible", () => {
+  async function customActivity(committeeId: string, archived = false): Promise<string> {
+    const row = await one<{ id: string }>(
+      `insert into activities (program_id, family_id, committee_id, name, default_rule, is_archived)
+       values ($1, (select family_id from activities limit 1), $2, $3, '{"type":"versus"}', $4) returning id`,
+      [f.programId, committeeId, `perso-${crypto.randomUUID()}`, archived],
+    );
+    return row.id;
+  }
+  const ins = `insert into workshops (tournament_id, activity_id, label, rule, duration_minutes)
+               values ($1, $2, 'A', '{"type":"versus"}', 10)`;
+
+  async function tournament57(): Promise<string> {
+    const row = await one<{ id: string }>(
+      `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, settings, finals)
+       values ($1, $2, $3, $4, 'Tournoi 57', 'rdv', '2026-10-10', '2026-10-10', $5, $6) returning id`,
+      [f.c57, f.programId, f.seasonId, `t-${crypto.randomUUID().slice(0, 12)}`, settings, finals],
+    );
+    return row.id;
+  }
+
+  it("refuse l'activité perso d'un autre comité, une activité archivée, un autre dispositif", async () => {
+    const t57 = await tournament57();
+    const foreign = await customActivity(f.c54);
+    await expectRaise(asUser(f.manager57, (q) => q(ins, [t57, foreign])), "ACTIVITY_NOT_AVAILABLE");
+    const archived = await one<{ id: string }>(
+      `insert into activities (program_id, family_id, name, default_rule, is_archived)
+       values ($1, (select family_id from activities limit 1), $2, '{"type":"versus"}', true) returning id`,
+      [f.programId, `arch-${crypto.randomUUID()}`],
+    );
+    await expectRaise(asUser(f.manager57, (q) => q(ins, [t57, archived.id])), "ACTIVITY_NOT_AVAILABLE");
+    const otherProgram = await one<{ id: string }>(
+      "insert into programs (slug, name, theme) values ($1, 'Autre', '{}') returning id",
+      [`autre-${crypto.randomUUID().slice(0, 8)}`],
+    );
+    const foreignProgramActivity = await one<{ id: string }>(
+      `insert into activities (program_id, family_id, name, default_rule)
+       values ($1, (select family_id from activities limit 1), $2, '{"type":"versus"}') returning id`,
+      [otherProgram.id, `x-${crypto.randomUUID()}`],
+    );
+    await expectRaise(
+      asUser(f.manager57, (q) => q(ins, [t57, foreignProgramActivity.id])),
+      "ACTIVITY_NOT_AVAILABLE",
+    );
+  });
+
+  it("accepte l'activité officielle et celle de son comité", async () => {
+    const t57 = await tournament57();
+    const own = await customActivity(f.c57);
+    await asUser(f.manager57, async (q) => {
+      await q(ins, [t57, own]);
+      await q(ins, [t57, f.activityId]);
+    });
+  });
+});
+
+describe("insertion : statut, auteur, audit", () => {
+  it("un non-architecte ne peut insérer qu'un brouillon", async () => {
+    await expectRaise(
+      asUser(f.manager54, (q) =>
+        q(
+          `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, settings, finals, status)
+           values ($1, $2, $3, $4, 'Tournoi test', 'rdv', '2026-10-10', '2026-10-10', $5, $6, 'in_progress')`,
+          [f.c54, f.programId, f.seasonId, `t-${crypto.randomUUID().slice(0, 12)}`, settings, finals],
+        ),
+      ),
+      "INVALID_STATUS_TRANSITION",
+    );
+  });
+
+  it("created_by est forcé à l'auteur ; gelé en mise à jour ; audit du chargé", async () => {
+    await asUser(f.manager54, async (q) => {
+      const rows = await q<{ id: string; created_by: string }>(
+        `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, settings, finals, created_by)
+         values ($1, $2, $3, $4, 'Tournoi test', 'rdv', '2026-10-10', '2026-10-10', $5, $6, $7) returning id, created_by`,
+        [f.c54, f.programId, f.seasonId, `t-${crypto.randomUUID().slice(0, 12)}`, settings, finals, f.manager57],
+      );
+      expect(rows[0].created_by).toBe(f.manager54);
+      await q("savepoint s");
+      await expect(q("update tournaments set created_by = $2 where id = $1", [rows[0].id, f.manager57])).rejects.toMatchObject({ code: "P0001" });
+      await q("rollback to savepoint s");
+    });
+    const id = await seedTournament();
+    // audit visible par l'architecte, avec status
+    const audit = await asUser(f.architect, async (q) => {
+      const r = await insertTournament(q, f.c54);
+      return q<{ details: { status: string } }>(
+        "select details from audit_log where action = 'tournament.created' and entity_id = $1",
+        [r[0].id],
+      );
+    });
+    expect(audit[0].details.status).toBe("draft");
+    expect(id).toBeTruthy();
+  });
+});
+
+describe("autre comité et colonnes privées", () => {
+  it("le chargé 57 ne modifie ni ne supprime catégorie/atelier du 54", async () => {
+    const id = await seedTournament("registration_open");
+    await db.query("insert into tournament_categories (tournament_id, label) values ($1, 'Cat')", [id]);
+    await db.query(
+      `insert into workshops (tournament_id, activity_id, label, rule, duration_minutes)
+       values ($1, $2, 'Atelier', '{"type":"versus"}', 10)`,
+      [id, f.activityId],
+    );
+    for (const tbl of ["tournament_categories", "workshops"]) {
+      expect(
+        await asUser(f.manager57, (q) => q(`update ${tbl} set label = 'X' where tournament_id = $1 returning id`, [id])),
+      ).toHaveLength(0);
+      expect(
+        await asUser(f.manager57, (q) => q(`delete from ${tbl} where tournament_id = $1 returning id`, [id])),
+      ).toHaveLength(0);
+    }
+  });
+
+  it("anon lit le libellé d'un atelier mais pas educators", async () => {
+    const id = await seedTournament("registration_open");
+    await db.query(
+      `insert into workshops (tournament_id, activity_id, label, educators, rule, duration_minutes)
+       values ($1, $2, 'Atelier', 'Prénom', '{"type":"versus"}', 10)`,
+      [id, f.activityId],
+    );
+    expect(await asUser(null, (q) => q("select label from workshops where tournament_id = $1", [id]))).toHaveLength(1);
+    await expectDenied(asUser(null, (q) => q("select educators from workshops where tournament_id = $1", [id])));
+    await expectDenied(asUser(null, (q) => q("select * from workshops where tournament_id = $1", [id])));
+  });
+});

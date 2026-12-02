@@ -104,8 +104,11 @@ revoke truncate, references, trigger on
 
 grant select on
   public.seasons, public.category_templates, public.tournaments,
-  public.tournament_categories, public.workshops
+  public.tournament_categories
 to anon;
+-- Ateliers : les prénoms des éducateurs (educators) ne sont pas publics.
+grant select (id, tournament_id, activity_id, label, location_label, rule, duration_minutes, sort_order)
+  on public.workshops to anon;
 grant select on
   public.seasons, public.category_templates, public.tournaments,
   public.tournament_categories, public.workshops
@@ -152,9 +155,12 @@ create policy tournaments_insert on public.tournaments
   for insert to authenticated
   with check (
     (select public.is_architect())
-    or (select public.has_committee_role(
-      committee_id, array['tournament_manager']::public.app_role[]
-    ))
+    or (
+      status = 'draft'
+      and (select public.has_committee_role(
+        committee_id, array['tournament_manager']::public.app_role[]
+      ))
+    )
   );
 create policy tournaments_update on public.tournaments
   for update to authenticated
@@ -235,6 +241,12 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
+  if new.created_by is distinct from old.created_by
+     and (select auth.uid()) is not null
+     and not (select public.is_architect()) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
   if new.status is distinct from old.status and not (
     (old.status = 'draft' and new.status in ('registration_open', 'in_progress'))
     or (old.status = 'registration_open' and new.status in ('registration_closed', 'in_progress'))
@@ -252,6 +264,28 @@ revoke execute on function public.tournaments_guard() from public, anon, authent
 create trigger tournaments_guard
   before update on public.tournaments
   for each row execute function public.tournaments_guard();
+
+-- Insertion : un non-architecte crée toujours un brouillon et en est l'auteur.
+create function public.tournaments_insert_guard() returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is not null and not (select public.is_architect()) then
+    if new.status <> 'draft' then
+      raise exception 'INVALID_STATUS_TRANSITION' using errcode = 'P0001';
+    end if;
+    new.created_by := (select auth.uid());
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.tournaments_insert_guard() from public, anon, authenticated;
+
+create trigger tournaments_insert_guard
+  before insert on public.tournaments
+  for each row execute function public.tournaments_insert_guard();
 
 create function public.tournaments_delete_guard() returns trigger
 language plpgsql
@@ -284,7 +318,7 @@ begin
   if tg_op = 'INSERT' then
     insert into public.audit_log (actor_id, action, entity, entity_id, details)
     values (auth.uid(), 'tournament.created', 'tournament', new.id::text,
-      jsonb_build_object('name', new.name, 'committee_id', new.committee_id));
+      jsonb_build_object('name', new.name, 'committee_id', new.committee_id, 'status', new.status));
   elsif new.status is distinct from old.status then
     insert into public.audit_log (actor_id, action, entity, entity_id, details)
     values (auth.uid(), 'tournament.status_changed', 'tournament', new.id::text,
@@ -298,3 +332,38 @@ revoke execute on function public.audit_tournament_change() from public, anon, a
 create trigger audit_tournament_change
   after insert or update on public.tournaments
   for each row execute function public.audit_tournament_change();
+
+-- ---------------------------------------------------------------------------
+-- Ateliers : l'activité doit être disponible pour ce tournoi
+-- ---------------------------------------------------------------------------
+
+create function public.workshops_check_activity() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE'
+     and new.activity_id = old.activity_id
+     and new.tournament_id = old.tournament_id then
+    return new;
+  end if;
+  if not exists (
+    select 1
+    from public.activities a
+    join public.tournaments t on t.id = new.tournament_id
+    where a.id = new.activity_id
+      and a.program_id = t.program_id
+      and not a.is_archived
+      and (a.committee_id is null or a.committee_id = t.committee_id)
+  ) then
+    raise exception 'ACTIVITY_NOT_AVAILABLE' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.workshops_check_activity() from public, anon, authenticated;
+
+create trigger workshops_check_activity
+  before insert or update on public.workshops
+  for each row execute function public.workshops_check_activity();

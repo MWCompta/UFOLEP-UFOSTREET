@@ -31,7 +31,6 @@ describe("droits de table explicites", () => {
       "seasons",
       "tournament_categories",
       "tournaments",
-      "workshops",
     ]);
     // teams, players : données personnelles, jamais anon (le public passe par la vue public_teams).
     expect(anonReadable).not.toContain("teams");
@@ -66,5 +65,12 @@ describe("droits de table explicites", () => {
         has_table_privilege('anon', 'public.public_teams', 'insert, update, delete') anon_write,
         has_table_privilege('authenticated', 'public.public_teams', 'insert, update, delete') auth_write`);
     expect(view).toEqual([{ anon_sel: true, anon_write: false, auth_write: false }]);
+  });
+
+  it("workshops : anon lit les colonnes publiques mais pas educators", async () => {
+    const r = await db.query<{ label: boolean; educators: boolean }>(
+      `select has_column_privilege('anon', 'public.workshops', 'label', 'select') label,
+              has_column_privilege('anon', 'public.workshops', 'educators', 'select') educators`);
+    expect(r[0]).toEqual({ label: true, educators: false });
   });
 });
