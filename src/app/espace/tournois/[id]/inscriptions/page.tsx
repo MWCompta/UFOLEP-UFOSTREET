@@ -1,22 +1,11 @@
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Field, TextInput, YesNo } from "@/components/ui/Field";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { isoToParisLocal } from "@/lib/tournaments/paris-time";
 import { saveRegistration } from "./actions";
-
-function YesNo({ name, label, value }: { name: string; label: string; value: boolean }) {
-  return (
-    <Field label={label}>
-      <Select name={name} defaultValue={value ? "oui" : "non"}>
-        <option value="oui">Oui</option>
-        <option value="non">Non</option>
-      </Select>
-    </Field>
-  );
-}
 
 export default async function InscriptionsPage({
   params,

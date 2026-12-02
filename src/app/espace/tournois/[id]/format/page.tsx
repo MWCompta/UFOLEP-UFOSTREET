@@ -1,22 +1,11 @@
 import { TieBreakerOrder } from "@/components/espace/TieBreakerOrder";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Field, TextInput, Select, YesNo } from "@/components/ui/Field";
 import { FINALS_FORMATS, FINALS_LABELS } from "@/domain/tournament/finals";
-import { COACH_CARDS_TEXT } from "@/domain/tournament/settings";
+import { COACH_CARDS, COACH_CARDS_INTRO } from "@/domain/tournament/settings";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { saveFormat } from "./actions";
-
-function YesNo({ name, label, value, hint }: { name: string; label: string; value: boolean; hint?: string }) {
-  return (
-    <Field label={label} hint={hint}>
-      <Select name={name} defaultValue={value ? "oui" : "non"}>
-        <option value="oui">Oui</option>
-        <option value="non">Non</option>
-      </Select>
-    </Field>
-  );
-}
 
 export default async function FormatPage({
   params,
@@ -101,7 +90,16 @@ export default async function FormatPage({
             <YesNo name="storyChallenge" label="Défi 11 Story" value={s.storyChallenge} />
           </div>
           <YesNo name="coachCards" label="Cartes coachs" value={s.coachCards} />
-          <p className="rounded border border-muted bg-surface p-3 text-sm">{COACH_CARDS_TEXT}</p>
+          <div className="rounded border border-muted bg-surface p-3 text-sm">
+            <p>{COACH_CARDS_INTRO}</p>
+            <ul className="mt-2 list-disc pl-5">
+              {COACH_CARDS.map((c) => (
+                <li key={c.name}>
+                  <strong>{c.name}</strong> : {c.effect}
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <TieBreakerOrder initial={s.tieBreakers} />

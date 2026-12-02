@@ -23,8 +23,24 @@ export const TIE_BREAKER_LABELS: Record<(typeof TIE_BREAKERS)[number], string> =
   draw: "Tirage au sort",
 };
 
-export const COACH_CARDS_TEXT =
-  "Chaque équipe dispose d'une carte de chaque type, jouable au début d'une rencontre, une seule fois dans la journée : CHEH −1 (un·e joueur·se adverse est exclu·e de la rencontre), Duel des coachs (pierre-feuille-ciseaux en 3 points gagnants : le coach vainqueur fait commencer son équipe avec 1 point), Double point (les points de la rencontre sont doublés en cas de victoire).";
+export const COACH_CARDS_INTRO =
+  "Chaque équipe dispose d'une carte de chaque type pour toute la journée. Une carte se joue au début d'une rencontre (avant le coup d'envoi) et n'est plus utilisable ensuite.";
+
+export const COACH_CARDS: { name: string; effect: string }[] = [
+  { name: "CHEH −1", effect: "un·e joueur·se de l'équipe adverse est exclu·e de la rencontre." },
+  {
+    name: "Duel des coachs",
+    effect:
+      "pierre-feuille-ciseaux entre coachs en 3 points gagnants ; le coach vainqueur fait commencer son équipe avec 1 point dans la rencontre.",
+  },
+  {
+    name: "Double point",
+    effect:
+      "les points de classement de la rencontre sont doublés en cas de victoire de l'équipe qui l'a jouée (sans effet en cas de nul ou de défaite).",
+  },
+];
+
+export const COACH_CARDS_TEXT = `${COACH_CARDS_INTRO} ${COACH_CARDS.map((c) => `${c.name} : ${c.effect}`).join(" ")}`;
 
 export type TournamentSettings = {
   registration: {

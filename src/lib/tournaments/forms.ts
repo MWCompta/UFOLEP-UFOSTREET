@@ -88,9 +88,10 @@ const yesNo = z.enum(["oui", "non"]).transform((v) => v === "oui");
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 
-export const formatFormSchema = z.object({
+export const formatFormSchema = z
+  .object({
   finalsFormat: z.enum(FINALS_FORMATS),
-  qualifiers: z.preprocess(blankToNull, z.coerce.number().int().min(2).max(64).nullable()),
+  qualifiers: z.unknown(),
   seeding: z.enum(["ranking", "draw"]),
   thirdPlace: yesNo,
   placementMatches: yesNo,
@@ -105,7 +106,17 @@ export const formatFormSchema = z.object({
     .array(z.enum(TIE_BREAKERS))
     .min(1)
     .refine((t) => new Set(t).size === t.length, { message: "Chaque critère ne peut apparaître qu'une fois." }),
-});
+  })
+  // Le nombre de qualifiés n'a de sens que pour « poule finale » et « personnalisé » : ignoré sinon.
+  .transform((v, ctx) => {
+    if (v.finalsFormat !== "final_pool" && v.finalsFormat !== "custom") return { ...v, qualifiers: null as number | null };
+    const q = z.preprocess(blankToNull, z.coerce.number().int().min(2).max(64).nullable()).safeParse(v.qualifiers);
+    if (!q.success) {
+      ctx.addIssue({ code: "custom", message: "Nombre de qualifiés invalide.", path: ["qualifiers"] });
+      return z.NEVER;
+    }
+    return { ...v, qualifiers: q.data as number | null };
+  });
 
 export function formatFormInput(formData: FormData) {
   const get = (n: string) => String(formData.get(n) ?? "");

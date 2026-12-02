@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { tournamentSettingsSchema } from "@/domain/tournament/settings";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { mergeSettings } from "@/lib/tournaments/merge-settings";
 import { registrationFormSchema } from "@/lib/tournaments/forms";
 
 const REGISTRATION_FIELDS = [
@@ -30,17 +30,16 @@ export async function saveRegistration(formData: FormData) {
   );
   if (!form.success) redirect(`${back}?erreur=INVALID_FORM`);
 
-  const settings = tournamentSettingsSchema.safeParse({
-    ...tournament.settings,
+  const merged = mergeSettings(tournament, {
     registration: form.data,
     configured: { ...tournament.settings.configured, registration: true },
   });
-  if (!settings.success) redirect(`${back}?erreur=INVALID_SETTINGS`);
+  if (!merged.ok) redirect(`${back}?erreur=${merged.code}`);
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from("tournaments")
-    .update({ settings: settings.data })
+    .update({ settings: merged.settings })
     .eq("id", tournament.id)
     .select("id");
   if (error) redirect(`${back}?erreur=${encodeURIComponent(rpcErrorCode(error) || (error.code === "42501" ? "FORBIDDEN" : "inconnue"))}`);

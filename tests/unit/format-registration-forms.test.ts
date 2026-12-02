@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { formatFormInput, formatFormSchema, registrationFormSchema } from "@/lib/tournaments/forms";
+import { defaultSettings } from "@/domain/tournament/settings";
+import { mergeSettings } from "@/lib/tournaments/merge-settings";
+import { COACH_CARDS_TEXT } from "@/domain/tournament/settings";
 import { isoToParisLocal, parisLocalToIso } from "@/lib/tournaments/paris-time";
 
 function fd(entries: [string, string][]) {
@@ -87,5 +90,46 @@ describe("heure de Paris", () => {
     expect(isoToParisLocal(null)).toBe("");
     expect(parisLocalToIso("2027-02-31T10:00")).toBeNull();
     expect(parisLocalToIso("2027-03-28T02:30")).toBeNull();
+  });
+});
+
+describe("qualifiers selon le format", () => {
+  const entries = (fmt: string, q: string) =>
+    formatEntries.map(([k, v]) => (k === "finalsFormat" ? [k, fmt] : k === "qualifiers" ? [k, q] : [k, v])) as [string, string][];
+  it("ignoré (null, sans erreur) pour un format fixe", () => {
+    const r = formatFormSchema.safeParse(formatFormInput(fd(entries("semis", "999"))));
+    expect(r.success && r.data.qualifiers).toBeNull();
+  });
+  it("borné pour poule finale / personnalisé", () => {
+    expect(formatFormSchema.safeParse(formatFormInput(fd(entries("custom", "999")))).success).toBe(false);
+    expect(formatFormSchema.safeParse(formatFormInput(fd(entries("final_pool", "8")))).success).toBe(true);
+  });
+});
+
+describe("mergeSettings", () => {
+  it("fusionne un onglet dans des réglages valides", () => {
+    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: true }, { ruptures: 3 });
+    expect(r.ok && r.settings.ruptures).toBe(3);
+  });
+  it("refuse quand les réglages stockés étaient invalides", () => {
+    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: false }, { ruptures: 3 });
+    expect(r).toEqual({ ok: false, code: "STORED_SETTINGS_INVALID" });
+  });
+  it("refuse un résultat invalide", () => {
+    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: true }, { ruptures: 99 });
+    expect(r).toEqual({ ok: false, code: "INVALID_SETTINGS" });
+  });
+});
+
+describe("texte des cartes coachs (spec §14)", () => {
+  it("précise les points de classement et l'absence d'effet", () => {
+    expect(COACH_CARDS_TEXT).toContain("points de classement");
+    expect(COACH_CARDS_TEXT).toContain("sans effet en cas de nul ou de défaite");
+  });
+});
+
+describe("heure de Paris — automne", () => {
+  it("heure ambiguë 02:30 le 2027-10-31 : le second passage (heure d'hiver, UTC+1) est retenu", () => {
+    expect(parisLocalToIso("2027-10-31T02:30")).toBe("2027-10-31T01:30:00.000Z");
   });
 });

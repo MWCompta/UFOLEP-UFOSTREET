@@ -12,6 +12,8 @@ const MESSAGES: Record<string, string> = {
   SLUG_TAKEN: "Cette adresse de tournoi est déjà utilisée, réessayez.",
   INVALID_REASON: "Le motif est invalide.",
   INVALID_SETTINGS: "Réglages du tournoi invalides.",
+  STORED_SETTINGS_INVALID:
+    "Les réglages enregistrés de ce tournoi sont illisibles : enregistrement refusé pour ne pas les écraser. Contactez l'administrateur.",
   // Ateliers, catégories
   ACTIVITY_NOT_AVAILABLE: "Cette activité n'est pas disponible pour ce tournoi.",
   ACTIVITY_NAME_TAKEN: "Une activité de ce nom existe déjà pour ce comité.",
