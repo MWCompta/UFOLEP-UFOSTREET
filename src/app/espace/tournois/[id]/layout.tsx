@@ -23,8 +23,8 @@ async function TournamentShell({
   const checklist = [
     { label: "Au moins une catégorie", done: (categories.count ?? 0) >= 1, href: "categories" },
     { label: "Au moins un atelier", done: (workshops.count ?? 0) >= 1, href: "ateliers" },
-    { label: "Format de phase finale choisi", done: tournament.finalsValid, href: "format" },
-    { label: "Inscriptions paramétrées", done: tournament.settingsValid, href: "inscriptions" },
+    { label: "Format de phase finale choisi", done: tournament.finalsValid && tournament.settings.configured.format, href: "format" },
+    { label: "Inscriptions paramétrées", done: tournament.settingsValid && tournament.settings.configured.registration, href: "inscriptions" },
   ];
 
   return (

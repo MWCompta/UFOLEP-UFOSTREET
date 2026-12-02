@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import {
   canTransition,
@@ -45,17 +46,10 @@ export default async function InfosPage({
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-heading text-xl">Lien public</h2>
-        <p className="break-all">
-          <a href={`/t/${t.slug}`} className="text-primary underline">
-            /t/{t.slug}
-          </a>
-        </p>
-        {t.status === "draft" && (
-          <p className="text-sm text-muted">Ce lien ne sera visible du public qu&apos;après l&apos;ouverture des inscriptions.</p>
-        )}
-      </section>
+      <PublicLink tournamentId={t.id} slug={t.slug} />
+      {t.status === "draft" && (
+        <p className="text-sm text-muted">Ce lien ne sera visible du public qu&apos;après l&apos;ouverture des inscriptions.</p>
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Informations</h2>

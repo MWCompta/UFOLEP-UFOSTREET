@@ -28,4 +28,14 @@ describe("finals", () => {
   it("libellé de 'none'", () => {
     expect(FINALS_LABELS.none).toContain("classement");
   });
+  it("normalise qualifiers à null pour les formats fixes", () => {
+    const r = finalsConfigSchema.parse({ ...DEFAULT_FINALS, format: "quarters", qualifiers: 5 });
+    expect(r.qualifiers).toBeNull();
+  });
+  it("conserve qualifiers (2..64) pour final_pool et custom", () => {
+    expect(finalsConfigSchema.parse({ ...DEFAULT_FINALS, format: "custom", qualifiers: 6 }).qualifiers).toBe(6);
+    expect(finalsConfigSchema.safeParse({ ...DEFAULT_FINALS, format: "custom", qualifiers: null }).success).toBe(false);
+    expect(finalsConfigSchema.safeParse({ ...DEFAULT_FINALS, format: "custom", qualifiers: 65 }).success).toBe(false);
+    expect(finalsConfigSchema.safeParse({ ...DEFAULT_FINALS, format: "custom", qualifiers: 1 }).success).toBe(false);
+  });
 });

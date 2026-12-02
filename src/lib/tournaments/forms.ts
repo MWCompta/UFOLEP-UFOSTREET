@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { scoringRuleSchema } from "@/domain/scoring/rules";
-import { EVENT_TYPES } from "@/domain/tournament/settings";
+import { FINALS_FORMATS } from "@/domain/tournament/finals";
+import { EVENT_TYPES, TIE_BREAKERS } from "@/domain/tournament/settings";
+import { parisLocalToIso } from "@/lib/tournaments/paris-time";
 import { TOURNAMENT_STATUSES } from "@/domain/tournament/status";
 
 const isoDate = z
@@ -77,4 +79,68 @@ export const customActivityFormSchema = z.object({
   familyId: z.string().trim().min(1).max(50),
   name: z.string().trim().min(1).max(120),
   durationMinutes: z.coerce.number().int().min(1).max(240),
+});
+
+// --- Onglets Format et Inscriptions -------------------------------------------------
+
+/** Cases à cocher en français : « oui » / « non » → booléen. */
+const yesNo = z.enum(["oui", "non"]).transform((v) => v === "oui");
+
+const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+
+export const formatFormSchema = z.object({
+  finalsFormat: z.enum(FINALS_FORMATS),
+  qualifiers: z.preprocess(blankToNull, z.coerce.number().int().min(2).max(64).nullable()),
+  seeding: z.enum(["ranking", "draw"]),
+  thirdPlace: yesNo,
+  placementMatches: yesNo,
+  tieBreak: z.enum(["sudden_death", "extra_time", "preliminary_rank"]),
+  ruptures: z.coerce.number().int().min(0).max(10),
+  storyChallenge: yesNo,
+  coachCards: yesNo,
+  forfeitPoints: z.coerce.number().int().min(0).max(100),
+  defaultDurationMinutes: z.coerce.number().int().min(1).max(240),
+  /** Ordre de départage (champs cachés répétés) : sans doublon, au moins un critère. */
+  tieBreakers: z
+    .array(z.enum(TIE_BREAKERS))
+    .min(1)
+    .refine((t) => new Set(t).size === t.length, { message: "Chaque critère ne peut apparaître qu'une fois." }),
+});
+
+export function formatFormInput(formData: FormData) {
+  const get = (n: string) => String(formData.get(n) ?? "");
+  return {
+    finalsFormat: get("finalsFormat"),
+    qualifiers: get("qualifiers"),
+    seeding: get("seeding"),
+    thirdPlace: get("thirdPlace"),
+    placementMatches: get("placementMatches"),
+    tieBreak: get("tieBreak"),
+    ruptures: get("ruptures"),
+    storyChallenge: get("storyChallenge"),
+    coachCards: get("coachCards"),
+    forfeitPoints: get("forfeitPoints"),
+    defaultDurationMinutes: get("defaultDurationMinutes"),
+    tieBreakers: formData.getAll("tieBreakers").map(String),
+  };
+}
+
+export const registrationFormSchema = z.object({
+  online: yesNo,
+  /** datetime-local (heure de Paris) → ISO avec décalage, ou null. */
+  closesAt: z.preprocess(
+    (v) => {
+      const s = typeof v === "string" ? v.trim() : v;
+      if (s === "") return null;
+      return typeof s === "string" ? (parisLocalToIso(s) ?? "invalid") : s;
+    },
+    z.string().datetime({ offset: true }).nullable(),
+  ),
+  maxTeams: z.preprocess(blankToNull, z.coerce.number().int().min(1).max(1000).nullable()),
+  waitlist: yesNo,
+  minPlayers: z.coerce.number().int().min(1).max(30),
+  maxPlayers: z.coerce.number().int().min(1).max(30),
+  requireImageConsent: yesNo,
+  requireAffiliation: yesNo,
+  requireReferentPhone: yesNo,
 });

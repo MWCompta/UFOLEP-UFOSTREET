@@ -13,6 +13,19 @@ export const TIE_BREAKERS = [
   "draw",
 ] as const;
 
+export const TIE_BREAKER_LABELS: Record<(typeof TIE_BREAKERS)[number], string> = {
+  points: "Points",
+  goal_difference: "Différence de buts/points",
+  goals_for: "Buts/points marqués",
+  wins: "Nombre de victoires",
+  head_to_head: "Confrontation directe",
+  classic_points: "Points des défis classiques",
+  draw: "Tirage au sort",
+};
+
+export const COACH_CARDS_TEXT =
+  "Chaque équipe dispose d'une carte de chaque type, jouable au début d'une rencontre, une seule fois dans la journée : CHEH −1 (un·e joueur·se adverse est exclu·e de la rencontre), Duel des coachs (pierre-feuille-ciseaux en 3 points gagnants : le coach vainqueur fait commencer son équipe avec 1 point), Double point (les points de la rencontre sont doublés en cas de victoire).";
+
 export type TournamentSettings = {
   registration: {
     online: boolean;
@@ -26,6 +39,8 @@ export type TournamentSettings = {
     requireReferentPhone: boolean;
   };
   defaultDurationMinutes: number;
+  /** Onglets enregistrés au moins une fois (liste de contrôle du tournoi). */
+  configured: { format: boolean; registration: boolean };
   ruptures: number;
   storyChallenge: boolean;
   coachCards: boolean;
@@ -37,7 +52,7 @@ export const tournamentSettingsSchema = z.object({
   registration: z
     .object({
       online: z.boolean(),
-      closesAt: z.string().min(1).nullable(),
+      closesAt: z.string().datetime({ offset: true }).nullable(),
       maxTeams: z.number().int().min(1).nullable(),
       waitlist: z.boolean(),
       minPlayers: z.number().int().min(1).max(30),
@@ -51,7 +66,10 @@ export const tournamentSettingsSchema = z.object({
       path: ["minPlayers"],
     }),
   // Le règlement (≥ 8 min) est un défaut, pas une contrainte.
-  defaultDurationMinutes: z.number().int().min(1).max(120),
+  defaultDurationMinutes: z.number().int().min(1).max(240),
+  configured: z
+    .object({ format: z.boolean(), registration: z.boolean() })
+    .default({ format: false, registration: false }),
   ruptures: z.number().int().min(0).max(10),
   storyChallenge: z.boolean(),
   coachCards: z.boolean(),
@@ -84,6 +102,7 @@ export function defaultSettings(eventType: EventType): TournamentSettings {
       requireReferentPhone: true,
     },
     defaultDurationMinutes: 10,
+    configured: { format: false, registration: false },
     ruptures: isFinal ? 4 : 2,
     storyChallenge: true,
     coachCards: true,

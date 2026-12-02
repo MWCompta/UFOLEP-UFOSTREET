@@ -24,6 +24,8 @@ export type FinalsConfig = {
   tieBreak: "sudden_death" | "extra_time" | "preliminary_rank";
 };
 
+const FREE_QUALIFIERS_FORMATS: readonly FinalsFormat[] = ["final_pool", "custom"];
+
 export const finalsConfigSchema = z
   .object({
     format: z.enum(FINALS_FORMATS),
@@ -33,10 +35,12 @@ export const finalsConfigSchema = z
     placementMatches: z.boolean(),
     tieBreak: z.enum(["sudden_death", "extra_time", "preliminary_rank"]),
   })
-  .refine((c) => (c.format !== "final_pool" && c.format !== "custom") || c.qualifiers !== null, {
+  .refine((c) => !FREE_QUALIFIERS_FORMATS.includes(c.format) || c.qualifiers !== null, {
     message: "Le nombre de qualifiés est requis pour ce format.",
     path: ["qualifiers"],
-  });
+  })
+  // Les formats à effectif fixe ignorent le nombre saisi : normalisé à null.
+  .transform((c) => (FREE_QUALIFIERS_FORMATS.includes(c.format) ? c : { ...c, qualifiers: null }));
 
 // Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
 type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
@@ -45,7 +49,7 @@ void _schemaMatchesType;
 
 export const DEFAULT_FINALS: FinalsConfig = {
   format: "semis",
-  qualifiers: 4,
+  qualifiers: null,
   seeding: "ranking",
   thirdPlace: false,
   placementMatches: false,
