@@ -350,7 +350,7 @@ describe("RLS cœur — contrôles globaux", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].actor_id).toBe(f.architect);
     expect(rows[0].entity).toBe("program");
-    expect(rows[0].details.old_theme.colors.accent).toBe("#2563EB");
+    expect(rows[0].details.old_theme.colors.accent).toBe("#E4002B");
     expect(rows[0].details.new_theme.colors.accent).toBe("#FF0000");
   });
   it("l'architecte crée puis supprime un dispositif → audit program.created / program.deleted", async () => {

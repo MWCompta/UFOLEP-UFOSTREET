@@ -81,7 +81,7 @@ describe("themeToCssVars", () => {
     expect(vars["--color-on-secondary"]).toBe(PROVISIONAL_UFOSTREET_THEME.colors.onSecondary);
   });
   it("expose les polices avec repli générique", () => {
-    expect(vars["--font-heading"]).toBe('"Inter", system-ui, sans-serif');
+    expect(vars["--font-heading"]).toBe('"Bebas Neue", system-ui, sans-serif');
     expect(vars["--font-body"]).toBe('"Inter", system-ui, sans-serif');
   });
 });

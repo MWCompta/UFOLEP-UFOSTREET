@@ -288,9 +288,14 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 
 ## 14. En attente du porteur
 
-- Charte graphique UFOSTREET (couleurs, logo, polices) — les dossiers Google Drive cités au cahier des charges n'ont pas pu être consultés depuis l'environnement de développement.
-- **Cartes coachs** (« CHEH !!! −1 », « Le duel des coachs », « Double point ×2 ») : règles d'utilisation (qui les joue, quand, combien par équipe, effet exact sur les points) — à intégrer au module 4 comme **jokers** saisis par la table de marque et répercutés au classement.
-- **Radar joueur·se** : source du « radar UFOSTREET » et ses axes ; quelles données individuelles l'alimentent.
+- (Reçu 2026-12-02) **Charte graphique** : logos UFOSTREET / UFO STREET LEAGUE en noir et en blanc, signature « Fais vivre le ballon ». Pas de palette officielle fournie : thème UFOSTREET posé **[Proposition]** = noir #111111 / blanc, jaune #FFD400 (secondaire, repris des cartes coachs), rouge #E4002B (accent), titres en Bebas Neue (proche du lettrage des logos), texte en Inter. Les logos sont téléversés par l'architecte depuis l'administration (versions allégées ≤ 1 Mo).
+- (Reçu 2026-12-02) **Cartes coachs [Décidé]** — à intégrer au module 4 :
+  - chaque équipe dispose d'**une carte de chaque type** pour toute la journée ; une carte se joue **au début d'une rencontre** (avant le coup d'envoi) et n'est plus utilisable ensuite ;
+  - **CHEH −1** : un·e joueur·se de l'équipe adverse est exclu·e de la rencontre ;
+  - **Duel des coachs** : pierre-feuille-ciseaux entre coachs en 3 points gagnants ; le coach vainqueur fait **commencer son équipe avec 1 point** dans la rencontre ;
+  - **Double point** : les **points de classement** de la rencontre sont **doublés en cas de victoire** de l'équipe qui l'a jouée (sans effet en cas de nul ou de défaite).
+  - L'outil : saisie de la carte jouée par le staff/table de marque au démarrage de la rencontre, cartes restantes visibles par équipe, effet appliqué automatiquement au score (Duel : +1 au score de départ) et au classement (Double point), mention sur l'écran géant. Option du tournoi : cartes coachs activées ou non.
+- **Radar joueur·se [Décidé : reporté]** : reprendre l'exemple du cahier des charges et l'enrichir dans un esprit « jeu vidéo » (fiche compétences / statistiques type carte de joueur). Non développé pour l'instant ; à concevoir quand des données individuelles seront saisies.
 
 ## 15. Idées pour plus tard
 

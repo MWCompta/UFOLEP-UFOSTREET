@@ -111,17 +111,17 @@ export function validateTheme(
 /** Thème neutre en attendant la charte graphique ; identique au thème de `supabase/seed.sql`. */
 export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
   colors: {
-    primary: "#1F2937",
+    primary: "#111111",
     onPrimary: "#FFFFFF",
-    secondary: "#374151",
-    onSecondary: "#FFFFFF",
-    accent: "#2563EB",
+    secondary: "#FFD400",
+    onSecondary: "#111111",
+    accent: "#E4002B",
     background: "#FFFFFF",
-    surface: "#F3F4F6",
-    text: "#111827",
+    surface: "#F4F4F4",
+    text: "#111111",
     muted: "#4B5563",
   },
-  fonts: { heading: "Inter", body: "Inter" },
+  fonts: { heading: "Bebas Neue", body: "Inter" },
   logoPath: null,
 };
 
