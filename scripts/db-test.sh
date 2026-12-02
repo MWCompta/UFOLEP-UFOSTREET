@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Démarre un PostgreSQL 16 jetable (127.0.0.1:54329) avec le stub auth,
+# Démarre un PostgreSQL (16 ou plus récent) jetable (127.0.0.1:54329) avec le stub auth,
 # les migrations et le seed. Idempotent : recrée l'instance à chaque appel.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"
+# Version la plus récente installée, sauf si PGBIN est fourni.
+PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -n 1)}"
+if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ]; then
+  echo "PostgreSQL introuvable (attendu sous /usr/lib/postgresql/<version>/bin)" >&2
+  exit 1
+fi
 PORT=54329
 DATA="${TEST_PGDATA:-${TMPDIR:-/tmp}/ufolep-pgtest}"
 

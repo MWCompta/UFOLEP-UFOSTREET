@@ -27,11 +27,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Installer PostgreSQL 16 si absent
+      - name: Installer PostgreSQL (version de la distribution) si absent
         run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+          if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y postgresql-16
+            sudo apt-get install -y postgresql
           fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
