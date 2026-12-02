@@ -419,7 +419,7 @@ tests/e2e/tournament-flow.spec.ts
 
 ### Task 14: Migrations en production
 
-- [ ] **Step 1:** Appliquer `20261203000700` à `20261203000730` + la partie saison/catégories du seed sur le projet Supabase de production (API de gestion, comme au module 1), enregistrer les versions dans `supabase_migrations.schema_migrations`, vérifier : 4 modèles de catégories, droits de table conformes à `grants.test.ts` (requête `has_table_privilege`).
+- [ ] **Step 1:** Appliquer `20261203000700` à `20261203000750` (740 : limitation des inscriptions ; 750 : saison 2026-2027 et catégories) sur le projet Supabase de production (API de gestion, comme au module 1), enregistrer les versions dans `supabase_migrations.schema_migrations`, vérifier : 4 modèles de catégories, droits de table conformes à `grants.test.ts` (requête `has_table_privilege`).
 - [ ] **Step 2:** Mettre à jour `docs/deploiement.md` (section « Mises à jour de la base ») : comment appliquer une nouvelle migration (`pnpm supabase db push` ou éditeur SQL), rappel des grants explicites.
 - [ ] **Step 3: Commit** `docs: mise à jour de la base pour le module 2`
 

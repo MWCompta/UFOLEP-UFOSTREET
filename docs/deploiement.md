@@ -144,6 +144,17 @@ Pour tester en local avant de publier : `pnpm run preview` (simule l'environneme
 
 Si l'e-mail n'arrive pas : vérifiez le domaine dans Resend et la valeur de `MAIL_FROM`.
 
+## 9. Mises à jour de la base (nouveaux modules)
+
+Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à appliquer **dans l'ordre**).
+
+- Avec la ligne de commande : `pnpm supabase link --project-ref <ref>` puis `pnpm supabase db push` (seules les migrations absentes de la base sont envoyées).
+- Sans terminal : copier le contenu de chaque nouveau fichier, dans l'ordre, dans **SQL Editor → New query → Run**, puis noter sa version dans `supabase_migrations.schema_migrations`.
+- Rappel important : Supabase **n'accorde aucun droit par défaut** sur les nouvelles tables. Chaque migration contient ses propres `grant` ; ne jamais les retirer, sinon le site ne peut plus lire les données (symptôme : connexion qui « boucle » ou pages vides).
+- Après une mise à jour du code qui en dépend, redéployer le site (fusion dans `main` → déploiement automatique).
+
+Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
