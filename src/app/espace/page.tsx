@@ -44,7 +44,8 @@ async function EspaceContent() {
   const user = await getSessionUser();
   if (!user) redirect("/connexion");
 
-  const isTournamentManager = user.roles.some((r) => r.role === "tournament_manager");
+  const isTournamentManager =
+    isArchitect(user) || user.roles.some((r) => r.role === "tournament_manager");
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
 
   return (
@@ -68,8 +69,9 @@ async function EspaceContent() {
       {isTournamentManager && (
         <section className="flex flex-col gap-2">
           <h2 className="font-heading text-xl">Mes tournois</h2>
-          <p className="text-muted">Aucun tournoi pour le moment.</p>
-          <p className="text-muted">La création de tournoi arrive avec le module 2.</p>
+          <Link href="/espace/tournois" className="text-primary underline">
+            Gérer mes tournois
+          </Link>
         </section>
       )}
 
