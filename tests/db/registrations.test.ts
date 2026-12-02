@@ -1,0 +1,696 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  asUser,
+  beginAsUser,
+  createUser,
+  db,
+  expectDenied,
+  expectRaise,
+  waitForLockWait,
+  type Query,
+} from "./harness";
+
+type Fixtures = {
+  architect: string;
+  manager54: string;
+  manager57: string;
+  c54: string;
+  programId: string;
+  seasonId: string;
+};
+
+let f: Fixtures;
+
+type Registration = {
+  online: boolean;
+  closesAt: string | null;
+  maxTeams: number | null;
+  waitlist: boolean;
+  minPlayers: number;
+  maxPlayers: number;
+  requireImageConsent: boolean;
+  requireAffiliation: boolean;
+  requireReferentPhone: boolean;
+};
+
+const defaultRegistration: Registration = {
+  online: true,
+  closesAt: null,
+  maxTeams: null,
+  waitlist: true,
+  minPlayers: 3,
+  maxPlayers: 8,
+  requireImageConsent: false,
+  requireAffiliation: false,
+  requireReferentPhone: true,
+};
+
+type Seeded = { id: string; slug: string; categoryId: string };
+
+async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
+  return (await db.query<T>(sql, params))[0];
+}
+
+/** Tournoi du comité 54 (début 2027-04-10) avec une catégorie. */
+async function seedTournament(
+  opts: { status?: string; registration?: Partial<Registration> } = {},
+): Promise<Seeded> {
+  const slug = `t-${crypto.randomUUID().slice(0, 12)}`;
+  const settings = {
+    registration: { ...defaultRegistration, ...opts.registration },
+    defaultDurationMinutes: 10,
+    ruptures: 2,
+    storyChallenge: true,
+    coachCards: true,
+    forfeitPoints: 0,
+    tieBreakers: ["points"],
+  };
+  const t = await one<{ id: string }>(
+    `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type,
+       starts_on, ends_on, settings, finals, status)
+     values ($1, $2, $3, $4, 'Tournoi test', 'rdv', '2027-04-10', '2027-04-10', $5, '{"mode":"final"}', $6)
+     returning id`,
+    [f.c54, f.programId, f.seasonId, slug, JSON.stringify(settings), opts.status ?? "registration_open"],
+  );
+  const c = await one<{ id: string }>(
+    "insert into tournament_categories (tournament_id, label) values ($1, '11-14 ans') returning id",
+    [t.id],
+  );
+  return { id: t.id, slug, categoryId: c.id };
+}
+
+function player(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    last_name: "Martin",
+    first_name: "Lina",
+    birth_date: "2014-05-12",
+    gender: "F",
+    street_number: "12",
+    street: "rue des Lilas",
+    postal_code: "54000",
+    city: "Nancy",
+    ban_id: "54395_1234_00012",
+    parental_consent: true,
+    image_consent: true,
+    affiliation: "none",
+    licence_number: null,
+    ...over,
+  };
+}
+
+function team(t: Seeded, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    category_id: t.categoryId,
+    name: `Équipe ${crypto.randomUUID().slice(0, 8)}`,
+    organization: "Centre social",
+    priority_area: "qpv",
+    referent_name: "Sam Durand",
+    referent_email: "sam@example.org",
+    referent_phone: "06 12 34 56 78",
+    ...over,
+  };
+}
+
+const players3 = () => [player(), player({ first_name: "Noé", gender: "M" }), player({ first_name: "Ali", gender: "X" })];
+
+type Result = { team_id: string; status: string; reference: string };
+
+const SUBMIT = "select public.submit_team_registration($1, $2, $3, $4) r";
+
+async function submit(
+  q: Query,
+  t: Seeded,
+  opts: { key?: string; team?: unknown; players?: unknown } = {},
+): Promise<Result> {
+  const rows = await q<{ r: Result }>(SUBMIT, [
+    t.slug,
+    opts.key ?? crypto.randomUUID(),
+    JSON.stringify("team" in opts ? opts.team : team(t)),
+    JSON.stringify("players" in opts ? opts.players : players3()),
+  ]);
+  return rows[0].r;
+}
+
+/** Soumission anonyme validée (commit). */
+async function submitCommitted(t: Seeded, opts: { team?: unknown } = {}): Promise<Result> {
+  const tx = await beginAsUser(null);
+  try {
+    const r = await submit(tx.q, t, opts);
+    await tx.commit();
+    return r;
+  } finally {
+    await tx.rollback();
+  }
+}
+
+/** Appel RPC sous un utilisateur, validé (commit). */
+async function callCommitted<T>(userId: string, sql: string, params: unknown[]): Promise<T[]> {
+  const tx = await beginAsUser(userId);
+  try {
+    const rows = await tx.q<T>(sql, params);
+    await tx.commit();
+    return rows;
+  } finally {
+    await tx.rollback();
+  }
+}
+
+beforeAll(async () => {
+  const c54 = (await one<{ id: string }>("select id from committees where code = '54'")).id;
+  const c57 = (await one<{ id: string }>("select id from committees where code = '57'")).id;
+  const programId = (await one<{ id: string }>("select id from programs where slug = 'ufostreet'")).id;
+  const seasonId = (await one<{ id: string }>("select id from seasons where is_current")).id;
+  const architect = await createUser();
+  const manager54 = await createUser();
+  const manager57 = await createUser();
+  await db.query("insert into role_assignments (user_id, role) values ($1, 'architect')", [architect]);
+  await db.query(
+    `insert into role_assignments (user_id, role, committee_id)
+     values ($1, 'tournament_manager', $2), ($3, 'tournament_manager', $4)`,
+    [manager54, c54, manager57, c57],
+  );
+  f = { architect, manager54, manager57, c54, programId, seasonId };
+});
+
+describe("submit_team_registration : cas nominal", () => {
+  it("anon inscrit une équipe : pending, joueur·ses créé·es, audit sans donnée personnelle", async () => {
+    const t = await seedTournament();
+    const r = await submitCommitted(t);
+    expect(r.status).toBe("pending");
+    expect(r.reference).toBe(r.team_id.slice(0, 8).toUpperCase());
+
+    const teams = await db.query<{ id: string; registered_via: string; number: number | null; status: string }>(
+      "select id, registered_via, number, status from teams where tournament_id = $1",
+      [t.id],
+    );
+    expect(teams).toEqual([{ id: r.team_id, registered_via: "online", number: null, status: "pending" }]);
+    const n = await one<{ n: number }>("select count(*)::int n from players where team_id = $1", [r.team_id]);
+    expect(n.n).toBe(3);
+
+    const audit = await db.query<{ actor_id: string | null; details: Record<string, unknown> }>(
+      "select actor_id, details from audit_log where action = 'team.registered' and entity_id = $1",
+      [r.team_id],
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0].actor_id).toBeNull();
+    const text = JSON.stringify(audit[0].details);
+    for (const personal of ["Martin", "Lina", "sam@example.org", "06 12", "Lilas", "2014-05-12", "Sam Durand"]) {
+      expect(text).not.toContain(personal);
+    }
+    expect(audit[0].details).toMatchObject({ tournament_id: t.id, status: "pending", player_count: 3 });
+  });
+
+  it("même clé d'idempotence : même résultat, une seule équipe", async () => {
+    const t = await seedTournament();
+    const key = crypto.randomUUID();
+    await asUser(null, async (q) => {
+      const a = await submit(q, t, { key });
+      const b = await submit(q, t, { key, team: team(t, { name: "Autre nom" }) });
+      expect(b).toEqual(a);
+      const n = await q<{ n: number }>("select count(*)::int n from public.public_teams where tournament_id = $1", [t.id]);
+      expect(n[0].n).toBe(0);
+    });
+    await asUser(null, async (q) => {
+      await submit(q, t, { key });
+      await submit(q, t, { key });
+    });
+    const count = await db.query("select 1 from teams where idempotency_key = $1", [key]);
+    expect(count).toHaveLength(0); // rollback : rien n'a été validé
+  });
+
+  it("même clé réutilisée pour un autre tournoi → IDEMPOTENCY_CONFLICT", async () => {
+    const a = await seedTournament();
+    const b = await seedTournament();
+    const key = crypto.randomUUID();
+    await expectRaise(
+      asUser(null, async (q) => {
+        await submit(q, a, { key });
+        await submit(q, b, { key });
+      }),
+      "IDEMPOTENCY_CONFLICT",
+    );
+  });
+
+  it("une session connectée peut aussi s'inscrire", async () => {
+    const t = await seedTournament();
+    const u = await createUser();
+    const r = await asUser(u, (q) => submit(q, t));
+    expect(r.status).toBe("pending");
+  });
+});
+
+describe("fenêtre d'inscription", () => {
+  it("brouillon, fermé, inconnu, en ligne désactivé, date limite passée → REGISTRATION_CLOSED", async () => {
+    const draft = await seedTournament({ status: "draft" });
+    const closed = await seedTournament({ status: "registration_closed" });
+    const offline = await seedTournament({ registration: { online: false } });
+    const past = await seedTournament({ registration: { closesAt: "2020-01-01T00:00:00Z" } });
+    for (const t of [draft, closed, offline, past]) {
+      await expectRaise(asUser(null, (q) => submit(q, t)), "REGISTRATION_CLOSED");
+    }
+    const unknown = { ...draft, slug: "inconnu-xyz" };
+    await expectRaise(asUser(null, (q) => submit(q, unknown)), "REGISTRATION_CLOSED");
+  });
+
+  it("date limite future → accepté", async () => {
+    const t = await seedTournament({ registration: { closesAt: "2099-01-01T00:00:00Z" } });
+    expect((await asUser(null, (q) => submit(q, t))).status).toBe("pending");
+  });
+});
+
+describe("capacité", () => {
+  it("maxTeams = 2 : 2 pending, la 3e waitlisted ; sans liste d'attente → REGISTRATION_FULL", async () => {
+    const t = await seedTournament({ registration: { maxTeams: 2 } });
+    await asUser(null, async (q) => {
+      expect((await submit(q, t)).status).toBe("pending");
+      expect((await submit(q, t)).status).toBe("pending");
+      expect((await submit(q, t)).status).toBe("waitlisted");
+    });
+    const nw = await seedTournament({ registration: { maxTeams: 2, waitlist: false } });
+    await expectRaise(
+      asUser(null, async (q) => {
+        await submit(q, nw);
+        await submit(q, nw);
+        await submit(q, nw);
+      }),
+      "REGISTRATION_FULL",
+    );
+  });
+
+  it("les équipes refusées ou en liste d'attente ne comptent pas dans la capacité", async () => {
+    const t = await seedTournament({ registration: { maxTeams: 1 } });
+    const first = await submitCommitted(t);
+    await db.query("update teams set status = 'rejected' where id = $1", [first.team_id]);
+    expect((await asUser(null, (q) => submit(q, t))).status).toBe("pending");
+  });
+
+  it("deux soumissions concurrentes pour la dernière place : une pending, une waitlisted", async () => {
+    const t = await seedTournament({ registration: { maxTeams: 2 } });
+    await submitCommitted(t);
+    const t1 = await beginAsUser(null);
+    const t2 = await beginAsUser(null);
+    try {
+      const r1 = await submit(t1.q, t);
+      expect(r1.status).toBe("pending");
+      const second = submit(t2.q, t);
+      second.catch(() => undefined);
+      await waitForLockWait();
+      await t1.commit();
+      const r2 = await second;
+      expect(r2.status).toBe("waitlisted");
+      await t2.commit();
+    } finally {
+      await t1.rollback();
+      await t2.rollback();
+    }
+    const rows = await db.query<{ status: string; n: number }>(
+      "select status, count(*)::int n from teams where tournament_id = $1 group by status order by status",
+      [t.id],
+    );
+    expect(rows).toEqual([
+      { status: "pending", n: 2 },
+      { status: "waitlisted", n: 1 },
+    ]);
+  });
+});
+
+describe("validation", () => {
+  it("mineur·e sans autorisation parentale → PARENTAL_CONSENT_REQUIRED", async () => {
+    const t = await seedTournament();
+    await expectRaise(
+      asUser(null, (q) => submit(q, t, { players: [...players3(), player({ parental_consent: false })] })),
+      "PARENTAL_CONSENT_REQUIRED",
+    );
+  });
+
+  it("majorité à la date de début du tournoi (2027-04-10)", async () => {
+    const t = await seedTournament();
+    // 18 ans le jour même : majeur·e.
+    const adult = player({ birth_date: "2009-04-10", parental_consent: false });
+    expect((await asUser(null, (q) => submit(q, t, { players: [...players3(), adult] }))).status).toBe("pending");
+    // 18 ans le lendemain : mineur·e.
+    const minor = player({ birth_date: "2009-04-11", parental_consent: false });
+    await expectRaise(
+      asUser(null, (q) => submit(q, t, { players: [...players3(), minor] })),
+      "PARENTAL_CONSENT_REQUIRED",
+    );
+  });
+
+  it("joueur·se invalide → INVALID_PLAYER", async () => {
+    const t = await seedTournament();
+    const bad = [
+      player({ postal_code: "5430" }),
+      player({ last_name: "" }),
+      player({ first_name: null }),
+      player({ street: "   " }),
+      player({ city: undefined }),
+      player({ birth_date: "2099-01-01" }),
+      player({ birth_date: "1899-12-31" }),
+      player({ birth_date: "2014-02-30" }),
+      player({ birth_date: "12/05/2014" }),
+      player({ birth_date: 20140512 }),
+      player({ gender: "Z" }),
+      player({ parental_consent: "true" }),
+      player({ image_consent: null }),
+      player({ affiliation: "autre" }),
+      player({ affiliation: "licence", licence_number: null }),
+      player({ last_name: "x".repeat(101) }),
+      player({ last_name: 42 }),
+    ];
+    for (const p of bad) {
+      await expectRaise(asUser(null, (q) => submit(q, t, { players: [player(), player(), p] })), "INVALID_PLAYER");
+    }
+    for (const shape of [{}, "x", [1, 2, 3], [player(), player(), "x"], null]) {
+      await expectRaise(asUser(null, (q) => submit(q, t, { players: shape })), "INVALID_PLAYER");
+    }
+  });
+
+  it("licence avec numéro → accepté", async () => {
+    const t = await seedTournament();
+    const p = player({ affiliation: "licence", licence_number: "54-123456" });
+    expect((await asUser(null, (q) => submit(q, t, { players: [player(), player(), p] }))).status).toBe("pending");
+  });
+
+  it("nombre de joueur·ses hors bornes → PLAYER_COUNT", async () => {
+    const t = await seedTournament({ registration: { minPlayers: 3, maxPlayers: 4 } });
+    await expectRaise(asUser(null, (q) => submit(q, t, { players: [player(), player()] })), "PLAYER_COUNT");
+    await expectRaise(
+      asUser(null, (q) => submit(q, t, { players: Array.from({ length: 5 }, () => player()) })),
+      "PLAYER_COUNT",
+    );
+  });
+
+  it("droit à l'image exigé → IMAGE_CONSENT_REQUIRED", async () => {
+    const t = await seedTournament({ registration: { requireImageConsent: true } });
+    await expectRaise(
+      asUser(null, (q) => submit(q, t, { players: [player(), player(), player({ image_consent: false })] })),
+      "IMAGE_CONSENT_REQUIRED",
+    );
+  });
+
+  it("affiliation exigée → AFFILIATION_REQUIRED", async () => {
+    const t = await seedTournament({ registration: { requireAffiliation: true } });
+    await expectRaise(asUser(null, (q) => submit(q, t)), "AFFILIATION_REQUIRED");
+    const ok = players3().map((p) => ({ ...p, affiliation: "ufopass" }));
+    expect((await asUser(null, (q) => submit(q, t, { players: ok }))).status).toBe("pending");
+  });
+
+  it("équipe invalide → INVALID_TEAM", async () => {
+    const t = await seedTournament();
+    const bad = [
+      team(t, { name: "A" }),
+      team(t, { name: "x".repeat(61) }),
+      team(t, { referent_name: "" }),
+      team(t, { referent_email: "pas-un-email" }),
+      team(t, { referent_email: null }),
+      team(t, { referent_phone: null }),
+      team(t, { referent_phone: "abc" }),
+      team(t, { priority_area: "ailleurs" }),
+      team(t, { organization: 12 }),
+    ];
+    for (const tm of bad) {
+      await expectRaise(asUser(null, (q) => submit(q, t, { team: tm })), "INVALID_TEAM");
+    }
+    for (const shape of ["x", [1], null]) {
+      await expectRaise(asUser(null, (q) => submit(q, t, { team: shape })), "INVALID_TEAM");
+    }
+  });
+
+  it("téléphone facultatif si le réglage le permet", async () => {
+    const t = await seedTournament({ registration: { requireReferentPhone: false } });
+    const r = await asUser(null, (q) => submit(q, t, { team: team(t, { referent_phone: null }) }));
+    expect(r.status).toBe("pending");
+  });
+
+  it("catégorie absente ou d'un autre tournoi → CATEGORY_NOT_FOUND", async () => {
+    const t = await seedTournament();
+    const other = await seedTournament();
+    for (const categoryId of [other.categoryId, crypto.randomUUID(), "pas-un-uuid", null]) {
+      await expectRaise(
+        asUser(null, (q) => submit(q, t, { team: team(t, { category_id: categoryId }) })),
+        "CATEGORY_NOT_FOUND",
+      );
+    }
+  });
+
+  it("nom d'équipe déjà pris (casse ignorée) → TEAM_NAME_TAKEN", async () => {
+    const t = await seedTournament();
+    // (Casse ASCII : la base de test tourne en locale C, où lower() ne replie pas « É ».)
+    await submitCommitted(t, { team: team(t, { name: "Les Etoiles" }) });
+    await expectRaise(
+      asUser(null, (q) => submit(q, t, { team: team(t, { name: "  les ETOILES " }) })),
+      "TEAM_NAME_TAKEN",
+    );
+    // Le même nom reste libre dans un autre tournoi.
+    const other = await seedTournament();
+    expect((await asUser(null, (q) => submit(q, other, { team: team(other, { name: "Les Etoiles" }) }))).status).toBe(
+      "pending",
+    );
+  });
+
+  it("clé d'idempotence absente → INVALID_TEAM", async () => {
+    const t = await seedTournament();
+    await expectRaise(
+      asUser(null, (q) => q(SUBMIT, [t.slug, null, JSON.stringify(team(t)), JSON.stringify(players3())])),
+      "INVALID_TEAM",
+    );
+  });
+});
+
+describe("confidentialité et droits", () => {
+  it("anon ne lit ni teams ni players ; public_teams ne montre que les équipes confirmées", async () => {
+    const t = await seedTournament();
+    const pending = await submitCommitted(t);
+    const confirmed = await submitCommitted(t);
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed')", [confirmed.team_id]);
+
+    await expectDenied(asUser(null, (q) => q("select * from teams")));
+    await expectDenied(asUser(null, (q) => q("select * from players")));
+    await expectDenied(asUser(null, (q) => q("select referent_email from teams")));
+
+    const pub = await asUser(null, (q) =>
+      q<Record<string, unknown>>("select * from public_teams where tournament_id = $1", [t.id]),
+    );
+    expect(pub).toHaveLength(1);
+    expect(pub[0].id).toBe(confirmed.team_id);
+    expect(pub.map((r) => r.id)).not.toContain(pending.team_id);
+    expect(Object.keys(pub[0]).sort()).toEqual(["category_id", "id", "name", "number", "status", "tournament_id"]);
+  });
+
+  it("public_teams : rien pour un brouillon ; present et forfeit visibles ; pas d'écriture", async () => {
+    const draft = await seedTournament({ status: "draft" });
+    await db.query(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, status, registered_via, number)
+       values ($1, $2, 'Brouillon', 'R', 'r@example.org', 'confirmed', 'onsite', 1)`,
+      [draft.id, draft.categoryId],
+    );
+    const open = await seedTournament();
+    await db.query(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, status, registered_via, number)
+       values ($1, $2, 'Présente', 'R', 'r@example.org', 'present', 'onsite', 1),
+              ($1, $2, 'Forfait', 'R', 'r@example.org', 'forfeit', 'onsite', 2),
+              ($1, $2, 'Refusée', 'R', 'r@example.org', 'rejected', 'online', null),
+              ($1, $2, 'Attente', 'R', 'r@example.org', 'waitlisted', 'online', null)`,
+      [open.id, open.categoryId],
+    );
+    const sel = "select name from public_teams where tournament_id = any($1) order by name";
+    expect(await asUser(null, (q) => q(sel, [[draft.id, open.id]]))).toEqual([
+      { name: "Forfait" },
+      { name: "Présente" },
+    ]);
+    // Vue non modifiable (jointure) et aucun droit d'écriture (cf. grants.test.ts).
+    await expect(asUser(null, (q) => q("delete from public_teams"))).rejects.toThrow();
+    const opts = await one<{ reloptions: string[] }>(
+      "select reloptions from pg_class where oid = 'public.public_teams'::regclass",
+    );
+    expect(opts.reloptions).toEqual(expect.arrayContaining(["security_barrier=true"]));
+  });
+
+  it("aucune inscription directe dans teams/players, même pour le chargé", async () => {
+    const t = await seedTournament();
+    await expectDenied(
+      asUser(f.manager54, (q) =>
+        q(
+          `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
+           values ($1, $2, 'Directe', 'R', 'r@example.org', 'online')`,
+          [t.id, t.categoryId],
+        ),
+      ),
+    );
+    await expectDenied(asUser(null, (q) => q("select public._register_team(null, null, null, null, null, null)")));
+    await expectDenied(asUser(f.architect, (q) => q("select public._register_team(null, null, null, null, null, null)")));
+  });
+
+  it("le chargé 57 ne lit pas les équipes du 54 et ne change pas leur statut", async () => {
+    const t = await seedTournament();
+    const r = await submitCommitted(t);
+    expect(await asUser(f.manager57, (q) => q("select id from teams where id = $1", [r.team_id]))).toHaveLength(0);
+    expect(await asUser(f.manager57, (q) => q("select id from players where team_id = $1", [r.team_id]))).toHaveLength(0);
+    expect(
+      await asUser(f.manager57, (q) => q("update teams set name = 'Piraté' where id = $1 returning id", [r.team_id])),
+    ).toHaveLength(0);
+    expect(
+      await asUser(f.manager57, (q) => q("delete from players where team_id = $1 returning id", [r.team_id])),
+    ).toHaveLength(0);
+    await expectRaise(
+      asUser(f.manager57, (q) => q("select public.set_team_status($1, 'confirmed')", [r.team_id])),
+      "FORBIDDEN",
+    );
+    await expectDenied(asUser(null, (q) => q("select public.set_team_status($1, 'confirmed')", [r.team_id])));
+  });
+
+  it("le chargé 54 lit et corrige l'équipe, mais pas statut / numéro / tournoi ni dérogation en direct", async () => {
+    const t = await seedTournament();
+    const r = await submitCommitted(t);
+    await asUser(f.manager54, async (q) => {
+      expect(await q("select referent_email from teams where id = $1", [r.team_id])).toEqual([
+        { referent_email: "sam@example.org" },
+      ]);
+      expect(await q("select id from players where team_id = $1", [r.team_id])).toHaveLength(3);
+      expect(
+        await q("update teams set name = 'Nouveau nom' where id = $1 returning name", [r.team_id]),
+      ).toEqual([{ name: "Nouveau nom" }]);
+      expect(
+        await q("update players set city = 'Metz' where team_id = $1 returning id", [r.team_id]),
+      ).toHaveLength(3);
+    });
+    for (const sql of [
+      "update teams set status = 'confirmed' where id = $1",
+      "update teams set number = 9 where id = $1",
+      "update teams set tournament_id = gen_random_uuid() where id = $1",
+      "update teams set idempotency_key = gen_random_uuid() where id = $1",
+      "update teams set registered_via = 'onsite' where id = $1",
+      "update players set eligibility_waiver = 'x' where team_id = $1",
+      "update players set team_id = gen_random_uuid() where team_id = $1",
+    ]) {
+      await expectDenied(asUser(f.manager54, (q) => q(sql, [r.team_id])));
+    }
+  });
+
+  it("le chargé ne déplace pas une équipe vers la catégorie d'un autre tournoi", async () => {
+    const t = await seedTournament();
+    const other = await seedTournament();
+    const r = await submitCommitted(t);
+    await expectRaise(
+      asUser(f.manager54, (q) => q("update teams set category_id = $2 where id = $1", [r.team_id, other.categoryId])),
+      "CATEGORY_NOT_FOUND",
+    );
+  });
+
+  it("un brouillon avec équipes reste supprimable (cascade)", async () => {
+    const t = await seedTournament({ status: "draft" });
+    await db.query(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
+       values ($1, $2, 'Equipe', 'R', 'r@example.org', 'onsite')`,
+      [t.id, t.categoryId],
+    );
+    const del = await asUser(f.manager54, (q) => q("delete from tournaments where id = $1 returning id", [t.id]));
+    expect(del).toHaveLength(1);
+  });
+});
+
+describe("set_team_status, promote_waitlist", () => {
+  it("le chargé 54 confirme deux équipes → numéros 1 et 2, avec audit", async () => {
+    const t = await seedTournament();
+    const a = await submitCommitted(t);
+    const b = await submitCommitted(t);
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed')", [a.team_id]);
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed', 'ok')", [b.team_id]);
+    // Repasser par confirmed ne change pas le numéro.
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'present')", [a.team_id]);
+    const rows = await db.query<{ id: string; number: number; status: string }>(
+      "select id, number, status from teams where tournament_id = $1 order by number",
+      [t.id],
+    );
+    expect(rows).toEqual([
+      { id: a.team_id, number: 1, status: "present" },
+      { id: b.team_id, number: 2, status: "confirmed" },
+    ]);
+    const audit = await db.query<{ actor_id: string; details: Record<string, unknown> }>(
+      "select actor_id, details from audit_log where action = 'team.status_changed' and entity_id = $1 order by id",
+      [a.team_id],
+    );
+    expect(audit.map((x) => x.details)).toEqual([
+      expect.objectContaining({ from: "pending", to: "confirmed", number: 1 }),
+      expect.objectContaining({ from: "confirmed", to: "present", number: 1 }),
+    ]);
+    expect(audit[0].actor_id).toBe(f.manager54);
+  });
+
+  it("statut inconnu → INVALID_STATUS ; équipe inconnue → FORBIDDEN", async () => {
+    const t = await seedTournament();
+    const r = await submitCommitted(t);
+    await expectRaise(
+      asUser(f.manager54, (q) => q("select public.set_team_status($1, 'bidon')", [r.team_id])),
+      "INVALID_STATUS",
+    );
+    await expectRaise(
+      asUser(f.architect, (q) => q("select public.set_team_status($1, 'confirmed')", [crypto.randomUUID()])),
+      "FORBIDDEN",
+    );
+  });
+
+  it("promote_waitlist confirme les plus anciennes dans la limite des places", async () => {
+    const t = await seedTournament({ registration: { maxTeams: 2 } });
+    const a = await submitCommitted(t);
+    await submitCommitted(t);
+    const w1 = await submitCommitted(t);
+    const w2 = await submitCommitted(t);
+    const w3 = await submitCommitted(t);
+    expect([w1.status, w2.status, w3.status]).toEqual(["waitlisted", "waitlisted", "waitlisted"]);
+
+    // Aucune place libre.
+    const none = await callCommitted<{ n: number }>(f.manager54, "select public.promote_waitlist($1) n", [t.id]);
+    expect(none[0].n).toBe(0);
+
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'rejected')", [a.team_id]);
+    await db.query(
+      "update tournaments set settings = jsonb_set(settings, '{registration,maxTeams}', '3') where id = $1",
+      [t.id],
+    );
+    const promoted = await callCommitted<{ n: number }>(f.manager54, "select public.promote_waitlist($1) n", [t.id]);
+    expect(promoted[0].n).toBe(2);
+    const rows = await db.query<{ id: string; status: string; number: number | null }>(
+      "select id, status, number from teams where id = any($1)",
+      [[w1.team_id, w2.team_id, w3.team_id]],
+    );
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+    expect(byId[w1.team_id]).toMatchObject({ status: "confirmed", number: 1 });
+    expect(byId[w2.team_id]).toMatchObject({ status: "confirmed", number: 2 });
+    expect(byId[w3.team_id]).toMatchObject({ status: "waitlisted", number: null });
+
+    await expectRaise(
+      asUser(f.manager57, (q) => q("select public.promote_waitlist($1)", [t.id])),
+      "FORBIDDEN",
+    );
+  });
+});
+
+describe("waive_eligibility", () => {
+  it("raison 3..300 caractères ; chargé du comité seulement ; audit sans la raison", async () => {
+    const t = await seedTournament();
+    const r = await submitCommitted(t);
+    const p = await one<{ id: string }>("select id from players where team_id = $1 limit 1", [r.team_id]);
+    await expectRaise(
+      asUser(f.manager54, (q) => q("select public.waive_eligibility($1, 'ab')", [p.id])),
+      "INVALID_REASON",
+    );
+    await expectRaise(
+      asUser(f.manager54, (q) => q("select public.waive_eligibility($1, $2)", [p.id, "x".repeat(301)])),
+      "INVALID_REASON",
+    );
+    await expectRaise(
+      asUser(f.manager57, (q) => q("select public.waive_eligibility($1, 'Accord du comité')", [p.id])),
+      "FORBIDDEN",
+    );
+    await callCommitted(f.manager54, "select public.waive_eligibility($1, 'Accord du comité')", [p.id]);
+    const w = await one<{ eligibility_waiver: string }>("select eligibility_waiver from players where id = $1", [p.id]);
+    expect(w.eligibility_waiver).toBe("Accord du comité");
+    const audit = await db.query<{ details: Record<string, unknown> }>(
+      "select details from audit_log where action = 'player.eligibility_waived' and entity_id = $1",
+      [p.id],
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0].details).toEqual({ team_id: r.team_id, tournament_id: t.id });
+  });
+});
