@@ -4,7 +4,7 @@ Ce guide est écrit pour une personne qui n'est pas développeuse. Comptez 1 h �
 
 Vous aurez besoin : d'un ordinateur avec le projet installé (`pnpm install` déjà fait), d'une adresse e-mail, et de pouvoir copier-coller des commandes dans un terminal ouvert dans le dossier du projet.
 
-Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https://ufolep-tournois.mon-compte.workers.dev`). Vous la connaîtrez à l'étape 6.
+Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https://ufostreet.mon-compte.workers.dev`). Vous la connaîtrez à l'étape 6.
 
 ## 1. Créer le projet Supabase (base de données et connexion)
 
@@ -105,7 +105,7 @@ Deux familles de variables :
    pnpm run deploy
    ```
 
-   À la fin, Cloudflare affiche l'adresse du site, par ex. `https://ufolep-tournois.<votre-compte>.workers.dev`. C'est votre `<APP_URL>` (sans `/` final).
+   À la fin, Cloudflare affiche l'adresse du site, par ex. `https://ufostreet.<votre-compte>.workers.dev`. C'est votre `<APP_URL>` (sans `/` final).
 2. Tant que les secrets ci-dessous (APP_URL, clé service, Resend) ne sont pas enregistrés, le site n'est pas utilisable (demandes d'accès et e-mails échouent). Enregistrez-les (chaque commande demande la valeur, qui ne s'affiche pas), puis relancez `pnpm run deploy` si le site ne les prend pas en compte :
 
    ```bash

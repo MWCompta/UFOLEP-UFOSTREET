@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  "name": "ufolep-tournois",
+  "name": "ufostreet",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -11,8 +11,11 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "ufolep-tournois"
+      "service": "ufostreet"
     }
   ],
+  "vars": {
+    "APP_URL": "https://ufostreet.ufolep-tournois-ufolep54.workers.dev"
+  },
   "observability": { "enabled": true }
 }
