@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  asServiceRole,
   asUser,
+  beginAsServiceRole,
   beginAsUser,
   createUser,
   db,
@@ -131,9 +133,9 @@ async function submit(
   return rows[0].r;
 }
 
-/** Soumission anonyme validée (commit). */
+/** Soumission publique (la server action passe par le rôle de service), validée (commit). */
 async function submitCommitted(t: Seeded, opts: { team?: unknown; players?: unknown } = {}): Promise<Result> {
-  const tx = await beginAsUser(null);
+  const tx = await beginAsServiceRole();
   try {
     const r = await submit(tx.q, t, opts);
     await tx.commit();
@@ -203,7 +205,7 @@ describe("submit_team_registration : cas nominal", () => {
   it("même clé d'idempotence : même résultat, une seule équipe", async () => {
     const t = await seedTournament();
     const key = crypto.randomUUID();
-    await asUser(null, async (q) => {
+    await asServiceRole(async (q) => {
       const a = await submit(q, t, { key });
       const b = await submit(q, t, { key, team: team(t, { name: "Autre nom" }) });
       expect(b).toEqual(a);
@@ -217,7 +219,7 @@ describe("submit_team_registration : cas nominal", () => {
     const b = await seedTournament();
     const key = crypto.randomUUID();
     await expectRaise(
-      asUser(null, async (q) => {
+      asServiceRole(async (q) => {
         await submit(q, a, { key });
         await submit(q, b, { key });
       }),
@@ -225,11 +227,12 @@ describe("submit_team_registration : cas nominal", () => {
     );
   });
 
-  it("une session connectée peut aussi s'inscrire", async () => {
+  it("anon et authenticated n'ont pas le droit d'exécuter la RPC (42501) : seul le serveur l'appelle", async () => {
     const t = await seedTournament();
     const u = await createUser();
-    const r = await asUser(u, (q) => submit(q, t));
-    expect(r.status).toBe("pending");
+    for (const who of [null, u]) {
+      await expect(asUser(who, (q) => submit(q, t))).rejects.toMatchObject({ code: "42501" });
+    }
   });
 });
 
@@ -240,29 +243,29 @@ describe("fenêtre d'inscription", () => {
     const offline = await seedTournament({ registration: { online: false } });
     const past = await seedTournament({ registration: { closesAt: "2020-01-01T00:00:00Z" } });
     for (const t of [draft, closed, offline, past]) {
-      await expectRaise(asUser(null, (q) => submit(q, t)), "REGISTRATION_CLOSED");
+      await expectRaise(asServiceRole((q) => submit(q, t)), "REGISTRATION_CLOSED");
     }
     const unknown = { ...draft, slug: "inconnu-xyz" };
-    await expectRaise(asUser(null, (q) => submit(q, unknown)), "REGISTRATION_CLOSED");
+    await expectRaise(asServiceRole((q) => submit(q, unknown)), "REGISTRATION_CLOSED");
   });
 
   it("date limite future → accepté", async () => {
     const t = await seedTournament({ registration: { closesAt: "2099-01-01T00:00:00Z" } });
-    expect((await asUser(null, (q) => submit(q, t))).status).toBe("pending");
+    expect((await asServiceRole((q) => submit(q, t))).status).toBe("pending");
   });
 });
 
 describe("capacité", () => {
   it("maxTeams = 2 : 2 pending, la 3e waitlisted ; sans liste d'attente → REGISTRATION_FULL", async () => {
     const t = await seedTournament({ registration: { maxTeams: 2 } });
-    await asUser(null, async (q) => {
+    await asServiceRole(async (q) => {
       expect((await submit(q, t)).status).toBe("pending");
       expect((await submit(q, t)).status).toBe("pending");
       expect((await submit(q, t)).status).toBe("waitlisted");
     });
     const nw = await seedTournament({ registration: { maxTeams: 2, waitlist: false } });
     await expectRaise(
-      asUser(null, async (q) => {
+      asServiceRole(async (q) => {
         await submit(q, nw);
         await submit(q, nw);
         await submit(q, nw);
@@ -275,14 +278,14 @@ describe("capacité", () => {
     const t = await seedTournament({ registration: { maxTeams: 1 } });
     const first = await submitCommitted(t);
     await db.query("update teams set status = 'rejected' where id = $1", [first.team_id]);
-    expect((await asUser(null, (q) => submit(q, t))).status).toBe("pending");
+    expect((await asServiceRole((q) => submit(q, t))).status).toBe("pending");
   });
 
   it("deux soumissions concurrentes pour la dernière place : une pending, une waitlisted", async () => {
     const t = await seedTournament({ registration: { maxTeams: 2 } });
     await submitCommitted(t);
-    const t1 = await beginAsUser(null);
-    const t2 = await beginAsUser(null);
+    const t1 = await beginAsServiceRole();
+    const t2 = await beginAsServiceRole();
     try {
       const r1 = await submit(t1.q, t);
       expect(r1.status).toBe("pending");
@@ -312,7 +315,7 @@ describe("validation", () => {
   it("mineur·e sans autorisation parentale → PARENTAL_CONSENT_REQUIRED", async () => {
     const t = await seedTournament();
     await expectRaise(
-      asUser(null, (q) => submit(q, t, { players: [...players3(), player({ parental_consent: false })] })),
+      asServiceRole((q) => submit(q, t, { players: [...players3(), player({ parental_consent: false })] })),
       "PARENTAL_CONSENT_REQUIRED",
     );
   });
@@ -321,11 +324,11 @@ describe("validation", () => {
     const t = await seedTournament();
     // 18 ans le jour même : majeur·e.
     const adult = player({ birth_date: "2009-04-10", parental_consent: false });
-    expect((await asUser(null, (q) => submit(q, t, { players: [...players3(), adult] }))).status).toBe("pending");
+    expect((await asServiceRole((q) => submit(q, t, { players: [...players3(), adult] }))).status).toBe("pending");
     // 18 ans le lendemain : mineur·e.
     const minor = player({ birth_date: "2009-04-11", parental_consent: false });
     await expectRaise(
-      asUser(null, (q) => submit(q, t, { players: [...players3(), minor] })),
+      asServiceRole((q) => submit(q, t, { players: [...players3(), minor] })),
       "PARENTAL_CONSENT_REQUIRED",
     );
   });
@@ -352,10 +355,10 @@ describe("validation", () => {
       player({ last_name: 42 }),
     ];
     for (const p of bad) {
-      await expectRaise(asUser(null, (q) => submit(q, t, { players: [player(), player(), p] })), "INVALID_PLAYER");
+      await expectRaise(asServiceRole((q) => submit(q, t, { players: [player(), player(), p] })), "INVALID_PLAYER");
     }
     for (const shape of [{}, "x", [1, 2, 3], [player(), player(), "x"], null]) {
-      await expectRaise(asUser(null, (q) => submit(q, t, { players: shape })), "INVALID_PLAYER");
+      await expectRaise(asServiceRole((q) => submit(q, t, { players: shape })), "INVALID_PLAYER");
     }
   });
 
@@ -392,14 +395,14 @@ describe("validation", () => {
   it("licence avec numéro → accepté", async () => {
     const t = await seedTournament();
     const p = player({ affiliation: "licence", licence_number: "54-123456" });
-    expect((await asUser(null, (q) => submit(q, t, { players: [player(), player(), p] }))).status).toBe("pending");
+    expect((await asServiceRole((q) => submit(q, t, { players: [player(), player(), p] }))).status).toBe("pending");
   });
 
   it("nombre de joueur·ses hors bornes → PLAYER_COUNT", async () => {
     const t = await seedTournament({ registration: { minPlayers: 3, maxPlayers: 4 } });
-    await expectRaise(asUser(null, (q) => submit(q, t, { players: [player(), player()] })), "PLAYER_COUNT");
+    await expectRaise(asServiceRole((q) => submit(q, t, { players: [player(), player()] })), "PLAYER_COUNT");
     await expectRaise(
-      asUser(null, (q) => submit(q, t, { players: Array.from({ length: 5 }, () => player()) })),
+      asServiceRole((q) => submit(q, t, { players: Array.from({ length: 5 }, () => player()) })),
       "PLAYER_COUNT",
     );
   });
@@ -407,16 +410,16 @@ describe("validation", () => {
   it("droit à l'image exigé → IMAGE_CONSENT_REQUIRED", async () => {
     const t = await seedTournament({ registration: { requireImageConsent: true } });
     await expectRaise(
-      asUser(null, (q) => submit(q, t, { players: [player(), player(), player({ image_consent: false })] })),
+      asServiceRole((q) => submit(q, t, { players: [player(), player(), player({ image_consent: false })] })),
       "IMAGE_CONSENT_REQUIRED",
     );
   });
 
   it("affiliation exigée → AFFILIATION_REQUIRED", async () => {
     const t = await seedTournament({ registration: { requireAffiliation: true } });
-    await expectRaise(asUser(null, (q) => submit(q, t)), "AFFILIATION_REQUIRED");
+    await expectRaise(asServiceRole((q) => submit(q, t)), "AFFILIATION_REQUIRED");
     const ok = players3().map((p) => ({ ...p, affiliation: "ufopass" }));
-    expect((await asUser(null, (q) => submit(q, t, { players: ok }))).status).toBe("pending");
+    expect((await asServiceRole((q) => submit(q, t, { players: ok }))).status).toBe("pending");
   });
 
   it("équipe invalide → INVALID_TEAM", async () => {
@@ -433,16 +436,16 @@ describe("validation", () => {
       team(t, { organization: 12 }),
     ];
     for (const tm of bad) {
-      await expectRaise(asUser(null, (q) => submit(q, t, { team: tm })), "INVALID_TEAM");
+      await expectRaise(asServiceRole((q) => submit(q, t, { team: tm })), "INVALID_TEAM");
     }
     for (const shape of ["x", [1], null]) {
-      await expectRaise(asUser(null, (q) => submit(q, t, { team: shape })), "INVALID_TEAM");
+      await expectRaise(asServiceRole((q) => submit(q, t, { team: shape })), "INVALID_TEAM");
     }
   });
 
   it("téléphone facultatif si le réglage le permet", async () => {
     const t = await seedTournament({ registration: { requireReferentPhone: false } });
-    const r = await asUser(null, (q) => submit(q, t, { team: team(t, { referent_phone: null }) }));
+    const r = await asServiceRole((q) => submit(q, t, { team: team(t, { referent_phone: null }) }));
     expect(r.status).toBe("pending");
   });
 
@@ -451,7 +454,7 @@ describe("validation", () => {
     const other = await seedTournament();
     for (const categoryId of [other.categoryId, crypto.randomUUID(), "pas-un-uuid", null]) {
       await expectRaise(
-        asUser(null, (q) => submit(q, t, { team: team(t, { category_id: categoryId }) })),
+        asServiceRole((q) => submit(q, t, { team: team(t, { category_id: categoryId }) })),
         "CATEGORY_NOT_FOUND",
       );
     }
@@ -462,12 +465,12 @@ describe("validation", () => {
     // (Casse ASCII : la base de test tourne en locale C, où lower() ne replie pas « É ».)
     await submitCommitted(t, { team: team(t, { name: "Les Etoiles" }) });
     await expectRaise(
-      asUser(null, (q) => submit(q, t, { team: team(t, { name: "  les ETOILES " }) })),
+      asServiceRole((q) => submit(q, t, { team: team(t, { name: "  les ETOILES " }) })),
       "TEAM_NAME_TAKEN",
     );
     // Le même nom reste libre dans un autre tournoi.
     const other = await seedTournament();
-    expect((await asUser(null, (q) => submit(q, other, { team: team(other, { name: "Les Etoiles" }) }))).status).toBe(
+    expect((await asServiceRole((q) => submit(q, other, { team: team(other, { name: "Les Etoiles" }) }))).status).toBe(
       "pending",
     );
   });
@@ -475,7 +478,7 @@ describe("validation", () => {
   it("clé d'idempotence absente → INVALID_TEAM", async () => {
     const t = await seedTournament();
     await expectRaise(
-      asUser(null, (q) => q(SUBMIT, [t.slug, null, JSON.stringify(team(t)), JSON.stringify(players3())])),
+      asServiceRole((q) => q(SUBMIT, [t.slug, null, JSON.stringify(team(t)), JSON.stringify(players3())])),
       "INVALID_TEAM",
     );
   });
@@ -730,14 +733,14 @@ describe("réglages invalides", () => {
       { maxTeams: -1 },
     ] as Partial<Registration>[]) {
       const t = await seedTournament({ registration });
-      await expectRaise(asUser(null, (q) => submit(q, t)), "INVALID_SETTINGS");
+      await expectRaise(asServiceRole((q) => submit(q, t)), "INVALID_SETTINGS");
     }
     const t = await seedTournament();
     await db.query(
       `update tournaments set settings = jsonb_set(settings, '{registration,maxTeams}', '"2"') where id = $1`,
       [t.id],
     );
-    await expectRaise(asUser(null, (q) => submit(q, t)), "INVALID_SETTINGS");
+    await expectRaise(asServiceRole((q) => submit(q, t)), "INVALID_SETTINGS");
     await expectRaise(asUser(f.manager54, (q) => q("select public.promote_waitlist($1)", [t.id])), "INVALID_SETTINGS");
   });
 });

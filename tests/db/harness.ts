@@ -93,6 +93,33 @@ export async function beginAsUser(userId: string | null): Promise<UserTx> {
   };
 }
 
+/** Comme beginAsUser, sous le rôle `service_role` (sans claims) : transaction laissée ouverte. */
+export async function beginAsServiceRole(): Promise<UserTx> {
+  const client: PoolClient = await pool.connect();
+  let released = false;
+  const end = async (cmd: "commit" | "rollback") => {
+    if (released) return;
+    released = true;
+    try {
+      await client.query(cmd);
+    } finally {
+      client.release();
+    }
+  };
+  try {
+    await client.query("begin");
+    await client.query("set local role service_role");
+  } catch (err) {
+    await end("rollback");
+    throw err;
+  }
+  return {
+    q: async <R>(sql: string, params?: unknown[]) => (await client.query(sql, params)).rows as R[],
+    commit: () => end("commit"),
+    rollback: () => end("rollback"),
+  };
+}
+
 /**
  * Exécute `fn` dans une transaction sous le rôle `authenticated` (ou `anon`
  * si userId est null), avec les claims JWT correspondants. Rollback toujours.

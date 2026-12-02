@@ -840,7 +840,9 @@ revoke all on function public.set_team_status(uuid, text) from public, anon, aut
 revoke all on function public.promote_waitlist(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.waive_eligibility(uuid, text) from public, anon, authenticated, service_role;
 
-grant execute on function public.submit_team_registration(text, uuid, jsonb, jsonb) to anon, authenticated;
+-- Inscription publique : réservée au serveur (rôle de service), qui applique champ
+-- piège et limitation de débit avant l'appel. Ni anon ni authenticated.
+grant execute on function public.submit_team_registration(text, uuid, jsonb, jsonb) to service_role;
 grant execute on function public.set_team_status(uuid, text) to authenticated;
 grant execute on function public.promote_waitlist(uuid) to authenticated;
 grant execute on function public.waive_eligibility(uuid, text) to authenticated;

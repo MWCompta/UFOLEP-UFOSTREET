@@ -35,13 +35,11 @@ export function AddressInput({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [unavailable, setUnavailable] = useState(false);
-  const skipSearch = useRef(false);
+  // Libellé choisi dans la liste : pas de nouvelle recherche tant que le texte n'a pas été modifié.
+  const chosenLabel = useRef<string | null>(null);
 
   useEffect(() => {
-    if (skipSearch.current) {
-      skipSearch.current = false;
-      return;
-    }
+    if (chosenLabel.current === query) return;
     const url = banSearchUrl(query);
     if (!url) return;
     const controller = new AbortController();
@@ -72,7 +70,7 @@ export function AddressInput({
   }, [query]);
 
   function choose(s: AddressSuggestion) {
-    skipSearch.current = true;
+    chosenLabel.current = s.label;
     setQuery(s.label);
     setOpen(false);
     setActive(-1);
@@ -123,6 +121,7 @@ export function AddressInput({
             maxLength={200}
             value={query}
             onChange={(e) => {
+              chosenLabel.current = null;
               setQuery(e.target.value);
               if (!banSearchUrl(e.target.value)) setOpen(false);
             }}

@@ -31,7 +31,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_PLAYER: "Les informations d'un·e joueur·se sont invalides.",
   INVALID_TEAM: "Les informations de l'équipe sont invalides.",
   AFFILIATION_REQUIRED: "L'affiliation ou la structure est obligatoire pour ce tournoi.",
-  IDEMPOTENCY_CONFLICT: "Cette inscription a déjà été enregistrée avec d'autres informations.",
+  IDEMPOTENCY_CONFLICT: "Cette inscription a déjà été envoyée pour un autre tournoi. Rechargez la page.",
   INVALID_REGISTRATION_MODE: "Mode d'inscription invalide.",
   RATE_LIMITED: "Trop de tentatives, réessayez dans quelques minutes.",
   ANONYMOUS_SESSION_REQUIRED: "Session expirée : rechargez la page et réessayez.",

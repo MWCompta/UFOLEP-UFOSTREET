@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clientIpHash } from "@/lib/registration/client-ip";
+
+afterEach(() => vi.unstubAllEnvs());
 
 const h = (o: Record<string, string>) => new Headers(o);
 
@@ -27,5 +29,15 @@ describe("clientIpHash", () => {
 
   it("gère l'absence d'adresse", async () => {
     expect(await clientIpHash(h({}), "sel")).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("en production : sel obligatoire et x-forwarded-for ignoré", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(clientIpHash(h({ "cf-connecting-ip": "203.0.113.7" }), undefined)).rejects.toThrow();
+    const a = await clientIpHash(h({ "x-forwarded-for": "1.1.1.1" }), "sel");
+    const b = await clientIpHash(h({ "x-forwarded-for": "2.2.2.2" }), "sel");
+    expect(a).toBe(b);
+    const c = await clientIpHash(h({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "1.1.1.1" }), "sel");
+    expect(c).not.toBe(a);
   });
 });

@@ -33,7 +33,7 @@ const player = (over: Record<string, unknown> = {}) => ({
 
 const form = (over: Record<string, unknown> = {}) => ({
   idempotencyKey: "6f1f6f8e-3c5b-4c1e-9f0a-2f5d3a1b7c90",
-  website: "",
+  contact_fax: "",
   team: {
     name: "Les Étoiles",
     categoryId: "0b0f7b7e-0a4f-4a49-8e43-7a1d9d6f2c11",
@@ -55,7 +55,7 @@ describe("registrationFormSchema", () => {
   });
 
   it("rejette le champ piège rempli", () => {
-    expect(schema.safeParse(form({ website: "http://spam.example" })).success).toBe(false);
+    expect(schema.safeParse(form({ contact_fax: "http://spam.example" })).success).toBe(false);
   });
 
   it("rejette une licence sans numéro, l'accepte avec", () => {

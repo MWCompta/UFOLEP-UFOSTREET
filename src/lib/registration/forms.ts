@@ -66,7 +66,7 @@ export function registrationFormSchema(rules: RegistrationRules) {
     .object({
       idempotencyKey: z.string().uuid(),
       /** Champ piège : un humain ne le voit pas, un robot le remplit. */
-      website: z.string().max(0),
+      contact_fax: z.string().max(0),
       team: teamSchema,
       players: z.array(playerSchema).min(rules.minPlayers).max(rules.maxPlayers),
     })

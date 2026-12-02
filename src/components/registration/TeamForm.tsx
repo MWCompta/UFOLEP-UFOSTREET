@@ -57,6 +57,9 @@ const STATUS_TEXT: Record<string, string> = {
   pending: "En attente de validation par l'organisateur.",
   waitlisted: "Inscrite sur liste d'attente : l'organisateur vous contactera si une place se libère.",
   confirmed: "Inscription confirmée.",
+  present: "Équipe déjà accueillie sur place.",
+  rejected: "Cette inscription a été refusée par l'organisateur.",
+  forfeit: "Cette équipe est déclarée forfait.",
 };
 
 function eligibilityWarnings(p: PlayerState, category: CategoryOption | undefined): string[] {
@@ -86,7 +89,7 @@ export function TeamForm({
   const nextKey = useRef(rules.minPlayers);
   // Clé d'idempotence : une par chargement du formulaire (nouvel essai sans doublon).
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [website, setWebsite] = useState("");
+  const [contactFax, setContactFax] = useState("");
   const [team, setTeam] = useState({
     name: "",
     categoryId: categories.length === 1 ? categories[0].id : "",
@@ -123,7 +126,7 @@ export function TeamForm({
       try {
         const result = await submitRegistration(slug, {
           idempotencyKey,
-          website,
+          contact_fax: contactFax,
           team,
           players: players.map((p) => ({
             lastName: p.lastName,
@@ -155,7 +158,7 @@ export function TeamForm({
         <h2 ref={doneRef} tabIndex={-1} className="font-heading text-2xl">
           Inscription enregistrée
         </h2>
-        <p role="status">{STATUS_TEXT[done.status] ?? STATUS_TEXT.pending}</p>
+        <p role="status">{STATUS_TEXT[done.status] ?? done.status}</p>
         <p>
           Votre référence : <strong className="font-mono text-xl">{done.reference}</strong>
         </p>
@@ -379,11 +382,11 @@ export function TeamForm({
           Ne pas remplir
           <input
             type="text"
-            name="website"
+            name="contact_fax"
             tabIndex={-1}
             autoComplete="off"
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
+            value={contactFax}
+            onChange={(e) => setContactFax(e.target.value)}
           />
         </label>
       </div>

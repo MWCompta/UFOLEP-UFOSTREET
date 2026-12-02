@@ -102,7 +102,13 @@ describe("droits de table explicites", () => {
     const fn = await db.query<{ anon_x: boolean; auth_x: boolean }>(`
       select has_function_privilege('anon', 'public.check_registration_rate(text, text)', 'execute') anon_x,
         has_function_privilege('authenticated', 'public.check_registration_rate(text, text)', 'execute') auth_x`);
-    expect(fn).toEqual([{ anon_x: true, auth_x: true }]);
+    expect(fn).toEqual([{ anon_x: false, auth_x: false }]);
+    const svc = await db.query<{ rate: boolean; submit: boolean; open_to_public: boolean }>(`
+      select has_function_privilege('service_role', 'public.check_registration_rate(text, text)', 'execute') rate,
+        has_function_privilege('service_role', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute') submit,
+        has_function_privilege('anon', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute')
+          or has_function_privilege('authenticated', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute') open_to_public`);
+    expect(svc).toEqual([{ rate: true, submit: true, open_to_public: false }]);
   });
 
   it("workshops : anon lit les colonnes publiques mais pas educators", async () => {
