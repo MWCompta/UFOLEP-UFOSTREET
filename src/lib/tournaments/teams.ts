@@ -125,3 +125,39 @@ export const teamEditSchema = z.object({
 });
 
 export const bonusPointsSchema = z.coerce.number().int().min(0).max(100);
+
+export type StoredPlayerAddress = {
+  street_number: string | null;
+  street: string;
+  postal_code: string;
+  city: string;
+};
+
+/**
+ * Colonnes à écrire pour une correction de fiche. L'identifiant BAN ne correspond plus
+ * à l'adresse dès qu'un champ d'adresse change : il est alors remis à null.
+ */
+export function buildPlayerUpdate(stored: StoredPlayerAddress, edited: z.infer<typeof playerEditSchema>) {
+  const orNull = (v: string) => (v === "" ? null : v);
+  const streetNumber = orNull(edited.streetNumber);
+  const addressChanged =
+    (stored.street_number ?? null) !== streetNumber ||
+    stored.street !== edited.street ||
+    stored.postal_code !== edited.postalCode ||
+    stored.city !== edited.city;
+  return {
+    last_name: edited.lastName,
+    first_name: edited.firstName,
+    birth_date: edited.birthDate,
+    gender: orNull(edited.gender),
+    street_number: streetNumber,
+    street: edited.street,
+    postal_code: edited.postalCode,
+    city: edited.city,
+    ...(addressChanged ? { ban_id: null } : {}),
+    parental_consent: edited.parentalConsent,
+    image_consent: edited.imageConsent,
+    affiliation: edited.affiliation,
+    licence_number: edited.affiliation === "licence" ? orNull(edited.licenceNumber) : null,
+  };
+}

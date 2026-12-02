@@ -217,10 +217,16 @@ export default async function TeamPage({
             <p className="font-semibold">
               Joueur·se {index + 1}
               {warningByPlayer.has(p.id) && <span className="ml-2 text-sm">(avertissement en cours)</span>}
-              {p.eligibility_waiver && warningByPlayer.has(p.id) === false && (
-                <span className="ml-2 text-sm font-normal text-muted">Avertissement levé : {p.eligibility_waiver}</span>
-              )}
             </p>
+            {p.eligibility_waiver && (
+              <p className="rounded border border-text p-2 text-sm">
+                <strong>Avertissement levé :</strong> {p.eligibility_waiver}
+                <span className="block text-xs text-muted">
+                  Ce motif reste enregistré même si la date de naissance est modifiée : vérifiez qu&apos;il est
+                  toujours valable.
+                </span>
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nom">
                 <TextInput name="lastName" defaultValue={p.last_name} required maxLength={100} />

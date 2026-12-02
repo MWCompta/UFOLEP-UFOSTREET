@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  bonusPointsSchema,
+  buildPlayerUpdate,
   playerEditSchema,
+  STATUS_ACTIONS,
+  TEAM_STATUSES,
   teamWarnings,
   type WarningCategory,
   type WarningPlayer,
@@ -71,5 +75,69 @@ describe("playerEditSchema", () => {
   });
   it("refuse un code postal invalide", () => {
     expect(playerEditSchema.safeParse({ ...base, postalCode: "6200" }).success).toBe(false);
+  });
+});
+
+describe("buildPlayerUpdate", () => {
+  const stored = { street_number: "12", street: "rue des Lilas", postal_code: "62000", city: "Arras" };
+  const edited = playerEditSchema.parse({
+    lastName: "Durand",
+    firstName: "Léa",
+    birthDate: "2014-06-01",
+    gender: "F",
+    streetNumber: "12",
+    street: "rue des Lilas",
+    postalCode: "62000",
+    city: "Arras",
+    parentalConsent: "on",
+    imageConsent: "",
+    affiliation: "none",
+    licenceNumber: "",
+  });
+  it("conserve ban_id quand l'adresse est inchangée", () => {
+    expect(buildPlayerUpdate(stored, edited)).not.toHaveProperty("ban_id");
+  });
+  it.each([
+    ["numéro", { streetNumber: "14" }],
+    ["voie", { street: "rue Neuve" }],
+    ["code postal", { postalCode: "62100" }],
+    ["commune", { city: "Lens" }],
+  ])("remet ban_id à null quand %s change", (_n, patch) => {
+    expect(buildPlayerUpdate(stored, { ...edited, ...patch }).ban_id).toBeNull();
+  });
+  it("traite un numéro vide comme null stocké", () => {
+    const noNumber = { ...stored, street_number: null };
+    expect(buildPlayerUpdate(noNumber, { ...edited, streetNumber: "" })).not.toHaveProperty("ban_id");
+  });
+  it("efface le numéro de licence hors affiliation licence", () => {
+    expect(buildPlayerUpdate(stored, { ...edited, licenceNumber: "X1" }).licence_number).toBeNull();
+  });
+});
+
+describe("STATUS_ACTIONS", () => {
+  const targets = (s: (typeof TEAM_STATUSES)[number]) => STATUS_ACTIONS[s].map((a) => a.to);
+  it("expose les boutons attendus par statut", () => {
+    expect(targets("pending")).toEqual(["confirmed", "rejected", "waitlisted"]);
+    expect(targets("confirmed")).toEqual(["present", "forfeit", "waitlisted", "rejected"]);
+    expect(targets("waitlisted")).toEqual(["confirmed", "rejected"]);
+    expect(targets("rejected")).toEqual(["confirmed", "waitlisted"]);
+    expect(targets("present")).toEqual(["forfeit"]);
+    expect(targets("forfeit")).toEqual(["confirmed"]);
+  });
+  it("ne propose jamais le statut courant et reste dans les statuts de set_team_status", () => {
+    for (const s of TEAM_STATUSES) {
+      expect(targets(s)).not.toContain(s);
+      for (const to of targets(s)) expect(TEAM_STATUSES).toContain(to);
+    }
+  });
+});
+
+describe("bonusPointsSchema", () => {
+  it("accepte 0 et 100", () => {
+    expect(bonusPointsSchema.safeParse("0").success).toBe(true);
+    expect(bonusPointsSchema.safeParse("100").success).toBe(true);
+  });
+  it.each(["101", "-1", "abc", "1.5"])("refuse %s", (v) => {
+    expect(bonusPointsSchema.safeParse(v).success).toBe(false);
   });
 });

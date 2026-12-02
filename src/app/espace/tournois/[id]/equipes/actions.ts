@@ -11,6 +11,7 @@ import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import {
   bonusPointsSchema,
+  buildPlayerUpdate,
   playerEditSchema,
   TEAM_STATUSES,
   teamEditSchema,
@@ -29,8 +30,8 @@ function listPath(tournamentId: string) {
 }
 
 /** Redirige vers `path` avec le code d'erreur ou le message de réussite. */
-function done(path: string, error?: string): never {
-  revalidatePath(listPath(path.split("/")[3]), "layout");
+function done(tournamentId: string, path: string, error?: string): never {
+  revalidatePath(listPath(tournamentId), "layout");
   redirect(error ? `${path}?erreur=${encodeURIComponent(error)}` : `${path}?ok=1`);
 }
 
@@ -42,17 +43,25 @@ function backPath(tournamentId: string, formData: FormData): string {
     : listPath(tournamentId);
 }
 
+/** L'équipe appartient-elle bien au tournoi de l'URL ? (lecture sous RLS) */
+async function teamInTournament(tournamentId: string, teamId: string): Promise<boolean> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.from("teams").select("id").eq("id", teamId).eq("tournament_id", tournamentId).maybeSingle();
+  return data !== null;
+}
+
 export async function setTeamStatus(formData: FormData) {
   const id = text(formData, "id");
   const { tournament } = await requireTournamentManager(id);
   const back = backPath(tournament.id, formData);
   const teamId = uuid.safeParse(text(formData, "teamId"));
   const status = z.enum(TEAM_STATUSES).safeParse(text(formData, "status"));
-  if (!teamId.success || !status.success) done(back, "INVALID_STATUS");
+  if (!teamId.success || !status.success) done(tournament.id, back, "INVALID_STATUS");
+  if (!(await teamInTournament(tournament.id, teamId.data))) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
 
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("set_team_status", { p_team_id: teamId.data, p_status: status.data });
-  done(back, error ? errorCode(error) : undefined);
+  done(tournament.id, back, error ? errorCode(error) : undefined);
 }
 
 export async function promoteWaitlist(formData: FormData) {
@@ -60,7 +69,7 @@ export async function promoteWaitlist(formData: FormData) {
   const { tournament } = await requireTournamentManager(id);
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("promote_waitlist", { p_tournament_id: tournament.id });
-  done(listPath(tournament.id), error ? errorCode(error) : undefined);
+  done(tournament.id, listPath(tournament.id), error ? errorCode(error) : undefined);
 }
 
 export async function waiveEligibility(formData: FormData) {
@@ -68,15 +77,23 @@ export async function waiveEligibility(formData: FormData) {
   const { tournament } = await requireTournamentManager(id);
   const teamId = uuid.safeParse(text(formData, "teamId"));
   const playerId = uuid.safeParse(text(formData, "playerId"));
-  if (!teamId.success || !playerId.success) done(listPath(tournament.id), "FORBIDDEN");
+  if (!teamId.success || !playerId.success) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
   const back = `${listPath(tournament.id)}/${teamId.data}`;
+  if (!(await teamInTournament(tournament.id, teamId.data))) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
 
   const supabase = await createServerSupabase();
+  const { data: owned } = await supabase
+    .from("players")
+    .select("id")
+    .eq("id", playerId.data)
+    .eq("team_id", teamId.data)
+    .maybeSingle();
+  if (!owned) done(tournament.id, back, "FORBIDDEN");
   const { error } = await supabase.rpc("waive_eligibility", {
     p_player_id: playerId.data,
     p_reason: text(formData, "reason"),
   });
-  done(back, error ? errorCode(error) : undefined);
+  done(tournament.id, back, error ? errorCode(error) : undefined);
 }
 
 export async function saveBonusPoints(formData: FormData) {
@@ -84,7 +101,7 @@ export async function saveBonusPoints(formData: FormData) {
   const { tournament } = await requireTournamentManager(id);
   const teamId = uuid.safeParse(text(formData, "teamId"));
   const bonus = bonusPointsSchema.safeParse(text(formData, "bonusPoints"));
-  if (!teamId.success || !bonus.success) done(listPath(tournament.id), "INVALID_FORM");
+  if (!teamId.success || !bonus.success) done(tournament.id, listPath(tournament.id), "INVALID_FORM");
   const back = `${listPath(tournament.id)}/${teamId.data}`;
 
   const supabase = await createServerSupabase();
@@ -94,15 +111,15 @@ export async function saveBonusPoints(formData: FormData) {
     .eq("id", teamId.data)
     .eq("tournament_id", tournament.id)
     .select("id");
-  if (error) done(back, errorCode(error));
-  done(back, data && data.length > 0 ? undefined : "FORBIDDEN");
+  if (error) done(tournament.id, back, errorCode(error));
+  done(tournament.id, back, data && data.length > 0 ? undefined : "FORBIDDEN");
 }
 
 export async function saveTeam(formData: FormData) {
   const id = text(formData, "id");
   const { tournament } = await requireTournamentManager(id);
   const teamId = uuid.safeParse(text(formData, "teamId"));
-  if (!teamId.success) done(listPath(tournament.id), "FORBIDDEN");
+  if (!teamId.success) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
   const back = `${listPath(tournament.id)}/${teamId.data}`;
 
   const form = teamEditSchema.safeParse({
@@ -114,7 +131,7 @@ export async function saveTeam(formData: FormData) {
     referentEmail: text(formData, "referentEmail"),
     referentPhone: text(formData, "referentPhone"),
   });
-  if (!form.success) done(back, "INVALID_FORM");
+  if (!form.success) done(tournament.id, back, "INVALID_FORM");
 
   const t = form.data;
   const supabase = await createServerSupabase();
@@ -133,8 +150,8 @@ export async function saveTeam(formData: FormData) {
     .eq("tournament_id", tournament.id)
     .select("id");
   // Index unique (tournoi, nom) : 23505 => nom déjà pris.
-  if (error) done(back, error.code === "23505" ? "TEAM_NAME_TAKEN" : errorCode(error));
-  done(back, data && data.length > 0 ? undefined : "FORBIDDEN");
+  if (error) done(tournament.id, back, error.code === "23505" ? "TEAM_NAME_TAKEN" : errorCode(error));
+  done(tournament.id, back, data && data.length > 0 ? undefined : "FORBIDDEN");
 }
 
 export async function savePlayer(formData: FormData) {
@@ -142,7 +159,7 @@ export async function savePlayer(formData: FormData) {
   const { tournament } = await requireTournamentManager(id);
   const teamId = uuid.safeParse(text(formData, "teamId"));
   const playerId = uuid.safeParse(text(formData, "playerId"));
-  if (!teamId.success || !playerId.success) done(listPath(tournament.id), "FORBIDDEN");
+  if (!teamId.success || !playerId.success) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
   const back = `${listPath(tournament.id)}/${teamId.data}`;
 
   const form = playerEditSchema.safeParse({
@@ -159,32 +176,25 @@ export async function savePlayer(formData: FormData) {
     affiliation: text(formData, "affiliation"),
     licenceNumber: text(formData, "licenceNumber"),
   });
-  if (!form.success) done(back, "INVALID_PLAYER");
+  if (!form.success) done(tournament.id, back, "INVALID_PLAYER");
 
-  const p = form.data;
-  const orNull = (v: string) => (v === "" ? null : v);
+  if (!(await teamInTournament(tournament.id, teamId.data))) done(tournament.id, listPath(tournament.id), "FORBIDDEN");
   const supabase = await createServerSupabase();
+  const { data: stored } = await supabase
+    .from("players")
+    .select("street_number, street, postal_code, city")
+    .eq("id", playerId.data)
+    .eq("team_id", teamId.data)
+    .maybeSingle();
+  if (!stored) done(tournament.id, back, "FORBIDDEN");
   const { data, error } = await supabase
     .from("players")
-    .update({
-      last_name: p.lastName,
-      first_name: p.firstName,
-      birth_date: p.birthDate,
-      gender: orNull(p.gender),
-      street_number: orNull(p.streetNumber),
-      street: p.street,
-      postal_code: p.postalCode,
-      city: p.city,
-      parental_consent: p.parentalConsent,
-      image_consent: p.imageConsent,
-      affiliation: p.affiliation,
-      licence_number: p.affiliation === "licence" ? orNull(p.licenceNumber) : null,
-    })
+    .update(buildPlayerUpdate(stored, form.data))
     .eq("id", playerId.data)
     .eq("team_id", teamId.data)
     .select("id");
-  if (error) done(back, errorCode(error));
-  done(back, data && data.length > 0 ? undefined : "FORBIDDEN");
+  if (error) done(tournament.id, back, errorCode(error));
+  done(tournament.id, back, data && data.length > 0 ? undefined : "FORBIDDEN");
 }
 
 /**
