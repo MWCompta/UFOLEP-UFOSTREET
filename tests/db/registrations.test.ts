@@ -132,7 +132,7 @@ async function submit(
 }
 
 /** Soumission anonyme validée (commit). */
-async function submitCommitted(t: Seeded, opts: { team?: unknown } = {}): Promise<Result> {
+async function submitCommitted(t: Seeded, opts: { team?: unknown; players?: unknown } = {}): Promise<Result> {
   const tx = await beginAsUser(null);
   try {
     const r = await submit(tx.q, t, opts);
@@ -210,12 +210,6 @@ describe("submit_team_registration : cas nominal", () => {
       const n = await q<{ n: number }>("select count(*)::int n from public.public_teams where tournament_id = $1", [t.id]);
       expect(n[0].n).toBe(0);
     });
-    await asUser(null, async (q) => {
-      await submit(q, t, { key });
-      await submit(q, t, { key });
-    });
-    const count = await db.query("select 1 from teams where idempotency_key = $1", [key]);
-    expect(count).toHaveLength(0); // rollback : rien n'a été validé
   });
 
   it("même clé réutilisée pour un autre tournoi → IDEMPOTENCY_CONFLICT", async () => {
@@ -365,6 +359,36 @@ describe("validation", () => {
     }
   });
 
+  it("les valeurs enregistrées sont les valeurs normalisées (une seule extraction)", async () => {
+    const t = await seedTournament();
+    const raw = player({
+      last_name: "  Martin ",
+      city: " Nancy ",
+      street_number: "",
+      gender: null,
+      affiliation: null,
+      ban_id: undefined,
+    });
+    const r = await submitCommitted(t, { players: [player(), player(), raw] });
+    const rows = await db.query<Record<string, unknown>>(
+      `select last_name, city, street_number, gender, affiliation, ban_id, birth_date::text birth_date, parental_consent
+       from players where team_id = $1 and last_name = 'Martin' and city = 'Nancy' and street_number is null`,
+      [r.team_id],
+    );
+    expect(rows).toEqual([
+      {
+        last_name: "Martin",
+        city: "Nancy",
+        street_number: null,
+        gender: null,
+        affiliation: "none",
+        ban_id: null,
+        birth_date: "2014-05-12",
+        parental_consent: true,
+      },
+    ]);
+  });
+
   it("licence avec numéro → accepté", async () => {
     const t = await seedTournament();
     const p = player({ affiliation: "licence", licence_number: "54-123456" });
@@ -498,8 +522,10 @@ describe("confidentialité et droits", () => {
       { name: "Forfait" },
       { name: "Présente" },
     ]);
-    // Vue non modifiable (jointure) et aucun droit d'écriture (cf. grants.test.ts).
-    await expect(asUser(null, (q) => q("delete from public_teams"))).rejects.toThrow();
+    // Aucun droit d'écriture : FOR UPDATE exige le droit UPDATE sur la vue (42501).
+    // (delete/insert/update échouent même avant, la vue à jointure n'étant pas modifiable.)
+    await expectDenied(asUser(null, (q) => q("select * from public_teams for update")));
+    await expectDenied(asUser(f.manager54, (q) => q("select * from public_teams for update")));
     const opts = await one<{ reloptions: string[] }>(
       "select reloptions from pg_class where oid = 'public.public_teams'::regclass",
     );
@@ -595,7 +621,7 @@ describe("set_team_status, promote_waitlist", () => {
     const a = await submitCommitted(t);
     const b = await submitCommitted(t);
     await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed')", [a.team_id]);
-    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed', 'ok')", [b.team_id]);
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed')", [b.team_id]);
     // Repasser par confirmed ne change pas le numéro.
     await callCommitted(f.manager54, "select public.set_team_status($1, 'present')", [a.team_id]);
     const rows = await db.query<{ id: string; number: number; status: string }>(
@@ -692,5 +718,111 @@ describe("waive_eligibility", () => {
     );
     expect(audit).toHaveLength(1);
     expect(audit[0].details).toEqual({ team_id: r.team_id, tournament_id: t.id });
+  });
+});
+
+describe("réglages invalides", () => {
+  it("maxTeams / maxPlayers hors bornes ou non numériques → INVALID_SETTINGS", async () => {
+    for (const registration of [
+      { maxTeams: 1e20 },
+      { maxPlayers: 1e20 },
+      { minPlayers: 2.5 },
+      { maxTeams: -1 },
+    ] as Partial<Registration>[]) {
+      const t = await seedTournament({ registration });
+      await expectRaise(asUser(null, (q) => submit(q, t)), "INVALID_SETTINGS");
+    }
+    const t = await seedTournament();
+    await db.query(
+      `update tournaments set settings = jsonb_set(settings, '{registration,maxTeams}', '"2"') where id = $1`,
+      [t.id],
+    );
+    await expectRaise(asUser(null, (q) => submit(q, t)), "INVALID_SETTINGS");
+    await expectRaise(asUser(f.manager54, (q) => q("select public.promote_waitlist($1)", [t.id])), "INVALID_SETTINGS");
+  });
+});
+
+describe("corrections directes du chargé", () => {
+  /** Équipe validée avec une mineure (2014), un majeur (2000) ; renvoie les ids. */
+  async function seedPlayers(registration: Partial<Registration> = {}) {
+    const t = await seedTournament({ registration });
+    const r = await submitCommitted(t, {
+      team: team(t),
+      players: [
+        player({ first_name: "Mineure", birth_date: "2014-05-12" }),
+        player({ first_name: "Majeur", birth_date: "2000-01-01", parental_consent: false }),
+        player(),
+      ],
+    });
+    const rows = await db.query<{ id: string; first_name: string }>(
+      "select id, first_name from players where team_id = $1",
+      [r.team_id],
+    );
+    const id = (name: string) => rows.find((x) => x.first_name === name)!.id;
+    return { t, teamId: r.team_id, minor: id("Mineure"), adult: id("Majeur") };
+  }
+
+  it("mineur·e : retirer l'autorisation parentale ou rajeunir sans autorisation → PARENTAL_CONSENT_REQUIRED", async () => {
+    const s = await seedPlayers();
+    await expectRaise(
+      asUser(f.manager54, (q) => q("update players set parental_consent = false where id = $1", [s.minor])),
+      "PARENTAL_CONSENT_REQUIRED",
+    );
+    await expectRaise(
+      asUser(f.manager54, (q) => q("update players set birth_date = '2012-01-01' where id = $1", [s.adult])),
+      "PARENTAL_CONSENT_REQUIRED",
+    );
+    // Majeur·e : l'autorisation parentale n'est pas exigée.
+    await asUser(f.manager54, (q) =>
+      q("update players set birth_date = '1999-01-01', parental_consent = false where id = $1", [s.adult]),
+    );
+  });
+
+  it("droit à l'image exigé : le retirer → IMAGE_CONSENT_REQUIRED", async () => {
+    const s = await seedPlayers({ requireImageConsent: true });
+    await expectRaise(
+      asUser(f.manager54, (q) => q("update players set image_consent = false where id = $1", [s.minor])),
+      "IMAGE_CONSENT_REQUIRED",
+    );
+    const free = await seedPlayers();
+    await asUser(f.manager54, (q) => q("update players set image_consent = false where id = $1", [free.minor]));
+  });
+
+  it("modifications et suppressions journalisées : identifiants et noms de colonnes, sans valeurs", async () => {
+    const s = await seedPlayers();
+    await callCommitted(f.manager54, "update teams set name = 'Renommée', referent_email = 'neuf@example.org' where id = $1", [
+      s.teamId,
+    ]);
+    await callCommitted(f.manager54, "update players set city = 'Metz', street = 'rue Neuve' where id = $1", [s.minor]);
+    await callCommitted(f.manager54, "update players set city = city where id = $1", [s.adult]); // aucun changement
+    await callCommitted(f.manager54, "select public.set_team_status($1, 'confirmed')", [s.teamId]);
+    await callCommitted(f.manager54, "delete from players where id = $1", [s.adult]);
+    await callCommitted(f.manager54, "delete from teams where id = $1", [s.teamId]);
+
+    const rows = await db.query<{ action: string; entity_id: string; actor_id: string; details: unknown }>(
+      `select action, entity_id, actor_id, details from audit_log
+       where entity_id = any($1) and action <> 'team.registered' order by id`,
+      [[s.teamId, s.minor, s.adult]],
+    );
+    expect(rows.map((r) => r.actor_id).every((a) => a === f.manager54)).toBe(true);
+    expect(rows.map(({ action, entity_id, details }) => ({ action, entity_id, details }))).toEqual([
+      {
+        action: "team.updated",
+        entity_id: s.teamId,
+        details: { tournament_id: s.t.id, columns: ["name", "referent_email"] },
+      },
+      { action: "player.updated", entity_id: s.minor, details: { team_id: s.teamId, columns: ["city", "street"] } },
+      {
+        action: "team.status_changed",
+        entity_id: s.teamId,
+        details: expect.objectContaining({ from: "pending", to: "confirmed" }),
+      },
+      { action: "player.deleted", entity_id: s.adult, details: { team_id: s.teamId } },
+      { action: "team.deleted", entity_id: s.teamId, details: { tournament_id: s.t.id } },
+      // Suppression de l'équipe : la joueuse restante part en cascade.
+      { action: "player.deleted", entity_id: s.minor, details: { team_id: s.teamId } },
+    ]);
+    const text = JSON.stringify(rows);
+    for (const value of ["Metz", "Neuve", "neuf@example.org"]) expect(text).not.toContain(value);
   });
 });

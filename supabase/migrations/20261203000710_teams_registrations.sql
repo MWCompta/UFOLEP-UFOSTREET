@@ -179,6 +179,30 @@ begin
 end;
 $$;
 
+-- Entier d'un réglage d'inscription : null si absent ou null ; INVALID_SETTINGS
+-- si ce n'est pas un entier entre 0 et 100000 (texte, décimal, 1e20...).
+create function public._setting_int(p_reg jsonb, p_key text) returns int
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v numeric;
+begin
+  if p_reg -> p_key is null or jsonb_typeof(p_reg -> p_key) = 'null' then
+    return null;
+  end if;
+  if jsonb_typeof(p_reg -> p_key) <> 'number' then
+    raise exception 'INVALID_SETTINGS' using errcode = 'P0001';
+  end if;
+  v := (p_reg ->> p_key)::numeric;
+  if v <> trunc(v) or v < 0 or v > 100000 then
+    raise exception 'INVALID_SETTINGS' using errcode = 'P0001';
+  end if;
+  return v::int;
+end;
+$$;
+
 -- Résultat d'une inscription déjà enregistrée avec cette clé ; null si aucune.
 -- Clé utilisée pour un autre tournoi : IDEMPOTENCY_CONFLICT.
 create function public._registration_result(p_tournament_id uuid, p_idempotency_key uuid)
@@ -266,6 +290,7 @@ declare
   v_affiliation text;
   v_licence text;
   v_constraint text;
+  v_rows jsonb := '[]'::jsonb;
 begin
   if p_via is null or p_via not in ('online', 'onsite')
      or p_status is null or p_status not in ('pending', 'waitlisted', 'confirmed', 'present') then
@@ -287,10 +312,8 @@ begin
 
   v_reg := case when jsonb_typeof(v_t.settings -> 'registration') = 'object'
                 then v_t.settings -> 'registration' else '{}'::jsonb end;
-  v_min := case when jsonb_typeof(v_reg -> 'minPlayers') = 'number'
-                then greatest((v_reg ->> 'minPlayers')::numeric::int, 1) else 1 end;
-  v_max := case when jsonb_typeof(v_reg -> 'maxPlayers') = 'number'
-                then least((v_reg ->> 'maxPlayers')::numeric::int, 30) else 30 end;
+  v_min := greatest(coalesce(public._setting_int(v_reg, 'minPlayers'), 1), 1);
+  v_max := least(coalesce(public._setting_int(v_reg, 'maxPlayers'), 30), 30);
   v_req_image := coalesce(v_reg -> 'requireImageConsent' = 'true'::jsonb, false);
   v_req_affiliation := coalesce(v_reg -> 'requireAffiliation' = 'true'::jsonb, false);
   v_req_phone := coalesce(v_reg -> 'requireReferentPhone' = 'true'::jsonb, false);
@@ -340,7 +363,8 @@ begin
     raise exception 'PLAYER_COUNT' using errcode = 'P0001';
   end if;
 
-  -- Première passe : validation complète avant toute écriture.
+  -- Validation complète avant toute écriture ; v_rows reçoit les valeurs
+  -- normalisées, exactement celles qui seront enregistrées (une seule extraction).
   for v_p in select value from jsonb_array_elements(p_players) loop
     if jsonb_typeof(v_p) <> 'object' then
       raise exception 'INVALID_PLAYER' using errcode = 'P0001';
@@ -386,6 +410,22 @@ begin
     if v_req_affiliation and v_affiliation = 'none' then
       raise exception 'AFFILIATION_REQUIRED' using errcode = 'P0001';
     end if;
+
+    v_rows := v_rows || jsonb_build_array(jsonb_build_object(
+      'last_name', v_last,
+      'first_name', v_first,
+      'birth_date', v_birth,
+      'gender', v_gender,
+      'street_number', v_street_number,
+      'street', v_street,
+      'postal_code', v_postal,
+      'city', v_city,
+      'ban_id', v_ban,
+      'parental_consent', v_p -> 'parental_consent',
+      'image_consent', v_p -> 'image_consent',
+      'affiliation', v_affiliation,
+      'licence_number', v_licence
+    ));
   end loop;
 
   if exists (
@@ -418,28 +458,16 @@ begin
     raise;
   end;
 
-  -- Seconde passe : insertion (valeurs déjà validées).
   insert into public.players (
     team_id, last_name, first_name, birth_date, gender, street_number, street,
     postal_code, city, ban_id, parental_consent, image_consent, affiliation, licence_number
   )
   select
-    v_team_id,
-    public._json_text(p.value, 'last_name', 100, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'first_name', 100, 'INVALID_PLAYER'),
-    (p.value ->> 'birth_date')::date,
-    public._json_text(p.value, 'gender', 1, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'street_number', 20, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'street', 200, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'postal_code', 5, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'city', 100, 'INVALID_PLAYER'),
-    public._json_text(p.value, 'ban_id', 100, 'INVALID_PLAYER'),
-    (p.value -> 'parental_consent') = 'true'::jsonb,
-    (p.value -> 'image_consent') = 'true'::jsonb,
-    coalesce(public._json_text(p.value, 'affiliation', 10, 'INVALID_PLAYER'), 'none'),
-    public._json_text(p.value, 'licence_number', 50, 'INVALID_PLAYER')
-  from jsonb_array_elements(p_players) with ordinality as p(value, ord)
-  order by p.ord;
+    v_team_id, r.last_name, r.first_name, r.birth_date, r.gender, r.street_number, r.street,
+    r.postal_code, r.city, r.ban_id, r.parental_consent, r.image_consent, r.affiliation, r.licence_number
+  from jsonb_array_elements(v_rows) with ordinality as e(value, ord)
+  cross join lateral jsonb_populate_record(null::public.players, e.value) as r
+  order by e.ord;
 
   -- Journal : identifiants, nom d'équipe, statut et effectif seulement.
   insert into public.audit_log (actor_id, action, entity, entity_id, details)
@@ -527,8 +555,8 @@ begin
     end if;
   end if;
 
-  if jsonb_typeof(v_reg -> 'maxTeams') = 'number' then
-    v_max_teams := (v_reg ->> 'maxTeams')::numeric::int;
+  v_max_teams := public._setting_int(v_reg, 'maxTeams');
+  if v_max_teams is not null then
     select count(*) into v_active from public.teams tm
     where tm.tournament_id = v_t.id and tm.status in ('pending', 'confirmed', 'present');
     if v_active >= v_max_teams then
@@ -546,8 +574,7 @@ $$;
 
 create function public.set_team_status(
   p_team_id uuid,
-  p_status text,
-  p_note text default null
+  p_status text
 ) returns void
 language plpgsql
 security definer
@@ -569,10 +596,6 @@ begin
   if p_status is null
      or p_status not in ('pending', 'confirmed', 'waitlisted', 'rejected', 'present', 'forfeit') then
     raise exception 'INVALID_STATUS' using errcode = 'P0001';
-  end if;
-  -- La note n'est pas conservée au journal (peut contenir des données personnelles).
-  if char_length(p_note) > 2000 then
-    raise exception 'TEXT_TOO_LONG' using errcode = 'P0001';
   end if;
 
   -- Verrou du tournoi puis de l'équipe (même ordre que les inscriptions).
@@ -633,8 +656,11 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
-  if jsonb_typeof(v_t.settings -> 'registration' -> 'maxTeams') = 'number' then
-    v_max_teams := (v_t.settings -> 'registration' ->> 'maxTeams')::numeric::int;
+  v_max_teams := public._setting_int(
+    case when jsonb_typeof(v_t.settings -> 'registration') = 'object'
+         then v_t.settings -> 'registration' else '{}'::jsonb end,
+    'maxTeams');
+  if v_max_teams is not null then
     select v_max_teams - count(*) into v_free from public.teams tm
     where tm.tournament_id = p_tournament_id and tm.status in ('pending', 'confirmed', 'present');
   end if;
@@ -713,19 +739,108 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Corrections directes par le chargé : garde-fous et journal
+-- ---------------------------------------------------------------------------
+
+-- Mineur·e au premier jour du tournoi ⇒ autorisation parentale ; droit à l'image
+-- s'il est exigé (vérifié seulement quand il est retiré : un réglage ajouté après
+-- coup ne bloque pas la correction d'autres champs).
+create function public.players_consent_guard() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_starts date;
+  v_reg jsonb;
+begin
+  select t.starts_on, t.settings -> 'registration' into v_starts, v_reg
+  from public.teams tm join public.tournaments t on t.id = tm.tournament_id
+  where tm.id = new.team_id;
+
+  if new.birth_date > (v_starts - interval '18 years')::date and not new.parental_consent then
+    raise exception 'PARENTAL_CONSENT_REQUIRED' using errcode = 'P0001';
+  end if;
+  if new.image_consent is distinct from old.image_consent
+     and not new.image_consent
+     and jsonb_typeof(v_reg) = 'object'
+     and (v_reg -> 'requireImageConsent') = 'true'::jsonb then
+    raise exception 'IMAGE_CONSENT_REQUIRED' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger players_consent_guard
+  before update of birth_date, parental_consent, image_consent on public.players
+  for each row execute function public.players_consent_guard();
+
+-- Journal des modifications / suppressions : identifiants et noms des colonnes
+-- modifiées seulement, jamais les valeurs. status, number et eligibility_waiver
+-- sont journalisés par leurs RPC (set_team_status, promote_waitlist, waive_eligibility).
+create function public.audit_team_player_change() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_entity text := case tg_table_name when 'teams' then 'team' else 'player' end;
+  v_parent_key text := case tg_table_name when 'teams' then 'tournament_id' else 'team_id' end;
+  v_old jsonb := to_jsonb(old);
+  v_new jsonb;
+  v_columns jsonb;
+begin
+  if tg_op = 'DELETE' then
+    insert into public.audit_log (actor_id, action, entity, entity_id, details)
+    values (
+      auth.uid(), v_entity || '.deleted', v_entity, v_old ->> 'id',
+      jsonb_build_object(v_parent_key, v_old -> v_parent_key)
+    );
+    return null;
+  end if;
+
+  v_new := to_jsonb(new);
+  select coalesce(jsonb_agg(n.key order by n.key), '[]'::jsonb) into v_columns
+  from jsonb_each(v_new) n
+  where n.value is distinct from v_old -> n.key
+    and n.key not in ('status', 'number', 'eligibility_waiver');
+  if jsonb_array_length(v_columns) = 0 then
+    return null;
+  end if;
+
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (
+    auth.uid(), v_entity || '.updated', v_entity, v_new ->> 'id',
+    jsonb_build_object(v_parent_key, v_new -> v_parent_key, 'columns', v_columns)
+  );
+  return null;
+end;
+$$;
+
+create trigger audit_team_change
+  after update or delete on public.teams
+  for each row execute function public.audit_team_player_change();
+create trigger audit_player_change
+  after update or delete on public.players
+  for each row execute function public.audit_team_player_change();
+
+-- ---------------------------------------------------------------------------
 -- Droits d'exécution
 -- ---------------------------------------------------------------------------
 
 revoke all on function public._json_text(jsonb, text, int, text) from public, anon, authenticated, service_role;
+revoke all on function public.players_consent_guard() from public, anon, authenticated, service_role;
+revoke all on function public.audit_team_player_change() from public, anon, authenticated, service_role;
+revoke all on function public._setting_int(jsonb, text) from public, anon, authenticated, service_role;
 revoke all on function public._registration_result(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public._next_team_number(uuid) from public, anon, authenticated, service_role;
 revoke all on function public._register_team(uuid, uuid, jsonb, jsonb, text, text) from public, anon, authenticated, service_role;
 revoke all on function public.submit_team_registration(text, uuid, jsonb, jsonb) from public, anon, authenticated, service_role;
-revoke all on function public.set_team_status(uuid, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.set_team_status(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.promote_waitlist(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.waive_eligibility(uuid, text) from public, anon, authenticated, service_role;
 
 grant execute on function public.submit_team_registration(text, uuid, jsonb, jsonb) to anon, authenticated;
-grant execute on function public.set_team_status(uuid, text, text) to authenticated;
+grant execute on function public.set_team_status(uuid, text) to authenticated;
 grant execute on function public.promote_waitlist(uuid) to authenticated;
 grant execute on function public.waive_eligibility(uuid, text) to authenticated;
