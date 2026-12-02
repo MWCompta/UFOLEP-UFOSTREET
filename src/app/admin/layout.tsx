@@ -45,8 +45,8 @@ async function AdminShell({ children }: { children: ReactNode }) {
   const pending = count ?? 0;
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="border-b border-muted bg-surface p-4 md:w-60 md:shrink-0 md:border-r md:border-b-0">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 md:flex-row md:items-start md:p-6">
+      <aside className="panel p-4 md:w-60 md:shrink-0">
         <div className="mb-2 flex items-center justify-between">
           <Link href="/espace" className="font-heading text-lg font-semibold">
             Administration
@@ -69,7 +69,7 @@ async function AdminShell({ children }: { children: ReactNode }) {
           </button>
         </form>
       </aside>
-      <main className="flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 md:p-8">{children}</main>
+      <main className="panel flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8">{children}</main>
     </div>
   );
 }

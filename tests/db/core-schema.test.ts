@@ -123,7 +123,7 @@ describe("schéma cœur", () => {
     );
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe("UFOSTREET");
-    expect(Object.keys(rows[0].theme).sort()).toEqual(["colors", "fonts", "logoPath"]);
+    expect(Object.keys(rows[0].theme).sort()).toEqual(["colors", "fonts", "heroImages", "logoPath"]);
   });
 
   it("platform_settings : défaut 10 s, minimum 3 (23514)", async () => {

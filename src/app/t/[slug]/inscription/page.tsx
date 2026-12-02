@@ -26,7 +26,7 @@ export default async function RegistrationPage({ params }: { params: Promise<{ s
 
   if (!isRegistrationOpen(t, new Date())) {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-4 p-4 md:p-6">
+      <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
         {back}
         <h1 className="font-heading text-3xl">{t.name}</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
@@ -50,7 +50,7 @@ export default async function RegistrationPage({ params }: { params: Promise<{ s
   }));
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-4 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
       {back}
       <h1 className="font-heading text-3xl">Inscrire une équipe</h1>
       <p className="text-muted">{t.name}</p>

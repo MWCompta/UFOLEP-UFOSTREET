@@ -51,7 +51,7 @@ const time = new Intl.DateTimeFormat("fr-FR", {
 
 function Expired() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
       <p
         role="status"
@@ -68,7 +68,7 @@ function Expired() {
 
 function Failed() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
       <p
         role="alert"
@@ -250,7 +250,7 @@ export default async function StaffPage({
   if (accesses.length === 0) return <Expired />;
   const firstReception = accesses.find((a) => a.staff_role === "reception");
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
       <TournamentFlash erreur={erreur} ok={ok} />
       {accesses.map((a) => (

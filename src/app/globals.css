@@ -11,19 +11,77 @@
   --color-surface: #f3f4f6;
   --color-text: #111827;
   --color-muted: #6b7280;
+  /* Fond de page : surfaces assombries (calculé par `pageBackground`, contraste ≥ 4.5 garanti). */
+  --color-page: #e5e7eb;
   --font-heading: "Inter", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
 }
 
+/*
+ * Grain « béton » : bruit fractal en SVG embarqué (aucune requête externe).
+ * Points clairs uniquement : le grain éclaircit le fond et ne réduit jamais le contraste du texte sombre.
+ */
+:root {
+  --grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .3 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Masque « lettrage usé » : opaque avec de petites éraflures transparentes. */
+  --grain-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -14 9.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+}
+
 body {
-  background: var(--color-background);
+  background-color: var(--color-page);
   color: var(--color-text);
+}
+
+/* Fond gris texturé du site : grain + taches claires façon béton. */
+.bg-street {
+  background-color: var(--color-page);
+  background-image:
+    var(--grain-light),
+    radial-gradient(ellipse 60% 40% at 15% 10%, color-mix(in srgb, var(--color-background) 35%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 85% 60%, color-mix(in srgb, var(--color-background) 25%, transparent), transparent 70%);
+}
+
+/* Variante sombre (en-tête, bandeau d'accueil) : couleur principale + grain + rayures diagonales. */
+.bg-street-dark {
+  background-color: var(--color-primary);
+  background-image:
+    var(--grain-soft),
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--color-on-primary) 4%, transparent) 0 2px,
+      transparent 2px 14px
+    );
+}
+
+/* Lettrage usé : le texte garde sa couleur, quelques éraflures laissent voir le fond. */
+.text-grunge {
+  -webkit-mask-image: var(--grain-mask);
+  mask-image: var(--grain-mask);
+  -webkit-mask-size: 220px 220px;
+  mask-size: 220px 220px;
+}
+
+/* Bande « ruban » jaune sous les titres de section. */
+.street-rule {
+  display: block;
+  height: 0.35rem;
+  width: 3.5rem;
+  background: var(--color-secondary);
+  transform: skewX(-12deg);
 }
 
 h1,
 h2,
 h3 {
   font-family: var(--font-heading);
+}
+
+h1,
+h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
 }
 
 button,
@@ -39,4 +97,52 @@ input[type="radio"] {
 
 :disabled {
   cursor: not-allowed;
+}
+
+/*
+ * Bandeau d'accueil : fondu enchaîné des photos (6 s par photo, fondu de 1,5 s).
+ * Une animation par nombre de photos ; chaque photo i démarre à i × 6 s − 1,5 s.
+ */
+.hero-slide {
+  opacity: 0;
+  animation-duration: var(--hero-cycle);
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+.hero-slide:first-child {
+  opacity: 1;
+}
+@keyframes hero-fade-2 {
+  0% { opacity: 0; } 12.5% { opacity: 1; } 50% { opacity: 1; } 62.5% { opacity: 0; } 100% { opacity: 0; }
+}
+@keyframes hero-fade-3 {
+  0% { opacity: 0; } 8.333% { opacity: 1; } 33.333% { opacity: 1; } 41.667% { opacity: 0; } 100% { opacity: 0; }
+}
+@keyframes hero-fade-4 {
+  0% { opacity: 0; } 6.25% { opacity: 1; } 25% { opacity: 1; } 31.25% { opacity: 0; } 100% { opacity: 0; }
+}
+@keyframes hero-fade-5 {
+  0% { opacity: 0; } 5% { opacity: 1; } 20% { opacity: 1; } 25% { opacity: 0; } 100% { opacity: 0; }
+}
+@keyframes hero-fade-6 {
+  0% { opacity: 0; } 4.167% { opacity: 1; } 16.667% { opacity: 1; } 20.833% { opacity: 0; } 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide {
+    animation: none !important;
+  }
+  .hero-slide:first-child {
+    opacity: 1;
+  }
+}
+
+/* Carte blanche lisible posée sur le fond texturé. */
+@utility panel {
+  background-color: var(--color-background);
+  border-radius: 0.5rem;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-text) 18%, transparent),
+    0 10px 28px -14px color-mix(in srgb, var(--color-text) 45%, transparent);
 }

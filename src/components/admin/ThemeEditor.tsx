@@ -47,6 +47,7 @@ export function ThemeEditor({
     ) as ThemeTokens["colors"],
     fonts,
     logoPath: initial.logoPath,
+    heroImages: initial.heroImages,
   };
 
   return (
