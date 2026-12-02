@@ -111,6 +111,53 @@ describe("droits de table explicites", () => {
     expect(svc).toEqual([{ rate: true, submit: true, open_to_public: false }]);
   });
 
+  it("qpv_areas / frr_communes : lecture authenticated seulement, écriture service_role", async () => {
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_ins: boolean; rls: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, references, trigger') auth_write,
+        has_table_privilege('service_role', c.oid, 'insert') svc_ins,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('qpv_areas', 'frr_communes') order by 1`);
+    expect(rows).toEqual([
+      { relname: "frr_communes", anon_any: false, auth_sel: true, auth_write: false, svc_ins: true, rls: true },
+      { relname: "qpv_areas", anon_any: false, auth_sel: true, auth_write: false, svc_ins: true, rls: true },
+    ]);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean; svc_x: boolean }>(`
+      select has_function_privilege('anon', 'public.locate_priority_areas(double precision, double precision, text)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.locate_priority_areas(double precision, double precision, text)', 'execute') auth_x,
+        has_function_privilege('service_role', 'public.locate_priority_areas(double precision, double precision, text)', 'execute') svc_x`);
+    expect(fn).toEqual([{ anon_x: false, auth_x: true, svc_x: true }]);
+  });
+
+  it("players : localisation lisible par le chargé ; seules les coordonnées sont modifiables, pas le résultat", async () => {
+    const rows = await db.query<{ attname: string; anon_sel: boolean; auth_sel: boolean; auth_upd: boolean }>(`
+      select a.attname,
+        has_column_privilege('anon', 'public.players', a.attname, 'select') anon_sel,
+        has_column_privilege('authenticated', 'public.players', a.attname, 'select') auth_sel,
+        has_column_privilege('authenticated', 'public.players', a.attname, 'update') auth_upd
+      from pg_attribute a
+      where a.attrelid = 'public.players'::regclass
+        and a.attname in ('longitude', 'latitude', 'insee_code', 'in_qpv', 'qpv_code', 'in_frr')
+      order by a.attname`);
+    expect(rows).toEqual([
+      { attname: "in_frr", anon_sel: false, auth_sel: true, auth_upd: false },
+      { attname: "in_qpv", anon_sel: false, auth_sel: true, auth_upd: false },
+      { attname: "insee_code", anon_sel: false, auth_sel: true, auth_upd: true },
+      { attname: "latitude", anon_sel: false, auth_sel: true, auth_upd: true },
+      { attname: "longitude", anon_sel: false, auth_sel: true, auth_upd: true },
+      { attname: "qpv_code", anon_sel: false, auth_sel: true, auth_upd: false },
+    ]);
+    const priority = await db.query(
+      "select 1 from pg_attribute where attrelid = 'public.teams'::regclass and attname = 'priority_area' and not attisdropped",
+    );
+    expect(priority).toHaveLength(0);
+  });
+
   it("workshops : anon lit les colonnes publiques mais pas educators", async () => {
     const r = await db.query<{ label: boolean; educators: boolean }>(
       `select has_column_privilege('anon', 'public.workshops', 'label', 'select') label,

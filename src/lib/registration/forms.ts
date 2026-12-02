@@ -9,7 +9,6 @@ export type RegistrationRules = {
   requireReferentPhone: boolean;
 };
 
-export const PRIORITY_AREAS = ["unknown", "qpv", "zrr", "none"] as const;
 export const AFFILIATIONS = ["none", "ufopass", "licence"] as const;
 export const GENDERS = ["F", "M", "X"] as const;
 
@@ -50,7 +49,6 @@ const teamSchema = z.object({
   name: z.string().trim().min(2).max(60),
   categoryId: z.string().uuid(),
   organization: trimmed(120),
-  priorityArea: z.enum(PRIORITY_AREAS),
   referentName: required(100),
   referentEmail: z.string().trim().max(254).email(),
   referentPhone: z
@@ -107,7 +105,6 @@ export function toRpcPayload(form: RegistrationForm) {
       category_id: t.categoryId,
       name: t.name,
       organization: t.organization,
-      priority_area: t.priorityArea,
       referent_name: t.referentName,
       referent_email: t.referentEmail.toLowerCase(),
       referent_phone: orNull(t.referentPhone),

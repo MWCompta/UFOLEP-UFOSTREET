@@ -54,7 +54,7 @@ export default async function TeamPage({
     supabase
       .from("teams")
       .select(
-        "id, number, name, organization, priority_area, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via, consent_attested_at",
+        "id, number, name, organization, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via, consent_attested_at",
       )
       .eq("id", teamId)
       .eq("tournament_id", id)
@@ -130,14 +130,6 @@ export default async function TeamPage({
           </Field>
           <Field label="Structure">
             <TextInput name="organization" defaultValue={team.organization} maxLength={120} />
-          </Field>
-          <Field label="Quartier prioritaire (QPV) ou zone rurale (ZRR)">
-            <Select name="priorityArea" defaultValue={team.priority_area}>
-              <option value="unknown">Inconnu</option>
-              <option value="qpv">QPV</option>
-              <option value="zrr">ZRR</option>
-              <option value="none">Aucun des deux</option>
-            </Select>
           </Field>
           <Field label="Référent·e : nom et prénom">
             <TextInput name="referentName" defaultValue={team.referent_name} required maxLength={100} />

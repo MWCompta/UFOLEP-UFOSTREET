@@ -100,7 +100,6 @@ export function TeamForm({
     name: "",
     categoryId: categories.length === 1 ? categories[0].id : "",
     organization: "",
-    priorityArea: "unknown",
     referentName: "",
     referentEmail: "",
     referentPhone: "",
@@ -210,14 +209,6 @@ export function TeamForm({
             onChange={(e) => setTeam({ ...team, organization: e.target.value })}
             maxLength={120}
           />
-        </Field>
-        <Field label="Quartier prioritaire (QPV) ou zone rurale (ZRR)">
-          <Select value={team.priorityArea} onChange={(e) => setTeam({ ...team, priorityArea: e.target.value })}>
-            <option value="unknown">Je ne sais pas</option>
-            <option value="qpv">Quartier prioritaire de la politique de la ville</option>
-            <option value="zrr">Zone de revitalisation rurale</option>
-            <option value="none">Aucun des deux</option>
-          </Select>
         </Field>
       </section>
 

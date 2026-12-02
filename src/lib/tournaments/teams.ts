@@ -114,7 +114,6 @@ export const teamEditSchema = z.object({
   name: z.string().trim().min(2).max(60),
   categoryId: z.string().uuid(),
   organization: trimmed(120),
-  priorityArea: z.enum(["unknown", "qpv", "zrr", "none"]),
   referentName: required(100),
   referentEmail: z.string().trim().max(254).email(),
   referentPhone: z

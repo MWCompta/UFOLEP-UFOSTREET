@@ -105,7 +105,6 @@ function team(t: Seeded, over: Record<string, unknown> = {}): Record<string, unk
     category_id: t.categoryId,
     name: `Équipe ${crypto.randomUUID().slice(0, 8)}`,
     organization: "Centre social",
-    priority_area: "qpv",
     referent_name: "Sam Durand",
     referent_email: "sam@example.org",
     referent_phone: "06 12 34 56 78",
@@ -453,7 +452,6 @@ describe("validation", () => {
       team(t, { referent_email: null }),
       team(t, { referent_phone: null }),
       team(t, { referent_phone: "abc" }),
-      team(t, { priority_area: "ailleurs" }),
       team(t, { organization: 12 }),
     ];
     for (const tm of bad) {

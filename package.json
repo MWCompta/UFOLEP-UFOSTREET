@@ -12,6 +12,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "bootstrap:architect": "tsx scripts/bootstrap-architect.ts",
+    "load:priority-areas": "tsx scripts/load-priority-areas.ts",
     "test:unit": "vitest run tests/unit",
     "test:db": "bash scripts/db-test.sh && vitest run tests/db --no-file-parallelism",
     "test:e2e": "playwright test"
