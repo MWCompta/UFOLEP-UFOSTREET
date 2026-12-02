@@ -10,6 +10,7 @@ describe("tournamentErrorMessage", () => {
       "INVALID_TOKEN",
       "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur.",
     ],
+    ["RATE_LIMITED", "Trop de tentatives, réessayez dans quelques minutes."],
     ["toString", TOURNAMENT_GENERIC_ERROR],
     ["UNKNOWN_CODE", TOURNAMENT_GENERIC_ERROR],
   ])("%s", (code, expected) => {

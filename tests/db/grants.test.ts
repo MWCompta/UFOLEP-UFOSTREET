@@ -5,6 +5,8 @@ import { db } from "./harness";
 // (Les projets Supabase récents n'accordent rien par défaut : un oubli casse l'API en production.)
 type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: boolean; svc_sel: boolean };
 
+const INTERNAL_TABLES = ["registration_attempts"];
+
 describe("droits de table explicites", () => {
   it("chaque table publique est lisible par les utilisateurs connectés et le rôle de service", async () => {
     const rows = await db.query<Row>(`
@@ -17,6 +19,8 @@ describe("droits de table explicites", () => {
       where n.nspname = 'public' and c.relkind = 'r' order by 1`);
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
+      // registration_attempts : table interne (limitation de débit), rôle de service uniquement.
+      if (INTERNAL_TABLES.includes(r.relname)) continue;
       expect(r.auth_sel, `${r.relname} lisible par authenticated`).toBe(true);
       expect(r.svc_sel, `${r.relname} lisible par service_role`).toBe(true);
     }
@@ -81,6 +85,24 @@ describe("droits de table explicites", () => {
       { relname: "staff_grants", anon_any: false, auth_sel: true, auth_write: false },
       { relname: "staff_tokens", anon_any: false, auth_sel: true, auth_write: false },
     ]);
+  });
+
+  it("registration_attempts : service_role uniquement (aucun droit anon ni authenticated)", async () => {
+    const rows = await db.query<{ anon_any: boolean; auth_any: boolean; svc_sel: boolean; rls: boolean }>(`
+      select
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_any_column_privilege('authenticated', c.oid, 'select, insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_any,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'registration_attempts'`);
+    expect(rows).toEqual([{ anon_any: false, auth_any: false, svc_sel: true, rls: true }]);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean }>(`
+      select has_function_privilege('anon', 'public.check_registration_rate(text, text)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.check_registration_rate(text, text)', 'execute') auth_x`);
+    expect(fn).toEqual([{ anon_x: true, auth_x: true }]);
   });
 
   it("workshops : anon lit les colonnes publiques mais pas educators", async () => {

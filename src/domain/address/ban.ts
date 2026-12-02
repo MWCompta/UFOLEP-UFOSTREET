@@ -9,12 +9,14 @@ export type AddressSuggestion = {
 
 const SEARCH_ENDPOINT = "https://data.geopf.fr/geocodage/search";
 const MIN_USEFUL_CHARS = 3;
+const MAX_QUERY_CHARS = 200;
 
 /** URL de recherche d'adresse (Géoplateforme). Seul le texte saisi est envoyé. */
 export function banSearchUrl(text: string): string | null {
   const trimmed = text.trim().replace(/\s+/g, " ");
   if (trimmed.replace(/\s/g, "").length < MIN_USEFUL_CHARS) return null;
-  return `${SEARCH_ENDPOINT}?q=${encodeURIComponent(trimmed)}&autocomplete=1&limit=5&index=address`;
+  const query = trimmed.slice(0, MAX_QUERY_CHARS);
+  return `${SEARCH_ENDPOINT}?q=${encodeURIComponent(query)}&autocomplete=1&limit=5&index=address`;
 }
 
 function nonEmptyString(value: unknown): string | null {

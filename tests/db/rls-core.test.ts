@@ -320,10 +320,11 @@ describe("RLS cœur — contrôles globaux", () => {
     expect(rows).toEqual([]);
   });
 
-  it("chaque table publique a au moins une politique", async () => {
+  it("chaque table publique a au moins une politique (hors tables internes du rôle de service)", async () => {
     const rows = await db.query(
       `select t.tablename from pg_tables t
        where t.schemaname = 'public'
+         and t.tablename <> 'registration_attempts' -- RLS sans politique : service_role uniquement
          and not exists (select 1 from pg_policies p
                          where p.schemaname = 'public' and p.tablename = t.tablename)`,
     );

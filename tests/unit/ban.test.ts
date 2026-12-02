@@ -17,6 +17,12 @@ describe("banSearchUrl", () => {
     expect(url).toContain("index=address");
   });
 
+  it("plafonne la requête à 200 caractères", () => {
+    const url = banSearchUrl("a".repeat(500));
+    expect(url).toContain(`q=${"a".repeat(200)}&`);
+    expect(url).not.toContain("a".repeat(201));
+  });
+
   it("encode les caractères réservés", () => {
     expect(banSearchUrl("rue & co #1")).toContain("q=rue%20%26%20co%20%231");
   });
