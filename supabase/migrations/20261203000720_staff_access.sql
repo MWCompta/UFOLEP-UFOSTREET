@@ -5,7 +5,11 @@
 -- ne relit aucune donnée personnelle. Les droits staff sont réévalués à chaque
 -- appel (révocation et expiration immédiates). La restriction par ateliers
 -- (workshop_ids) est stockée ici et appliquée au module 4 ; l'accueil l'ignore.
--- pgcrypto : schéma extensions (Supabase ; créé par le stub en test).
+-- pgcrypto : schéma extensions (Supabase ; créé par le stub en test). Déclarée ici
+-- pour que l'absence de l'extension fasse échouer la migration et non le premier
+-- échange de jeton (plpgsql ne vérifie extensions.digest qu'à l'exécution).
+
+create extension if not exists pgcrypto with schema extensions;
 
 create table public.staff_tokens (
   id uuid primary key default gen_random_uuid(),

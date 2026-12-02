@@ -125,6 +125,7 @@ function team(t: Seeded, over: Record<string, unknown> = {}): Record<string, unk
     name: `Sur place ${crypto.randomUUID().slice(0, 8)}`,
     referent_name: "Sam Durand",
     referent_email: "sam@example.org",
+    consent_attestation: true,
     ...over,
   };
 }
@@ -503,11 +504,11 @@ describe("accueil : staff reception", () => {
     } finally {
       await tx.rollback();
     }
-    const row = await one<{ status: string; number: number; registered_via: string }>(
-      "select status, number, registered_via from teams where id = $1",
+    const row = await one<{ status: string; number: number; registered_via: string; attested: boolean }>(
+      "select status, number, registered_via, consent_attested_at is not null attested from teams where id = $1",
       [teamId],
     );
-    expect(row).toEqual({ status: "present", number: 2, registered_via: "onsite" });
+    expect(row).toEqual({ status: "present", number: 2, registered_via: "onsite", attested: true });
     expect((await one<{ n: number }>("select count(*)::int n from players where team_id = $1", [teamId])).n).toBe(3);
     const audit = await one<{ actor_id: string; details: Record<string, unknown> }>(
       "select actor_id, details from audit_log where action = 'team.registered' and entity_id = $1",
@@ -533,6 +534,10 @@ describe("accueil : staff reception", () => {
       "PLAYER_COUNT",
     );
     await expectRaise(asUser(staff, (q) => addOnsite(q, t, { referent_email: "pas-un-mail" })), "INVALID_TEAM");
+    // Attestation globale d'autorisation parentale : cochée sur place par le staff.
+    for (const consent_attestation of [false, "true", undefined]) {
+      await expectRaise(asUser(staff, (q) => addOnsite(q, t, { consent_attestation })), "CONSENT_ATTESTATION_REQUIRED");
+    }
 
     // Plafond maxTeams atteint (en ligne : complet) : l'inscription sur place reste possible.
     const full = await seedTournament({ status: "in_progress", registration: { maxTeams: 1, waitlist: false } });

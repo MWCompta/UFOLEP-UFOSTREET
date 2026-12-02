@@ -39,6 +39,7 @@ async function fillTeam(page: Page, name: string, tag: string) {
   await page.getByLabel("Adresse e-mail").fill(`${tag}@test.local`);
   await page.getByLabel(/^Téléphone/).fill("0612345678");
   for (let i = 1; i <= 3; i++) await fillPlayer(page, i, `${tag}${i}`, `Joueur${i}`);
+  await page.getByLabel(/J'atteste détenir l'autorisation écrite du responsable légal/).check();
 }
 
 let tournamentId = "";
@@ -120,6 +121,19 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await expect(reveal).toBeVisible();
   staffLink = (await reveal.getByTestId("staff-link").innerText()).trim();
   expect(staffLink.startsWith(`${process.env.APP_URL ?? "http://localhost:3000"}/staff/acces#`)).toBe(true);
+
+  // Lien au jeton inconnu : échange refusé, et le fragment ne revient pas dans l'adresse.
+  const badCtx = await browser.newContext();
+  const bad = await badCtx.newPage();
+  const badToken = "x".repeat(43);
+  await bad.goto(`/staff/acces#${badToken}`);
+  await bad.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
+  await bad.getByLabel("Votre prénom").fill("Intrus");
+  await bad.getByRole("button", { name: "Accéder" }).click();
+  await expect(bad.getByRole("alert")).toContainText("Ce lien d'accès n'est plus valable.");
+  expect(new URL(bad.url()).hash).toBe("");
+  expect(bad.url()).not.toContain(badToken);
+  await badCtx.close();
 
   // Le staff ouvre ce lien exact dans un contexte neuf.
   const staffCtx = await browser.newContext();

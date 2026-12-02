@@ -104,6 +104,7 @@ export function TeamForm({
     referentName: "",
     referentEmail: "",
     referentPhone: "",
+    consentAttestation: false,
   });
   const [players, setPlayers] = useState<PlayerState[]>(() =>
     Array.from({ length: rules.minPlayers }, (_, i) => blankPlayer(i)),
@@ -382,6 +383,17 @@ export function TeamForm({
           </Button>
         )}
       </section>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={team.consentAttestation}
+          onChange={(e) => setTeam({ ...team, consentAttestation: e.target.checked })}
+          required
+          className="mt-1 size-5"
+        />
+        <span>J&apos;atteste détenir l&apos;autorisation écrite du responsable légal de chaque joueur·se mineur·e.</span>
+      </label>
 
       {/* Champ piège : invisible pour les humains, rempli par les robots. */}
       {!submitAction && (

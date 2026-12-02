@@ -109,6 +109,7 @@ function team(t: Seeded, over: Record<string, unknown> = {}): Record<string, unk
     referent_name: "Sam Durand",
     referent_email: "sam@example.org",
     referent_phone: "06 12 34 56 78",
+    consent_attestation: true,
     ...over,
   };
 }
@@ -312,6 +313,26 @@ describe("capacité", () => {
 });
 
 describe("validation", () => {
+  it("attestation globale d'autorisation parentale : obligatoire et horodatée", async () => {
+    const t = await seedTournament();
+    for (const consent_attestation of [false, "true", null, undefined]) {
+      await expectRaise(
+        asServiceRole((q) => submit(q, t, { team: team(t, { consent_attestation }) })),
+        "CONSENT_ATTESTATION_REQUIRED",
+      );
+    }
+    const r = await submitCommitted(t);
+    const row = await one<{ recent: boolean }>(
+      "select consent_attested_at between now() - interval '1 minute' and now() recent from teams where id = $1",
+      [r.team_id],
+    );
+    expect(row.recent).toBe(true);
+    // Ni le chargé ni personne d'autre que les RPC ne peut la modifier.
+    await expectDenied(
+      asUser(f.manager54, (q) => q("update teams set consent_attested_at = now() where id = $1", [r.team_id])),
+    );
+  });
+
   it("mineur·e sans autorisation parentale → PARENTAL_CONSENT_REQUIRED", async () => {
     const t = await seedTournament();
     await expectRaise(
@@ -779,6 +800,41 @@ describe("corrections directes du chargé", () => {
     await asUser(f.manager54, (q) =>
       q("update players set birth_date = '1999-01-01', parental_consent = false where id = $1", [s.adult]),
     );
+  });
+
+  it("date de naissance modifiée : la dérogation d'éligibilité est effacée, sinon conservée", async () => {
+    const s = await seedPlayers();
+    await callCommitted(f.manager54, "select public.waive_eligibility($1, 'Accord du comité')", [s.minor]);
+    await callCommitted(f.manager54, "update players set city = 'Metz', birth_date = birth_date where id = $1", [s.minor]);
+    const kept = await one<{ eligibility_waiver: string | null }>("select eligibility_waiver from players where id = $1", [s.minor]);
+    expect(kept.eligibility_waiver).toBe("Accord du comité");
+    await callCommitted(f.manager54, "update players set birth_date = '2013-06-01' where id = $1", [s.minor]);
+    const cleared = await one<{ eligibility_waiver: string | null }>("select eligibility_waiver from players where id = $1", [s.minor]);
+    expect(cleared.eligibility_waiver).toBeNull();
+  });
+
+  it("date de début avancée : un·e majeur·e sans autorisation devenu·e mineur·e → PARENTAL_CONSENT_REQUIRED", async () => {
+    // Majeur·e le 2027-04-10 (18 ans le jour même), sans autorisation parentale.
+    const t = await seedTournament();
+    await submitCommitted(t, {
+      players: [...players3(), player({ first_name: "Juste", birth_date: "2009-04-10", parental_consent: false })],
+    });
+    // La veille, il/elle serait mineur·e.
+    await expectRaise(
+      asUser(f.manager54, (q) => q("update tournaments set starts_on = '2027-04-09' where id = $1", [t.id])),
+      "PARENTAL_CONSENT_REQUIRED",
+    );
+    // Repousser la date ou modifier autre chose reste possible.
+    await asUser(f.manager54, (q) =>
+      q("update tournaments set starts_on = '2027-04-11', ends_on = '2027-04-11' where id = $1", [t.id]),
+    );
+    await asUser(f.manager54, (q) => q("update tournaments set name = 'Renommé', starts_on = starts_on where id = $1", [t.id]));
+    // Avec l'autorisation, avancer la date est accepté.
+    await db.query(
+      "update players set parental_consent = true where team_id in (select id from teams where tournament_id = $1)",
+      [t.id],
+    );
+    await asUser(f.manager54, (q) => q("update tournaments set starts_on = '2027-04-09' where id = $1", [t.id]));
   });
 
   it("droit à l'image exigé : le retirer → IMAGE_CONSENT_REQUIRED", async () => {

@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { clientIpHash } from "@/lib/registration/client-ip";
-import { registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";
+import { registrationFormErrorCode, registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { toTournamentRow, TOURNAMENT_COLUMNS } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -50,7 +50,7 @@ export async function submitRegistration(slug: string, input: unknown): Promise<
   if (!tournament.settingsValid) return fail("REGISTRATION_CLOSED");
 
   const parsed = registrationFormSchema(tournament.settings.registration).safeParse(input);
-  if (!parsed.success) return fail("INVALID_FORM");
+  if (!parsed.success) return fail(registrationFormErrorCode(parsed.error));
 
   const { data: allowed, error: rateError } = await admin.rpc("check_registration_rate", {
     p_ip_hash: ipHash,

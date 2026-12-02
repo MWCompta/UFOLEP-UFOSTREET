@@ -1,7 +1,9 @@
 -- Duplication d'un tournoi : copie la configuration (réglages, phase finale, type,
 -- lieu, description), les catégories et les ateliers. Ni équipes, ni joueur·ses,
 -- ni jetons staff. La copie est un brouillon de la saison courante, au nom du
--- chargé qui duplique.
+-- chargé qui duplique. Dans la copie, la date limite d'inscription (closesAt, en
+-- général passée) est remise à null et les indicateurs « configuré » (configured)
+-- à false : le chargé repasse par chaque onglet. Le reste des réglages est conservé.
 --
 -- Ateliers : un atelier dont l'activité n'est plus disponible (archivée, etc.)
 -- n'est pas copié (le garde-fou workshops_check_activity refuserait l'insertion) :
@@ -21,6 +23,8 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_src public.tournaments;
+  v_settings jsonb;
+  v_configured jsonb;
   v_season_id uuid;
   v_new_id uuid;
 begin
@@ -52,6 +56,16 @@ begin
     raise exception 'INVALID_TOURNAMENT' using errcode = 'P0001';
   end if;
 
+  v_settings := v_src.settings;
+  if jsonb_typeof(v_settings -> 'registration') = 'object' then
+    v_settings := jsonb_set(v_settings, '{registration,closesAt}', 'null'::jsonb);
+  end if;
+  if jsonb_typeof(v_settings -> 'configured') = 'object' then
+    select coalesce(jsonb_object_agg(c.key, false), '{}'::jsonb) into v_configured
+    from jsonb_each(v_settings -> 'configured') c;
+    v_settings := jsonb_set(v_settings, '{configured}', v_configured);
+  end if;
+
   begin
     insert into public.tournaments (
       committee_id, program_id, season_id, slug, name, event_type,
@@ -59,7 +73,7 @@ begin
     ) values (
       v_src.committee_id, v_src.program_id, v_season_id, p_slug, p_name, v_src.event_type,
       p_starts_on, p_ends_on, v_src.location, v_src.description, 'draft',
-      v_src.settings, v_src.finals, v_uid
+      v_settings, v_src.finals, v_uid
     ) returning id into v_new_id;
   exception when unique_violation then
     -- Course avec une création concurrente du même slug.

@@ -102,10 +102,20 @@ revoke truncate, references, trigger on
   public.tournament_categories, public.workshops
   from anon, authenticated;
 
+-- tournaments et workshops : droits anon colonne par colonne. On retire d'abord tout
+-- droit de table (anciens privilèges par défaut de Supabase : « grant all to anon »),
+-- sans quoi la restriction par colonne n'aurait aucun effet.
+revoke all on public.tournaments, public.workshops from anon;
+
 grant select on
-  public.seasons, public.category_templates, public.tournaments,
-  public.tournament_categories
+  public.seasons, public.category_templates, public.tournament_categories
 to anon;
+-- Tournois : tout sauf created_by (identifiant du profil du chargé). Garder en phase
+-- avec TOURNAMENT_COLUMNS (src/lib/tournaments/access.ts) et les pages publiques.
+grant select (
+  id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on,
+  location, description, status, settings, finals, created_at
+) on public.tournaments to anon;
 -- Ateliers : les prénoms des éducateurs (educators) ne sont pas publics.
 grant select (id, tournament_id, activity_id, label, location_label, rule, duration_minutes, sort_order)
   on public.workshops to anon;

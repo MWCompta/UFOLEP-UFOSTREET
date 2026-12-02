@@ -58,6 +58,8 @@ const teamSchema = z.object({
     .trim()
     .max(30)
     .refine((v) => v === "" || /^\+?[0-9][0-9 .()-]{5,24}$/.test(v)),
+  /** Attestation globale d'autorisation parentale (horodatée par la RPC) : obligatoire. */
+  consentAttestation: z.boolean().refine((v) => v, { message: "L'attestation d'autorisation parentale est obligatoire." }),
 });
 
 /** Schéma du formulaire d'inscription, borné par les réglages du tournoi. */
@@ -87,6 +89,14 @@ export function registrationFormSchema(rules: RegistrationRules) {
 
 export type RegistrationForm = z.infer<ReturnType<typeof registrationFormSchema>>;
 
+/** Code d'erreur d'un formulaire refusé : l'attestation manquante a son propre message. */
+export function registrationFormErrorCode(error: z.ZodError): string {
+  const missingAttestation = error.issues.some(
+    (i) => i.path.length === 2 && i.path[0] === "team" && i.path[1] === "consentAttestation",
+  );
+  return missingAttestation ? "CONSENT_ATTESTATION_REQUIRED" : "INVALID_FORM";
+}
+
 const orNull = (v: string): string | null => (v === "" ? null : v);
 
 /** Valeurs validées → arguments p_team / p_players de submit_team_registration (clés snake_case). */
@@ -101,6 +111,7 @@ export function toRpcPayload(form: RegistrationForm) {
       referent_name: t.referentName,
       referent_email: t.referentEmail.toLowerCase(),
       referent_phone: orNull(t.referentPhone),
+      consent_attestation: t.consentAttestation,
     },
     p_players: form.players.map((p) => ({
       last_name: p.lastName,

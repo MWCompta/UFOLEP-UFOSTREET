@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { SubmitResult } from "@/app/t/[slug]/inscription/actions";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
-import { registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";
+import { registrationFormErrorCode, registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -207,7 +207,7 @@ export async function addTeamManually(tournamentId: string, input: unknown): Pro
   if (!tournament.settingsValid) return fail("INVALID_SETTINGS");
 
   const parsed = registrationFormSchema(tournament.settings.registration).safeParse(input);
-  if (!parsed.success) return fail("INVALID_FORM");
+  if (!parsed.success) return fail(registrationFormErrorCode(parsed.error));
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("add_onsite_team", {

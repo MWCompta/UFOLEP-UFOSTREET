@@ -28,6 +28,12 @@ type PlayerRow = {
   eligibility_waiver: string | null;
 };
 
+const attestedAt = new Intl.DateTimeFormat("fr-FR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Paris",
+});
+
 const PLAYER_COLUMNS =
   "id, last_name, first_name, birth_date, gender, street_number, street, postal_code, city, parental_consent, image_consent, affiliation, licence_number, eligibility_waiver";
 
@@ -48,7 +54,7 @@ export default async function TeamPage({
     supabase
       .from("teams")
       .select(
-        "id, number, name, organization, priority_area, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via",
+        "id, number, name, organization, priority_area, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via, consent_attested_at",
       )
       .eq("id", teamId)
       .eq("tournament_id", id)
@@ -95,6 +101,10 @@ export default async function TeamPage({
         <p className="text-sm text-muted">
           {category?.label ?? "Catégorie inconnue"} · {TEAM_STATUS_LABELS[status]} · inscrite{" "}
           {team.registered_via === "onsite" ? "sur place" : "en ligne"}
+        </p>
+        <p className="text-sm">
+          Attestation d&apos;autorisation parentale (responsables légaux des mineur·es) :{" "}
+          {team.consent_attested_at ? `cochée le ${attestedAt.format(new Date(team.consent_attested_at))}` : "non enregistrée"}
         </p>
         <TeamStatusButtons tournamentId={t.id} teamId={team.id} teamName={team.name} status={status} from="fiche" />
       </header>
@@ -222,8 +232,7 @@ export default async function TeamPage({
               <p className="rounded border border-text p-2 text-sm">
                 <strong>Avertissement levé :</strong> {p.eligibility_waiver}
                 <span className="block text-xs text-muted">
-                  Ce motif reste enregistré même si la date de naissance est modifiée : vérifiez qu&apos;il est
-                  toujours valable.
+                  Modifier la date de naissance annule cette levée.
                 </span>
               </p>
             )}

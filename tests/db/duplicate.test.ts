@@ -107,9 +107,46 @@ beforeAll(async () => {
 });
 
 describe("duplicate_tournament", () => {
+  it("copie : date limite d'inscription remise à null, onglets « configurés » à false, le reste conservé", async () => {
+    const src = await seedSource();
+    const registration = {
+      online: true,
+      closesAt: "2026-04-01T18:00:00.000Z",
+      maxTeams: 12,
+      waitlist: false,
+      minPlayers: 4,
+      maxPlayers: 6,
+      requireImageConsent: true,
+      requireAffiliation: false,
+      requireReferentPhone: true,
+    };
+    await db.query(
+      `update tournaments set settings = settings || jsonb_build_object('registration', $2::jsonb,
+         'configured', '{"format": true, "registration": true}'::jsonb) where id = $1`,
+      [src, JSON.stringify(registration)],
+    );
+    const tx = await beginAsUser(f.manager54);
+    let copyId: string;
+    try {
+      copyId = (await tx.q<{ id: string }>(DUP, dupArgs(src)))[0].id;
+      await tx.commit();
+    } finally {
+      await tx.rollback();
+    }
+    const copy = await one<{ settings: Record<string, unknown> }>("select settings from tournaments where id = $1", [copyId]);
+    const source = await one<{ settings: Record<string, unknown> }>("select settings from tournaments where id = $1", [src]);
+    expect(copy.settings).toEqual({
+      ...source.settings,
+      registration: { ...registration, closesAt: null },
+      configured: { format: false, registration: false },
+    });
+    // La source n'est pas modifiée.
+    expect(source.settings.registration).toEqual(registration);
+    expect(source.settings.configured).toEqual({ format: true, registration: true });
+  });
+
   it("copie réglages, catégories et ateliers, sans équipe ni joueur·se ; brouillon, saison courante", async () => {
     const src = await seedSource();
-    const args = dupArgs(src);
     const tx = await beginAsUser(f.manager54);
     let copyId: string;
     try {

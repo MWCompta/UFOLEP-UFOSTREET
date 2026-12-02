@@ -21,6 +21,10 @@ create table public.teams (
   registered_via text not null check (registered_via in ('online', 'onsite')),
   bonus_points int not null default 0 check (bonus_points between 0 and 100),
   idempotency_key uuid unique,
+  -- Attestation globale horodatée (spec §11) : la personne qui inscrit l'équipe atteste
+  -- détenir l'autorisation écrite du responsable légal de chaque joueur·se mineur·e.
+  -- Posée par les RPC d'inscription (en ligne et sur place), jamais modifiable ensuite.
+  consent_attested_at timestamptz,
   created_at timestamptz not null default now(),
   unique (tournament_id, number)
 );
@@ -73,8 +77,8 @@ create trigger teams_category_guard
 
 -- ---------------------------------------------------------------------------
 -- Privilèges de table (explicites). Aucun droit anon ; aucun insert direct.
--- Statut, numéro, tournoi, clé d'idempotence, canal et dérogation ne se
--- modifient que par RPC : update accordé colonne par colonne.
+-- Statut, numéro, tournoi, clé d'idempotence, canal, attestation et dérogation
+-- ne se modifient que par RPC : update accordé colonne par colonne.
 -- ---------------------------------------------------------------------------
 
 revoke all on public.teams, public.players from anon, authenticated;
@@ -354,6 +358,12 @@ begin
     raise exception 'INVALID_TEAM' using errcode = 'P0001';
   end if;
 
+  -- Attestation globale d'autorisation parentale (cochée en ligne par le référent,
+  -- sur place par le staff ou le chargé) : obligatoire, horodatée à l'enregistrement.
+  if (p_team -> 'consent_attestation') is distinct from 'true'::jsonb then
+    raise exception 'CONSENT_ATTESTATION_REQUIRED' using errcode = 'P0001';
+  end if;
+
   -- Joueur·ses
   if jsonb_typeof(p_players) is distinct from 'array' then
     raise exception 'INVALID_PLAYER' using errcode = 'P0001';
@@ -442,10 +452,12 @@ begin
   begin
     insert into public.teams (
       tournament_id, category_id, number, name, organization, priority_area,
-      referent_name, referent_email, referent_phone, status, registered_via, idempotency_key
+      referent_name, referent_email, referent_phone, status, registered_via, idempotency_key,
+      consent_attested_at
     ) values (
       p_tournament_id, v_category_id, v_number, v_name, v_organization, v_priority,
-      v_ref_name, v_ref_email, v_ref_phone, p_status, p_via, p_idempotency_key
+      v_ref_name, v_ref_email, v_ref_phone, p_status, p_via, p_idempotency_key,
+      now()
     ) returning id into v_team_id;
   exception when unique_violation then
     get stacked diagnostics v_constraint = constraint_name;
@@ -744,7 +756,9 @@ $$;
 
 -- Mineur·e au premier jour du tournoi ⇒ autorisation parentale ; droit à l'image
 -- s'il est exigé (vérifié seulement quand il est retiré : un réglage ajouté après
--- coup ne bloque pas la correction d'autres champs).
+-- coup ne bloque pas la correction d'autres champs). Une dérogation d'éligibilité
+-- accordée pour l'ancienne date de naissance ne couvre pas la nouvelle : elle est
+-- effacée (colonne non accordée à authenticated, seule la base peut la remettre à null).
 create function public.players_consent_guard() returns trigger
 language plpgsql
 security definer
@@ -767,6 +781,9 @@ begin
      and (v_reg -> 'requireImageConsent') = 'true'::jsonb then
     raise exception 'IMAGE_CONSENT_REQUIRED' using errcode = 'P0001';
   end if;
+  if new.birth_date is distinct from old.birth_date then
+    new.eligibility_waiver := null;
+  end if;
   return new;
 end;
 $$;
@@ -774,6 +791,33 @@ $$;
 create trigger players_consent_guard
   before update of birth_date, parental_consent, image_consent on public.players
   for each row execute function public.players_consent_guard();
+
+-- Date de début déplacée : un·e joueur·se inscrit·e sans autorisation parentale
+-- (majeur·e à l'ancienne date) ne doit pas devenir mineur·e à la nouvelle. Toutes
+-- les équipes du tournoi comptent, quel que soit leur statut.
+create function public.tournaments_starts_on_consent_guard() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.starts_on is distinct from old.starts_on and exists (
+    select 1
+    from public.players p
+    join public.teams tm on tm.id = p.team_id
+    where tm.tournament_id = new.id
+      and not p.parental_consent
+      and p.birth_date > (new.starts_on - interval '18 years')::date
+  ) then
+    raise exception 'PARENTAL_CONSENT_REQUIRED' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger tournaments_starts_on_consent_guard
+  before update of starts_on on public.tournaments
+  for each row execute function public.tournaments_starts_on_consent_guard();
 
 -- Journal des modifications / suppressions : identifiants et noms des colonnes
 -- modifiées seulement, jamais les valeurs. status, number et eligibility_waiver
@@ -830,6 +874,7 @@ create trigger audit_player_change
 
 revoke all on function public._json_text(jsonb, text, int, text) from public, anon, authenticated, service_role;
 revoke all on function public.players_consent_guard() from public, anon, authenticated, service_role;
+revoke all on function public.tournaments_starts_on_consent_guard() from public, anon, authenticated, service_role;
 revoke all on function public.audit_team_player_change() from public, anon, authenticated, service_role;
 revoke all on function public._setting_int(jsonb, text) from public, anon, authenticated, service_role;
 revoke all on function public._registration_result(uuid, uuid) from public, anon, authenticated, service_role;

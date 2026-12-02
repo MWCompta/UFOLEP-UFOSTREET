@@ -34,8 +34,8 @@ describe("droits de table explicites", () => {
       "programs",
       "seasons",
       "tournament_categories",
-      "tournaments",
     ]);
+    // tournaments / workshops : lecture anon colonne par colonne (voir plus bas).
     // teams, players : données personnelles, jamais anon (le public passe par la vue public_teams).
     expect(anonReadable).not.toContain("teams");
     expect(anonReadable).not.toContain("players");
@@ -116,5 +116,35 @@ describe("droits de table explicites", () => {
       `select has_column_privilege('anon', 'public.workshops', 'label', 'select') label,
               has_column_privilege('anon', 'public.workshops', 'educators', 'select') educators`);
     expect(r[0]).toEqual({ label: true, educators: false });
+  });
+
+  it("tournaments : anon lit les colonnes des pages publiques mais pas created_by", async () => {
+    const rows = await db.query<{ attname: string; anon_sel: boolean }>(
+      `select a.attname, has_column_privilege('anon', 'public.tournaments', a.attname, 'select') anon_sel
+       from pg_attribute a
+       where a.attrelid = 'public.tournaments'::regclass and a.attnum > 0 and not a.attisdropped
+       order by a.attnum`);
+    const readable = rows.filter((r) => r.anon_sel).map((r) => r.attname);
+    expect(rows.filter((r) => !r.anon_sel).map((r) => r.attname)).toEqual(["created_by"]);
+    // Colonnes lues par les pages publiques : TOURNAMENT_COLUMNS (src/lib/tournaments/access.ts).
+    const publicColumns =
+      "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals";
+    for (const column of publicColumns.split(", ")) {
+      expect(readable, `tournaments.${column} lisible par anon`).toContain(column);
+    }
+  });
+
+  it("tournaments / workshops : aucun droit d'écriture anon (révocation de table avant les droits par colonne)", async () => {
+    const rows = await db.query<{ relname: string; anon_table: boolean; anon_write: boolean }>(`
+      select c.relname,
+        has_table_privilege('anon', c.oid, 'select') anon_table,
+        has_any_column_privilege('anon', c.oid, 'insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_write
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('tournaments', 'workshops') order by 1`);
+    expect(rows).toEqual([
+      { relname: "tournaments", anon_table: false, anon_write: false },
+      { relname: "workshops", anon_table: false, anon_write: false },
+    ]);
   });
 });

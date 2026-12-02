@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isMinorOn,
+  registrationFormErrorCode,
   registrationFormSchema,
   toRpcPayload,
   type RegistrationRules,
@@ -42,6 +43,7 @@ const form = (over: Record<string, unknown> = {}) => ({
     referentName: "Marie Martin",
     referentEmail: "Marie@Example.org",
     referentPhone: "06 12 34 56 78",
+    consentAttestation: true,
   },
   players: [player(), player({ lastName: "Petit", firstName: "Tom", gender: "M" })],
   ...over,
@@ -96,6 +98,17 @@ describe("registrationFormSchema", () => {
     expect(schema.safeParse(form({ players: [player({ affiliation: "none", imageConsent: false }), player()] })).success).toBe(true);
   });
 
+  it("exige l'attestation globale d'autorisation parentale (code dédié)", () => {
+    for (const consentAttestation of [false, undefined, "true"]) {
+      const r = schema.safeParse(form({ team: { ...form().team, consentAttestation } }));
+      expect(r.success).toBe(false);
+      if (!r.success) expect(registrationFormErrorCode(r.error)).toBe("CONSENT_ATTESTATION_REQUIRED");
+    }
+    const other = schema.safeParse(form({ contact_fax: "spam" }));
+    expect(other.success).toBe(false);
+    if (!other.success) expect(registrationFormErrorCode(other.error)).toBe("INVALID_FORM");
+  });
+
   it("rejette un e-mail, un téléphone ou une catégorie invalides", () => {
     const t = (over: Record<string, unknown>) => form({ team: { ...form().team, ...over } });
     expect(schema.safeParse(t({ referentEmail: "pas-un-mail" })).success).toBe(false);
@@ -117,6 +130,7 @@ describe("toRpcPayload", () => {
       referent_name: "Marie Martin",
       referent_email: "marie@example.org",
       referent_phone: "06 12 34 56 78",
+      consent_attestation: true,
     });
     expect(p_players).toHaveLength(2);
     expect(p_players[0]).toEqual({

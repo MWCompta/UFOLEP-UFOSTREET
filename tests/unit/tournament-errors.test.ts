@@ -20,6 +20,7 @@ describe("tournamentErrorMessage", () => {
   it.each([
     "PLAYER_COUNT",
     "PARENTAL_CONSENT_REQUIRED",
+    "CONSENT_ATTESTATION_REQUIRED",
     "IMAGE_CONSENT_REQUIRED",
     "INVALID_PLAYER",
     "INVALID_TEAM",
