@@ -112,6 +112,9 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   const cometes = charge.getByRole("listitem").filter({ hasText: "Les Comètes" });
   await expect(cometes).toContainText("N° 1");
   await expect(cometes).toContainText("Confirmée");
+  // Fiche de l'équipe : l'attestation globale d'autorisation parentale est horodatée.
+  await cometes.getByRole("link", { name: "Les Comètes" }).click();
+  await expect(charge.getByText(/Attestation d'autorisation parentale.*cochée le \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
 
   // 4. Le chargé crée l'accès « Accueil » et récupère le lien.
   await charge.goto(`${base}/staff`);
@@ -130,7 +133,7 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await bad.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
   await bad.getByLabel("Votre prénom").fill("Intrus");
   await bad.getByRole("button", { name: "Accéder" }).click();
-  await expect(bad.getByRole("alert")).toContainText("Ce lien d'accès n'est plus valable.");
+  await expect(bad.getByRole("alert").filter({ hasText: "Ce lien d'accès n'est plus valable." })).toBeVisible();
   expect(new URL(bad.url()).hash).toBe("");
   expect(bad.url()).not.toContain(badToken);
   await badCtx.close();
