@@ -36,3 +36,7 @@ grant usage on schema public, auth to anon, authenticated, service_role;
 
 -- Comme les projets Supabase récents : AUCUN droit par défaut sur les nouvelles tables.
 -- Chaque migration doit accorder explicitement ses droits (voir 20261202000600_explicit_table_grants.sql).
+
+-- pgcrypto dans le schéma extensions, comme sur Supabase (empreinte des jetons staff).
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;

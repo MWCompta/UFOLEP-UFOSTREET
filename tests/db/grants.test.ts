@@ -67,6 +67,22 @@ describe("droits de table explicites", () => {
     expect(view).toEqual([{ anon_sel: true, anon_write: false, auth_write: false }]);
   });
 
+  it("staff_tokens / staff_grants : aucun droit anon ; authenticated en lecture seule (écritures par RPC)", async () => {
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select')
+          or has_table_privilege('anon', c.oid, 'insert, update, delete, truncate, references, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, references, trigger') auth_write
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('staff_tokens', 'staff_grants') order by 1`);
+    expect(rows).toEqual([
+      { relname: "staff_grants", anon_any: false, auth_sel: true, auth_write: false },
+      { relname: "staff_tokens", anon_any: false, auth_sel: true, auth_write: false },
+    ]);
+  });
+
   it("workshops : anon lit les colonnes publiques mais pas educators", async () => {
     const r = await db.query<{ label: boolean; educators: boolean }>(
       `select has_column_privilege('anon', 'public.workshops', 'label', 'select') label,
