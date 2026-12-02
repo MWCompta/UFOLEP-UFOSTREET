@@ -1,7 +1,7 @@
 name: Déploiement
 
 # Déploie le site sur Cloudflare Workers.
-# Secrets GitHub requis : CLOUDFLARE_API_TOKEN. Variable GitHub requise : CLOUDFLARE_ACCOUNT_ID.
+# Secrets GitHub requis : CLOUDFLARE_API_TOKEN. L'identifiant de compte Cloudflare n'est pas secret.
 on:
   push:
     branches: [main]
@@ -14,13 +14,12 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: production
     env:
       # Valeurs publiques par nature (intégrées au code envoyé aux navigateurs).
       NEXT_PUBLIC_SUPABASE_URL: https://arzaaffnwzaxrkzmnkti.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ZwX3fbZfJ4hRJfX5Koq_hw_R5EOqOPn
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: d0cb1d13d08a66b005657e16372dd5e2
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
