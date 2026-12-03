@@ -49,6 +49,7 @@ describe("tournamentErrorMessage", () => {
     "FORBIDDEN",
     "INVALID_FORM",
     "NO_CURRENT_SEASON",
+    "WORKSHOP_IN_SCHEDULE",
     "SCHEDULE_STALE",
     "SCHEDULE_INVALID",
     "SCHEDULE_EMPTY",

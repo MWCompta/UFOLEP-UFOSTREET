@@ -162,15 +162,20 @@ create table public.schedules (
   seed bigint not null default 0,
   -- Contrôle de concurrence : incrémenté à chaque save_schedule.
   revision int not null default 0 check (revision >= 0),
-  -- 'published' : le contenu courant est celui qui a été publié ; 'draft' : modifié depuis.
+  -- 'published' : la révision courante est celle qui a été publiée ; 'draft' : modifiée depuis.
   status text not null default 'draft' check (status in ('draft', 'published')),
   -- Dernière version publiée, servie au public et au staff (null = non publié).
   published_version int not null default 0 check (published_version >= 0),
+  -- Révision du planning qui a été publiée ; status = 'published' ssi revision = published_revision.
+  published_revision int not null default 0 check (published_revision >= 0),
   published_at timestamptz,
   published_snapshot jsonb check (published_snapshot is null or jsonb_typeof(published_snapshot) = 'object'),
   updated_at timestamptz not null default now()
 );
 
+-- Les clés vers ateliers, catégories et équipes sont différées : supprimer un élément encore
+-- planifié reste refusé (23503, à la validation), mais la suppression en cascade d'un tournoi
+-- (qui emporte aussi le planning) n'est pas bloquée par l'ordre de traitement.
 create table public.schedule_days (
   tournament_id uuid not null references public.tournaments on delete cascade,
   day_index int not null check (day_index between 1 and 31),
@@ -193,7 +198,7 @@ create table public.schedule_breaks (
   label text not null check (char_length(label) <= 120),
   minutes int not null check (minutes between 0 and 480),
   sort_order int not null default 0,
-  workshop_id uuid references public.workshops,
+  workshop_id uuid references public.workshops deferrable initially deferred,
   rupture_format text check (rupture_format in ('together', 'duels', 'passages', 'free')),
   foreign key (tournament_id, day_index)
     references public.schedule_days (tournament_id, day_index) on delete cascade,
@@ -210,8 +215,8 @@ create table public.matches (
   phase text not null check (phase in ('rotation', 'rupture')),
   round int check (round >= 1),
   break_id uuid references public.schedule_breaks on delete cascade,
-  workshop_id uuid not null references public.workshops,
-  category_id uuid not null references public.tournament_categories,
+  workshop_id uuid not null references public.workshops deferrable initially deferred,
+  category_id uuid not null references public.tournament_categories deferrable initially deferred,
   -- Le module 4 ajoutera les autres statuts.
   status text not null default 'planned' constraint matches_status_check check (status in ('planned')),
   -- Passé à vrai par le module 4 à la première saisie de résultat : le planning n'est
@@ -230,7 +235,7 @@ create index matches_category_idx on public.matches (category_id);
 
 create table public.match_teams (
   match_id uuid not null references public.matches on delete cascade,
-  team_id uuid not null references public.teams,
+  team_id uuid not null references public.teams deferrable initially deferred,
   position int not null check (position >= 1),
   planned_at timestamptz,
   primary key (match_id, team_id),
@@ -329,8 +334,10 @@ begin
   if v_uid is null or p_tournament_id is null or not public.can_manage_tournament(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
-  -- Verrou qui sérialise les enregistrements concurrents d'un même tournoi sans
-  -- bloquer les inscriptions (clé étrangère = verrou compatible).
+  -- Verrou de ligne sur le tournoi (FOR NO KEY UPDATE) : sérialise les enregistrements et
+  -- publications concurrents d'un même tournoi. Il est compatible avec le FOR KEY SHARE que
+  -- prennent les clés étrangères, donc il ne bloque pas les inscriptions ; il entre en
+  -- conflit avec un autre FOR NO KEY UPDATE / UPDATE sur la même ligne.
   select * into v_t from public.tournaments t where t.id = p_tournament_id for no key update;
   if not found then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -354,8 +361,8 @@ begin
   join public.matches ma on ma.id = mt.match_id
   where ma.tournament_id = p_tournament_id;
 
-  -- Tout défaut de forme de la charge utile (type, cast, clé étrangère…) devient
-  -- SCHEDULE_INVALID ; les codes métier (P0001) passent tels quels.
+  -- Tout défaut de forme de la charge utile (classes SQLSTATE 22 : données, 23 : intégrité)
+  -- devient SCHEDULE_INVALID ; les codes métier (P0001) et toute autre erreur passent tels quels.
   begin
     if jsonb_typeof(p_schedule) <> 'object'
        or jsonb_typeof(p_schedule -> 'settings') <> 'object'
@@ -471,7 +478,9 @@ begin
       v_break_ids := array_append(v_break_ids, v_break_id);
     end loop;
 
-    -- Un bloc se place dans la journée à laquelle il appartient (ou au début : 0).
+    -- Un bloc se place dans la journée à laquelle il appartient : jour 1 accepte 0..r1 ;
+    -- jour d > 1 accepte r0..r1 (r0 = tours des jours précédents : fin de la veille = début
+    -- de journée). dayIndex lève l'ambiguïté ; un tour d'une autre journée est refusé.
     if exists (
       select 1
       from public.schedule_breaks sb
@@ -482,7 +491,7 @@ begin
         from public.schedule_days sd where sd.tournament_id = p_tournament_id
       ) dc on dc.day_index = sb.day_index
       where sb.tournament_id = p_tournament_id
-        and sb.after_round <> 0 and (sb.after_round < dc.r0 or sb.after_round > dc.r1)
+        and (sb.after_round < dc.r0 or sb.after_round > dc.r1)
     ) then
       raise exception 'SCHEDULE_ROUND_OUT_OF_RANGE' using errcode = 'P0001';
     end if;
@@ -620,7 +629,7 @@ begin
   exception
     when sqlstate 'P0001' then
       raise;
-    when others then
+    when data_exception or integrity_constraint_violation then
       raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
   end;
 
@@ -645,7 +654,17 @@ $$;
 -- Publication
 -- ---------------------------------------------------------------------------
 
-create function public.publish_schedule(p_tournament_id uuid, p_snapshot jsonb) returns int
+-- Instantané : objet JSON produit par le navigateur (buildSnapshot, module 3a). Clés de
+-- premier niveau autorisées (défense en profondeur, indépendante de la version) :
+--   version, generatedAt, tournament, days, timeline, matches, teams, workshops,
+--   categories, breaks, rounds, rupturesBlocks, settings
+-- Toute équipe référencée (champ « teamId » ou « teamIds », à toute profondeur) doit
+-- être une équipe du tournoi confirmée, présente ou forfait.
+create function public.publish_schedule(
+  p_tournament_id uuid,
+  p_expected_revision int,
+  p_snapshot jsonb
+) returns int
 language plpgsql
 security definer
 set search_path = ''
@@ -653,11 +672,13 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_t public.tournaments;
+  v_revision int;
   v_version int;
 begin
   if v_uid is null or p_tournament_id is null or not public.can_manage_tournament(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
+  -- Même verrou que save_schedule : pas de publication au milieu d'un enregistrement.
   select * into v_t from public.tournaments t where t.id = p_tournament_id for no key update;
   if not found then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -665,19 +686,64 @@ begin
   if v_t.status = 'draft' then
     raise exception 'SCHEDULE_TOURNAMENT_DRAFT' using errcode = 'P0001';
   end if;
-  if jsonb_typeof(p_snapshot) is distinct from 'object' or octet_length(p_snapshot::text) > 2000000 then
-    raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
-  end if;
-  if not exists (select 1 from public.schedules s where s.tournament_id = p_tournament_id)
+  select s.revision into v_revision from public.schedules s where s.tournament_id = p_tournament_id;
+  if v_revision is null
      or not (
        exists (select 1 from public.matches ma where ma.tournament_id = p_tournament_id)
        or exists (select 1 from public.schedule_breaks sb where sb.tournament_id = p_tournament_id)
      ) then
     raise exception 'SCHEDULE_EMPTY' using errcode = 'P0001';
   end if;
+  -- L'instantané doit correspondre à la révision enregistrée que le navigateur a sous les yeux.
+  if p_expected_revision is null or p_expected_revision <> v_revision then
+    raise exception 'SCHEDULE_STALE' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(p_snapshot) is distinct from 'object' or octet_length(p_snapshot::text) > 2000000
+     or exists (
+       select 1 from jsonb_object_keys(p_snapshot) as k(key)
+       where k.key not in (
+         'version', 'generatedAt', 'tournament', 'days', 'timeline', 'matches', 'teams',
+         'workshops', 'categories', 'breaks', 'rounds', 'rupturesBlocks', 'settings'
+       )
+     ) then
+    raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
+  end if;
+  -- Équipes référencées : identifiants de « teamId » / « teamIds », à toute profondeur.
+  if exists (
+    with recursive nodes(node) as (
+      select p_snapshot
+      union all
+      select c.value
+      from nodes n
+      cross join lateral (
+        select e.value from jsonb_each(case when jsonb_typeof(n.node) = 'object' then n.node else '{}'::jsonb end) e
+        union all
+        select e.value from jsonb_array_elements(case when jsonb_typeof(n.node) = 'array' then n.node else '[]'::jsonb end) e
+      ) c
+    ),
+    refs(team_ref) as (
+      select n.node -> 'teamId' from nodes n where jsonb_typeof(n.node) = 'object' and n.node ? 'teamId'
+      union all
+      select e.value
+      from nodes n
+      cross join lateral jsonb_array_elements(
+        case when jsonb_typeof(n.node -> 'teamIds') = 'array' then n.node -> 'teamIds' else '[]'::jsonb end) e
+    )
+    select 1 from refs r
+    where jsonb_typeof(r.team_ref) is distinct from 'string'
+       or not exists (
+         select 1 from public.teams t
+         where t.id::text = r.team_ref #>> '{}'
+           and t.tournament_id = p_tournament_id
+           and t.status in ('confirmed', 'present', 'forfeit')
+       )
+  ) then
+    raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
+  end if;
 
   update public.schedules
   set published_version = published_version + 1,
+      published_revision = revision,
       published_at = now(),
       published_snapshot = p_snapshot,
       status = 'published'
@@ -687,7 +753,7 @@ begin
   insert into public.audit_log (actor_id, action, entity, entity_id, details)
   values (
     v_uid, 'schedule.published', 'schedule', p_tournament_id::text,
-    jsonb_build_object('tournament_id', p_tournament_id, 'version', v_version)
+    jsonb_build_object('tournament_id', p_tournament_id, 'version', v_version, 'revision', v_revision)
   );
   return v_version;
 end;
@@ -749,19 +815,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  -- Tout accès staff actif du tournoi (quel que soit son rôle : lecture seule), ou le chargé.
-  -- is_tournament_staff(…, '{}') ne reconnaît que le rôle « full » : on teste donc l'accès directement.
+  -- Staff du tournoi (rôles de lecture ; « full » passe toujours) ou chargé.
   if auth.uid() is null or p_tournament_id is null
      or not (
-       exists (
-         select 1
-         from public.staff_grants g
-         join public.staff_tokens k on k.id = g.token_id
-         where g.user_id = auth.uid()
-           and k.tournament_id = p_tournament_id
-           and k.revoked_at is null
-           and k.expires_at > now()
-       )
+       public.is_tournament_staff(p_tournament_id, array['scorer', 'scorekeeper', 'reception'])
        or public.can_manage_tournament(p_tournament_id)
      ) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -784,13 +841,13 @@ $$;
 -- ---------------------------------------------------------------------------
 
 revoke all on function public.save_schedule(uuid, int, jsonb) from public, anon, authenticated, service_role;
-revoke all on function public.publish_schedule(uuid, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.publish_schedule(uuid, int, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.unpublish_schedule(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.public_schedule(text) from public, anon, authenticated, service_role;
 revoke all on function public.staff_schedule(uuid) from public, anon, authenticated, service_role;
 
 grant execute on function public.save_schedule(uuid, int, jsonb) to authenticated;
-grant execute on function public.publish_schedule(uuid, jsonb) to authenticated;
+grant execute on function public.publish_schedule(uuid, int, jsonb) to authenticated;
 grant execute on function public.unpublish_schedule(uuid) to authenticated;
 grant execute on function public.public_schedule(text) to anon, authenticated;
 grant execute on function public.staff_schedule(uuid) to authenticated;

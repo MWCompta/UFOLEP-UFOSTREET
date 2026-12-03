@@ -311,6 +311,56 @@ describe("save_schedule : enregistrement", () => {
     );
   });
 
+  it("bloc : tour d'une autre journée refusé, fin de la veille = début de journée accepté", async () => {
+    const s = await seedTournament();
+    const two = (afterRound: number, dayIndex: number) => {
+      const d = validDraft(s);
+      d.days = [
+        { dayIndex: 1, date: "2027-04-10", startTime: "13:30", targetEndTime: null, roundCount: 2, categoryIds: null },
+        { dayIndex: 2, date: "2027-04-11", startTime: "10:00", targetEndTime: null, roundCount: 1, categoryIds: null },
+      ];
+      d.breaks = [{ dayIndex, afterRound, kind: "pause", label: "Pause", minutes: 5, sortOrder: 1 }];
+      return d;
+    };
+    await expectRaise(save(f.manager54, s, 0, two(3, 1)), "SCHEDULE_ROUND_OUT_OF_RANGE");
+    await expectRaise(save(f.manager54, s, 0, two(0, 2)), "SCHEDULE_ROUND_OUT_OF_RANGE");
+    await expectRaise(save(f.manager54, s, 0, two(1, 2)), "SCHEDULE_ROUND_OUT_OF_RANGE");
+    expect(await save(f.manager54, s, 0, two(0, 1))).toBe(1);
+    expect(await save(f.manager54, s, 1, two(2, 2))).toBe(2);
+    expect(await save(f.manager54, s, 2, two(3, 2))).toBe(3);
+  });
+
+  it("équipe deux fois dans le même bloc de rupture : SCHEDULE_TEAM_TWICE_IN_ROUND", async () => {
+    const s = await seedTournament();
+    const d = draft({
+      breaks: [{ dayIndex: 1, afterRound: 1, kind: "rupture", label: "Agilité", minutes: 10, workshopId: s.rupture, ruptureFormat: "duels", sortOrder: 1 }],
+      matches: [
+        { phase: "rupture", breakIndex: 0, workshopId: s.rupture, categoryId: s.catA, teams: [T(s.teams[0], 1), T(s.teams[1], 2)] },
+        { phase: "rupture", breakIndex: 0, workshopId: s.rupture, categoryId: s.catA, teams: [T(s.teams[1], 1), T(s.teams[2], 2)] },
+      ],
+    });
+    await expectRaise(save(f.manager54, s, 0, d), "SCHEDULE_TEAM_TWICE_IN_ROUND");
+  });
+
+  it("atelier planifié : suppression refusée par clé étrangère (23503) ; tournoi brouillon avec planning supprimable", async () => {
+    const s = await seedTournament();
+    await save(f.manager54, s, 0, validDraft(s));
+    await expect(db.query("delete from workshops where id = $1", [s.versus])).rejects.toMatchObject({ code: "23503" });
+    await db.query("delete from workshops where id = $1", [s.off]);
+
+    const dt = await seedTournament({ status: "draft" });
+    await save(f.manager54, dt, 0, validDraft(dt));
+    const tx = await beginAsUser(f.manager54);
+    try {
+      await tx.q("delete from tournaments where id = $1", [dt.id]);
+      await tx.commit();
+    } finally {
+      await tx.rollback();
+    }
+    expect(await one("select count(*)::int n from tournaments where id = $1", [dt.id])).toEqual({ n: 0 });
+    expect(await one("select count(*)::int n from matches where tournament_id = $1", [dt.id])).toEqual({ n: 0 });
+  });
+
   it("aucun jour : SCHEDULE_EMPTY ; charge utile illisible : SCHEDULE_INVALID", async () => {
     const s = await seedTournament();
     await expectRaise(save(f.manager54, s, 0, draft({ days: [] })), "SCHEDULE_EMPTY");
@@ -467,24 +517,24 @@ describe("save_schedule : contraintes dures", () => {
 });
 
 describe("publication", () => {
-  const PUBLISH = "select public.publish_schedule($1, $2) v";
-  const snap = (n: number) => ({ label: `instantané ${n}`, days: [{ dayIndex: 1, rounds: [] }] });
+  const PUBLISH = "select public.publish_schedule($1, $2, $3) v";
+  const snap = (n: number) => ({ version: n, days: [{ dayIndex: 1, rounds: [] }] });
 
   it("refus : tournoi brouillon, planning vide, droits", async () => {
     const draftT = await seedTournament({ status: "draft" });
     await save(f.manager54, draftT, 0, validDraft(draftT));
-    await expectRaise(callAs(f.manager54, PUBLISH, [draftT.id, JSON.stringify(snap(1))]), "SCHEDULE_TOURNAMENT_DRAFT");
+    await expectRaise(callAs(f.manager54, PUBLISH, [draftT.id, 1, JSON.stringify(snap(1))]), "SCHEDULE_TOURNAMENT_DRAFT");
 
     const empty = await seedTournament();
-    await expectRaise(callAs(f.manager54, PUBLISH, [empty.id, JSON.stringify(snap(1))]), "SCHEDULE_EMPTY");
+    await expectRaise(callAs(f.manager54, PUBLISH, [empty.id, 0, JSON.stringify(snap(1))]), "SCHEDULE_EMPTY");
     await save(f.manager54, empty, 0, draft());
-    await expectRaise(callAs(f.manager54, PUBLISH, [empty.id, JSON.stringify(snap(1))]), "SCHEDULE_EMPTY");
+    await expectRaise(callAs(f.manager54, PUBLISH, [empty.id, 1, JSON.stringify(snap(1))]), "SCHEDULE_EMPTY");
 
     const s = await seedTournament();
     await save(f.manager54, s, 0, validDraft(s));
-    await expectRaise(callAs(f.manager57, PUBLISH, [s.id, JSON.stringify(snap(1))]), "FORBIDDEN");
-    await expectDenied(callAs(null, PUBLISH, [s.id, JSON.stringify(snap(1))]));
-    await expectRaise(callAs(f.manager54, PUBLISH, [s.id, JSON.stringify([1])]), "SCHEDULE_INVALID");
+    await expectRaise(callAs(f.manager57, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]), "FORBIDDEN");
+    await expectDenied(callAs(null, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]));
+    await expectRaise(callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify([1])]), "SCHEDULE_INVALID");
   });
 
   it("cycle complet : version 1, brouillon après modification (version publiée servie), republication, dépublication", async () => {
@@ -492,7 +542,7 @@ describe("publication", () => {
     await save(f.manager54, s, 0, validDraft(s));
     expect(await callAs(null, "select public.public_schedule($1) r", [s.slug])).toEqual([{ r: null }]);
 
-    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, JSON.stringify(snap(1))]))[0].v).toBe(1);
+    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]))[0].v).toBe(1);
     const pub = (await callAs<{ r: { version: number; publishedAt: string; snapshot: unknown } }>(null, "select public.public_schedule($1) r", [s.slug]))[0].r;
     expect(pub.version).toBe(1);
     expect(pub.snapshot).toEqual(snap(1));
@@ -508,7 +558,7 @@ describe("publication", () => {
     expect(still.version).toBe(1);
     expect(still.snapshot).toEqual(snap(1));
 
-    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, JSON.stringify(snap(2))]))[0].v).toBe(2);
+    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, 2, JSON.stringify(snap(2))]))[0].v).toBe(2);
     expect((await callAs<{ r: { version: number } }>(f.manager54, "select public.public_schedule($1) r", [s.slug]))[0].r.version).toBe(2);
 
     await expectRaise(callAs(f.manager57, "select public.unpublish_schedule($1)", [s.id]), "FORBIDDEN");
@@ -517,7 +567,7 @@ describe("publication", () => {
     // Idempotent.
     await callAs(f.manager54, "select public.unpublish_schedule($1)", [s.id]);
     // La numérotation continue après dépublication.
-    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, JSON.stringify(snap(3))]))[0].v).toBe(3);
+    expect((await callAs<{ v: number }>(f.manager54, PUBLISH, [s.id, 2, JSON.stringify(snap(3))]))[0].v).toBe(3);
   });
 
   it("un tournoi en brouillon ne sert rien, même avec un instantané ; slug inconnu : null", async () => {
@@ -536,7 +586,7 @@ describe("publication", () => {
     const s = await seedTournament();
     const other = await seedTournament();
     await save(f.manager54, s, 0, validDraft(s));
-    await callAs(f.manager54, PUBLISH, [s.id, JSON.stringify(snap(1))]);
+    await callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]);
 
     const staffOf = async (t: Seeded) => {
       const token = generateStaffToken();
@@ -560,6 +610,37 @@ describe("publication", () => {
     expect(await callAs(staff, SS, [s.id])).toEqual([{ r: null }]);
   });
 
+  it("publication liée à la révision : instantané périmé refusé sans changement", async () => {
+    const s = await seedTournament();
+    await save(f.manager54, s, 0, validDraft(s));
+    await save(f.manager54, s, 1, validDraft(s));
+    await expectRaise(callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]), "SCHEDULE_STALE");
+    await expectRaise(callAs(f.manager54, PUBLISH, [s.id, null, JSON.stringify(snap(1))]), "SCHEDULE_STALE");
+    expect(await one("select status, published_version, published_revision, published_snapshot from schedules where tournament_id = $1", [s.id])).toEqual({
+      status: "draft", published_version: 0, published_revision: 0, published_snapshot: null,
+    });
+    await callAs(f.manager54, PUBLISH, [s.id, 2, JSON.stringify(snap(1))]);
+    expect(await one("select status, published_revision from schedules where tournament_id = $1", [s.id])).toEqual({ status: "published", published_revision: 2 });
+    await save(f.manager54, s, 2, validDraft(s));
+    expect(await one("select status, revision, published_revision from schedules where tournament_id = $1", [s.id])).toEqual({ status: "draft", revision: 3, published_revision: 2 });
+  });
+
+  it("instantané : clés hors liste et équipes étrangères ou refusées : SCHEDULE_INVALID", async () => {
+    const s = await seedTournament();
+    const other = await seedTournament();
+    await save(f.manager54, s, 0, validDraft(s));
+    const bad = async (snapshot: unknown) =>
+      expectRaise(callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snapshot)]), "SCHEDULE_INVALID");
+    await bad({ version: 1, secret: "x" });
+    await bad({ matches: [{ teams: [{ teamId: other.teams[0] }] }] });
+    await bad({ matches: [{ teamIds: [s.teams[0], other.teams[1]] }] });
+    await bad({ matches: [{ teamId: 12 }] });
+    await db.query("update teams set status = 'rejected' where id = $1", [s.teams[5]]);
+    await bad({ matches: [{ teams: [{ teamId: s.teams[5] }] }] });
+    expect(await one("select published_version from schedules where tournament_id = $1", [s.id])).toEqual({ published_version: 0 });
+    await callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify({ version: 1, matches: [{ teamIds: [s.teams[0], s.teams[1]], teams: [{ teamId: s.teams[2] }] }] })]);
+  });
+
   it("journal d'audit : identifiants et compteurs, ni nom d'équipe ni donnée de joueur·se", async () => {
     const s = await seedTournament();
     await db.query(
@@ -568,7 +649,7 @@ describe("publication", () => {
       [s.teams[0]],
     );
     await save(f.manager54, s, 0, validDraft(s));
-    await callAs(f.manager54, PUBLISH, [s.id, JSON.stringify(snap(1))]);
+    await callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]);
     await callAs(f.manager54, "select public.unpublish_schedule($1)", [s.id]);
     const rows = await db.query<{ action: string; actor_id: string; details: Record<string, unknown> }>(
       "select action, actor_id, details from audit_log where action like 'schedule.%' and details->>'tournament_id' = $1 order by id",

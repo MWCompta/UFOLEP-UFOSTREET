@@ -17,6 +17,7 @@ const MESSAGES: Record<string, string> = {
   // Ateliers, catégories
   ACTIVITY_NOT_AVAILABLE: "Cette activité n'est pas disponible pour ce tournoi.",
   ACTIVITY_NAME_TAKEN: "Une activité de ce nom existe déjà pour ce comité.",
+  WORKSHOP_IN_SCHEDULE: "Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer.",
   WORKSHOP_NOT_FOUND: "Atelier introuvable pour ce tournoi.",
   INVALID_WORKSHOP: "Atelier invalide.",
   CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes.",
