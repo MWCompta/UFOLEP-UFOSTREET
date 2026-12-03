@@ -8,6 +8,7 @@ const workshop = {
   educators: "Léa, Sam",
   durationMinutes: "10",
   rule: UFOSTREET_DEFAULT_RULES.versus,
+  inRotation: true,
 };
 
 describe("workshopFormSchema", () => {
@@ -25,6 +26,13 @@ describe("workshopFormSchema", () => {
     expect(workshopFormSchema.safeParse({ ...workshop, label: "  " }).success).toBe(false);
     expect(workshopFormSchema.safeParse({ ...workshop, label: "x".repeat(81) }).success).toBe(false);
     expect(workshopFormSchema.safeParse({ ...workshop, label: "x".repeat(80) }).success).toBe(true);
+  });
+  it("exige l'indication « en rotation » (case cochée ou non)", () => {
+    const { inRotation: _omit, ...withoutRotation } = workshop;
+    void _omit;
+    expect(workshopFormSchema.safeParse(withoutRotation).success).toBe(false);
+    const r = workshopFormSchema.safeParse({ ...workshop, inRotation: false });
+    expect(r.success && r.data.inRotation).toBe(false);
   });
   it("refuse une règle invalide", () => {
     expect(workshopFormSchema.safeParse({ ...workshop, rule: { type: "versus", win: Number.NaN } }).success).toBe(false);

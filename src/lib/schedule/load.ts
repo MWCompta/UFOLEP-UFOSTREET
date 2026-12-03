@@ -1,0 +1,331 @@
+import "server-only";
+import { toParisIso } from "@/domain/schedule/timeline";
+import type {
+  BreakKind,
+  PlannedMatch,
+  RuptureFormat,
+  Scenario,
+  ScheduleBreak,
+  ScheduleDay,
+  ScheduleDraft,
+  TeamRef,
+  WorkshopRef,
+} from "@/domain/schedule/types";
+import { isoToParisLocal } from "@/lib/tournaments/paris-time";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { requireTournamentManager } from "@/lib/tournaments/access";
+
+// ---------------------------------------------------------------------------
+// Mise en forme pure des lignes de la base (testée dans schedule-load.test.ts)
+// ---------------------------------------------------------------------------
+
+type TeamRow = {
+  id: string;
+  number: number | null;
+  name: string;
+  category_id: string;
+  status: string;
+};
+
+export function toTeamRefs<T extends TeamRow>(rows: T[]): TeamRef[] {
+  return rows.map((r) => ({
+    id: r.id,
+    number: r.number,
+    name: r.name,
+    categoryId: r.category_id,
+    status: r.status,
+  }));
+}
+
+type ActivityEmbed = { family_id: string; rupture_format: string | null };
+
+type WorkshopRow = {
+  id: string;
+  label: string;
+  location_label: string;
+  rule: unknown;
+  duration_minutes: number;
+  in_rotation: boolean;
+  /** Relation embarquée (objet, ou tableau selon le client). */
+  activities: ActivityEmbed | ActivityEmbed[] | null;
+};
+
+const RUPTURE_FORMATS: RuptureFormat[] = ["together", "duels", "passages", "free"];
+
+export function toWorkshopRefs(rows: WorkshopRow[]): WorkshopRef[] {
+  return rows.map((r) => {
+    const activity = Array.isArray(r.activities) ? (r.activities[0] ?? null) : r.activities;
+    const ruleType =
+      r.rule && typeof r.rule === "object" && typeof (r.rule as { type?: unknown }).type === "string"
+        ? (r.rule as { type: string }).type
+        : // Règle illisible : traitée comme un duel (jamais de rencontre à trois).
+          "versus";
+    const format = activity?.rupture_format as RuptureFormat | null | undefined;
+    return {
+      id: r.id,
+      label: r.label,
+      locationLabel: r.location_label,
+      ruleType,
+      durationMinutes: r.duration_minutes,
+      inRotation: r.in_rotation,
+      isRupture: activity?.family_id === "rupture",
+      ruptureFormat: format && RUPTURE_FORMATS.includes(format) ? format : "together",
+    };
+  });
+}
+
+/** Instant (timestamptz) → ISO à l'heure murale de Paris avec son décalage. */
+export function toParisOffsetIso(iso: string): string {
+  const local = isoToParisLocal(iso); // « AAAA-MM-JJTHH:MM »
+  const [h, m] = local.slice(11, 16).split(":").map(Number);
+  return toParisIso(local.slice(0, 10), h * 60 + m);
+}
+
+const hhmm = (time: string) => time.slice(0, 5);
+
+type ScheduleRow = {
+  settings: unknown;
+  scenario: string;
+  round_minutes: number;
+  odd_team_mode: string;
+  seed: number | string;
+};
+
+type DayRow = {
+  day_index: number;
+  date: string;
+  start_time: string;
+  target_end_time: string | null;
+  round_count: number;
+  category_ids: string[] | null;
+};
+
+type BreakRow = {
+  id: string;
+  day_index: number;
+  after_round: number;
+  kind: string;
+  label: string;
+  minutes: number;
+  sort_order: number;
+  workshop_id: string | null;
+  rupture_format: string | null;
+};
+
+type MatchRow = {
+  id: string;
+  phase: string;
+  round: number | null;
+  break_id: string | null;
+  workshop_id: string;
+  category_id: string;
+  match_teams: { team_id: string; position: number; planned_at: string | null }[];
+};
+
+const SCENARIOS: Scenario[] = [
+  "single_day",
+  "split_two_days",
+  "rotation_then_finals",
+  "category_per_day",
+  "full_each_day",
+];
+
+function settingsOf(row: ScheduleRow): ScheduleDraft["settings"] {
+  const s = (row.settings && typeof row.settings === "object" ? row.settings : {}) as Record<string, unknown>;
+  const scenario = SCENARIOS.includes(s.scenario as Scenario) ? (s.scenario as Scenario) : (row.scenario as Scenario);
+  const odd = s.oddTeamMode === "bye" || s.oddTeamMode === "trio" ? s.oddTeamMode : row.odd_team_mode;
+  const seed = typeof s.seed === "number" && Number.isFinite(s.seed) ? s.seed : Number(row.seed);
+  return { scenario, oddTeamMode: odd as "bye" | "trio", seed };
+}
+
+/** Brouillon enregistré (null sans planning). Blocs ordonnés par jour, tour puis ordre d'affichage. */
+export function toScheduleDraft(input: {
+  schedule: ScheduleRow | null;
+  days: DayRow[];
+  breaks: BreakRow[];
+  matches: MatchRow[];
+}): ScheduleDraft | null {
+  if (!input.schedule) return null;
+
+  const days: ScheduleDay[] = [...input.days]
+    .sort((a, b) => a.day_index - b.day_index)
+    .map((d) => ({
+      dayIndex: d.day_index,
+      date: d.date,
+      startTime: hhmm(d.start_time),
+      targetEndTime: d.target_end_time ? hhmm(d.target_end_time) : null,
+      roundCount: d.round_count,
+      categoryIds: d.category_ids,
+    }));
+
+  const orderedBreaks = [...input.breaks].sort(
+    (a, b) =>
+      a.day_index - b.day_index ||
+      a.after_round - b.after_round ||
+      a.sort_order - b.sort_order ||
+      a.id.localeCompare(b.id),
+  );
+  const breakIndex = new Map(orderedBreaks.map((b, i) => [b.id, i]));
+  const breaks: ScheduleBreak[] = orderedBreaks.map((b) => ({
+    dayIndex: b.day_index,
+    afterRound: b.after_round,
+    kind: b.kind as BreakKind,
+    label: b.label,
+    minutes: b.minutes,
+    sortOrder: b.sort_order,
+    ...(b.workshop_id ? { workshopId: b.workshop_id } : {}),
+    ...(b.rupture_format ? { ruptureFormat: b.rupture_format as RuptureFormat } : {}),
+  }));
+
+  const matches: PlannedMatch[] = input.matches
+    .map((m) => {
+      const teams = [...m.match_teams]
+        .sort((a, b) => a.position - b.position)
+        .map((t) => ({
+          teamId: t.team_id,
+          position: t.position,
+          ...(t.planned_at ? { plannedAt: toParisOffsetIso(t.planned_at) } : {}),
+        }));
+      if (m.phase === "rotation") {
+        return { phase: "rotation" as const, round: m.round ?? 0, workshopId: m.workshop_id, categoryId: m.category_id, teams };
+      }
+      return {
+        phase: "rupture" as const,
+        breakIndex: breakIndex.get(m.break_id ?? "") ?? -1,
+        workshopId: m.workshop_id,
+        categoryId: m.category_id,
+        teams,
+      };
+    })
+    .sort((a, b) => {
+      if (a.phase !== b.phase) return a.phase === "rotation" ? -1 : 1;
+      if (a.phase === "rotation") return (a.round ?? 0) - (b.round ?? 0);
+      return (a.breakIndex ?? 0) - (b.breakIndex ?? 0);
+    });
+
+  return {
+    settings: settingsOf(input.schedule),
+    roundMinutes: input.schedule.round_minutes,
+    days,
+    breaks,
+    matches,
+  };
+}
+
+export type ScheduleState = {
+  revision: number;
+  publishedVersion: number;
+  /** Date de la version publiée en ligne (null si rien n'est publié). */
+  publishedAt: string | null;
+  status: "draft" | "published" | "none";
+};
+
+export function scheduleState(
+  row: { revision: number; status: string; published_version: number; published_at: string | null } | null,
+  isPublished: boolean,
+): ScheduleState {
+  if (!row) return { revision: 0, publishedVersion: 0, publishedAt: null, status: "none" };
+  return {
+    revision: row.revision,
+    publishedVersion: row.published_version,
+    publishedAt: isPublished ? row.published_at : null,
+    status: row.status === "published" ? "published" : "draft",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Chargement (serveur, chargé du tournoi : la RLS fait foi)
+// ---------------------------------------------------------------------------
+
+export type ScheduleTournament = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  startsOn: string;
+  endsOn: string;
+  ruptures: number;
+  storyChallenge: boolean;
+};
+
+export type ScheduleContext = ScheduleState & {
+  tournament: ScheduleTournament;
+  teams: TeamRef[];
+  workshops: WorkshopRef[];
+  categories: { id: string; label: string }[];
+  draft: ScheduleDraft | null;
+};
+
+/**
+ * Données de l'onglet Planning, réservées au chargé du tournoi (404 sinon ; la
+ * RLS fait aussi foi sur les tables du planning). Aucune donnée de joueur·se.
+ */
+export async function loadScheduleContext(tournamentId: string): Promise<ScheduleContext> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  const id = tournament.id;
+  const supabase = await createServerSupabase();
+  const [teams, workshops, categories, schedule, published, days, breaks, matches] = await Promise.all([
+    supabase
+      .from("teams")
+      .select("id, number, name, category_id, status")
+      .eq("tournament_id", id)
+      .order("number", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("workshops")
+      .select("id, label, location_label, rule, duration_minutes, in_rotation, activities(family_id, rupture_format)")
+      .eq("tournament_id", id)
+      .order("sort_order")
+      .order("id"),
+    supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
+    supabase
+      .from("schedules")
+      .select("settings, scenario, round_minutes, odd_team_mode, seed, revision, status, published_version, published_at")
+      .eq("tournament_id", id)
+      .maybeSingle(),
+    // L'instantané peut être volumineux : on ne fait que tester sa présence.
+    supabase
+      .from("schedules")
+      .select("tournament_id", { count: "exact", head: true })
+      .eq("tournament_id", id)
+      .not("published_snapshot", "is", null),
+    supabase
+      .from("schedule_days")
+      .select("day_index, date, start_time, target_end_time, round_count, category_ids")
+      .eq("tournament_id", id),
+    supabase
+      .from("schedule_breaks")
+      .select("id, day_index, after_round, kind, label, minutes, sort_order, workshop_id, rupture_format")
+      .eq("tournament_id", id),
+    supabase
+      .from("matches")
+      .select("id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)")
+      .eq("tournament_id", id),
+  ]);
+  const failed = [teams, workshops, categories, schedule, published, days, breaks, matches].find((r) => r.error);
+  if (failed?.error) throw new Error(`SCHEDULE_LOAD_FAILED: ${failed.error.message}`);
+
+  const scheduleRow = schedule.data as (ScheduleRow & Parameters<typeof scheduleState>[0]) | null;
+  return {
+    tournament: {
+      id,
+      name: tournament.name,
+      slug: tournament.slug,
+      status: tournament.status,
+      startsOn: tournament.starts_on,
+      endsOn: tournament.ends_on,
+      ruptures: tournament.settings.ruptures,
+      storyChallenge: tournament.settings.storyChallenge,
+    },
+    teams: toTeamRefs((teams.data ?? []) as TeamRow[]),
+    workshops: toWorkshopRefs((workshops.data ?? []) as WorkshopRow[]),
+    categories: (categories.data ?? []) as { id: string; label: string }[],
+    draft: toScheduleDraft({
+      schedule: scheduleRow,
+      days: (days.data ?? []) as DayRow[],
+      breaks: (breaks.data ?? []) as BreakRow[],
+      matches: (matches.data ?? []) as MatchRow[],
+    }),
+    ...scheduleState(scheduleRow, (published.count ?? 0) > 0),
+  };
+}

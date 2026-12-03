@@ -64,6 +64,8 @@ describe("tournamentErrorMessage", () => {
     "SCHEDULE_RESULTS_LOCKED",
     "SCHEDULE_TOURNAMENT_CLOSED",
     "SCHEDULE_TOURNAMENT_DRAFT",
+    "NO_ROTATION_WORKSHOP",
+    "GENERATION_FAILED",
   ])("%s a un message dédié", (code) => {
     expect(tournamentErrorMessage(code)).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });

@@ -15,9 +15,15 @@ async function TournamentShell({
   const { id } = await params;
   const { tournament } = await requireTournamentManager(id);
   const supabase = await createServerSupabase();
-  const [categories, workshops] = await Promise.all([
+  const [categories, workshops, publishedSchedule] = await Promise.all([
     supabase.from("tournament_categories").select("id", { count: "exact", head: true }).eq("tournament_id", id),
     supabase.from("workshops").select("id", { count: "exact", head: true }).eq("tournament_id", id),
+    // Planning en ligne : instantané publié présent (sans le charger).
+    supabase
+      .from("schedules")
+      .select("tournament_id", { count: "exact", head: true })
+      .eq("tournament_id", id)
+      .not("published_snapshot", "is", null),
   ]);
 
   const checklist = [
@@ -25,6 +31,7 @@ async function TournamentShell({
     { label: "Au moins un atelier", done: (workshops.count ?? 0) >= 1, href: "ateliers" },
     { label: "Format de phase finale choisi", done: tournament.finalsValid && tournament.settings.configured.format, href: "format" },
     { label: "Inscriptions paramétrées", done: tournament.settingsValid && tournament.settings.configured.registration, href: "inscriptions" },
+    { label: "Planning publié", done: (publishedSchedule.count ?? 0) >= 1, href: "planning" },
   ];
 
   return (
@@ -40,7 +47,7 @@ async function TournamentShell({
       </header>
       <TournamentTabs tournamentId={id} />
       <section aria-label="Liste de contrôle" className="rounded border border-muted bg-surface p-3">
-        <h2 className="mb-2 text-sm font-semibold">Avant d&apos;ouvrir les inscriptions</h2>
+        <h2 className="mb-2 text-sm font-semibold">Préparation du tournoi</h2>
         <ul className="flex flex-col gap-1 text-sm">
           {checklist.map((c) => (
             <li key={c.href} className="flex items-center gap-2">

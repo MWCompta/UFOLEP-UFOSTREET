@@ -77,6 +77,7 @@ export async function updateWorkshop(formData: FormData) {
     educators: str(formData, "educators"),
     durationMinutes: str(formData, "durationMinutes"),
     rule: ruleFromFields((n) => str(formData, n)),
+    inRotation: formData.get("inRotation") === "on",
   });
   if (!parsed.success) done(tournament.id, "erreur=INVALID_WORKSHOP");
   const v = parsed.data;
@@ -90,6 +91,7 @@ export async function updateWorkshop(formData: FormData) {
       educators: v.educators,
       duration_minutes: v.durationMinutes,
       rule: v.rule,
+      in_rotation: v.inRotation,
     })
     .eq("id", workshopId.data)
     .eq("tournament_id", tournament.id)
