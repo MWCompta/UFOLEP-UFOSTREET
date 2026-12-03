@@ -95,7 +95,7 @@ Deux familles de variables :
   NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
   ```
 
-- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY` (obligatoire aussi pour l'inscription publique des équipes, qui passe par le serveur), `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`, `RATE_LIMIT_SALT` (limitation de débit des inscriptions : chaîne aléatoire d'au moins 32 caractères, ex. `openssl rand -base64 32`). Elles sont stockées chez Cloudflare, pas dans le code.
+- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY` (obligatoire aussi pour l'inscription publique des équipes, qui passe par le serveur), `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`, `RATE_LIMIT_SALT` (limitation de débit des inscriptions : chaîne aléatoire d'au moins 32 caractères, ex. `openssl rand -base64 32`), `STAFF_TOKEN_KEY` (clé de chiffrement des liens staff, voir plus bas). Elles sont stockées chez Cloudflare, pas dans le code.
 
 Étapes :
 
@@ -114,6 +114,7 @@ Deux familles de variables :
    pnpm exec wrangler secret put MAIL_FROM
    pnpm exec wrangler secret put APP_URL
    pnpm exec wrangler secret put RATE_LIMIT_SALT
+   pnpm exec wrangler secret put STAFF_TOKEN_KEY
    ```
 
 3. Dans Supabase, **Authentication > URL Configuration** :
@@ -122,7 +123,21 @@ Deux familles de variables :
    Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
 4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
 
-Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT`, `STAFF_TOKEN_KEY` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+
+### Clé des liens staff (`STAFF_TOKEN_KEY`)
+
+Le chargé de tournoi peut réafficher le lien (et le QR code) d'un accès staff encore actif. Pour cela, le lien est conservé **chiffré** en base (AES-GCM 256) ; la clé n'est jamais en base, seulement dans ce secret.
+
+1. Générez une clé (32 octets aléatoires, en base64 — 44 caractères terminés par `=`) :
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+2. Enregistrez-la : `pnpm exec wrangler secret put STAFF_TOKEN_KEY` (ou tableau de bord Cloudflare, type **Secret**), puis, pour les tests locaux, dans `.dev.vars` (et `.env.local` pour `pnpm dev`).
+3. Sans clé (ou clé invalide), tout fonctionne sauf le réaffichage : les nouveaux accès ne sont pas conservés chiffrés et la liste indique « Réaffichage indisponible (clé de chiffrement absente). ». Le lien reste affiché une fois, à la création.
+4. Ne changez pas la clé en cours de tournoi : les liens chiffrés avec l'ancienne ne peuvent plus être réaffichés (les accès eux-mêmes restent valables). En cas de fuite de la clé, changez-la et révoquez puis recréez les accès actifs.
 
 ## 7. Nommer le premier architecte (vous)
 

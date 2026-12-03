@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { clearRevealedToken } from "./actions";
+import { StaffLinkView } from "./StaffLinkView";
 
 /**
- * Affiche le lien d'accès et son QR une seule fois. Les valeurs sont gardées en état local :
+ * Affiche le lien d'accès et son QR juste après la création. Les valeurs sont gardées en état local :
  * le cookie d'affichage est supprimé dès l'arrivée, le rafraîchissement qui suit ne les efface pas,
  * mais un rechargement de la page les fait disparaître.
  */
@@ -12,19 +13,21 @@ export function RevealedToken({
   tournamentId,
   link,
   svg,
+  redisplayable,
 }: {
   tournamentId: string;
   link: string | null;
   svg: string | null;
+  /** Lien conservé chiffré : il pourra être réaffiché depuis la liste des accès. */
+  redisplayable: boolean;
 }) {
-  const [shown, setShown] = useState<{ link: string; svg: string } | null>(
-    link && svg ? { link, svg } : null,
+  const [shown, setShown] = useState<{ link: string; svg: string; redisplayable: boolean } | null>(
+    link && svg ? { link, svg, redisplayable } : null,
   );
-  const [copied, setCopied] = useState(false);
 
   // Le composant reste monté : après suppression du cookie, la page est rendue sans jeton
   // mais l'affichage garde la valeur reçue (jusqu'au prochain rechargement).
-  if (link && svg && shown?.link !== link) setShown({ link, svg });
+  if (link && svg && shown?.link !== link) setShown({ link, svg, redisplayable });
 
   useEffect(() => {
     if (link) void clearRevealedToken(tournamentId);
@@ -32,39 +35,15 @@ export function RevealedToken({
 
   if (!shown) return null;
 
-  async function copy() {
-    if (!shown) return;
-    try {
-      await navigator.clipboard.writeText(shown.link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   return (
     <section aria-label="Nouvel accès" className="flex flex-col gap-2 rounded border border-primary bg-surface p-3">
       <h3 className="font-semibold">Accès créé : à transmettre maintenant</h3>
       <p className="text-sm">
-        Ce lien ne sera plus jamais affiché : copiez-le ou faites scanner le QR code avant de quitter cette page.
+        {shown.redisplayable
+          ? "Copiez le lien ou faites scanner le QR code. Tant que l'accès est actif, vous pourrez le réafficher depuis la liste des accès."
+          : "Ce lien ne pourra pas être réaffiché (clé de chiffrement absente) : copiez-le ou faites scanner le QR code avant de quitter cette page."}
       </p>
-      <p data-testid="staff-link" className="break-all font-mono text-sm">{shown.link}</p>
-      <button
-        type="button"
-        onClick={copy}
-        className="w-fit rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
-      >
-        Copier le lien
-      </button>
-      <p role="status" className="text-sm">
-        {copied ? "Lien copié." : ""}
-      </p>
-      <div
-        role="img"
-        aria-label="QR code du lien d'accès staff"
-        className="w-48 rounded border border-muted bg-white p-1 [&>svg]:h-auto [&>svg]:w-full"
-        dangerouslySetInnerHTML={{ __html: shown.svg }}
-      />
+      <StaffLinkView link={shown.link} svg={shown.svg} />
     </section>
   );
 }

@@ -6,6 +6,8 @@ import { db } from "./harness";
 type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: boolean; svc_sel: boolean };
 
 const INTERNAL_TABLES = ["registration_attempts"];
+// Lecture authenticated colonne par colonne (une colonne réservée aux RPC) : vérifiées plus bas.
+const COLUMN_GRANTED_TABLES = ["staff_tokens"];
 
 describe("droits de table explicites", () => {
   it("chaque table publique est lisible par les utilisateurs connectés et le rôle de service", async () => {
@@ -21,7 +23,7 @@ describe("droits de table explicites", () => {
     for (const r of rows) {
       // registration_attempts : table interne (limitation de débit), rôle de service uniquement.
       if (INTERNAL_TABLES.includes(r.relname)) continue;
-      expect(r.auth_sel, `${r.relname} lisible par authenticated`).toBe(true);
+      if (!COLUMN_GRANTED_TABLES.includes(r.relname)) expect(r.auth_sel, `${r.relname} lisible par authenticated`).toBe(true);
       expect(r.svc_sel, `${r.relname} lisible par service_role`).toBe(true);
     }
     const anonReadable = rows.filter((r) => r.anon_sel).map((r) => r.relname);
@@ -76,7 +78,7 @@ describe("droits de table explicites", () => {
       select c.relname,
         has_any_column_privilege('anon', c.oid, 'select')
           or has_table_privilege('anon', c.oid, 'insert, update, delete, truncate, references, trigger') anon_any,
-        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'select') auth_sel,
         has_any_column_privilege('authenticated', c.oid, 'insert, update')
           or has_table_privilege('authenticated', c.oid, 'delete, truncate, references, trigger') auth_write
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -85,6 +87,20 @@ describe("droits de table explicites", () => {
       { relname: "staff_grants", anon_any: false, auth_sel: true, auth_write: false },
       { relname: "staff_tokens", anon_any: false, auth_sel: true, auth_write: false },
     ]);
+    // Lien chiffré : lisible seulement par la RPC staff_token_ciphertext (chargé, accès actif).
+    const cols = await db.query<{ attname: string; auth_sel: boolean; svc_sel: boolean }>(`
+      select a.attname,
+        has_column_privilege('authenticated', 'public.staff_tokens', a.attname, 'select') auth_sel,
+        has_column_privilege('service_role', 'public.staff_tokens', a.attname, 'select') svc_sel
+      from pg_attribute a
+      where a.attrelid = 'public.staff_tokens'::regclass and a.attnum > 0 and not a.attisdropped
+      order by a.attnum`);
+    expect(cols.filter((c) => !c.auth_sel).map((c) => c.attname)).toEqual(["token_ciphertext"]);
+    expect(cols.every((c) => c.svc_sel)).toBe(true);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean }>(`
+      select has_function_privilege('anon', 'public.staff_token_ciphertext(uuid)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.staff_token_ciphertext(uuid)', 'execute') auth_x`);
+    expect(fn).toEqual([{ anon_x: false, auth_x: true }]);
   });
 
   it("registration_attempts : service_role uniquement (aucun droit anon ni authenticated)", async () => {

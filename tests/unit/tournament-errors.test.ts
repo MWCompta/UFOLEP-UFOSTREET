@@ -35,6 +35,7 @@ describe("tournamentErrorMessage", () => {
     "ACTIVITY_NOT_AVAILABLE",
     "INVALID_EXPIRY",
     "INVALID_TOKEN_HASH",
+    "INVALID_TOKEN_CIPHERTEXT",
     "INVALID_ROLE",
     "INVALID_LABEL",
     "INVALID_DISPLAY_NAME",

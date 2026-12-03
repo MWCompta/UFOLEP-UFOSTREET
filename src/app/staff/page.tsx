@@ -9,7 +9,7 @@ import type { GenderRule } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
-import { STAFF_ROLE_LABELS, type StaffRole } from "@/lib/tournaments/staff";
+import { RECEPTION_ROLES, STAFF_ROLE_LABELS, STAFF_ROLES } from "@/lib/tournaments/staff";
 import { TEAM_STATUS_LABELS, type TeamStatus } from "@/lib/tournaments/teams";
 import {
   addOnsiteTeam,
@@ -28,7 +28,7 @@ const accessSchema = z.object({
   tournament_id: z.string().uuid(),
   tournament_name: z.string(),
   tournament_slug: z.string(),
-  staff_role: z.enum(["scorer", "scorekeeper", "reception"]),
+  staff_role: z.enum(STAFF_ROLES),
   display_name: z.string(),
   expires_at: z.string(),
 });
@@ -77,6 +77,18 @@ function Failed() {
         {tournamentErrorMessage("")}
       </p>
     </main>
+  );
+}
+
+/** Écran d'attente : la saisie des scores et la table de marque arrivent au module 4. */
+function ScoresPending() {
+  return (
+    <p
+      role="status"
+      className="rounded border border-muted bg-surface p-3 text-sm"
+    >
+      La saisie des scores arrive bientôt.
+    </p>
   );
 }
 
@@ -248,7 +260,8 @@ export default async function StaffPage({
     return true;
   });
   if (accesses.length === 0) return <Expired />;
-  const firstReception = accesses.find((a) => a.staff_role === "reception");
+  const receives = (a: Access) => RECEPTION_ROLES.includes(a.staff_role);
+  const firstReception = accesses.find(receives);
   return (
     <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
@@ -261,24 +274,18 @@ export default async function StaffPage({
           <header>
             <h2 className="font-heading text-xl">{a.tournament_name}</h2>
             <p className="text-sm text-muted">
-              {a.display_name} · {STAFF_ROLE_LABELS[a.staff_role as StaffRole]}{" "}
+              {a.display_name} · {STAFF_ROLE_LABELS[a.staff_role]}{" "}
               · accès jusqu&apos;au {time.format(new Date(a.expires_at))}
             </p>
           </header>
-          {a.staff_role === "reception" ? (
+          {receives(a) && (
             <Reception
               access={a}
               q={a === firstReception ? (q ?? "") : ""}
               showSearch={a === firstReception}
             />
-          ) : (
-            <p
-              role="status"
-              className="rounded border border-muted bg-surface p-3 text-sm"
-            >
-              La saisie des scores arrive bientôt.
-            </p>
           )}
+          {a.staff_role !== "reception" && <ScoresPending />}
         </section>
       ))}
       <form action={staffSignOut}>

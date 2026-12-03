@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_TOKEN: "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur.",
   APP_URL_MISSING: "L'adresse de l'application (APP_URL) n'est pas configurée : impossible de créer un lien d'accès.",
   INVALID_TOKEN_HASH: "Lien d'accès invalide.",
+  INVALID_TOKEN_CIPHERTEXT: "Lien d'accès invalide.",
   INVALID_EXPIRY: "La date d'expiration est invalide.",
   INVALID_ROLE: "Rôle invalide.",
   INVALID_LABEL: "Le libellé est invalide.",
