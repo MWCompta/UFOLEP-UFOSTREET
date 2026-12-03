@@ -9,7 +9,6 @@ export type RegistrationRules = {
   requireReferentPhone: boolean;
 };
 
-export const PRIORITY_AREAS = ["unknown", "qpv", "zrr", "none"] as const;
 export const AFFILIATIONS = ["none", "ufopass", "licence"] as const;
 export const GENDERS = ["F", "M", "X"] as const;
 
@@ -25,7 +24,7 @@ const isoDate = z
   })
   .refine((s) => s >= "1900-01-01" && s <= new Date().toISOString().slice(0, 10));
 
-const playerSchema = z
+export const playerSchema = z
   .object({
     lastName: required(100),
     firstName: required(100),
@@ -36,10 +35,17 @@ const playerSchema = z
     postalCode: z.string().trim().regex(/^[0-9]{5}$/),
     city: required(100),
     banId: trimmed(100),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    inseeCode: z.string().trim().regex(/^([0-9AB]{5})?$/).optional(),
     parentalConsent: z.boolean(),
     imageConsent: z.boolean(),
     affiliation: z.enum(AFFILIATIONS),
     licenceNumber: trimmed(50),
+  })
+  .refine((p) => ((p.longitude ?? null) === null) === ((p.latitude ?? null) === null), {
+    message: "Longitude et latitude vont ensemble.",
+    path: ["latitude"],
   })
   .refine((p) => p.affiliation !== "licence" || p.licenceNumber !== "", {
     message: "Le numéro de licence est obligatoire.",
@@ -50,7 +56,6 @@ const teamSchema = z.object({
   name: z.string().trim().min(2).max(60),
   categoryId: z.string().uuid(),
   organization: trimmed(120),
-  priorityArea: z.enum(PRIORITY_AREAS),
   referentName: required(100),
   referentEmail: z.string().trim().max(254).email(),
   referentPhone: z
@@ -107,7 +112,6 @@ export function toRpcPayload(form: RegistrationForm) {
       category_id: t.categoryId,
       name: t.name,
       organization: t.organization,
-      priority_area: t.priorityArea,
       referent_name: t.referentName,
       referent_email: t.referentEmail.toLowerCase(),
       referent_phone: orNull(t.referentPhone),
@@ -123,6 +127,9 @@ export function toRpcPayload(form: RegistrationForm) {
       postal_code: p.postalCode,
       city: p.city,
       ban_id: orNull(p.banId),
+      longitude: p.longitude ?? null,
+      latitude: p.latitude ?? null,
+      insee_code: orNull(p.inseeCode ?? ""),
       parental_consent: p.parentalConsent,
       image_consent: p.imageConsent,
       affiliation: p.affiliation,
@@ -140,4 +147,94 @@ export function isMinorOn(birthDate: string, startsOn: string): boolean {
   const day = m[2] === "02" && m[3] === "29" && !leap ? "28" : m[3];
   const adultBornBefore = `${String(y).padStart(4, "0")}-${m[2]}-${day}`;
   return birthDate > adultBornBefore;
+}
+
+// ---------------------------------------------------------------------------
+// Inscription individuelle (joueur·se seul·e)
+// ---------------------------------------------------------------------------
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .refine((v) => v === "" || /^\+?[0-9][0-9 .()-]{5,24}$/.test(v));
+
+/**
+ * Schéma du formulaire « m'inscrire seul·e » : une personne, son contact (responsable légal
+ * si mineur·e, sinon elle-même) et l'attestation. `startsOn` (premier jour du tournoi) fixe
+ * la majorité ; mineur·e ⇒ autorisation parentale et attestation obligatoires.
+ */
+export function soloFormSchema(rules: RegistrationRules, startsOn: string) {
+  return z
+    .object({
+      idempotencyKey: z.string().uuid(),
+      /** Champ piège : un humain ne le voit pas, un robot le remplit. */
+      contact_fax: z.string().max(0),
+      categoryId: z.string().uuid(),
+      player: playerSchema,
+      contact: z.object({
+        name: required(100),
+        email: z.string().trim().max(254).email(),
+        phone: phoneSchema,
+      }),
+      consentAttestation: z.boolean(),
+    })
+    .superRefine((v, ctx) => {
+      if (rules.requireReferentPhone && v.contact.phone === "") {
+        ctx.addIssue({ code: "custom", path: ["contact", "phone"], message: "Le téléphone est obligatoire." });
+      }
+      if (rules.requireImageConsent && !v.player.imageConsent) {
+        ctx.addIssue({ code: "custom", path: ["player", "imageConsent"], message: "Le droit à l'image est obligatoire." });
+      }
+      if (rules.requireAffiliation && v.player.affiliation === "none") {
+        ctx.addIssue({ code: "custom", path: ["player", "affiliation"], message: "L'affiliation est obligatoire." });
+      }
+      if (isMinorOn(v.player.birthDate, startsOn)) {
+        if (!v.player.parentalConsent) {
+          ctx.addIssue({ code: "custom", path: ["player", "parentalConsent"], message: "L'autorisation parentale est obligatoire." });
+        }
+        if (!v.consentAttestation) {
+          ctx.addIssue({ code: "custom", path: ["consentAttestation"], message: "L'attestation d'autorisation parentale est obligatoire." });
+        }
+      }
+    });
+}
+
+export type SoloForm = z.infer<ReturnType<typeof soloFormSchema>>;
+
+/** Code d'erreur d'un formulaire solo refusé : l'attestation manquante a son propre message. */
+export function soloFormErrorCode(error: z.ZodError): string {
+  return error.issues.some((i) => i.path.length === 1 && i.path[0] === "consentAttestation")
+    ? "CONSENT_ATTESTATION_REQUIRED"
+    : "INVALID_FORM";
+}
+
+/** Valeurs validées → argument p_agent de submit_free_agent (clés snake_case). */
+export function toSoloRpcPayload(form: SoloForm) {
+  const p = form.player;
+  return {
+    p_agent: {
+      category_id: form.categoryId,
+      last_name: p.lastName,
+      first_name: p.firstName,
+      birth_date: p.birthDate,
+      gender: orNull(p.gender),
+      street_number: orNull(p.streetNumber),
+      street: p.street,
+      postal_code: p.postalCode,
+      city: p.city,
+      ban_id: orNull(p.banId),
+      longitude: p.longitude ?? null,
+      latitude: p.latitude ?? null,
+      insee_code: orNull(p.inseeCode ?? ""),
+      parental_consent: p.parentalConsent,
+      image_consent: p.imageConsent,
+      affiliation: p.affiliation,
+      licence_number: orNull(p.licenceNumber),
+      contact_name: form.contact.name,
+      contact_email: form.contact.email.toLowerCase(),
+      contact_phone: orNull(form.contact.phone),
+      consent_attestation: form.consentAttestation,
+    },
+  };
 }

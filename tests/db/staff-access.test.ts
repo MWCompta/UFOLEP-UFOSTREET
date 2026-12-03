@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { generateStaffToken, hashStaffToken } from "@/domain/staff/token";
+import { decryptStaffToken, encryptStaffToken } from "@/lib/staff/token-crypto";
 import {
   asUser,
   beginAsUser,
@@ -256,7 +257,7 @@ describe("jeton staff : création et échange", () => {
       );
       expect(grants).toEqual([{ display_name: "Samir", user_id: u }]);
       // Le staff ne lit jamais les jetons (ni leur empreinte).
-      expect(await tx.q("select * from staff_tokens")).toEqual([]);
+      expect(await tx.q("select id from staff_tokens")).toEqual([]);
       // Un second échange met à jour le prénom sans dupliquer l'accès.
       await tx.q(REDEEM, ["jeton-test", "Sami"]);
       expect(await tx.q("select display_name from staff_grants")).toEqual([{ display_name: "Sami" }]);
@@ -449,7 +450,7 @@ describe("visibilité des accès", () => {
     ).toEqual([{ id }]);
 
     expect(await asUser(f.manager57, (q) => q("select * from staff_grants where token_id = $1", [id]))).toEqual([]);
-    expect(await asUser(f.manager57, (q) => q("select * from staff_tokens where id = $1", [id]))).toEqual([]);
+    expect(await asUser(f.manager57, (q) => q("select id from staff_tokens where id = $1", [id]))).toEqual([]);
     const samirView = await asUser(samir, (q) =>
       q<{ user_id: string }>("select user_id from staff_grants where token_id = $1", [id]),
     );
@@ -675,5 +676,195 @@ describe("cloisonnement des rôles et des tournois", () => {
     await expectRaise(asUser(staff, (q) => q("select * from public.staff_team_list($1)", [b.id])), "FORBIDDEN");
     await expectRaise(asUser(staff, (q) => q("select public.check_in_team($1)", [crypto.randomUUID()])), "FORBIDDEN");
     expect((await one<{ status: string }>("select status from teams where id = $1", [teamB])).status).toBe("confirmed");
+  });
+});
+
+describe("staff complet (rôle full)", () => {
+  it("is_tournament_staff vrai quel que soit le rôle demandé ; accueil complet ; contexte « full »", async () => {
+    const t = await seedTournament({ status: "in_progress" });
+    const pending = await seedTeam(t, "pending");
+    const other = await seedTeam(t, "confirmed");
+    const { token } = await createToken(t, { role: "full" });
+    const staff = await staffFor(token, "Inès");
+
+    const roles = await asUser(staff, (q) =>
+      q<{ scorer: boolean; keeper: boolean; reception: boolean; none: boolean; other: boolean }>(
+        `select public.is_tournament_staff($1, '{scorer}') scorer,
+                public.is_tournament_staff($1, '{scorekeeper}') keeper,
+                public.is_tournament_staff($1, '{reception}') reception,
+                public.is_tournament_staff($1, '{}') none,
+                public.is_tournament_staff($2, '{reception}') other`,
+        [t.id, crypto.randomUUID()],
+      ),
+    );
+    expect(roles[0]).toEqual({ scorer: true, keeper: true, reception: true, none: true, other: false });
+
+    await callCommitted(staff, "select public.check_in_team($1)", [pending]);
+    expect((await one<{ status: string }>("select status from teams where id = $1", [pending])).status).toBe("present");
+    await callCommitted(staff, "select public.mark_forfeit($1)", [other]);
+    const onsite = await callCommitted<{ r: { status: string; team_id: string } }>(staff, ADD_ONSITE, [
+      t.id,
+      crypto.randomUUID(),
+      JSON.stringify(team(t)),
+      JSON.stringify([player(), player({ first_name: "Noé" }), player({ first_name: "Ali" })]),
+    ]);
+    expect(onsite[0].r.status).toBe("present");
+    const audit = await one<{ details: Record<string, unknown> }>(
+      "select details from audit_log where action = 'team.registered' and entity_id = $1",
+      [onsite[0].r.team_id],
+    );
+    expect(audit.details).toMatchObject({ staff_name: "Inès" });
+    expect(await asUser(staff, (q) => q("select * from public.staff_team_list($1)", [t.id]))).toHaveLength(3);
+    // Toujours aucune donnée personnelle ni chargé : set_team_status reste réservé au chargé.
+    expect(await asUser(staff, (q) => q("select * from players"))).toEqual([]);
+    await expectRaise(asUser(staff, (q) => q("select public.set_team_status($1, 'pending')", [pending])), "FORBIDDEN");
+
+    const ctx = await asUser(staff, (q) => q<{ c: Array<{ staff_role: string }> }>("select public.staff_context() c"));
+    expect(ctx[0].c.map((a) => a.staff_role)).toEqual(["full"]);
+  });
+
+  it("staff complet d'un autre tournoi ou révoqué → FORBIDDEN", async () => {
+    const a = await seedTournament();
+    const b = await seedTournament();
+    const teamB = await seedTeam(b, "confirmed");
+    const { id, token } = await createToken(a, { role: "full" });
+    const staff = await staffFor(token);
+    await expectRaise(asUser(staff, (q) => q("select public.check_in_team($1)", [teamB])), "FORBIDDEN");
+    await expectRaise(asUser(staff, (q) => addOnsite(q, b)), "FORBIDDEN");
+    await callCommitted(f.manager54, "select public.revoke_staff_token($1)", [id]);
+    const teamA = await seedTeam(a, "confirmed");
+    await expectRaise(asUser(staff, (q) => q("select public.check_in_team($1)", [teamA])), "FORBIDDEN");
+    const ok = await asUser(staff, (q) => q<{ ok: boolean }>("select public.is_tournament_staff($1, '{}') ok", [a.id]));
+    expect(ok[0].ok).toBe(false);
+  });
+});
+
+describe("lien staff réaffichable (chiffré)", () => {
+  const KEY = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+  const CREATE_FULL = "select public.create_staff_token($1, $2, $3, $4, $5, $6, $7, $8) id";
+  const CIPHERTEXT = "select public.staff_token_ciphertext($1) c";
+
+  async function createEncrypted(t: Seeded, by = f.manager54): Promise<{ id: string; token: string; ciphertext: string }> {
+    const token = generateStaffToken();
+    const id = crypto.randomUUID();
+    const ciphertext = await encryptStaffToken(token, KEY, id);
+    const rows = await callCommitted<{ id: string }>(by, CREATE_FULL, [
+      t.id, await hashStaffToken(token), "Accueil", "reception", [], null, id, ciphertext,
+    ]);
+    expect(rows[0].id).toBe(id);
+    return { id, token, ciphertext };
+  }
+
+  it("le chargé relit le chiffré de son accès et le déchiffre ; journal sans chiffré", async () => {
+    const t = await seedTournament();
+    const { id, token, ciphertext } = await createEncrypted(t);
+    const row = await one<{ token_ciphertext: string; has_ciphertext: boolean }>(
+      "select token_ciphertext, has_ciphertext from staff_tokens where id = $1",
+      [id],
+    );
+    expect(row).toEqual({ token_ciphertext: ciphertext, has_ciphertext: true });
+
+    const got = await callCommitted<{ c: string }>(f.manager54, CIPHERTEXT, [id]);
+    expect(await decryptStaffToken(got[0].c, KEY, id)).toBe(token);
+
+    const audit = await db.query<{ action: string; actor_id: string; details: Record<string, unknown> }>(
+      "select action, actor_id, details from audit_log where entity_id = $1 order by id",
+      [id],
+    );
+    expect(audit.map((a) => a.action)).toEqual(["staff_token.created", "staff_token.revealed"]);
+    expect(audit[1]).toMatchObject({ actor_id: f.manager54, details: { tournament_id: t.id, label: "Accueil" } });
+    expect(JSON.stringify(audit)).not.toContain(ciphertext);
+    expect(JSON.stringify(audit)).not.toContain(ciphertext.split(".")[2]);
+  });
+
+  it("chargé 57 sur un jeton du 54, staff, inconnu → FORBIDDEN ; anon → refus", async () => {
+    const t = await seedTournament();
+    const { id, token } = await createEncrypted(t);
+    const staff = await staffFor(token);
+    await expectRaise(asUser(f.manager57, (q) => q(CIPHERTEXT, [id])), "FORBIDDEN");
+    await expectRaise(asUser(staff, (q) => q(CIPHERTEXT, [id])), "FORBIDDEN");
+    await expectRaise(asUser(f.manager54, (q) => q(CIPHERTEXT, [crypto.randomUUID()])), "FORBIDDEN");
+    await expectRaise(asUser(f.manager54, (q) => q(CIPHERTEXT, [null])), "FORBIDDEN");
+    await expectDenied(asUser(null, (q) => q(CIPHERTEXT, [id])));
+    // L'architecte (droits sur tous les tournois) peut relire.
+    expect((await asUser(f.architect, (q) => q<{ c: string }>(CIPHERTEXT, [id])))[0].c).toMatch(/^v1\./);
+  });
+
+  it("colonne token_ciphertext illisible en direct (même par le chargé) ; has_ciphertext lisible", async () => {
+    const t = await seedTournament();
+    const { id } = await createEncrypted(t);
+    await expectDenied(asUser(f.manager54, (q) => q("select token_ciphertext from staff_tokens where id = $1", [id])));
+    await expectDenied(asUser(f.manager54, (q) => q("select * from staff_tokens where id = $1", [id])));
+    expect(
+      await asUser(f.manager54, (q) => q("select has_ciphertext from staff_tokens where id = $1", [id])),
+    ).toEqual([{ has_ciphertext: true }]);
+  });
+
+  it("accès révoqué (chiffré effacé) ou expiré → null", async () => {
+    const t = await seedTournament();
+    const revoked = await createEncrypted(t);
+    await callCommitted(f.manager54, "select public.revoke_staff_token($1)", [revoked.id]);
+    expect(
+      await one("select token_ciphertext, has_ciphertext from staff_tokens where id = $1", [revoked.id]),
+    ).toEqual({ token_ciphertext: null, has_ciphertext: false });
+    expect((await asUser(f.manager54, (q) => q<{ c: string | null }>(CIPHERTEXT, [revoked.id])))[0].c).toBeNull();
+
+    const expired = await createEncrypted(t);
+    await db.query("update staff_tokens set expires_at = now() - interval '1 minute' where id = $1", [expired.id]);
+    const got = await callCommitted<{ c: string | null }>(f.manager54, CIPHERTEXT, [expired.id]);
+    expect(got[0].c).toBeNull();
+    // Le chiffré d'un accès expiré est effacé à la relecture.
+    expect(
+      await one("select token_ciphertext, has_ciphertext from staff_tokens where id = $1", [expired.id]),
+    ).toEqual({ token_ciphertext: null, has_ciphertext: false });
+  });
+
+  it("identifiant d'accès déjà utilisé → INVALID_TOKEN_ID ; empreinte déjà utilisée → INVALID_TOKEN_HASH", async () => {
+    const t = await seedTournament();
+    const first = await createEncrypted(t);
+    const token = generateStaffToken();
+    await expectRaise(
+      asUser(f.manager54, async (q) =>
+        q(CREATE_FULL, [t.id, await hashStaffToken(token), "Accueil", "reception", [], null, first.id, null]),
+      ),
+      "INVALID_TOKEN_ID",
+    );
+    await expectRaise(
+      asUser(f.manager54, async (q) =>
+        q(CREATE_FULL, [t.id, await hashStaffToken(first.token), "Accueil", "reception", [], null, crypto.randomUUID(), null]),
+      ),
+      "INVALID_TOKEN_HASH",
+    );
+  });
+
+  it("création sans chiffré (clé absente) : rétrocompatible, has_ciphertext faux, relecture null", async () => {
+    const t = await seedTournament();
+    const { id } = await createToken(t);
+    expect(await one("select has_ciphertext from staff_tokens where id = $1", [id])).toEqual({ has_ciphertext: false });
+    expect((await asUser(f.manager54, (q) => q<{ c: string | null }>(CIPHERTEXT, [id])))[0].c).toBeNull();
+    // Appel nommé à 6 paramètres (ancienne forme, via l'API) : toujours accepté.
+    const named = await asUser(f.manager54, async (q) =>
+      q<{ id: string }>(
+        `select public.create_staff_token(p_tournament_id => $1, p_token_hash => $2, p_label => 'Accueil',
+           p_role => 'full', p_workshop_ids => '{}', p_expires_at => null) id`,
+        [t.id, await hashStaffToken(generateStaffToken())],
+      ),
+    );
+    expect(named[0].id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("chiffré mal formé, ou sans identifiant fourni → INVALID_TOKEN_CIPHERTEXT", async () => {
+    const t = await seedTournament();
+    const token = generateStaffToken();
+    const id = crypto.randomUUID();
+    const good = await encryptStaffToken(token, KEY, id);
+    const call = async (tokenId: string | null, ciphertext: string) =>
+      asUser(f.manager54, async (q) =>
+        q(CREATE_FULL, [t.id, await hashStaffToken(generateStaffToken()), "Accueil", "reception", [], null, tokenId, ciphertext]),
+      );
+    for (const bad of ["", "v2.abc.def", "v1.abc.def", `${good}=`, `v1.${"A".repeat(16)}.${"A".repeat(600)}`]) {
+      await expectRaise(call(id, bad), "INVALID_TOKEN_CIPHERTEXT");
+    }
+    await expectRaise(call(null, good), "INVALID_TOKEN_CIPHERTEXT");
   });
 });

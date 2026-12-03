@@ -111,7 +111,7 @@ export function defaultSettings(eventType: EventType): TournamentSettings {
       closesAt: null,
       maxTeams: null,
       waitlist: true,
-      minPlayers: 3,
+      minPlayers: 5,
       maxPlayers: 8,
       requireImageConsent: false,
       requireAffiliation: false,

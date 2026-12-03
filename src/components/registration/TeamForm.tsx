@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AddressInput, type AddressValue } from "@/components/address/AddressInput";
+import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/address/AddressInput";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import {
@@ -43,7 +43,7 @@ const blankPlayer = (key: number): PlayerState => ({
   street: "",
   postalCode: "",
   city: "",
-  banId: "",
+  ...NO_GEOLOCATION,
   parentalConsent: false,
   imageConsent: false,
   affiliation: "none",
@@ -62,7 +62,7 @@ const STATUS_TEXT: Record<string, string> = {
   forfeit: "Cette équipe est déclarée forfait.",
 };
 
-function eligibilityWarnings(p: PlayerState, category: CategoryOption | undefined): string[] {
+export function eligibilityWarnings(p: Pick<PlayerState, "birthDate" | "gender">, category: CategoryOption | undefined): string[] {
   if (!category || p.birthDate.length !== 10) return [];
   const rule: CategoryRule = {
     label: category.label,
@@ -100,7 +100,6 @@ export function TeamForm({
     name: "",
     categoryId: categories.length === 1 ? categories[0].id : "",
     organization: "",
-    priorityArea: "unknown",
     referentName: "",
     referentEmail: "",
     referentPhone: "",
@@ -146,6 +145,9 @@ export function TeamForm({
             postalCode: p.postalCode,
             city: p.city,
             banId: p.banId,
+            longitude: p.longitude,
+            latitude: p.latitude,
+            inseeCode: p.inseeCode,
             parentalConsent: p.parentalConsent,
             imageConsent: p.imageConsent,
             affiliation: p.affiliation,
@@ -210,14 +212,6 @@ export function TeamForm({
             onChange={(e) => setTeam({ ...team, organization: e.target.value })}
             maxLength={120}
           />
-        </Field>
-        <Field label="Quartier prioritaire (QPV) ou zone rurale (ZRR)">
-          <Select value={team.priorityArea} onChange={(e) => setTeam({ ...team, priorityArea: e.target.value })}>
-            <option value="unknown">Je ne sais pas</option>
-            <option value="qpv">Quartier prioritaire de la politique de la ville</option>
-            <option value="zrr">Zone de revitalisation rurale</option>
-            <option value="none">Aucun des deux</option>
-          </Select>
         </Field>
       </section>
 

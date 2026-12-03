@@ -324,7 +324,7 @@ describe("RLS cœur — contrôles globaux", () => {
     const rows = await db.query(
       `select t.tablename from pg_tables t
        where t.schemaname = 'public'
-         and t.tablename <> 'registration_attempts' -- RLS sans politique : service_role uniquement
+         and t.tablename not in ('registration_attempts', 'tournament_import_salts') -- RLS sans politique : service_role uniquement
          and not exists (select 1 from pg_policies p
                          where p.schemaname = 'public' and p.tablename = t.tablename)`,
     );

@@ -28,7 +28,7 @@ async function TournamentShell({
   ];
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-4 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 p-4 md:my-8 md:p-6">
       <Link href="/espace/tournois" className="text-sm text-primary underline">
         Mes tournois
       </Link>

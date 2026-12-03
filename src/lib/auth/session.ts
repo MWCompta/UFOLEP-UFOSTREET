@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isArchitect, toSessionUser, type SessionUser } from "./session-model";
 
@@ -30,3 +31,18 @@ export async function requireArchitect(): Promise<SessionUser> {
   if (!isArchitect(user)) notFound();
   return user;
 }
+
+/**
+ * Une personne (compte non anonyme) est-elle connectée ? Sert uniquement à l'affichage
+ * (navigation, boutons) : jamais à une décision d'autorisation.
+ */
+export const isSignedIn = cache(async (): Promise<boolean> => {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return false;
+  try {
+    const supabase = await createServerSupabase();
+    const { data } = await supabase.auth.getClaims();
+    return Boolean(data?.claims && !data.claims.is_anonymous);
+  } catch {
+    return false;
+  }
+});

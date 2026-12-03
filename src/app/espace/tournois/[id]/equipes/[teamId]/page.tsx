@@ -8,7 +8,7 @@ import { Field, Select, TextInput } from "@/components/ui/Field";
 import { ELIGIBILITY_MESSAGES } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
+import { NO_REFERENT_LABEL, TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
 import { saveBonusPoints, savePlayer, saveTeam, waiveEligibility } from "../actions";
 
 type PlayerRow = {
@@ -54,7 +54,7 @@ export default async function TeamPage({
     supabase
       .from("teams")
       .select(
-        "id, number, name, organization, priority_area, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via, consent_attested_at",
+        "id, number, name, organization, referent_name, referent_email, referent_phone, status, category_id, bonus_points, registered_via, consent_attested_at",
       )
       .eq("id", teamId)
       .eq("tournament_id", id)
@@ -100,7 +100,7 @@ export default async function TeamPage({
         </h2>
         <p className="text-sm text-muted">
           {category?.label ?? "Catégorie inconnue"} · {TEAM_STATUS_LABELS[status]} · inscrite{" "}
-          {team.registered_via === "onsite" ? "sur place" : "en ligne"}
+          {team.registered_via === "onsite" ? "sur place" : team.registered_via === "import" ? "par import" : team.registered_via === "free_agents" ? "depuis les joueur·ses seul·es" : "en ligne"}
         </p>
         <p className="text-sm">
           Attestation d&apos;autorisation parentale (responsables légaux des mineur·es) :{" "}
@@ -131,23 +131,21 @@ export default async function TeamPage({
           <Field label="Structure">
             <TextInput name="organization" defaultValue={team.organization} maxLength={120} />
           </Field>
-          <Field label="Quartier prioritaire (QPV) ou zone rurale (ZRR)">
-            <Select name="priorityArea" defaultValue={team.priority_area}>
-              <option value="unknown">Inconnu</option>
-              <option value="qpv">QPV</option>
-              <option value="zrr">ZRR</option>
-              <option value="none">Aucun des deux</option>
-            </Select>
-          </Field>
-          <Field label="Référent·e : nom et prénom">
-            <TextInput name="referentName" defaultValue={team.referent_name} required maxLength={100} />
-          </Field>
-          <Field label="Référent·e : e-mail">
-            <TextInput name="referentEmail" type="email" defaultValue={team.referent_email} required maxLength={254} />
-          </Field>
-          <Field label="Référent·e : téléphone">
-            <TextInput name="referentPhone" type="tel" defaultValue={team.referent_phone ?? ""} maxLength={30} />
-          </Field>
+          {team.registered_via === "free_agents" ? (
+            <p className="text-sm sm:col-span-2">{NO_REFERENT_LABEL}</p>
+          ) : (
+            <>
+              <Field label="Référent·e : nom et prénom">
+                <TextInput name="referentName" defaultValue={team.referent_name ?? ""} required maxLength={100} />
+              </Field>
+              <Field label="Référent·e : e-mail">
+                <TextInput name="referentEmail" type="email" defaultValue={team.referent_email ?? ""} required maxLength={254} />
+              </Field>
+              <Field label="Référent·e : téléphone">
+                <TextInput name="referentPhone" type="tel" defaultValue={team.referent_phone ?? ""} maxLength={30} />
+              </Field>
+            </>
+          )}
           <div className="flex items-end">
             <Button>Enregistrer l&apos;équipe</Button>
           </div>

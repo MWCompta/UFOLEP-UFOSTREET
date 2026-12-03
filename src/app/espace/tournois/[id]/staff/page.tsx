@@ -1,14 +1,22 @@
 import { cookies } from "next/headers";
 import { RevealedToken } from "./RevealedToken";
+import { StaffLinkReveal } from "./StaffLinkReveal";
+import { StaffRoleSelect } from "@/components/espace/StaffRoleSelect";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Field, TextInput } from "@/components/ui/Field";
 import { appBaseUrl } from "@/lib/app-url";
 import { qrSvg } from "@/lib/qr";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
-import { REVEAL_COOKIE, STAFF_ROLE_LABELS, STAFF_ROLES, staffAccessUrl, type StaffRole } from "@/lib/tournaments/staff";
+import {
+  REVEAL_COOKIE,
+  STAFF_LINK_KEY_MISSING,
+  STAFF_ROLE_LABELS,
+  staffAccessUrl,
+  type StaffRole,
+} from "@/lib/tournaments/staff";
 import { createStaffAccess, revokeStaffAccess } from "./actions";
 
 type TokenRow = {
@@ -18,6 +26,7 @@ type TokenRow = {
   workshop_ids: string[];
   expires_at: string;
   revoked_at: string | null;
+  has_ciphertext: boolean;
 };
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", {
@@ -41,7 +50,7 @@ export default async function StaffPage({
   const [tokensRes, workshopsRes] = await Promise.all([
     supabase
       .from("staff_tokens")
-      .select("id, label, staff_role, workshop_ids, expires_at, revoked_at")
+      .select("id, label, staff_role, workshop_ids, expires_at, revoked_at, has_ciphertext")
       .eq("tournament_id", id)
       .order("created_at", { ascending: false }),
     supabase.from("workshops").select("id, label").eq("tournament_id", id).order("sort_order"),
@@ -64,14 +73,15 @@ export default async function StaffPage({
   }
 
   // Jeton en clair : lu une seule fois depuis le cookie d'affichage (supprimé côté client par RevealedToken).
-  let reveal: { link: string; svg: string } | null = null;
+  let reveal: { link: string; svg: string; redisplayable: boolean } | null = null;
   const raw = (await cookies()).get(REVEAL_COOKIE)?.value;
   const base = appBaseUrl(process.env);
   if (raw && base) {
     const [tokenId, token] = raw.split(".");
-    if (tokenId && token && tokens.some((k) => k.id === tokenId && !k.revoked_at)) {
+    const created = tokens.find((k) => k.id === tokenId && !k.revoked_at);
+    if (created && token) {
       const link = staffAccessUrl(base, token);
-      reveal = { link, svg: await qrSvg(link) };
+      reveal = { link, svg: await qrSvg(link), redisplayable: created.has_ciphertext };
     }
   }
 
@@ -79,7 +89,12 @@ export default async function StaffPage({
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
-      <RevealedToken tournamentId={t.id} link={reveal?.link ?? null} svg={reveal?.svg ?? null} />
+      <RevealedToken
+        tournamentId={t.id}
+        link={reveal?.link ?? null}
+        svg={reveal?.svg ?? null}
+        redisplayable={reveal?.redisplayable ?? false}
+      />
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Créer un accès staff</h2>
@@ -92,15 +107,7 @@ export default async function StaffPage({
           <Field label="Libellé (ex. « Accueil samedi »)">
             <TextInput name="label" required maxLength={80} />
           </Field>
-          <Field label="Rôle">
-            <Select name="role" defaultValue="reception">
-              {STAFF_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {STAFF_ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <StaffRoleSelect />
           {workshops.length > 0 && (
             <fieldset className="flex flex-col gap-1 text-sm">
               <legend>Ateliers concernés (aucun = tous)</legend>
@@ -150,6 +157,12 @@ export default async function StaffPage({
                     {names.length} personne{names.length > 1 ? "s" : ""} connectée{names.length > 1 ? "s" : ""}
                     {names.length > 0 ? ` : ${names.join(", ")}` : ""}
                   </p>
+                  {state === "Actif" &&
+                    (k.has_ciphertext ? (
+                      <StaffLinkReveal tournamentId={t.id} tokenId={k.id} label={k.label} />
+                    ) : (
+                      <p className="text-sm text-muted">{STAFF_LINK_KEY_MISSING}</p>
+                    ))}
                   {state === "Actif" && (
                     <form action={revokeStaffAccess}>
                       <input type="hidden" name="id" value={t.id} />

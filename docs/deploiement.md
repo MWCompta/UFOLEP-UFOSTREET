@@ -95,7 +95,7 @@ Deux familles de variables :
   NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
   ```
 
-- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY` (obligatoire aussi pour l'inscription publique des équipes, qui passe par le serveur), `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`, `RATE_LIMIT_SALT` (limitation de débit des inscriptions : chaîne aléatoire d'au moins 32 caractères, ex. `openssl rand -base64 32`). Elles sont stockées chez Cloudflare, pas dans le code.
+- **À l'exécution (secrets du Worker)** : `SUPABASE_SERVICE_ROLE_KEY` (obligatoire aussi pour l'inscription publique des équipes, qui passe par le serveur), `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL`, `RATE_LIMIT_SALT` (limitation de débit des inscriptions : chaîne aléatoire d'au moins 32 caractères, ex. `openssl rand -base64 32`), `STAFF_TOKEN_KEY` (clé de chiffrement des liens staff, voir plus bas). Elles sont stockées chez Cloudflare, pas dans le code.
 
 Étapes :
 
@@ -114,6 +114,7 @@ Deux familles de variables :
    pnpm exec wrangler secret put MAIL_FROM
    pnpm exec wrangler secret put APP_URL
    pnpm exec wrangler secret put RATE_LIMIT_SALT
+   pnpm exec wrangler secret put STAFF_TOKEN_KEY
    ```
 
 3. Dans Supabase, **Authentication > URL Configuration** :
@@ -122,7 +123,21 @@ Deux familles de variables :
    Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
 4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
 
-Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT`, `STAFF_TOKEN_KEY` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
+
+### Clé des liens staff (`STAFF_TOKEN_KEY`)
+
+Le chargé de tournoi peut réafficher le lien (et le QR code) d'un accès staff encore actif. Pour cela, le lien est conservé **chiffré** en base (AES-GCM 256) ; la clé n'est jamais en base, seulement dans ce secret.
+
+1. Générez une clé (32 octets aléatoires, en base64 — 44 caractères terminés par `=`) :
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+2. Enregistrez-la : `pnpm exec wrangler secret put STAFF_TOKEN_KEY` (ou tableau de bord Cloudflare, type **Secret**), puis, pour les tests locaux, dans `.dev.vars` (et `.env.local` pour `pnpm dev`).
+3. Sans clé (ou clé invalide), tout fonctionne sauf le réaffichage : les nouveaux accès ne sont pas conservés chiffrés et la liste indique « Réaffichage indisponible (clé de chiffrement absente). ». Le lien reste affiché une fois, à la création.
+4. Ne changez pas la clé en cours de tournoi : les liens chiffrés avec l'ancienne ne peuvent plus être réaffichés (les accès eux-mêmes restent valables). En cas de fuite de la clé, changez-la et révoquez puis recréez les accès actifs.
 
 ## 7. Nommer le premier architecte (vous)
 
@@ -154,6 +169,23 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 - Après une mise à jour du code qui en dépend, redéployer le site (fusion dans `main` → déploiement automatique).
 
 Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
+
+Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es), `…840` (proposition d'équipes) et `…850` (équipes sans référent·e). **Ordre impératif** :
+
+1. Avant tout, vérifier qu'aucune équipe n'a de valeur QPV/ZRR saisie à la main : `select priority_area, count(*) from public.teams group by 1;` (la migration 800 supprime cette colonne). Exporter les lignes concernées si besoin.
+2. Appliquer les migrations 800 à 850 dans l'ordre.
+3. Charger les périmètres QPV et la liste FRR **avant** de mettre en ligne la nouvelle version (sinon les inscriptions faites entre-temps seraient classées « hors QPV/ZRR » au lieu d'« inconnu ») :
+   `pnpm load:priority-areas <qpv.geojson> <frr.csv>` — le script lit `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans `.env.local` (vérifier qu'il vise bien la production : il affiche la base visée avant d'écrire), ou `--pg <url>` pour une connexion PostgreSQL directe. Options de noms de colonnes : voir l'en-tête de `scripts/load-priority-areas.ts`.
+4. Ajouter le secret **`STAFF_TOKEN_KEY`** (clé de chiffrement des liens staff). Générez-la avec `openssl rand -base64 32`, puis dans Cloudflare : **Workers & Pages → votre Worker → Settings → Variables and Secrets → Add** (type **Secret**). Voir « Clé des liens staff » plus haut.
+5. Fusionner dans `main` aussitôt (le déploiement est automatique) : entre l'étape 2 et la mise en ligne, l'ancienne fiche équipe ne fonctionne plus.
+6. Si des inscriptions avec coordonnées existaient avant le chargement, recalculer :
+   `update public.players p set (in_qpv, qpv_code, in_frr) = (select * from public.locate_priority_areas(p.longitude, p.latitude, p.insee_code)) where p.longitude is not null or p.insee_code is not null;` (idem pour `public.free_agents`).
+
+Rotation de `STAFF_TOKEN_KEY` : changer la clé rend impossible le réaffichage des liens chiffrés avec l'ancienne (les accès restent valables, seul l'affichage du lien et du QR est perdu). Pour retrouver un lien, révoquer puis recréer l'accès.
+
+Données chargées en production le 3 décembre 2026 : 1 584 périmètres QPV 2024 (ANCT, data.gouv.fr « Quartiers prioritaires de la politique de la ville (QPV) », fichier `QP2024_France_Hexagonale_Outre_Mer_WGS84.geojson`) et 19 933 communes FRR (zonage DGCL de juillet 2025, colonne `zonage_frr_juillet_2025` ≠ « non classée » du jeu data.gouv.fr « Exonération de CFE par commune en 2026 » ; les communes classées « partiellement » sont comptées FRR). À recharger en cas de révision du zonage.
+
+Import Excel : le navigateur localise l'adresse de chaque joueur·se via la Géoplateforme (résultat accepté si score ≥ 0,6 et code postal/ville concordants) ; le serveur calcule QPV/ZRR depuis ces coordonnées. Adresse non trouvée ou service injoignable : QPV/ZRR « inconnu », l'import reste possible. Les équipes formées à partir des joueur·ses seul·es n'ont pas de référent·e.
 
 ## À ne pas faire
 

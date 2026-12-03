@@ -302,6 +302,24 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 - **Championnat / UFOSTREET LEAGUE** : relier plusieurs RDV d'une même saison (classement cumulé, report automatique des bonus 0/2/4 vers la finale départementale). Non paramétré en V1 **[Décidé]** ; le modèle (saison, comité, équipes) le permet.
 - Tournois unisports et tournois familles sans classement (§1).
 
+## 16. Retours du porteur après essai du module 2 (2026-12-03)
+
+**[Décidé]** sauf mention **[Proposition]**.
+
+1. **Identité UFOSTREET sur tout le site** : dès la page d'accueil, ambiance UFOSTREET (photos des documents UFOLEP, logo, fond gris texturé, noir / blanc / jaune, titres « street »), et le même style tout au long de l'expérience (administration plus sobre). Les photos d'accueil sont des réglages du **dispositif** (téléversées par l'architecte, stockées dans le bucket du dispositif, jamais dans le dépôt de code) **[Proposition]**.
+2. Libellé du type d'événement : « Événement UFOSTREET » (au lieu de « Rendez-vous UFOSTREET »).
+3. Onglet Ateliers : lignes visuellement distinctes, bouton « Ajouter » nommant l'activité ; durée modifiable par atelier et **« appliquer à tous les ateliers »**.
+4. Onglet Format : les réglages de la phase finale se mettent à jour instantanément selon le choix ; les champs sans objet sont grisés et non modifiables.
+5. Tous les éléments cliquables affichent le curseur « main ».
+6. Inscriptions : minimum de joueur·ses par équipe pré-rempli à **5**.
+7. **QPV / ZRR automatiques** : la question est retirée de l'inscription d'équipe. Chaque joueur·se est situé·e à partir de son adresse (coordonnées et code commune fournis par l'API Adresse) : **QPV** par croisement avec les périmètres officiels des quartiers prioritaires, **ZRR** par la liste officielle des communes (ZRR devenues « France Ruralités Revitalisation » en 2024) **[Proposition]**. Adresse saisie sans suggestion → « inconnu ». Visible dans les statistiques du chargé et de l'architecte, jamais publiquement.
+8. **Excel des équipes** : bouton « Télécharger le modèle » → fichier **vierge** reprenant la structure du questionnaire (colonnes, listes déroulantes, consignes), **sans aucune donnée d'équipe** ; bouton « Importer » → contrôle complet (mêmes règles que le formulaire), compte rendu ligne par ligne avant enregistrement, puis création des équipes (confirmées). Le chargé atteste détenir les autorisations parentales au moment de l'import. Fichier lu et généré dans le navigateur, validé côté serveur **[Proposition]**.
+9. **Accès staff « Staff complet »** : un seul lien donnant tous les droits staff (accueil, saisie des scores, table de marque).
+10. **Lien et QR staff réaffichables** depuis la liste des accès : le lien est conservé **chiffré** (AES-GCM, clé connue du seul serveur du site, secret Cloudflare `STAFF_TOKEN_KEY`) en plus de son empreinte ; une fuite de la base seule ne suffit pas à le lire **[Proposition]**.
+11. Rôles staff : description des droits affichée sous la liste et mise à jour selon le rôle choisi.
+12. **Inscription individuelle** : la page d'inscription demande d'abord « Inscrire une équipe complète » ou « M'inscrire seul·e et jouer avec d'autres ». Le formulaire individuel reprend les champs d'un·e joueur·se (+ contact d'un responsable légal pour un·e mineur·e, attestation). **Composition des équipes [Décidé : B]** : l'outil propose automatiquement des équipes à partir des joueur·ses seul·es d'une même catégorie (taille = minimum du tournoi, reste réparti), le chargé ajuste puis valide ; les équipes créées sont confirmées et nommées « Équipe libre 1, 2… » (renommables).
+13. Principe général : complet pour l'expert, simple pour le débutant — pré-remplir au maximum, guider par couleurs et aides (comme l'encart « Avant d'ouvrir les inscriptions »).
+
 ## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
 
 | Équipes | Défis en rotation (total min.) | Classique | Sport‑Citoyenneté | Cultures urbaines | Freestyle imposé | Rupture | 11 Story |

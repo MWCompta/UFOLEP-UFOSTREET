@@ -54,7 +54,7 @@ async function ListContent({
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-3xl">Mes tournois</h1>
-        <Link href="/espace/tournois/nouveau" className="rounded bg-primary px-3 py-2 text-sm font-semibold text-on-primary">
+        <Link href="/espace/tournois/nouveau" className="rounded bg-secondary px-3 py-2 text-sm font-semibold text-on-secondary">
           Créer un tournoi
         </Link>
       </header>
@@ -109,7 +109,7 @@ export default function TournoisPage({
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <Suspense fallback={<p>Chargement…</p>}>
         <ListContent searchParams={searchParams} />
       </Suspense>

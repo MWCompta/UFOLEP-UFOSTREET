@@ -3,9 +3,7 @@ import { notFound } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import { isRegistrationOpen } from "@/lib/registration/open";
-
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
-const formatDay = (ymd: string) => dateFormat.format(new Date(`${ymd}T00:00:00Z`));
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 
 export default async function PublicTournamentPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -24,48 +22,60 @@ export default async function PublicTournamentPage({ params }: { params: Promise
     supabase.from("public_teams").select("id", { count: "exact", head: true }).eq("tournament_id", t.id),
   ]);
   const open = isRegistrationOpen(t, new Date());
-  const dates = t.starts_on === t.ends_on ? formatDay(t.starts_on) : `du ${formatDay(t.starts_on)} au ${formatDay(t.ends_on)}`;
+  const dates = publicPeriod(t.starts_on, t.ends_on);
+  const teams = count ?? 0;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-6 p-4 md:p-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="font-heading text-3xl">{t.name}</h1>
-        <p>{dates}</p>
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
+      <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
+        <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
+          UFO Street League
+        </p>
+        <h1 className={`${t.name.length <= 40 ? "text-grunge " : ""}text-5xl break-words sm:text-6xl`}>{t.name}</h1>
+        <p className="text-lg font-semibold">{dates}</p>
         {t.location && <p>{t.location}</p>}
       </header>
-      {t.description && <p className="whitespace-pre-line">{t.description}</p>}
 
-      <section aria-labelledby="categories" className="flex flex-col gap-2">
-        <h2 id="categories" className="font-heading text-xl">
-          Catégories
-        </h2>
-        {categories && categories.length > 0 ? (
-          <ul className="list-disc pl-5">
-            {categories.map((c) => (
-              <li key={c.id}>{c.label}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted">Les catégories seront précisées prochainement.</p>
-        )}
-      </section>
+      <div className="panel flex flex-col gap-6 p-5 sm:p-8">
+        {t.description && <p className="whitespace-pre-line">{t.description}</p>}
 
-      <p>
-        <strong>{count ?? 0}</strong> équipe{(count ?? 0) > 1 ? "s" : ""} confirmée{(count ?? 0) > 1 ? "s" : ""}
-      </p>
+        <section aria-labelledby="categories" className="flex flex-col gap-2">
+          <h2 id="categories" className="text-3xl">
+            Catégories
+          </h2>
+          {categories && categories.length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {categories.map((c) => (
+                <li key={c.id} className="rounded border border-text px-3 py-1 text-sm font-semibold">
+                  {c.label}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">Les catégories seront précisées prochainement.</p>
+          )}
+        </section>
 
-      {open ? (
-        <Link
-          href={`/t/${t.slug}/inscription`}
-          className="rounded bg-primary px-4 py-3 text-center text-base font-semibold text-on-primary"
-        >
-          Inscrire une équipe
-        </Link>
-      ) : (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
-          Les inscriptions ne sont pas ouvertes pour ce tournoi.
+        <p className="flex items-baseline gap-2">
+          <strong className="font-heading text-4xl leading-none">{teams}</strong>
+          <span>
+            équipe{teams > 1 ? "s" : ""} confirmée{teams > 1 ? "s" : ""}
+          </span>
         </p>
-      )}
+
+        {open ? (
+          <Link
+            href={`/t/${t.slug}/inscription`}
+            className="rounded bg-secondary px-4 py-3 text-center font-heading text-2xl tracking-wide text-on-secondary uppercase shadow hover:brightness-95"
+          >
+            S&apos;inscrire
+          </Link>
+        ) : (
+          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+            Les inscriptions ne sont pas ouvertes pour ce tournoi.
+          </p>
+        )}
+      </div>
     </main>
   );
 }

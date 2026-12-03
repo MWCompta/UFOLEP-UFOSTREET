@@ -87,7 +87,7 @@ async function EspaceContent() {
 
 export default function EspacePage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-6 p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <Suspense fallback={<p>Chargement…</p>}>
         <EspaceContent />
       </Suspense>

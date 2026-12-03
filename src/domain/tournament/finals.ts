@@ -47,6 +47,23 @@ type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const _schemaMatchesType: Equal<z.infer<typeof finalsConfigSchema>, FinalsConfig> = true;
 void _schemaMatchesType;
 
+/** Champs du formulaire « phase finale » qui ont un objet pour un format donné (true = activé). */
+export function finalsFieldState(format: FinalsFormat): {
+  qualifiers: boolean;
+  thirdPlace: boolean;
+  placementMatches: boolean;
+  seeding: boolean;
+  tieBreak: boolean;
+} {
+  return {
+    qualifiers: FREE_QUALIFIERS_FORMATS.includes(format),
+    thirdPlace: format === "semis" || format === "quarters" || format === "full_bracket",
+    placementMatches: format === "quarters",
+    seeding: format !== "none",
+    tieBreak: format !== "none",
+  };
+}
+
 export const DEFAULT_FINALS: FinalsConfig = {
   format: "semis",
   qualifiers: null,
@@ -55,6 +72,19 @@ export const DEFAULT_FINALS: FinalsConfig = {
   placementMatches: false,
   tieBreak: "sudden_death",
 };
+
+/** Remet à leur valeur par défaut les réglages sans objet pour le format (pure, testée). */
+export function neutralizeFinals(input: FinalsConfig): FinalsConfig {
+  const active = finalsFieldState(input.format);
+  return {
+    format: input.format,
+    qualifiers: active.qualifiers ? input.qualifiers : null,
+    seeding: active.seeding ? input.seeding : DEFAULT_FINALS.seeding,
+    thirdPlace: active.thirdPlace && input.thirdPlace,
+    placementMatches: active.placementMatches && input.placementMatches,
+    tieBreak: active.tieBreak ? input.tieBreak : DEFAULT_FINALS.tieBreak,
+  };
+}
 
 export const FINALS_LABELS: Record<FinalsFormat, string> = {
   none: "Aucune — classement seul",

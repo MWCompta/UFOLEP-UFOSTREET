@@ -9,6 +9,9 @@ const MESSAGES: Record<string, string> = {
   INVALID_TARGET: "Ce compte ne peut pas recevoir ce rôle.",
   LOGO_INVALID: "Logo invalide : PNG, JPEG ou WebP, 1 Mo maximum.",
   LOGO_UPLOAD: "Envoi du logo impossible, réessayez.",
+  HERO_INVALID: "Photo invalide : PNG, JPEG ou WebP, 1 Mo maximum.",
+  HERO_LIMIT: "6 photos d'accueil au maximum : retirez-en une avant d'en ajouter.",
+  HERO_UPLOAD: "Enregistrement de la photo impossible, réessayez.",
   INVALID_FORM: "Formulaire invalide : vérifiez les champs.",
 };
 

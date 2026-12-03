@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { finalsConfigSchema } from "@/domain/tournament/finals";
+import { finalsConfigSchema, neutralizeFinals } from "@/domain/tournament/finals";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -18,14 +18,17 @@ export async function saveFormat(formData: FormData) {
   if (!form.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = form.data;
 
-  const finals = finalsConfigSchema.safeParse({
-    format: v.finalsFormat,
-    qualifiers: v.qualifiers,
-    seeding: v.seeding,
-    thirdPlace: v.thirdPlace,
-    placementMatches: v.placementMatches,
-    tieBreak: v.tieBreak,
-  });
+  // Les réglages sans objet pour le format choisi sont neutralisés côté serveur.
+  const finals = finalsConfigSchema.safeParse(
+    neutralizeFinals({
+      format: v.finalsFormat,
+      qualifiers: v.qualifiers,
+      seeding: v.seeding,
+      thirdPlace: v.thirdPlace,
+      placementMatches: v.placementMatches,
+      tieBreak: v.tieBreak,
+    }),
+  );
   const merged = mergeSettings(tournament, {
     defaultDurationMinutes: v.defaultDurationMinutes,
     ruptures: v.ruptures,

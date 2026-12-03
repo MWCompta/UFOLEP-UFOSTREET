@@ -39,6 +39,9 @@ describe("parseBanResponse", () => {
       postalCode: "54300",
       city: "Lunéville",
       banId: "54329_0001_00001",
+      longitude: 6.4947,
+      latitude: 48.5924,
+      inseeCode: "54329",
     });
   });
 
@@ -48,6 +51,26 @@ describe("parseBanResponse", () => {
     expect(street.street).toBe("Rue de l'Exemple");
     expect(street.postalCode).toBe("54300");
     expect(street.city).toBe("Lunéville");
+  });
+
+  it("ignore une feature sans géométrie exploitable ou sans code commune", () => {
+    const base = (over: Record<string, unknown>) => ({
+      features: [
+        {
+          geometry: { type: "Point", coordinates: [6.5, 48.6] },
+          properties: { label: "L", street: "R", postcode: "54300", city: "V", id: "i", citycode: "54329" },
+          ...over,
+        },
+      ],
+    });
+    expect(parseBanResponse(base({}))).toHaveLength(1);
+    expect(parseBanResponse(base({ geometry: undefined }))).toEqual([]);
+    expect(parseBanResponse(base({ geometry: { coordinates: [6.5] } }))).toEqual([]);
+    expect(parseBanResponse(base({ geometry: { coordinates: ["6.5", "48.6"] } }))).toEqual([]);
+    expect(parseBanResponse(base({ geometry: { coordinates: [200, 48.6] } }))).toEqual([]);
+    expect(
+      parseBanResponse(base({ properties: { label: "L", street: "R", postcode: "54300", city: "V", id: "i" } })),
+    ).toEqual([]);
   });
 
   it("ne lève jamais d'exception", () => {

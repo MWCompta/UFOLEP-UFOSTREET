@@ -7,14 +7,28 @@ export function defaultStaffExpiry(endsOn: string): Date {
   return new Date(Date.parse(iso) + 59_000);
 }
 
-export const STAFF_ROLES = ["scorer", "scorekeeper", "reception"] as const;
+export const STAFF_ROLES = ["scorer", "scorekeeper", "reception", "full"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   scorer: "Saisie des scores",
   scorekeeper: "Table de marque",
   reception: "Accueil / inscriptions sur place",
+  full: "Staff complet",
 };
+
+export const STAFF_ROLE_DESCRIPTIONS: Record<StaffRole, string> = {
+  scorer: "Saisit les résultats des rencontres de ses ateliers.",
+  scorekeeper: "Table de marque : voit toutes les rencontres, corrige les résultats, pilote le chrono et l'écran géant.",
+  reception: "Accueil : pointe les équipes présentes, déclare les forfaits, inscrit des équipes sur place.",
+  full: "Staff complet : accueil, saisie des scores et table de marque — tous les droits staff du tournoi.",
+};
+
+/** Rôles qui donnent accès à l'accueil (pointage, forfaits, inscriptions sur place). */
+export const RECEPTION_ROLES: readonly StaffRole[] = ["reception", "full"];
+
+/** Message affiché à la place du lien quand STAFF_TOKEN_KEY est absente ou invalide. */
+export const STAFF_LINK_KEY_MISSING = "Réaffichage indisponible (clé de chiffrement absente).";
 
 /** Cookie d'affichage unique du jeton en clair (« <id du jeton>.<jeton> »), durée de vie très courte. */
 export const REVEAL_COOKIE = "staff_reveal";

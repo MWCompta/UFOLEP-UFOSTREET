@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { HeroImagesEditor } from "@/components/admin/HeroImagesEditor";
 import { ThemeEditor } from "@/components/admin/ThemeEditor";
 import { Flash } from "@/components/ui/Flash";
 import { resolveTheme } from "@/domain/theme/tokens";
 import { requireArchitect } from "@/lib/auth/session";
-import { programLogoUrl } from "@/lib/theme/program-theme";
+import { programAssetUrl, programLogoUrl } from "@/lib/theme/program-theme";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { saveTheme, uploadLogo } from "../actions";
+import { changeHeroImage, saveTheme, uploadHeroImage, uploadLogo } from "../actions";
 
 export default async function DispositifPage({
   params,
@@ -41,6 +42,12 @@ export default async function DispositifPage({
         logoUrl={logoUrl}
         action={saveTheme}
         logoAction={uploadLogo}
+      />
+      <HeroImagesEditor
+        programId={program.id}
+        photos={theme.heroImages.map((path) => ({ path, url: programAssetUrl(path) }))}
+        uploadAction={uploadHeroImage}
+        changeAction={changeHeroImage}
       />
     </>
   );

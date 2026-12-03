@@ -16,7 +16,12 @@ export type ThemeTokens = {
   fonts: { heading: ThemeFont; body: ThemeFont };
   /** Chemin dans le bucket `program-assets`. */
   logoPath: string | null;
+  /** Photos du bandeau d'accueil (chemins dans le bucket `program-assets`), dans l'ordre d'affichage. */
+  heroImages: string[];
 };
+
+/** Nombre maximal de photos d'accueil par dispositif. */
+export const HERO_IMAGES_MAX = 6;
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "doit être une couleur au format #RRGGBB");
 
@@ -26,11 +31,18 @@ export type ThemeFont = (typeof THEME_FONTS)[number];
 
 const fontName = z.enum(THEME_FONTS, { error: "doit être l'une des polices proposées" });
 
-const logoPath = z
+/** Chemin relatif dans le bucket `program-assets` (ni absolu, ni URL, ni « .. »). */
+const assetPath = z
   .string()
   .regex(/^[a-z0-9][a-z0-9/_.-]*$/i, "doit être un chemin relatif simple")
-  .refine((p) => !p.includes(".."), "ne peut pas contenir « .. »")
-  .nullable();
+  .refine((p) => !p.includes(".."), "ne peut pas contenir « .. »");
+
+const heroImages = z
+  .array(assetPath)
+  .max(HERO_IMAGES_MAX, `${HERO_IMAGES_MAX} photos au maximum`)
+  .refine((paths) => new Set(paths).size === paths.length, "une photo ne peut figurer qu'une fois")
+  // Ancien thème enregistré avant les photos d'accueil : liste vide.
+  .default([]);
 
 export const themeTokensSchema = z.object({
   colors: z.object({
@@ -45,7 +57,8 @@ export const themeTokensSchema = z.object({
     muted: hexColor,
   }),
   fonts: z.object({ heading: fontName, body: fontName }),
-  logoPath,
+  logoPath: assetPath.nullable(),
+  heroImages,
 });
 
 // Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
@@ -123,6 +136,7 @@ export const PROVISIONAL_UFOSTREET_THEME: ThemeTokens = {
   },
   fonts: { heading: "Bebas Neue", body: "Inter" },
   logoPath: null,
+  heroImages: [],
 };
 
 /** Thème utilisable : l'entrée si elle est valide, sinon le thème provisoire. */

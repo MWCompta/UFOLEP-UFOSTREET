@@ -1,10 +1,15 @@
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, devices, type Page } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { deleteE2eTournaments, forceTournamentSlug, login } from "./helpers";
 
 // Parcours complet : le chargé crée et ouvre un tournoi, un visiteur inscrit une équipe, le chargé la
 // confirme, puis le staff (sans compte) accueille les équipes jusqu'à la révocation de son accès.
 // L'état de la base change : les tournois `e2e-*` sont supprimés avant chaque exécution et aucune
-// relance automatique n'est faite (retries 0).
+// relance automatique n'est faite (retries 0). Le second parcours (module 2 bis) réaffiche un lien staff :
+// le serveur de l'application doit tourner avec STAFF_TOKEN_KEY (openssl rand -base64 32).
 test.describe.configure({ mode: "serial", retries: 0 });
 
 const SLUG = `e2e-${Math.random().toString(36).slice(2, 8)}`;
@@ -97,8 +102,10 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await blockAddressApi(visitor);
   await visitor.goto(`/t/${SLUG}`);
   await expect(visitor.getByRole("heading", { name: "E2E RDV Lunéville" })).toBeVisible();
-  await visitor.getByRole("link", { name: "Inscrire une équipe" }).click();
+  await visitor.getByRole("link", { name: "S'inscrire" }).click();
   await visitor.waitForURL(`**/t/${SLUG}/inscription`);
+  await visitor.getByRole("link", { name: "Inscrire une équipe complète" }).click();
+  await visitor.waitForURL(`**/t/${SLUG}/inscription?mode=equipe`);
   await fillTeam(visitor, "Les Comètes", "cometes");
   await visitor.getByRole("button", { name: "Envoyer l'inscription" }).click();
   await expect(visitor.getByRole("heading", { name: "Inscription enregistrée" })).toBeVisible();
@@ -176,12 +183,173 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await chargeCtx.close();
 });
 
+/** Inscription individuelle d'un·e mineur·e (11-14 ans) par le formulaire public. */
+async function registerSolo(page: Page, index: number) {
+  // La limitation de débit (5 par 10 minutes et par IP) se lit dans cf-connecting-ip : une IP de
+  // documentation (RFC 5737) distincte par inscription, comme cinq personnes différentes.
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": `203.0.113.${index}` });
+  await page.goto(`/t/${SLUG}/inscription?mode=seul`);
+  await page.getByLabel("Catégorie").selectOption({ label: "11-14 ans (possiblement mixte)" });
+  await page.getByLabel("Nom", { exact: true }).fill(`Solo${index}`);
+  await page.getByLabel("Prénom", { exact: true }).fill(`Prenom${index}`);
+  await page.getByLabel("Date de naissance").fill("2014-05-12");
+  await page.getByLabel("Voie").fill("rue des Tests");
+  await page.getByLabel("Code postal").fill("54300");
+  await page.getByLabel("Ville").fill("Lunéville");
+  await page.getByLabel("Nom et prénom du responsable légal").fill(`Parent ${index}`);
+  await page.getByLabel("Adresse e-mail").fill(`solo${index}@test.local`);
+  await page.getByLabel(/^Téléphone/).fill("0612345678");
+  await page.getByLabel(/Autorisation parentale/).check();
+  await page.getByLabel(/J'atteste détenir l'autorisation écrite du responsable légal/).check();
+  await page.getByRole("button", { name: "Envoyer mon inscription" }).click();
+  await expect(page.getByRole("heading", { name: "Inscription enregistrée" })).toBeVisible();
+}
+
+test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff complet, réaffichage du lien", async ({ browser }) => {
+  expect(tournamentId, "dépend du parcours précédent").not.toBe("");
+  test.setTimeout(180_000);
+  const base = `/espace/tournois/${tournamentId}`;
+
+  const visitorCtx = await browser.newContext();
+  const visitor = await visitorCtx.newPage();
+  await blockAddressApi(visitor);
+  const chargeCtx = await browser.newContext();
+  const charge = await chargeCtx.newPage();
+  await login(charge, "charge54@test.local");
+
+  // 1. Cinq inscriptions individuelles → proposition → validation → équipe visible.
+  for (let i = 1; i <= 5; i++) await registerSolo(visitor, i);
+  await visitorCtx.close();
+
+  await charge.goto(`${base}/equipes`);
+  await charge.getByRole("link", { name: /Joueur·ses seul·es \(5\)/ }).click();
+  await expect(charge.getByRole("heading", { name: /Joueur·ses seul·es \(5 disponibles\)/ })).toBeVisible();
+  await charge.getByRole("button", { name: "Proposer des équipes" }).click();
+  const proposal = charge.getByRole("region", { name: "Composition des équipes" });
+  await expect(proposal.getByText("Référent·e de l'équipe")).toHaveCount(0);
+  await proposal.getByLabel("Nom de l'équipe").fill("Les Solitaires");
+  await charge.getByRole("button", { name: "Valider la composition" }).click();
+  await charge.waitForURL(/\/equipes\?creees=1/);
+  await expect(charge.getByText(/Composition validée : 1 équipe créée/)).toBeVisible();
+  const solitaires = charge.getByRole("listitem").filter({ hasText: "Les Solitaires" });
+  await expect(solitaires).toContainText("Confirmée");
+
+  // 2. Modèle Excel vierge : fichier reçu, en-têtes présents, aucune donnée.
+  await charge.goto(`${base}/equipes/import`);
+  const [download] = await Promise.all([
+    charge.waitForEvent("download"),
+    charge.getByRole("button", { name: "Télécharger le modèle Excel vierge" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("modele-inscription-equipes.xlsx");
+  const dir = await mkdtemp(join(tmpdir(), "e2e-xlsx-"));
+  const templatePath = join(dir, "modele.xlsx");
+  await download.saveAs(templatePath);
+  const template = new ExcelJS.Workbook();
+  await template.xlsx.load((await readFile(templatePath)) as unknown as ArrayBuffer);
+  const sheet = template.getWorksheet("Équipes")!;
+  const headers = (sheet.getRow(1).values as unknown[]).slice(1).map(String);
+  expect(headers).toEqual(expect.arrayContaining(["Nom de l'équipe", "Catégorie", "Référent·e e-mail", "Nom", "Prénom", "Date de naissance (JJ/MM/AAAA)"]));
+  // Vierge : aucune cellule renseignée sous l'en-tête (les lignes suivantes ne portent que des listes déroulantes).
+  let filled = 0;
+  sheet.eachRow((row, n) => {
+    if (n > 1 && (row.values as unknown[]).some((v) => v !== null && v !== undefined && v !== "")) filled += 1;
+  });
+  expect(filled).toBe(0);
+
+  // 3. Import d'un petit fichier (modèle rempli de 3 joueur·ses) : équipe créée, rejeu sans doublon.
+  const players = [
+    ["Alpha", "Ana", "12/05/2014"],
+    ["Bravo", "Ben", "13/05/2014"],
+    ["Charlie", "Cléo", "14/05/2014"],
+  ];
+  players.forEach(([last, first, birth], i) => {
+    const row: Record<string, string> = {
+      "Nom de l'équipe": "Les Importées",
+      "Catégorie": "11-14 ans (possiblement mixte)",
+      "Référent·e nom": "Référente Import",
+      "Référent·e e-mail": "import@test.local",
+      "Référent·e téléphone": "0612345678",
+      "Nom": last,
+      "Prénom": first,
+      "Date de naissance (JJ/MM/AAAA)": birth,
+      "Voie": "rue des Tests",
+      "Code postal": "54300",
+      "Ville": "Lunéville",
+      "Autorisation parentale (oui/non)": "oui",
+      "Droit à l'image (oui/non)": "oui",
+    };
+    headers.forEach((h, c) => {
+      if (row[h]) sheet.getCell(2 + i, c + 1).value = row[h];
+    });
+  });
+  const filledPath = join(dir, "equipes.xlsx");
+  await template.xlsx.writeFile(filledPath);
+
+  // Localisation des adresses importées : réponse simulée (jamais de dépendance réseau).
+  await charge.route("**://data.geopf.fr/**", (route) =>
+    route.fulfill({
+      json: {
+        features: [
+          {
+            geometry: { type: "Point", coordinates: [6.49, 48.59] },
+            properties: { score: 0.9, id: "54329_0001", postcode: "54300", citycode: "54329", city: "Lunéville" },
+          },
+        ],
+      },
+    }),
+  );
+  async function importFile() {
+    await charge.goto(`${base}/equipes/import`);
+    await charge.getByLabel("Fichier rempli (.xlsx)").setInputFiles(filledPath);
+    await expect(charge.getByText("1 équipe trouvée (3 joueur·ses).")).toBeVisible();
+    await expect(charge.getByText("Adresses localisées : 3 sur 3.")).toBeVisible();
+    await charge.getByLabel(/J'atteste détenir l'autorisation écrite/).check();
+    await charge.getByRole("button", { name: "Importer" }).click();
+  }
+  await importFile();
+  await charge.waitForURL(/\/equipes\?importees=1/);
+  await expect(charge.getByText(/Import terminé : 1 équipe créée/)).toBeVisible();
+  await expect(charge.getByRole("listitem").filter({ hasText: "Les Importées" })).toContainText("Confirmée");
+  await importFile();
+  await charge.waitForURL(/\/equipes\?importees=0/);
+  await expect(charge.getByText(/Déjà importées, ignorées : Les Importées/)).toBeVisible();
+
+  // 4. Staff « complet » : accueil + scores ; le chargé réaffiche ensuite le lien.
+  await charge.goto(`${base}/staff`);
+  await charge.getByLabel(/^Libellé/).fill("Complet");
+  await charge.getByRole("combobox", { name: "Rôle" }).selectOption({ label: "Staff complet" });
+  await charge.getByRole("button", { name: "Créer l'accès" }).click();
+  const reveal = charge.getByRole("region", { name: "Nouvel accès" });
+  const fullLink = (await reveal.getByTestId("staff-link").innerText()).trim();
+
+  const staffCtx = await browser.newContext();
+  const staff = await staffCtx.newPage();
+  await staff.goto(fullLink);
+  await staff.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
+  await staff.getByLabel("Votre prénom").fill("Camille");
+  await staff.getByRole("button", { name: "Accéder" }).click();
+  await staff.waitForURL((url) => url.pathname === "/staff" && url.hash === "");
+  await expect(staff.getByText("Staff complet")).toBeVisible();
+  await expect(staff.getByRole("listitem").filter({ hasText: "Les Solitaires" })).toBeVisible();
+  await expect(staff.getByText("La saisie des scores arrive bientôt.")).toBeVisible();
+  await staffCtx.close();
+
+  // Réaffichage : le lien relu (déchiffré côté serveur) est identique, puis oublié à la fermeture.
+  await charge.goto(`${base}/staff`);
+  const entry = charge.getByRole("listitem").filter({ hasText: "Complet" });
+  await entry.getByText("Afficher le lien et le QR").click();
+  await expect(entry.getByTestId("staff-link")).toHaveText(fullLink);
+  await entry.getByText("Afficher le lien et le QR").click();
+  await expect(entry.getByTestId("staff-link")).toHaveCount(0);
+  await chargeCtx.close();
+});
+
 test("mobile : le formulaire d'inscription n'a pas de défilement horizontal", async ({ browser }) => {
   expect(tournamentId, "dépend du parcours précédent").not.toBe("");
   const ctx = await browser.newContext(PIXEL_7);
   const page = await ctx.newPage();
   await blockAddressApi(page);
-  await page.goto(`/t/${SLUG}/inscription`);
+  await page.goto(`/t/${SLUG}/inscription?mode=equipe`);
   await expect(page.getByRole("heading", { name: "Inscrire une équipe" })).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);

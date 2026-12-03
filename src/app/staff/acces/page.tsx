@@ -15,7 +15,7 @@ export default async function StaffAccessPage() {
   const blocked = Boolean(data.user && !data.user.is_anonymous);
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 p-4 md:p-6">
+    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
       {blocked ? (
         <>

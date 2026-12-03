@@ -7,10 +7,20 @@ import { z } from "zod";
 import { generateStaffToken, hashStaffToken } from "@/domain/staff/token";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { appBaseUrl } from "@/lib/app-url";
+import { qrSvg } from "@/lib/qr";
+import { decryptStaffToken, encryptStaffToken, isValidStaffTokenKey } from "@/lib/staff/token-crypto";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { parisLocalToIso } from "@/lib/tournaments/paris-time";
-import { defaultStaffExpiry, REVEAL_COOKIE, REVEAL_TTL_SECONDS, STAFF_ROLES } from "@/lib/tournaments/staff";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import {
+  defaultStaffExpiry,
+  REVEAL_COOKIE,
+  REVEAL_TTL_SECONDS,
+  STAFF_LINK_KEY_MISSING,
+  STAFF_ROLES,
+  staffAccessUrl,
+} from "@/lib/tournaments/staff";
 
 const uuid = z.string().uuid();
 const text = (fd: FormData, key: string) => String(fd.get(key) ?? "");
@@ -28,8 +38,10 @@ function errorCode(error: { code?: string; message?: string }): string {
 }
 
 /**
- * Crée un accès : seule l'empreinte part en base ; le jeton en clair est déposé dans un cookie
- * httpOnly de très courte durée (jamais dans l'URL ni dans un journal), lu une fois par la page.
+ * Crée un accès : l'empreinte part en base, avec le jeton chiffré (AES-GCM, lié à l'identifiant
+ * de l'accès, généré ici) si STAFF_TOKEN_KEY est valide ; sinon sans chiffré (lien non réaffichable).
+ * Le jeton en clair est déposé dans un cookie httpOnly de très courte durée (jamais dans l'URL ni
+ * dans un journal), lu une fois par la page.
  */
 export async function createStaffAccess(formData: FormData) {
   const id = text(formData, "id");
@@ -58,6 +70,9 @@ export async function createStaffAccess(formData: FormData) {
   }
 
   const token = generateStaffToken();
+  const tokenId = globalThis.crypto.randomUUID();
+  const key = process.env.STAFF_TOKEN_KEY;
+  const ciphertext = isValidStaffTokenKey(key) ? await encryptStaffToken(token, key, tokenId) : null;
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("create_staff_token", {
     p_tournament_id: tournament.id,
@@ -66,6 +81,8 @@ export async function createStaffAccess(formData: FormData) {
     p_role: role.data,
     p_workshop_ids: workshopIds,
     p_expires_at: expiresAt,
+    p_token_id: tokenId,
+    p_token_ciphertext: ciphertext,
   });
   if (error || typeof data !== "string") fail(tournament.id, error ? errorCode(error) : "inconnue");
 
@@ -98,4 +115,36 @@ export async function revokeStaffAccess(formData: FormData) {
 export async function clearRevealedToken(tournamentId: string) {
   await requireTournamentManager(tournamentId);
   (await cookies()).delete({ name: REVEAL_COOKIE, path: staffPath(tournamentId) });
+}
+
+export type RevealedLink = { link: string; svg: string } | { error: string };
+
+/**
+ * Réaffiche le lien d'un accès actif (chargé du tournoi uniquement) : le chiffré est relu par la
+ * RPC staff_token_ciphertext (qui vérifie les droits et journalise), déchiffré ici, jamais stocké ni
+ * journalisé. Réponse d'action serveur : Cache-Control no-store (posé par Next.js).
+ */
+export async function revealStaffLink(tournamentId: string, tokenId: string): Promise<RevealedLink> {
+  await requireTournamentManager(tournamentId);
+  const id = uuid.safeParse(tokenId);
+  if (!id.success) return { error: tournamentErrorMessage("FORBIDDEN") };
+  const base = appBaseUrl(process.env);
+  if (!base) return { error: tournamentErrorMessage("APP_URL_MISSING") };
+  const key = process.env.STAFF_TOKEN_KEY;
+  if (!isValidStaffTokenKey(key)) return { error: STAFF_LINK_KEY_MISSING };
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("staff_token_ciphertext", { p_token_id: id.data });
+  if (error) return { error: tournamentErrorMessage(errorCode(error)) };
+  if (typeof data !== "string") {
+    return { error: "Réaffichage indisponible pour cet accès (créé avant la fonction ou clé absente)." };
+  }
+  let token: string;
+  try {
+    token = await decryptStaffToken(data, key, id.data);
+  } catch {
+    return { error: "Réaffichage impossible : la clé de chiffrement a changé depuis la création de l'accès." };
+  }
+  const link = staffAccessUrl(base, token);
+  return { link, svg: await qrSvg(link) };
 }

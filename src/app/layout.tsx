@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { ProgramTheme } from "@/components/theme/ProgramTheme";
+import { SiteFooter } from "@/components/theme/SiteFooter";
+import { SiteHeader } from "@/components/theme/SiteHeader";
+import { isSignedIn } from "@/lib/auth/session";
 import { loadSiteTheme, programLogoUrl } from "@/lib/theme/program-theme";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-600.css";
@@ -20,8 +23,8 @@ import "@fontsource/bebas-neue/latin-400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Plateforme de tournois UFOLEP",
-  description: "Gestion de tournois UFOLEP",
+  title: "UFO Street League · Tournois UFOLEP",
+  description: "Tournois de foot de rue et défis cultures urbaines UFO Street League (UFOLEP).",
 };
 
 // Le thème vient de la base : la page ne doit pas être figée à la construction.
@@ -32,18 +35,14 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const theme = await loadSiteTheme();
+  const [theme, signedIn] = await Promise.all([loadSiteTheme(), isSignedIn()]);
   const logoUrl = programLogoUrl(theme.logoPath);
   return (
-    <html lang="fr" className="h-full antialiased">
+    <html lang="fr" className="antialiased">
       <ProgramTheme theme={theme}>
-        {logoUrl && (
-          <header className="border-b border-muted bg-surface px-4 py-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logoUrl} alt="Logo du dispositif" className="h-10 w-auto" />
-          </header>
-        )}
-        {children}
+        <SiteHeader logoUrl={logoUrl} signedIn={signedIn} />
+        <div className="flex flex-1 flex-col">{children}</div>
+        <SiteFooter />
       </ProgramTheme>
     </html>
   );

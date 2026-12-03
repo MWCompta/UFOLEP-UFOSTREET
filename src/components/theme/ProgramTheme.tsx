@@ -10,7 +10,7 @@ export function ProgramTheme({ theme, children }: { theme: unknown; children: Re
   // Les propriétés personnalisées sont valides en CSS mais absentes du type CSSProperties.
   const style = themeToCssVars(resolveTheme(theme)) as CSSProperties;
   return (
-    <body style={style} className="flex min-h-full flex-col bg-background font-body text-text">
+    <body style={style} className="bg-street flex min-h-svh flex-col font-body text-text">
       {children}
     </body>
   );

@@ -48,7 +48,7 @@ export default function ConnexionPage({
   searchParams: Promise<{ erreur?: string; lien?: string }>;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 p-6">
+    <main className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-6 p-6 sm:my-12">
       <h1 className="font-heading text-3xl">Connexion</h1>
       <Suspense>
         <RedirectIfSignedIn />

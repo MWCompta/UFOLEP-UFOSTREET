@@ -57,6 +57,7 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             echo "RATE_LIMIT_SALT=ci-e2e-salt-0123456789abcdef0123456789"
+            echo "STAFF_TOKEN_KEY=$(openssl rand -base64 32)"
           } >> "$GITHUB_ENV"
       - run: pnpm supabase db reset
       - run: pnpm exec tsx scripts/e2e-setup.ts

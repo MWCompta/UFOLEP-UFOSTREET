@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROVISIONAL_UFOSTREET_THEME, THEME_FONTS, contrastRatio, resolveTheme, validateTheme } from "@/domain/theme/tokens";
-import { themeToCssVars } from "@/domain/theme/css-vars";
+import { pageBackground, themeToCssVars } from "@/domain/theme/css-vars";
 
 const withColors = (c: Partial<typeof PROVISIONAL_UFOSTREET_THEME.colors>) => ({
   ...PROVISIONAL_UFOSTREET_THEME,
@@ -72,6 +72,29 @@ describe("validateTheme", () => {
   it("refuse une entrée non objet", () => {
     expect(validateTheme(null).ok).toBe(false);
   });
+  it("accepte jusqu'à 6 photos d'accueil", () => {
+    const heroImages = Array.from({ length: 6 }, (_, i) => `ufostreet/hero-${i}.webp`);
+    const r = validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.theme.heroImages).toEqual(heroImages);
+  });
+  it("refuse plus de 6 photos d'accueil", () => {
+    const heroImages = Array.from({ length: 7 }, (_, i) => `ufostreet/hero-${i}.webp`);
+    const r = validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toContain("heroImages");
+  });
+  it("refuse une photo d'accueil avec ..", () => {
+    expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages: ["ufostreet/../x.png"] }).ok).toBe(false);
+  });
+  it("refuse une photo d'accueil en chemin absolu ou URL", () => {
+    expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages: ["/etc/x.png"] }).ok).toBe(false);
+    expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages: ["https://exemple.fr/x.png"] }).ok).toBe(false);
+  });
+  it("refuse une photo d'accueil en double", () => {
+    const r = validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, heroImages: ["ufostreet/a.png", "ufostreet/a.png"] });
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe("themeToCssVars", () => {
@@ -91,6 +114,13 @@ describe("resolveTheme", () => {
     const theme = { ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: "Oswald", body: "Roboto" } };
     expect(resolveTheme(theme)).toEqual(theme);
   });
+  it("complète un ancien thème sans photos d'accueil par une liste vide", () => {
+    const { heroImages: _omit, ...legacy } = PROVISIONAL_UFOSTREET_THEME;
+    void _omit;
+    const resolved = resolveTheme({ ...legacy, logoPath: "ufostreet/logo.png" });
+    expect(resolved.heroImages).toEqual([]);
+    expect(resolved.logoPath).toBe("ufostreet/logo.png");
+  });
   it("retombe sur le thème provisoire si l'entrée est malveillante ou invalide", () => {
     const evil = withColors({ primary: "red; } body { display:none" });
     expect(resolveTheme(evil)).toBe(PROVISIONAL_UFOSTREET_THEME);
@@ -99,13 +129,45 @@ describe("resolveTheme", () => {
 });
 
 describe("themeToCssVars (clés)", () => {
-  it("renvoie exactement les 11 variables attendues", () => {
+  it("renvoie exactement les 12 variables attendues", () => {
     expect(Object.keys(themeToCssVars(PROVISIONAL_UFOSTREET_THEME)).sort()).toEqual(
       [
         "--color-accent", "--color-background", "--color-muted", "--color-on-primary",
-        "--color-on-secondary", "--color-primary", "--color-secondary", "--color-surface",
+        "--color-on-secondary", "--color-page", "--color-primary", "--color-secondary", "--color-surface",
         "--color-text", "--font-body", "--font-heading",
       ],
     );
+  });
+});
+
+describe("pageBackground (fond gris du site)", () => {
+  const minContrast = (theme: typeof PROVISIONAL_UFOSTREET_THEME, page: string) =>
+    Math.min(
+      contrastRatio(theme.colors.text, page),
+      contrastRatio(theme.colors.muted, page),
+      contrastRatio(theme.colors.primary, page),
+    );
+  it("est un gris plus soutenu que les surfaces pour le thème UFOSTREET", () => {
+    const page = pageBackground(PROVISIONAL_UFOSTREET_THEME);
+    expect(page).toMatch(/^#[0-9A-F]{6}$/);
+    expect(contrastRatio(page, "#FFFFFF")).toBeGreaterThan(contrastRatio(PROVISIONAL_UFOSTREET_THEME.colors.surface, "#FFFFFF"));
+  });
+  it("garde un contraste d'au moins 4.5 avec le texte, le texte discret et la couleur principale", () => {
+    expect(minContrast(PROVISIONAL_UFOSTREET_THEME, pageBackground(PROVISIONAL_UFOSTREET_THEME))).toBeGreaterThanOrEqual(4.5);
+  });
+  it("reste sur la couleur des surfaces quand assombrir ferait perdre le contraste", () => {
+    // Texte discret tout juste lisible sur les surfaces : aucun assombrissement possible.
+    const tight = withColors({ surface: "#FFFFFF", background: "#FFFFFF", muted: "#757575" });
+    expect(validateTheme(tight).ok).toBe(true);
+    const page = pageBackground(tight);
+    expect(minContrast(tight, page)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("garde le contraste sur un thème sombre", () => {
+    const dark = withColors({
+      background: "#111111", surface: "#1F1F1F", text: "#FFFFFF", muted: "#C4C4C4",
+      primary: "#FFD400", onPrimary: "#111111",
+    });
+    expect(validateTheme(dark).ok).toBe(true);
+    expect(minContrast(dark, pageBackground(dark))).toBeGreaterThanOrEqual(4.5);
   });
 });

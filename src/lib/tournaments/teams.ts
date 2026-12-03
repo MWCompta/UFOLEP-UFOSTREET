@@ -114,7 +114,10 @@ export const teamEditSchema = z.object({
   name: z.string().trim().min(2).max(60),
   categoryId: z.string().uuid(),
   organization: trimmed(120),
-  priorityArea: z.enum(["unknown", "qpv", "zrr", "none"]),
+});
+
+/** Référent·e d'une équipe : absent des équipes formées à partir des joueur·ses seul·es. */
+export const teamReferentSchema = z.object({
   referentName: required(100),
   referentEmail: z.string().trim().max(254).email(),
   referentPhone: z
@@ -161,3 +164,6 @@ export function buildPlayerUpdate(stored: StoredPlayerAddress, edited: z.infer<t
     licence_number: edited.affiliation === "licence" ? orNull(edited.licenceNumber) : null,
   };
 }
+
+/** Texte affiché pour une équipe sans référent·e (équipe formée à partir des joueur·ses seul·es). */
+export const NO_REFERENT_LABEL = "Pas de référent (équipe formée à partir des joueur·ses seul·es)";

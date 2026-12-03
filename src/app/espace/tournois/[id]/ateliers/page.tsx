@@ -6,7 +6,7 @@ import { UFOSTREET_DEFAULT_RULES, scoringRuleSchema, type ScoringRule } from "@/
 import { suggestedDistribution, type FamilyCounts } from "@/domain/tournament/distribution";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { addWorkshop, createCustomActivity, deleteWorkshop, moveWorkshop, updateWorkshop } from "./actions";
+import { addWorkshop, applyDurationToAll, createCustomActivity, deleteWorkshop, moveWorkshop, updateWorkshop } from "./actions";
 
 type Family = { id: string; label: string };
 type Activity = { id: string; family_id: string; name: string; committee_id: string | null };
@@ -104,12 +104,28 @@ export default async function AteliersPage({
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Ateliers du tournoi</h2>
         {items.length === 0 && <p className="text-sm text-muted">Aucun atelier pour le moment.</p>}
+        {items.length > 0 && (
+          <form action={applyDurationToAll} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="id" value={id} />
+            <Field label="Appliquer à tous les ateliers : durée (min)">
+              <TextInput
+                name="durationMinutes"
+                type="number"
+                min={1}
+                max={240}
+                required
+                defaultValue={tournament.settings.defaultDurationMinutes}
+              />
+            </Field>
+            <Button variant="secondary">Appliquer à tous</Button>
+          </form>
+        )}
         <ol className="flex flex-col gap-2">
           {items.map((w, index) => {
             const parsed = scoringRuleSchema.safeParse(w.rule);
             const rule: ScoringRule = parsed.success ? parsed.data : UFOSTREET_DEFAULT_RULES.versus;
             return (
-              <li key={w.id} className="rounded border border-muted p-3">
+              <li key={w.id} className="rounded border border-muted p-3 odd:bg-surface">
                 <details>
                   <summary className="cursor-pointer">
                     <span className="font-semibold">{w.label}</span>{" "}
@@ -192,9 +208,7 @@ export default async function AteliersPage({
                     <form action={addWorkshop}>
                       <input type="hidden" name="id" value={id} />
                       <input type="hidden" name="activityId" value={a.id} />
-                      <Button variant="secondary" aria-label={`Ajouter ${a.name}`}>
-                        Ajouter
-                      </Button>
+                      <Button variant="secondary">Ajouter {a.name}</Button>
                     </form>
                   </li>
                 ))}

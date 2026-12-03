@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { scoringRuleSchema } from "@/domain/scoring/rules";
-import { FINALS_FORMATS } from "@/domain/tournament/finals";
+import { DEFAULT_FINALS, FINALS_FORMATS } from "@/domain/tournament/finals";
 import { EVENT_TYPES, TIE_BREAKERS } from "@/domain/tournament/settings";
 import { parisLocalToIso } from "@/lib/tournaments/paris-time";
 import { TOURNAMENT_STATUSES } from "@/domain/tournament/status";
@@ -55,6 +55,8 @@ export const workshopFormSchema = z.object({
   durationMinutes: z.coerce.number().int().min(1).max(240),
   rule: scoringRuleSchema,
 });
+
+export const applyDurationSchema = z.object({ durationMinutes: z.coerce.number().int().min(1).max(240) });
 
 const optionalYear = z.preprocess(
   (v) => (typeof v === "string" && v.trim() === "" ? null : v),
@@ -123,10 +125,11 @@ export function formatFormInput(formData: FormData) {
   return {
     finalsFormat: get("finalsFormat"),
     qualifiers: get("qualifiers"),
-    seeding: get("seeding"),
-    thirdPlace: get("thirdPlace"),
-    placementMatches: get("placementMatches"),
-    tieBreak: get("tieBreak"),
+    // Champs désactivés par le format (non envoyés par le navigateur) : valeurs par défaut.
+    seeding: get("seeding") || DEFAULT_FINALS.seeding,
+    thirdPlace: get("thirdPlace") || "non",
+    placementMatches: get("placementMatches") || "non",
+    tieBreak: get("tieBreak") || DEFAULT_FINALS.tieBreak,
     ruptures: get("ruptures"),
     storyChallenge: get("storyChallenge"),
     coachCards: get("coachCards"),

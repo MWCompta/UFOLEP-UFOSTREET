@@ -12,6 +12,7 @@ import {
   toCategoryRule,
   type TeamStatus,
 } from "@/lib/tournaments/teams";
+import { countPriorityAreas } from "@/lib/tournaments/priority-areas";
 import { promoteWaitlist } from "./actions";
 
 type CategoryRow = {
@@ -28,7 +29,7 @@ type TeamRow = {
   organization: string;
   status: TeamStatus;
   category_id: string;
-  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null }[];
+  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null; in_qpv: boolean | null; in_frr: boolean | null }[];
 };
 
 export default async function TeamsPage({
@@ -36,14 +37,18 @@ export default async function TeamsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erreur?: string; ok?: string; categorie?: string; statut?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; creees?: string; ignorees?: string | string[]; autres?: string; categorie?: string; statut?: string }>;
 }) {
   const { id } = await params;
-  const { erreur, ok, categorie, statut } = await searchParams;
+  const { erreur, ok, importees, creees, ignorees, autres, categorie, statut } = await searchParams;
+  const skipped = (Array.isArray(ignorees) ? ignorees : ignorees ? [ignorees] : []).slice(0, 20);
+  const moreSkipped = /^[1-9][0-9]{0,3}$/.test(autres ?? "") ? Number(autres) : 0;
+  const imported = /^\d{1,3}$/.test(importees ?? "") ? Number(importees) : null;
+  const created = /^\d{1,3}$/.test(creees ?? "") ? Number(creees) : null;
   const { tournament: t } = await requireTournamentManager(id);
 
   const supabase = await createServerSupabase();
-  const [cats, teamsRes] = await Promise.all([
+  const [cats, teamsRes, soloRes] = await Promise.all([
     supabase
       .from("tournament_categories")
       .select("id, label, birth_year_min, birth_year_max, gender_rule")
@@ -51,11 +56,17 @@ export default async function TeamsPage({
       .order("sort_order"),
     supabase
       .from("teams")
-      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver)")
+      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver, in_qpv, in_frr)")
       .eq("tournament_id", id)
       .order("number", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
+    supabase
+      .from("free_agents")
+      .select("id", { count: "exact", head: true })
+      .eq("tournament_id", id)
+      .eq("status", "available"),
   ]);
+  const soloAvailable = soloRes.count ?? 0;
   const categories = (cats.data ?? []) as CategoryRow[];
   const allTeams = (teamsRes.data ?? []) as unknown as TeamRow[];
   const byCategory = new Map(categories.map((c) => [c.id, c]));
@@ -67,10 +78,26 @@ export default async function TeamsPage({
   );
   const waitlisted = allTeams.filter((tm) => tm.status === "waitlisted").length;
   const today = new Date();
+  const priority = countPriorityAreas(
+    allTeams.filter((tm) => tm.status !== "rejected").flatMap((tm) => tm.players),
+  );
 
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
+      {imported !== null && (
+        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+          Import terminé : {imported} équipe{imported > 1 ? "s" : ""} créée{imported > 1 ? "s" : ""}.
+          {skipped.length > 0 && ` Déjà importées, ignorées : ${skipped.join(", ")}${moreSkipped > 0 ? ` … et ${moreSkipped} autre${moreSkipped > 1 ? "s" : ""}` : ""}.`}
+        </p>
+      )}
+
+      {created !== null && (
+        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+          Composition validée : {created} équipe{created > 1 ? "s" : ""} créée{created > 1 ? "s" : ""} à partir des joueur·ses
+          seul·es.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-xl">Équipes ({allTeams.length})</h2>
@@ -87,8 +114,25 @@ export default async function TeamsPage({
           >
             Ajouter une équipe
           </Link>
+          <Link
+            href={`/espace/tournois/${t.id}/equipes/import`}
+            className="rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
+          >
+            Importer / modèle Excel
+          </Link>
+          <Link
+            href={`/espace/tournois/${t.id}/equipes/libres`}
+            className="rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
+          >
+            Joueur·ses seul·es ({soloAvailable})
+          </Link>
         </div>
       </div>
+
+      <p className="rounded border border-muted bg-surface p-3 text-sm">
+        Quartiers prioritaires : {priority.qpv} joueur·ses en QPV · {priority.frr} en commune FRR (ex-ZRR) ·{" "}
+        {priority.unknown} non déterminé·es
+      </p>
 
       <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Filtrer les équipes">
         <label className="flex flex-col gap-1 text-sm">

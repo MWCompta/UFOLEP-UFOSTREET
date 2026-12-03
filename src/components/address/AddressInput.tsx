@@ -10,7 +10,13 @@ export type AddressValue = {
   postalCode: string;
   city: string;
   banId: string;
+  /** Renseignés uniquement par le choix d'une suggestion ; effacés par toute saisie manuelle. */
+  longitude: number | null;
+  latitude: number | null;
+  inseeCode: string;
 };
+
+export const NO_GEOLOCATION = { banId: "", longitude: null, latitude: null, inseeCode: "" } as const;
 
 const DEBOUNCE_MS = 300;
 
@@ -80,6 +86,9 @@ export function AddressInput({
       postalCode: s.postalCode,
       city: s.city,
       banId: s.banId,
+      longitude: s.longitude,
+      latitude: s.latitude,
+      inseeCode: s.inseeCode,
     });
   }
 
@@ -102,7 +111,7 @@ export function AddressInput({
   }
 
   // Une modification manuelle invalide le lien avec l'adresse proposée.
-  const edit = (patch: Partial<AddressValue>) => onChange({ ...value, ...patch, banId: "" });
+  const edit = (patch: Partial<AddressValue>) => onChange({ ...value, ...patch, ...NO_GEOLOCATION });
 
   return (
     <fieldset className="flex flex-col gap-2">
