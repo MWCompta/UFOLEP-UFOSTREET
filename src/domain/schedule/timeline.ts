@@ -49,7 +49,7 @@ function parisOffsetMinutes(utcMs: number): number {
 }
 
 /** Heure murale Europe/Paris (date + minutes depuis minuit, débordement permis) -> ISO avec décalage. */
-function toParisIso(date: string, minutes: number): string {
+export function toParisIso(date: string, minutes: number): string {
   const [y, mo, d] = date.split("-").map(Number);
   const wall = new Date(Date.UTC(y, mo - 1, d, 0, minutes));
   const wallMs = wall.getTime();

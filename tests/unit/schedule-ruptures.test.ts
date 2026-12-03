@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRuptureMatches,
   defaultRuptureFormat,
+  passagesOverrun,
 } from "@/domain/schedule/ruptures";
 import type { ScheduleBreak, TeamRef } from "@/domain/schedule/types";
 
@@ -180,7 +181,42 @@ describe("buildRuptureMatches", () => {
     ]);
   });
 
+  it("passages : plusieurs catégories, le pas par défaut tient dans le bloc", () => {
+    const t = [...teams("A", 4), ...teams("B", 3)];
+    const input = base("passages", t, ["A", "B"]);
+    const out = buildRuptureMatches(input);
+    const start = Date.parse(BLOCK_START);
+    const step = Math.floor(30 / 7);
+    const last = Math.max(
+      ...out.flatMap((m) => m.teams.map((x) => Date.parse(x.plannedAt!))),
+    );
+    expect(last + step * 60000).toBeLessThanOrEqual(start + 30 * 60000);
+    expect(passagesOverrun(input)).toBe(0);
+  });
+
+  it("passages : horaires au format Europe/Paris", () => {
+    const out = buildRuptureMatches({
+      ...base("passages", teams("A", 2), ["A"]),
+      blockStart: "2026-06-20T15:00:00+02:00",
+    });
+    expect(out[0].teams.map((x) => x.plannedAt)).toEqual([
+      "2026-06-20T15:00:00+02:00",
+      "2026-06-20T15:15:00+02:00",
+    ]);
+  });
+
+  it("passages : le plancher d'une minute déborde du bloc et passagesOverrun le signale", () => {
+    // 5 équipes pour 3 minutes : pas forcé à 1 minute, 2 minutes de dépassement.
+    const input = {
+      ...base("passages", teams("A", 5), ["A"]),
+      brk: brk("passages", 3),
+    };
+    expect(passagesOverrun(input)).toBe(2);
+    expect(passagesOverrun({ ...input, brk: brk("passages", 30) })).toBe(0);
+  });
+
   it("passages : durée par défaut d'au moins 1 minute", () => {
+    // Plancher à 1 minute : 5 équipes dans un bloc de 3 minutes.
     const out = buildRuptureMatches({
       ...base("passages", teams("A", 5), ["A"]),
       brk: brk("passages", 3),
@@ -189,6 +225,66 @@ describe("buildRuptureMatches", () => {
     expect(
       out[0].teams.map((x) => (Date.parse(x.plannedAt!) - start) / 60000),
     ).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("duels : nombre impair avec paires interdites, le trio les évite", () => {
+    const t = teams("A", 5);
+    const prior: [string, string][] = [
+      ["A1", "A2"],
+      ["A3", "A4"],
+      ["A1", "A3"],
+      ["A4", "A5"],
+    ];
+    for (let seed = 1; seed <= 20; seed++) {
+      const out = buildRuptureMatches({
+        ...base("duels", t, ["A"]),
+        priorOpponents: prior,
+        seed,
+      });
+      expect(out.map((m) => m.teams.length).sort()).toEqual([2, 3]);
+      for (const m of out) {
+        const g = ids(m);
+        for (const [p, q] of prior)
+          expect(g.includes(p) && g.includes(q)).toBe(false);
+      }
+    }
+  });
+
+  it("duels : budget de recherche épuisé, la partition reste complète", () => {
+    const t = teams("A", 31);
+    const prior: [string, string][] = [];
+    // Toutes les paires interdites : impossible, la recherche épuise son budget.
+    for (let i = 0; i < t.length; i++)
+      for (let j = i + 1; j < t.length; j++) prior.push([t[i].id, t[j].id]);
+    const out = buildRuptureMatches({
+      ...base("duels", t, ["A"]),
+      priorOpponents: prior,
+    });
+    expect(out.flatMap(ids).sort()).toEqual(t.map((x) => x.id).sort());
+    expect(out.map((m) => m.teams.length).sort()).toEqual(
+      [...Array(14).fill(2), 3].sort(),
+    );
+  });
+
+  it("dédoublonne les catégories demandées", () => {
+    const out = buildRuptureMatches(
+      base("together", teams("A", 3), ["A", "A"]),
+    );
+    expect(out).toHaveLength(1);
+  });
+
+  it("refuse une entrée invalide", () => {
+    const bad = (over: object) => () =>
+      buildRuptureMatches({
+        ...base("passages", teams("A", 2), ["A"]),
+        ...over,
+      });
+    expect(bad({ blockStart: "pas une date" })).toThrow(
+      "RUPTURE_INPUT_INVALID",
+    );
+    expect(bad({ passageMinutes: 0 })).toThrow("RUPTURE_INPUT_INVALID");
+    expect(bad({ passageMinutes: 2.5 })).toThrow("RUPTURE_INPUT_INVALID");
+    expect(bad({ passageMinutes: -3 })).toThrow("RUPTURE_INPUT_INVALID");
   });
 
   it("ne produit rien sans format ni atelier", () => {

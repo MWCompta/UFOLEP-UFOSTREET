@@ -1,4 +1,5 @@
 import { createRng, shuffle } from "./random";
+import { toParisIso } from "./timeline";
 import type {
   PlannedMatch,
   PlannedTeam,
@@ -54,6 +55,17 @@ function groupAvoiding(
     }
     if (budget-- <= 0) return null;
     const [first, ...others] = rest;
+    // Effectif impair : le trio reste à former, l'équipe de tête peut en faire partie.
+    if (rest.length % 2 === 1) {
+      for (let i = 0; i < others.length; i++) {
+        if (!ok(first, others[i])) continue;
+        for (let j = i + 1; j < others.length; j++) {
+          if (!ok(first, others[j]) || !ok(others[i], others[j])) continue;
+          const sub = solve(others.filter((_, k) => k !== i && k !== j));
+          if (sub) return [[first, others[i], others[j]], ...sub];
+        }
+      }
+    }
     for (let i = 0; i < others.length; i++) {
       if (!ok(first, others[i])) continue;
       const tail = others.filter((_, j) => j !== i);
@@ -90,15 +102,74 @@ function toTeams(
   }));
 }
 
+const parisParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Paris",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Instant -> date et minutes depuis minuit, en heure murale Europe/Paris. */
+function parisWall(ms: number): { date: string; minutes: number } {
+  const p = Object.fromEntries(
+    parisParts.formatToParts(new Date(ms)).map((x) => [x.type, x.value]),
+  );
+  return {
+    date: `${p.year}-${p.month}-${p.day}`,
+    minutes: Number(p.hour) * 60 + Number(p.minute),
+  };
+}
+
+function validate(input: RuptureInput): number {
+  const startMs = Date.parse(input.blockStart);
+  if (
+    Number.isNaN(startMs) ||
+    (input.passageMinutes !== undefined &&
+      !(Number.isInteger(input.passageMinutes) && input.passageMinutes > 0))
+  ) {
+    throw new Error("RUPTURE_INPUT_INVALID");
+  }
+  return startMs;
+}
+
+/** Pas d'un passage : celui demandé, sinon durée du bloc / équipes de toutes les catégories (au moins 1). */
+function passageStep(input: RuptureInput, teamCount: number): number {
+  return (
+    input.passageMinutes ??
+    Math.max(1, Math.floor(input.brk.minutes / Math.max(1, teamCount)))
+  );
+}
+
+function countTeams(input: RuptureInput, categoryIds: string[]): number {
+  return input.teams.filter((t) => categoryIds.includes(t.categoryId)).length;
+}
+
+/**
+ * Minutes de dépassement du bloc par les passages (0 si tout tient).
+ * Non nul seulement quand le plancher d'une minute par passage, ou un
+ * `passageMinutes` explicite, dépasse la durée du bloc.
+ */
+export function passagesOverrun(input: RuptureInput): number {
+  validate(input);
+  const total = countTeams(input, [...new Set(input.categoryIds)]);
+  return Math.max(0, total * passageStep(input, total) - input.brk.minutes);
+}
+
 export function buildRuptureMatches(input: RuptureInput): PlannedMatch[] {
-  const { brk, breakIndex, blockStart, categoryIds, priorOpponents } = input;
+  const { brk, breakIndex, priorOpponents } = input;
+  const startMs = validate(input);
   const format = brk.ruptureFormat;
   if (!format || format === "free" || !brk.workshopId) return [];
 
   const workshopId = brk.workshopId;
+  const categoryIds = [...new Set(input.categoryIds)];
+  const step = passageStep(input, countTeams(input, categoryIds));
+  const wall = parisWall(startMs);
   const rng = createRng(input.seed);
   const forbidden = new Set(priorOpponents.map(([a, b]) => pairKey(a, b)));
-  const startMs = Date.parse(blockStart);
   const matches: PlannedMatch[] = [];
   let offsetMinutes = 0;
 
@@ -122,16 +193,12 @@ export function buildRuptureMatches(input: RuptureInput): PlannedMatch[] {
       const groups = groupAvoiding(order, forbidden) ?? groupInOrder(order);
       for (const g of groups) matches.push(make(toTeams(g)));
     } else {
-      const step = Math.max(
-        1,
-        input.passageMinutes ?? Math.floor(brk.minutes / ids.length),
-      );
       const order = shuffle(rng, [...ids]);
       const base = offsetMinutes;
       matches.push(
         make(
           toTeams(order, (i) =>
-            new Date(startMs + (base + i * step) * 60000).toISOString(),
+            toParisIso(wall.date, wall.minutes + base + i * step),
           ),
         ),
       );
