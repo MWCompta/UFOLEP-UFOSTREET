@@ -37,16 +37,17 @@ export default async function TeamsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; ignorees?: string | string[]; categorie?: string; statut?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; creees?: string; ignorees?: string | string[]; categorie?: string; statut?: string }>;
 }) {
   const { id } = await params;
-  const { erreur, ok, importees, ignorees, categorie, statut } = await searchParams;
+  const { erreur, ok, importees, creees, ignorees, categorie, statut } = await searchParams;
   const skipped = (Array.isArray(ignorees) ? ignorees : ignorees ? [ignorees] : []).slice(0, 20);
   const imported = /^\d{1,3}$/.test(importees ?? "") ? Number(importees) : null;
+  const created = /^\d{1,3}$/.test(creees ?? "") ? Number(creees) : null;
   const { tournament: t } = await requireTournamentManager(id);
 
   const supabase = await createServerSupabase();
-  const [cats, teamsRes] = await Promise.all([
+  const [cats, teamsRes, soloRes] = await Promise.all([
     supabase
       .from("tournament_categories")
       .select("id, label, birth_year_min, birth_year_max, gender_rule")
@@ -58,7 +59,13 @@ export default async function TeamsPage({
       .eq("tournament_id", id)
       .order("number", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
+    supabase
+      .from("free_agents")
+      .select("id", { count: "exact", head: true })
+      .eq("tournament_id", id)
+      .eq("status", "available"),
   ]);
+  const soloAvailable = soloRes.count ?? 0;
   const categories = (cats.data ?? []) as CategoryRow[];
   const allTeams = (teamsRes.data ?? []) as unknown as TeamRow[];
   const byCategory = new Map(categories.map((c) => [c.id, c]));
@@ -84,6 +91,13 @@ export default async function TeamsPage({
         </p>
       )}
 
+      {created !== null && (
+        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+          Composition validée : {created} équipe{created > 1 ? "s" : ""} créée{created > 1 ? "s" : ""} à partir des joueur·ses
+          seul·es.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-xl">Équipes ({allTeams.length})</h2>
         <div className="flex flex-wrap gap-2">
@@ -104,6 +118,12 @@ export default async function TeamsPage({
             className="rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
           >
             Importer / modèle Excel
+          </Link>
+          <Link
+            href={`/espace/tournois/${t.id}/equipes/libres`}
+            className="rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
+          >
+            Joueur·ses seul·es ({soloAvailable})
           </Link>
         </div>
       </div>

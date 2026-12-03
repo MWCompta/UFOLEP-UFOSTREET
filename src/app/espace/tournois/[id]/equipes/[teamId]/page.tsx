@@ -100,7 +100,7 @@ export default async function TeamPage({
         </h2>
         <p className="text-sm text-muted">
           {category?.label ?? "Catégorie inconnue"} · {TEAM_STATUS_LABELS[status]} · inscrite{" "}
-          {team.registered_via === "onsite" ? "sur place" : team.registered_via === "import" ? "par import" : "en ligne"}
+          {team.registered_via === "onsite" ? "sur place" : team.registered_via === "import" ? "par import" : team.registered_via === "free_agents" ? "depuis les joueur·ses seul·es" : "en ligne"}
         </p>
         <p className="text-sm">
           Attestation d&apos;autorisation parentale (responsables légaux des mineur·es) :{" "}

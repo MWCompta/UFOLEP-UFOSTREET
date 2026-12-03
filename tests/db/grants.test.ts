@@ -136,6 +136,14 @@ describe("droits de table explicites", () => {
     expect(rows).toEqual([{ anon_x: false, auth_x: true, svc_x: false, reg_x: false }]);
   });
 
+  it("create_teams_from_free_agents : authenticated seulement", async () => {
+    const rows = await db.query<{ anon_x: boolean; auth_x: boolean; svc_x: boolean }>(`
+      select has_function_privilege('anon', 'public.create_teams_from_free_agents(uuid, jsonb)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.create_teams_from_free_agents(uuid, jsonb)', 'execute') auth_x,
+        has_function_privilege('service_role', 'public.create_teams_from_free_agents(uuid, jsonb)', 'execute') svc_x`);
+    expect(rows).toEqual([{ anon_x: false, auth_x: true, svc_x: false }]);
+  });
+
   it("free_agents : aucun droit anon, aucun insert direct ; submit_free_agent réservée au rôle de service", async () => {
     const rows = await db.query<{ anon_any: boolean; auth_sel: boolean; auth_ins: boolean; svc_ins: boolean; rls: boolean }>(`
       select has_table_privilege('anon', c.oid, 'select, insert, update, delete') anon_any,

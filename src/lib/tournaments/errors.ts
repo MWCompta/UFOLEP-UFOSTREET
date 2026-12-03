@@ -38,6 +38,10 @@ const MESSAGES: Record<string, string> = {
   INVALID_REGISTRATION_MODE: "Mode d'inscription invalide.",
   RATE_LIMITED: "Trop de tentatives, réessayez dans quelques minutes.",
   ANONYMOUS_SESSION_REQUIRED: "Session expirée : rechargez la page et réessayez.",
+  // Joueur·ses seul·es
+  FREE_AGENT_UNAVAILABLE:
+    "Un·e joueur·se n'est plus disponible (déjà placé·e dans une équipe ou retiré·e). Rechargez la page.",
+  INVALID_GROUP: "La composition est invalide : vérifiez les groupes (catégorie, joueur·ses).",
   // Accès staff
   INVALID_TOKEN: "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur.",
   APP_URL_MISSING: "L'adresse de l'application (APP_URL) n'est pas configurée : impossible de créer un lien d'accès.",
