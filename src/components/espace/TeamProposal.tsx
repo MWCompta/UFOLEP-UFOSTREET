@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { createTeamsFromFreeAgents } from "@/app/espace/tournois/[id]/equipes/libres/actions";
 import { Button } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/Field";
-import { pickReferent, proposeTeams } from "@/domain/tournament/team-proposal";
+import { proposeTeams } from "@/domain/tournament/team-proposal";
 
-type Agent = { id: string; categoryId: string; label: string; isMinor: boolean; contactName: string };
+type Agent = { id: string; categoryId: string; label: string };
 type Group = { key: number; categoryId: string; name: string; members: string[]; added?: boolean };
 
 /** Premiers « Équipe libre N » libres (noms déjà pris ou déjà dans l'aperçu exclus). */
@@ -49,7 +49,6 @@ export function TeamProposal({
   const taken = new Set(existingNames.map((n) => n.toLowerCase()));
 
   const categoryRank = new Map(categories.map((c, i) => [c.id, i]));
-  const agentRank = new Map(agents.map((a, i) => [a.id, i]));
 
   function propose() {
     if (groups && edited && !window.confirm("Recalculer la proposition efface vos modifications. Continuer ?")) return;
@@ -100,17 +99,6 @@ export function TeamProposal({
       return [...all.slice(0, at), group, ...all.slice(at)];
     });
     setNextKey((k) => k + 1);
-  }
-
-  /** Référent·e de l'équipe créée (même règle que la base) : adulte d'abord, sinon premier inscrit. */
-  function referentLine(members: string[]): string | null {
-    const ordered = members
-      .map((id) => byId.get(id))
-      .filter((a): a is Agent => a !== undefined)
-      .sort((a, b) => (agentRank.get(a.id) ?? 0) - (agentRank.get(b.id) ?? 0));
-    const ref = pickReferent(ordered);
-    if (!ref) return null;
-    return ref.isMinor ? `${ref.contactName}, responsable légal de ${ref.label}` : ref.contactName;
   }
 
   const lowerNames = (groups ?? []).map((g) => g.name.trim().toLowerCase());
@@ -172,11 +160,6 @@ export function TeamProposal({
                       {category?.label ?? "Catégorie"} · {g.members.length} joueur·se{g.members.length > 1 ? "s" : ""}
                     </p>
                   </div>
-                  {g.members.length > 0 && (
-                    <p className="text-sm">
-                      Référent·e de l&apos;équipe : <span className="font-semibold">{referentLine(g.members)}</span>
-                    </p>
-                  )}
                   {tooSmall && g.members.length > 0 && (
                     <p className="w-fit rounded border border-text px-2 py-0.5 text-sm font-semibold">
                       <span aria-hidden="true">⚠ </span>

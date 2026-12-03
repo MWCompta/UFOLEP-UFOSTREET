@@ -66,7 +66,17 @@ async function importAs(user: string, t: Seeded, teams: unknown[]): Promise<Impo
 const names = async (t: Seeded) =>
   (await db.query<{ name: string }>("select name from teams where tournament_id = $1 order by name", [t.id])).map((r) => r.name);
 
+// Quartier de test (carré) loin de ceux des autres fichiers de tests.
+const QPV_LON = 80.1;
+const QPV_LAT = -19.9;
+
 beforeAll(async () => {
+  await db.query(
+    `insert into qpv_areas (code, name, commune_insee, min_lon, min_lat, max_lon, max_lat, rings)
+     values ('QPIMPORT1', 'Quartier import', '54395', 80, -20, 80.2, -19.8, $1)
+     on conflict (code) do nothing`,
+    [JSON.stringify([[[[80, -20], [80.2, -20], [80.2, -19.8], [80, -19.8], [80, -20]]]])],
+  );
   manager54 = await createUser();
   manager57 = await createUser();
   await db.query(
@@ -215,5 +225,46 @@ describe("import_teams", () => {
     const bad = item(t, "Sans");
     (bad.team as Record<string, unknown>).consent_attestation = false;
     await expectRaise(importAs(manager54, t, [bad]), "CONSENT_ATTESTATION_REQUIRED|Sans");
+  });
+
+  it("coordonnées fournies → QPV calculé comme à l'inscription en ligne ; sans coordonnées → inconnu", async () => {
+    const t = await seedTournament();
+    await importAs(manager54, t, [
+      item(t, "Localisés", [
+        { first_name: "Dedans", longitude: QPV_LON, latitude: QPV_LAT, insee_code: "54395" },
+        { first_name: "Dehors", longitude: 2.35, latitude: 48.85, insee_code: "54395" },
+        { first_name: "Inconnu" },
+      ]),
+    ]);
+    const rows = await db.query<{ first_name: string; in_qpv: boolean | null; qpv_code: string | null }>(
+      `select p.first_name, p.in_qpv, p.qpv_code from players p join teams tm on tm.id = p.team_id
+       where tm.tournament_id = $1 order by p.first_name`,
+      [t.id],
+    );
+    expect(rows).toEqual([
+      { first_name: "Dedans", in_qpv: true, qpv_code: "QPIMPORT1" },
+      { first_name: "Dehors", in_qpv: false, qpv_code: null },
+      { first_name: "Inconnu", in_qpv: null, qpv_code: null },
+    ]);
+  });
+
+  it("référent·e obligatoire pour une équipe importée, en ligne ou sur place (contrainte et RPC)", async () => {
+    const t = await seedTournament();
+    const noReferent = item(t, "Sans référent");
+    delete (noReferent.team as Record<string, unknown>).referent_name;
+    delete (noReferent.team as Record<string, unknown>).referent_email;
+    await expectRaise(importAs(manager54, t, [noReferent]), "INVALID_TEAM|Sans référent");
+    for (const via of ["online", "onsite", "import"]) {
+      await expect(
+        db.query(
+          "insert into teams (tournament_id, category_id, name, registered_via) values ($1, $2, $3, $4)",
+          [t.id, t.categoryId, `Sans ${via}`, via],
+        ),
+      ).rejects.toThrow(/teams_referent_required_check/);
+    }
+    await db.query(
+      "insert into teams (tournament_id, category_id, name, registered_via) values ($1, $2, 'Libre', 'free_agents')",
+      [t.id, t.categoryId],
+    );
   });
 });

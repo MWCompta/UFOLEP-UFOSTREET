@@ -88,6 +88,11 @@ export type ImportPlayer = {
   imageConsent: boolean;
   affiliation: "none" | "ufopass" | "licence";
   licenceNumber: string;
+  /** Renseignés par la localisation de l'adresse (navigateur) ; absents si l'adresse n'a pas été trouvée. */
+  longitude?: number;
+  latitude?: number;
+  inseeCode?: string;
+  banId?: string;
 };
 
 export type ImportTeam = {
@@ -126,6 +131,10 @@ export const importTeamsSchema = z
           imageConsent: z.boolean(),
           affiliation: z.enum(["none", "ufopass", "licence"]),
           licenceNumber: z.string(),
+          longitude: z.number().optional(),
+          latitude: z.number().optional(),
+          inseeCode: z.string().optional(),
+          banId: z.string().max(100).optional(),
         }),
       ),
     }),

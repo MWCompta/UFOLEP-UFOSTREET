@@ -15,6 +15,7 @@ import {
   playerEditSchema,
   TEAM_STATUSES,
   teamEditSchema,
+  teamReferentSchema,
 } from "@/lib/tournaments/teams";
 
 const uuid = z.string().uuid();
@@ -126,23 +127,42 @@ export async function saveTeam(formData: FormData) {
     name: text(formData, "name"),
     categoryId: text(formData, "categoryId"),
     organization: text(formData, "organization"),
-    referentName: text(formData, "referentName"),
-    referentEmail: text(formData, "referentEmail"),
-    referentPhone: text(formData, "referentPhone"),
   });
   if (!form.success) done(tournament.id, back, "INVALID_FORM");
 
-  const t = form.data;
   const supabase = await createServerSupabase();
+  const { data: current } = await supabase
+    .from("teams")
+    .select("registered_via")
+    .eq("id", teamId.data)
+    .eq("tournament_id", tournament.id)
+    .maybeSingle();
+  if (!current) done(tournament.id, back, "FORBIDDEN");
+
+  // Une équipe formée à partir des joueur·ses seul·es n'a pas de référent·e : on n'y touche pas.
+  let referent: { referent_name: string; referent_email: string; referent_phone: string | null } | undefined;
+  if (current.registered_via !== "free_agents") {
+    const r = teamReferentSchema.safeParse({
+      referentName: text(formData, "referentName"),
+      referentEmail: text(formData, "referentEmail"),
+      referentPhone: text(formData, "referentPhone"),
+    });
+    if (!r.success) done(tournament.id, back, "INVALID_FORM");
+    referent = {
+      referent_name: r.data.referentName,
+      referent_email: r.data.referentEmail.toLowerCase(),
+      referent_phone: r.data.referentPhone === "" ? null : r.data.referentPhone,
+    };
+  }
+
+  const t = form.data;
   const { data, error } = await supabase
     .from("teams")
     .update({
       name: t.name,
       category_id: t.categoryId,
       organization: t.organization,
-      referent_name: t.referentName,
-      referent_email: t.referentEmail.toLowerCase(),
-      referent_phone: t.referentPhone === "" ? null : t.referentPhone,
+      ...referent,
     })
     .eq("id", teamId.data)
     .eq("tournament_id", tournament.id)

@@ -51,7 +51,7 @@ export async function importTeams(tournamentId: string, input: unknown, attested
         referentPhone: t.referentPhone,
         consentAttestation: true,
       },
-      players: t.players.map((p) => ({ ...p, banId: "" })),
+      players: t.players.map((p) => ({ ...p, banId: p.banId ?? "" })),
     });
     if (!parsed.success) {
       errors.push(teamError(t.name, describeFormIssues(parsed.error)));

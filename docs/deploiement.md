@@ -170,10 +170,10 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 
 Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
 
-Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es) et `…840` (proposition d'équipes). **Ordre impératif** :
+Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es), `…840` (proposition d'équipes) et `…850` (équipes sans référent·e). **Ordre impératif** :
 
 1. Avant tout, vérifier qu'aucune équipe n'a de valeur QPV/ZRR saisie à la main : `select priority_area, count(*) from public.teams group by 1;` (la migration 800 supprime cette colonne). Exporter les lignes concernées si besoin.
-2. Appliquer les migrations 800 à 840 dans l'ordre.
+2. Appliquer les migrations 800 à 850 dans l'ordre.
 3. Charger les périmètres QPV et la liste FRR **avant** de mettre en ligne la nouvelle version (sinon les inscriptions faites entre-temps seraient classées « hors QPV/ZRR » au lieu d'« inconnu ») :
    `pnpm load:priority-areas <qpv.geojson> <frr.csv>` — le script lit `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans `.env.local` (vérifier qu'il vise bien la production : il affiche la base visée avant d'écrire), ou `--pg <url>` pour une connexion PostgreSQL directe. Options de noms de colonnes : voir l'en-tête de `scripts/load-priority-areas.ts`.
 4. Ajouter le secret **`STAFF_TOKEN_KEY`** (clé de chiffrement des liens staff). Générez-la avec `openssl rand -base64 32`, puis dans Cloudflare : **Workers & Pages → votre Worker → Settings → Variables and Secrets → Add** (type **Secret**). Voir « Clé des liens staff » plus haut.
@@ -185,7 +185,7 @@ Rotation de `STAFF_TOKEN_KEY` : changer la clé rend impossible le réaffichage 
 
 Données chargées en production le 3 décembre 2026 : 1 584 périmètres QPV 2024 (ANCT, data.gouv.fr « Quartiers prioritaires de la politique de la ville (QPV) », fichier `QP2024_France_Hexagonale_Outre_Mer_WGS84.geojson`) et 19 933 communes FRR (zonage DGCL de juillet 2025, colonne `zonage_frr_juillet_2025` ≠ « non classée » du jeu data.gouv.fr « Exonération de CFE par commune en 2026 » ; les communes classées « partiellement » sont comptées FRR). À recharger en cas de révision du zonage.
 
-Limite connue : les joueur·ses importé·es par Excel n'ont pas de coordonnées, leur QPV/ZRR reste « inconnu ».
+Import Excel : le navigateur localise l'adresse de chaque joueur·se via la Géoplateforme (résultat accepté si score ≥ 0,6 et code postal/ville concordants) ; le serveur calcule QPV/ZRR depuis ces coordonnées. Adresse non trouvée ou service injoignable : QPV/ZRR « inconnu », l'import reste possible. Les équipes formées à partir des joueur·ses seul·es n'ont pas de référent·e.
 
 ## À ne pas faire
 

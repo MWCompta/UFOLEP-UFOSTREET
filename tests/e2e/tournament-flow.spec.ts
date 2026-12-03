@@ -226,7 +226,7 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   await expect(charge.getByRole("heading", { name: /Joueur·ses seul·es \(5 disponibles\)/ })).toBeVisible();
   await charge.getByRole("button", { name: "Proposer des équipes" }).click();
   const proposal = charge.getByRole("region", { name: "Composition des équipes" });
-  await expect(proposal.getByText("Référent·e de l'équipe")).toContainText("responsable légal de");
+  await expect(proposal.getByText("Référent·e de l'équipe")).toHaveCount(0);
   await proposal.getByLabel("Nom de l'équipe").fill("Les Solitaires");
   await charge.getByRole("button", { name: "Valider la composition" }).click();
   await charge.waitForURL(/\/equipes\?creees=1/);
@@ -285,10 +285,24 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   const filledPath = join(dir, "equipes.xlsx");
   await template.xlsx.writeFile(filledPath);
 
+  // Localisation des adresses importées : réponse simulée (jamais de dépendance réseau).
+  await charge.route("**://data.geopf.fr/**", (route) =>
+    route.fulfill({
+      json: {
+        features: [
+          {
+            geometry: { type: "Point", coordinates: [6.49, 48.59] },
+            properties: { score: 0.9, id: "54329_0001", postcode: "54300", citycode: "54329", city: "Lunéville" },
+          },
+        ],
+      },
+    }),
+  );
   async function importFile() {
     await charge.goto(`${base}/equipes/import`);
     await charge.getByLabel("Fichier rempli (.xlsx)").setInputFiles(filledPath);
     await expect(charge.getByText("1 équipe trouvée (3 joueur·ses).")).toBeVisible();
+    await expect(charge.getByText("Adresses localisées : 3 sur 3.")).toBeVisible();
     await charge.getByLabel(/J'atteste détenir l'autorisation écrite/).check();
     await charge.getByRole("button", { name: "Importer" }).click();
   }

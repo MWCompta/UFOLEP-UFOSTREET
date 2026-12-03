@@ -8,7 +8,7 @@ import { Field, Select, TextInput } from "@/components/ui/Field";
 import { ELIGIBILITY_MESSAGES } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
+import { NO_REFERENT_LABEL, TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
 import { saveBonusPoints, savePlayer, saveTeam, waiveEligibility } from "../actions";
 
 type PlayerRow = {
@@ -131,15 +131,21 @@ export default async function TeamPage({
           <Field label="Structure">
             <TextInput name="organization" defaultValue={team.organization} maxLength={120} />
           </Field>
-          <Field label="Référent·e : nom et prénom">
-            <TextInput name="referentName" defaultValue={team.referent_name} required maxLength={100} />
-          </Field>
-          <Field label="Référent·e : e-mail">
-            <TextInput name="referentEmail" type="email" defaultValue={team.referent_email} required maxLength={254} />
-          </Field>
-          <Field label="Référent·e : téléphone">
-            <TextInput name="referentPhone" type="tel" defaultValue={team.referent_phone ?? ""} maxLength={30} />
-          </Field>
+          {team.registered_via === "free_agents" ? (
+            <p className="text-sm sm:col-span-2">{NO_REFERENT_LABEL}</p>
+          ) : (
+            <>
+              <Field label="Référent·e : nom et prénom">
+                <TextInput name="referentName" defaultValue={team.referent_name ?? ""} required maxLength={100} />
+              </Field>
+              <Field label="Référent·e : e-mail">
+                <TextInput name="referentEmail" type="email" defaultValue={team.referent_email ?? ""} required maxLength={254} />
+              </Field>
+              <Field label="Référent·e : téléphone">
+                <TextInput name="referentPhone" type="tel" defaultValue={team.referent_phone ?? ""} maxLength={30} />
+              </Field>
+            </>
+          )}
           <div className="flex items-end">
             <Button>Enregistrer l&apos;équipe</Button>
           </div>

@@ -169,23 +169,19 @@ describe("create_teams_from_free_agents", () => {
     expect(names).toEqual(["Équipe libre 1", "Équipe libre 2", "Équipe libre 3", "Équipe libre 4", "Équipe libre 5"]);
   });
 
-  it("référent·e : un·e adulte d'abord, sinon le responsable légal du premier mineur ; attestation reprise", async () => {
+  it("équipe créée sans référent·e (ni contact du responsable) ; attestation reprise", async () => {
     const t = await seedTournament();
-    const minor1 = await agent(t, { birth_date: "2014-05-12", contact_name: "Parent A", contact_email: "a@example.org" });
+    const minor = await agent(t, { birth_date: "2014-05-12", contact_name: "Parent A", contact_email: "a@example.org" });
     const adult = await agent(t, { contact_name: "Adulte B", contact_email: "b@example.org" });
-    const minor2 = await agent(t, { birth_date: "2015-05-12", contact_name: "Parent C", contact_email: "c@example.org" });
-    await createAs(manager54, t, [
-      { category_id: t.categoryId, members: [minor1, adult] },
-      { category_id: t.categoryId, members: [minor2] },
-    ]);
-    const rows = await db.query<{ referent_name: string; referent_email: string; attested: boolean }>(
-      "select referent_name, referent_email, consent_attested_at is not null attested from teams where tournament_id = $1 order by number",
+    await createAs(manager54, t, [{ category_id: t.categoryId, members: [minor, adult] }]);
+    const rows = await db.query<{ referent_name: string | null; referent_email: string | null; referent_phone: string | null; attested: boolean }>(
+      "select referent_name, referent_email, referent_phone, consent_attested_at is not null attested from teams where tournament_id = $1",
       [t.id],
     );
-    expect(rows).toEqual([
-      { referent_name: "Adulte B", referent_email: "b@example.org", attested: true },
-      { referent_name: "Parent C", referent_email: "c@example.org", attested: true },
-    ]);
+    expect(rows).toEqual([{ referent_name: null, referent_email: null, referent_phone: null, attested: true }]);
+    // Les contacts restent sur l'inscription individuelle, réservée aux chargés.
+    const contacts = await db.query<{ contact_name: string }>("select contact_name from free_agents where id = $1", [minor]);
+    expect(contacts[0].contact_name).toBe("Parent A");
   });
 
   it("attestation de l'équipe : absente si un·e mineur·e du groupe n'en a pas, sinon la plus récente", async () => {
