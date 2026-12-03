@@ -23,14 +23,26 @@ export type Conflict = {
     | "REST_IMBALANCE"
     | "TEAM_NOT_ELIGIBLE"
     | "TEAM_MISSING"
-    | "TEAM_CATEGORY_CHANGED";
+    | "TEAM_CATEGORY_CHANGED"
+    | "WORKSHOP_INVALID"
+    | "ROUND_OUT_OF_RANGE"
+    | "MATCH_SIZE_INVALID"
+    | "BREAK_INVALID";
   round?: number;
   workshopId?: string;
   teamIds: string[];
   message: string;
 };
 
-type Context = { teams: TeamRef[]; workshops: WorkshopRef[] };
+type Context = {
+  teams: TeamRef[];
+  workshops: WorkshopRef[];
+  /**
+   * Équipes déjà au planning enregistré : sans elles, une équipe forfait ne
+   * peut pas être ajoutée (save_schedule). Absent : toute équipe forfait passe.
+   */
+  previouslyScheduledTeamIds?: string[];
+};
 
 /** Statuts planifiables ; « forfait » reste au planning s'il y était déjà. */
 const SCHEDULABLE = new Set(["confirmed", "present"]);
@@ -90,6 +102,34 @@ export function detectConflicts(
   const wLabel = (id: string) => workshopById.get(id)?.label ?? id;
   const tLabel = (id: string) => teamLabel(teamById.get(id), id);
 
+  const totalRounds = draft.days.reduce((n, d) => n + d.roundCount, 0);
+
+  // Blocs : tour d'insertion dans la plage et dans la journée du bloc.
+  draft.breaks.forEach((b, index) => {
+    const day = draft.days.find((d) => d.dayIndex === b.dayIndex);
+    const label = b.label || `n° ${index + 1}`;
+    if (!day) {
+      conflicts.push({
+        level: "blocking",
+        code: "BREAK_INVALID",
+        teamIds: [],
+        message: `Bloc « ${label} » : il appartient à une journée qui n'existe pas.`,
+      });
+      return;
+    }
+    const before = draft.days
+      .filter((d) => d.dayIndex < day.dayIndex)
+      .reduce((n, d) => n + d.roundCount, 0);
+    const upTo = before + day.roundCount;
+    if (b.afterRound < before || b.afterRound > upTo)
+      conflicts.push({
+        level: "blocking",
+        code: "ROUND_OUT_OF_RANGE",
+        teamIds: [],
+        message: `Bloc « ${label} » : il est placé après le tour ${b.afterRound}, hors de sa journée (tours ${before} à ${upTo}).`,
+      });
+  });
+
   const teamPlace = new Map<string, number>(); // clé tour/bloc + équipe
   const workshopPlace = new Map<string, number>();
   const notEligible = new Set<string>();
@@ -104,6 +144,61 @@ export function detectConflicts(
       : `Rupture « ${draft.breaks[m.breakIndex ?? -1]?.label ?? "?"} »`;
     const round = isRotation ? m.round : undefined;
     const ids = m.teams.map((t) => t.teamId);
+    const ws = workshopById.get(m.workshopId);
+    const push = (
+      code: Conflict["code"],
+      message: string,
+      teamIds: string[] = [],
+    ) =>
+      conflicts.push({
+        level: "blocking",
+        code,
+        round,
+        workshopId: m.workshopId,
+        teamIds,
+        message: `${where} : ${message}`,
+      });
+
+    // Structure : mêmes contrôles que save_schedule.
+    if (ids.length < 1 || ids.length > 64)
+      push(
+        "MATCH_SIZE_INVALID",
+        `rencontre à ${ids.length} équipe(s) sur ${wLabel(m.workshopId)} (de 1 à 64 attendues).`,
+        ids,
+      );
+    if (isRotation) {
+      if (!ws)
+        push("WORKSHOP_INVALID", `l'atelier ${m.workshopId} est inconnu.`);
+      else if (!ws.inRotation)
+        push(
+          "WORKSHOP_INVALID",
+          `l'atelier ${ws.label} n'est pas en rotation.`,
+        );
+      if (m.round === undefined || m.round < 1 || m.round > totalRounds)
+        push(
+          "ROUND_OUT_OF_RANGE",
+          `ce tour n'existe pas (les tours vont de 1 à ${totalRounds}).`,
+        );
+      if (ids.length >= 1 && (ids.length < 2 || ids.length > 3))
+        push(
+          "MATCH_SIZE_INVALID",
+          `une rencontre en rotation compte 2 ou 3 équipes (${ids.length} sur ${wLabel(m.workshopId)}).`,
+          ids,
+        );
+    } else {
+      const brk =
+        m.breakIndex !== undefined ? draft.breaks[m.breakIndex] : undefined;
+      if (!brk || brk.kind !== "rupture")
+        push(
+          "BREAK_INVALID",
+          `la rencontre sur ${wLabel(m.workshopId)} n'est rattachée à aucun bloc de rupture.`,
+        );
+      if (!ws || !ws.isRupture || (brk && brk.workshopId !== m.workshopId))
+        push(
+          "WORKSHOP_INVALID",
+          `l'atelier ${wLabel(m.workshopId)} ne correspond pas à celui du bloc de rupture.`,
+        );
+    }
 
     if (isRotation) {
       const key = `${slot}|${m.workshopId}`;
@@ -152,7 +247,13 @@ export function detectConflicts(
     // Équipes inconnues ou non planifiables.
     for (const id of new Set(ids)) {
       const t = teamById.get(id);
-      if (t && (SCHEDULABLE.has(t.status) || t.status === KEPT_IF_SCHEDULED))
+      if (
+        t &&
+        (SCHEDULABLE.has(t.status) ||
+          (t.status === KEPT_IF_SCHEDULED &&
+            (!ctx.previouslyScheduledTeamIds ||
+              ctx.previouslyScheduledTeamIds.includes(id))))
+      )
         continue;
       if (notEligible.has(id)) continue;
       notEligible.add(id);
@@ -169,7 +270,7 @@ export function detectConflicts(
     }
 
     // Catégories : mélange entre équipes, ou équipe dont la catégorie a changé.
-    const known = ids
+    const known = [...new Set(ids)]
       .map((id) => teamById.get(id))
       .filter((t): t is TeamRef => t !== undefined);
     const categories = new Set(known.map((t) => t.categoryId));
@@ -191,7 +292,7 @@ export function detectConflicts(
             round,
             workshopId: m.workshopId,
             teamIds: [t.id],
-            message: `${where} : la catégorie de ${tLabel(t.id)} a changé depuis la génération. Régénérez le planning ou déplacez l'équipe.`,
+            message: `${where} : la catégorie de ${tLabel(t.id)} ne correspond pas à celle de la rencontre. Régénérez le planning ou déplacez l'équipe.`,
           });
 
     // Catégorie absente de la journée de la rencontre.

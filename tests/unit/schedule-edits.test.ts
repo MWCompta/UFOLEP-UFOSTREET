@@ -199,3 +199,65 @@ describe("historique", () => {
     expect(h2.future).toEqual([]);
   });
 });
+
+describe("éditions — compléments", () => {
+  it("swapTeams dans une même rencontre échange les places", () => {
+    const out = swapTeams(base(), 1, "t1", "t2");
+    expect(ids(at(out, 1, 1))).toEqual(["t2", "t1"]);
+    expect(out.matches[0].teams.map((t) => t.position)).toEqual([1, 2]);
+  });
+
+  it("moveMatch vers un atelier hors rotation produit un conflit bloquant", () => {
+    const off = { ...workshop(4), inRotation: false };
+    const c = { ...ctx, workshops: [...ctx.workshops, off] };
+    const out = moveMatch(base(), 1, "w1", "w4");
+    const found = blocking(out, c);
+    expect(found.map((x) => x.code)).toEqual(["WORKSHOP_INVALID"]);
+    expect(found[0].workshopId).toBe("w4");
+  });
+
+  it("les éditions ne modifient jamais le brouillon d'origine", () => {
+    const d = base();
+    const snapshot = structuredClone(d);
+    moveMatch(d, 1, "w1", "w2");
+    moveMatch(d, 1, "w1", "w9");
+    setRest(d, 1, "t1");
+    pairWithRest(setRest(d, 1, "t1"), 1, "t1", "w1");
+    expect(d).toEqual(snapshot);
+    const rested = setRest(d, 1, "t1");
+    const restedSnapshot = structuredClone(rested);
+    pairWithRest(rested, 1, "t1", "w1");
+    pairWithRest(rested, 1, "t2", "w1", { partnerId: "t1" });
+    expect(rested).toEqual(restedSnapshot);
+  });
+
+  it("pairWithRest place une équipe jamais planifiée (catégorie et équipes du contexte)", () => {
+    const d = draftOf([rm(1, 2, [3, 4])], 1);
+    const known = [3, 4, 5, 6].map((n) => team(n, n >= 5 ? "c2" : "c1"));
+    const viaCategory = pairWithRest(d, 1, "t5", "w1", {
+      categoryId: "c2",
+      partnerId: "t6",
+    });
+    expect(at(viaCategory, 1, 1)).toMatchObject({ categoryId: "c2" });
+    expect(ids(at(viaCategory, 1, 1))).toEqual(["t5", "t6"]);
+    // Sans catégorie ni partenaire : déduits des équipes courantes du contexte.
+    const viaTeams = pairWithRest(d, 1, "t5", "w1", { teams: known });
+    expect(ids(at(viaTeams, 1, 1))).toEqual(["t5", "t6"]);
+    expect(at(viaTeams, 1, 1)?.categoryId).toBe("c2");
+  });
+
+  it("pairWithRest utilise la catégorie courante, pas celle du brouillon", () => {
+    const d = draftOf([rm(1, 2, [3, 4]), rm(2, 1, [1, 2])], 2);
+    // t1 est passée en c2 depuis ; t5 (c2) est au repos, jamais planifiée.
+    const teams = [team(1, "c2"), team(2), team(3), team(4), team(5, "c2")];
+    const out = pairWithRest(d, 1, "t1", "w1", { teams });
+    expect(ids(at(out, 1, 1))).toEqual(["t1", "t5"]);
+    expect(at(out, 1, 1)?.categoryId).toBe("c2");
+  });
+
+  it("pairWithRest sans solution renvoie la même référence (le brouillon est inchangé)", () => {
+    const d = draftOf([rm(1, 2, [3, 4])], 1);
+    expect(pairWithRest(d, 1, "t9", "w1")).toBe(d);
+    expect(pairWithRest(d, 1, "t3", "w1")).toBe(d);
+  });
+});

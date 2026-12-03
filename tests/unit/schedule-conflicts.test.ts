@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import luneville from "../../docs/references/rotation-luneville-2026-16-equipes-8-ateliers-12-tours.json";
-import { detectConflicts } from "@/domain/schedule/conflicts";
+import { detectConflicts, roundsOf } from "@/domain/schedule/conflicts";
 import type {
   PlannedMatch,
   ScheduleDraft,
@@ -272,5 +272,252 @@ describe("detectConflicts — codes", () => {
     );
     expect(codes(all)).toContain("TEAM_TWICE_IN_ROUND");
     for (const c of all) expect(c.message).toMatch(/[a-zé]/);
+  });
+});
+
+describe("detectConflicts — règles de structure (miroir de save_schedule)", () => {
+  const teams = [1, 2, 3, 4, 5, 6].map((n) => team(n));
+  const off = { ...workshop(9), inRotation: false };
+  const ctx = { teams, workshops: [workshop(1), workshop(2), off] };
+  const blockingOf = (
+    d: ScheduleDraft,
+    c: Parameters<typeof detectConflicts>[1] = ctx,
+  ) => detectConflicts(d, c).filter((x) => x.level === "blocking");
+  const brk = (over: Partial<ScheduleDraft["breaks"][number]> = {}) => ({
+    dayIndex: 1,
+    afterRound: 1,
+    kind: "rupture" as const,
+    label: "Agilité",
+    minutes: 10,
+    workshopId: "w1",
+    ruptureFormat: "together" as const,
+    sortOrder: 0,
+    ...over,
+  });
+  const rup = (over: Partial<PlannedMatch> = {}): PlannedMatch => ({
+    phase: "rupture",
+    breakIndex: 0,
+    workshopId: "w1",
+    categoryId: "c1",
+    teams: [1, 2].map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
+    ...over,
+  });
+  const ruptureCtx = {
+    teams,
+    workshops: [
+      { ...workshop(1), isRupture: true, inRotation: false },
+      workshop(2),
+    ],
+  };
+
+  it("WORKSHOP_INVALID : atelier inconnu ou hors rotation", () => {
+    expect(blockingOf(draftOf([rm(1, 7, [1, 2])], 1))).toEqual([
+      expect.objectContaining({
+        code: "WORKSHOP_INVALID",
+        round: 1,
+        workshopId: "w7",
+        message: "Tour 1 : l'atelier w7 est inconnu.",
+      }),
+    ]);
+    expect(
+      blockingOf(draftOf([rm(1, 9, [1, 2])], 1)).map((c) => c.code),
+    ).toEqual(["WORKSHOP_INVALID"]);
+  });
+
+  it("ROUND_OUT_OF_RANGE : tour hors de 1..Σ tours", () => {
+    for (const round of [0, 3])
+      expect(
+        blockingOf(draftOf([rm(round, 1, [1, 2])], 2)).map((c) => c.code),
+      ).toEqual(["ROUND_OUT_OF_RANGE"]);
+  });
+
+  it("MATCH_SIZE_INVALID : rotation à 1 ou 4 équipes, toute rencontre à 0 ou 65", () => {
+    expect(blockingOf(draftOf([rm(1, 1, [1])], 1)).map((c) => c.code)).toEqual([
+      "MATCH_SIZE_INVALID",
+    ]);
+    expect(
+      blockingOf(draftOf([rm(1, 1, [1, 2, 3, 4])], 1)).map((c) => c.code),
+    ).toEqual(["MATCH_SIZE_INVALID"]);
+    const d = (n: number) =>
+      draftOf(
+        [
+          rup({
+            teams: Array.from({ length: n }, (_, i) => ({
+              teamId: `t${i % 6}`,
+              position: i + 1,
+            })),
+          }),
+        ],
+        1,
+        {
+          breaks: [brk()],
+        },
+      );
+    expect(blockingOf(d(0), ruptureCtx).map((c) => c.code)).toEqual([
+      "MATCH_SIZE_INVALID",
+    ]);
+    expect(blockingOf(d(65), ruptureCtx).map((c) => c.code)).toContain(
+      "MATCH_SIZE_INVALID",
+    );
+    // Une rencontre de rupture à une équipe est valide.
+    expect(
+      blockingOf(
+        draftOf([rup({ teams: [{ teamId: "t1", position: 1 }] })], 1, {
+          breaks: [brk()],
+        }),
+        ruptureCtx,
+      ),
+    ).toEqual([]);
+  });
+
+  it("BREAK_INVALID / WORKSHOP_INVALID : rencontre de rupture mal rattachée", () => {
+    const run = (m: PlannedMatch, breaks = [brk()]) =>
+      blockingOf(draftOf([m], 1, { breaks }), ruptureCtx).map((c) => c.code);
+    expect(run(rup())).toEqual([]);
+    expect(run(rup({ breakIndex: undefined }))).toEqual(["BREAK_INVALID"]);
+    expect(run(rup({ breakIndex: 3 }))).toEqual(["BREAK_INVALID"]);
+    expect(run(rup(), [brk({ kind: "pause" })])).toEqual(["BREAK_INVALID"]);
+    expect(run(rup({ workshopId: "w2" }))).toEqual(["WORKSHOP_INVALID"]);
+    expect(run(rup(), [brk({ workshopId: "w2" })])).toEqual([
+      "WORKSHOP_INVALID",
+    ]);
+  });
+
+  it("ROUND_OUT_OF_RANGE / BREAK_INVALID : bloc hors plage ou hors de sa journée", () => {
+    const two = (b: ScheduleDraft["breaks"][number]) => {
+      const d = draftOf([], 2, { breaks: [b] });
+      d.days.push({
+        dayIndex: 2,
+        date: "2026-12-06",
+        startTime: "09:30",
+        targetEndTime: null,
+        roundCount: 2,
+        categoryIds: null,
+      });
+      return d.matches.length === 0 ? blockingOf(d, ruptureCtx) : [];
+    };
+    expect(two(brk({ afterRound: 9 }))).toEqual([
+      expect.objectContaining({
+        code: "ROUND_OUT_OF_RANGE",
+        level: "blocking",
+      }),
+    ]);
+    // Jour 1 couvre les tours 0 à 2 : 3 appartient au jour 2.
+    expect(two(brk({ afterRound: 3 })).map((c) => c.code)).toEqual([
+      "ROUND_OUT_OF_RANGE",
+    ]);
+    expect(two(brk({ afterRound: 2 }))).toEqual([]);
+    expect(two(brk({ dayIndex: 2, afterRound: 2 }))).toEqual([]);
+    expect(two(brk({ dayIndex: 7 })).map((c) => c.code)).toEqual([
+      "BREAK_INVALID",
+    ]);
+  });
+
+  it("forfait : refusé s'il n'était pas déjà planifié (previouslyScheduledTeamIds)", () => {
+    const c = {
+      teams: [team(1), team(2, "c1", "forfeit")],
+      workshops: ctx.workshops,
+    };
+    const d = draftOf([rm(1, 1, [1, 2])], 1);
+    expect(blockingOf(d, c)).toEqual([]);
+    expect(blockingOf(d, { ...c, previouslyScheduledTeamIds: ["t2"] })).toEqual(
+      [],
+    );
+    expect(
+      blockingOf(d, { ...c, previouslyScheduledTeamIds: [] }).map((x) => [
+        x.code,
+        x.teamIds,
+      ]),
+    ).toEqual([["TEAM_NOT_ELIGIBLE", ["t2"]]]);
+  });
+
+  it("TEAM_CATEGORY_CHANGED : message neutre, une seule fois par équipe", () => {
+    const c = {
+      teams: [team(1, "c2"), team(2, "c2")],
+      workshops: ctx.workshops,
+    };
+    const list = blockingOf(draftOf([rm(1, 1, [1, 1, 2])], 1), c).filter(
+      (x) => x.code === "TEAM_CATEGORY_CHANGED",
+    );
+    expect(list.map((x) => x.teamIds)).toEqual([["t1"], ["t2"]]);
+    expect(list[0].message).toBe(
+      "Tour 1 : la catégorie de Équipe 1 (n° 1) ne correspond pas à celle de la rencontre. Régénérez le planning ou déplacez l'équipe.",
+    );
+    expect(list[0].message).not.toMatch(/génération/);
+  });
+
+  it("CATEGORY_MIX et TEAM_CATEGORY_CHANGED sont exclusifs (dans les deux sens)", () => {
+    const c = {
+      teams: [team(1), team(2, "c2"), team(3, "c2")],
+      workshops: ctx.workshops,
+    };
+    const mixed = blockingOf(draftOf([rm(1, 1, [1, 2])], 1), c).map(
+      (x) => x.code,
+    );
+    expect(mixed).toEqual(["CATEGORY_MIX"]);
+    const changed = blockingOf(draftOf([rm(1, 1, [2, 3])], 1), c).map(
+      (x) => x.code,
+    );
+    expect(changed).toEqual(["TEAM_CATEGORY_CHANGED", "TEAM_CATEGORY_CHANGED"]);
+  });
+
+  it("CATEGORY_MIX : catégorie absente de la journée d'une rencontre de rupture", () => {
+    const d = draftOf([rup()], 1, { breaks: [brk()] });
+    d.days[0].categoryIds = ["c2"];
+    expect(blockingOf(d, ruptureCtx).map((x) => x.code)).toEqual([
+      "CATEGORY_MIX",
+    ]);
+  });
+
+  it("TEAM_MISSING : catégorie à une seule équipe exclue", () => {
+    const c = {
+      teams: [team(1), team(2), team(3, "c2")],
+      workshops: [workshop(1)],
+    };
+    const out = detectConflicts(draftOf([rm(1, 1, [1, 2])], 1), c);
+    expect(out.filter((x) => x.code === "TEAM_MISSING")).toEqual([]);
+  });
+
+  it("REST_IMBALANCE : évalué par catégorie", () => {
+    const c = {
+      teams: [team(1), team(2), team(3), team(4, "c2"), team(5, "c2")],
+      workshops: [workshop(1), workshop(2)],
+    };
+    const d = draftOf(
+      [1, 2, 3].flatMap((r) => [rm(r, 1, [1, 2]), rm(r, 2, [4, 5], "c2")]),
+      3,
+    );
+    const found = detectConflicts(d, c).filter(
+      (x) => x.code === "REST_IMBALANCE",
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0].teamIds.sort()).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("messages exacts en français", () => {
+    const d = draftOf([rm(1, 1, [1, 2]), rm(1, 2, [1, 3])], 1);
+    expect(blockingOf(d).map((c) => c.message)).toEqual([
+      "Tour 1 : Équipe 1 (n° 1) joue plusieurs rencontres.",
+    ]);
+  });
+});
+
+describe("roundsOf", () => {
+  it("resetVisits au début des journées suivantes seulement en full_each_day", () => {
+    const mk = (scenario: ScheduleDraft["settings"]["scenario"]) => {
+      const d = draftOf([], 2);
+      d.settings.scenario = scenario;
+      d.days.push({
+        dayIndex: 2,
+        date: "2026-12-06",
+        startTime: "09:30",
+        targetEndTime: null,
+        roundCount: 2,
+        categoryIds: null,
+      });
+      return roundsOf(d).map((r) => !!r.resetVisits);
+    };
+    expect(mk("full_each_day")).toEqual([false, false, true, false]);
+    expect(mk("split_two_days")).toEqual([false, false, false, false]);
   });
 });

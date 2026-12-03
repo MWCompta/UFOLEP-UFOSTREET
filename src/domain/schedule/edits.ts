@@ -1,4 +1,9 @@
-import type { PlannedMatch, PlannedTeam, ScheduleDraft } from "./types";
+import type {
+  PlannedMatch,
+  PlannedTeam,
+  ScheduleDraft,
+  TeamRef,
+} from "./types";
 
 /*
  * Éditions manuelles du planning : fonctions pures, le brouillon d'origine
@@ -112,14 +117,25 @@ export function setRest(
 /**
  * Crée une rencontre avec une équipe au repos sur un atelier libre. Le
  * partenaire est une autre équipe au repos : celle indiquée, sinon la
- * première de la même catégorie. Sans partenaire possible, rien ne change.
+ * première de la même catégorie. La catégorie vient de `options.categoryId`,
+ * sinon de la catégorie courante dans `options.teams`, sinon du brouillon ;
+ * `options.teams` permet aussi de trouver un partenaire jamais planifié.
+ *
+ * Quand l'édition est impossible (équipe qui joue déjà, atelier occupé,
+ * catégorie ou partenaire introuvable), la fonction renvoie le MÊME objet
+ * `draft` : l'interface compare les références (`result === draft`) pour
+ * signaler l'échec, et `applyEdit` n'ajoute alors rien à l'historique.
  */
 export function pairWithRest(
   draft: ScheduleDraft,
   round: number,
   teamId: string,
   workshopId: string,
-  options: { partnerId?: string } = {},
+  options: {
+    partnerId?: string;
+    categoryId?: string;
+    teams?: TeamRef[];
+  } = {},
 ): ScheduleDraft {
   if (matchIndexOf(draft, round, teamId) >= 0) return draft;
   if (
@@ -127,11 +143,13 @@ export function pairWithRest(
   )
     return draft;
 
+  // Catégories connues : celles du brouillon, remplacées par les courantes.
   const categoryOf = new Map<string, string>();
   for (const m of draft.matches)
     for (const t of m.teams)
       if (!categoryOf.has(t.teamId)) categoryOf.set(t.teamId, m.categoryId);
-  const categoryId = categoryOf.get(teamId);
+  for (const t of options.teams ?? []) categoryOf.set(t.id, t.categoryId);
+  const categoryId = options.categoryId ?? categoryOf.get(teamId);
   if (categoryId === undefined) return draft;
 
   const partnerId =
