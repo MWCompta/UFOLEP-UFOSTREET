@@ -35,10 +35,17 @@ const playerSchema = z
     postalCode: z.string().trim().regex(/^[0-9]{5}$/),
     city: required(100),
     banId: trimmed(100),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    inseeCode: z.string().trim().regex(/^([0-9AB]{5})?$/).optional(),
     parentalConsent: z.boolean(),
     imageConsent: z.boolean(),
     affiliation: z.enum(AFFILIATIONS),
     licenceNumber: trimmed(50),
+  })
+  .refine((p) => ((p.longitude ?? null) === null) === ((p.latitude ?? null) === null), {
+    message: "Longitude et latitude vont ensemble.",
+    path: ["latitude"],
   })
   .refine((p) => p.affiliation !== "licence" || p.licenceNumber !== "", {
     message: "Le numéro de licence est obligatoire.",
@@ -120,6 +127,9 @@ export function toRpcPayload(form: RegistrationForm) {
       postal_code: p.postalCode,
       city: p.city,
       ban_id: orNull(p.banId),
+      longitude: p.longitude ?? null,
+      latitude: p.latitude ?? null,
+      insee_code: orNull(p.inseeCode ?? ""),
       parental_consent: p.parentalConsent,
       image_consent: p.imageConsent,
       affiliation: p.affiliation,

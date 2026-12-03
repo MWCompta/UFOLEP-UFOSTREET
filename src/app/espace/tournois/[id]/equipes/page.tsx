@@ -12,6 +12,7 @@ import {
   toCategoryRule,
   type TeamStatus,
 } from "@/lib/tournaments/teams";
+import { countPriorityAreas } from "@/lib/tournaments/priority-areas";
 import { promoteWaitlist } from "./actions";
 
 type CategoryRow = {
@@ -28,7 +29,7 @@ type TeamRow = {
   organization: string;
   status: TeamStatus;
   category_id: string;
-  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null }[];
+  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null; in_qpv: boolean | null; in_frr: boolean | null }[];
 };
 
 export default async function TeamsPage({
@@ -51,7 +52,7 @@ export default async function TeamsPage({
       .order("sort_order"),
     supabase
       .from("teams")
-      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver)")
+      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver, in_qpv, in_frr)")
       .eq("tournament_id", id)
       .order("number", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
@@ -67,6 +68,9 @@ export default async function TeamsPage({
   );
   const waitlisted = allTeams.filter((tm) => tm.status === "waitlisted").length;
   const today = new Date();
+  const priority = countPriorityAreas(
+    allTeams.filter((tm) => tm.status !== "rejected").flatMap((tm) => tm.players),
+  );
 
   return (
     <>
@@ -89,6 +93,11 @@ export default async function TeamsPage({
           </Link>
         </div>
       </div>
+
+      <p className="rounded border border-muted bg-surface p-3 text-sm">
+        Quartiers prioritaires : {priority.qpv} joueur·ses en QPV · {priority.frr} en commune FRR (ex-ZRR) ·{" "}
+        {priority.unknown} non déterminé·es
+      </p>
 
       <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Filtrer les équipes">
         <label className="flex flex-col gap-1 text-sm">

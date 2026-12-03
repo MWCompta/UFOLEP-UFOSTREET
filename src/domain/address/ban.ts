@@ -5,6 +5,9 @@ export type AddressSuggestion = {
   postalCode: string;
   city: string;
   banId: string;
+  longitude: number;
+  latitude: number;
+  inseeCode: string;
 };
 
 const SEARCH_ENDPOINT = "https://data.geopf.fr/geocodage/search";
@@ -29,6 +32,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isCoordinate(value: unknown, bound: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound;
+}
+
 /** Features GeoJSON → suggestions. Ignore les entrées incomplètes, ne lève jamais. */
 export function parseBanResponse(json: unknown): AddressSuggestion[] {
   if (!isRecord(json) || !Array.isArray(json.features)) return [];
@@ -41,7 +48,12 @@ export function parseBanResponse(json: unknown): AddressSuggestion[] {
     const postalCode = nonEmptyString(p.postcode);
     const city = nonEmptyString(p.city);
     const banId = nonEmptyString(p.id);
-    if (!label || !street || !postalCode || !city || !banId) continue;
+    const inseeCode = nonEmptyString(p.citycode);
+    const coordinates = isRecord(feature.geometry) ? feature.geometry.coordinates : null;
+    const longitude = Array.isArray(coordinates) ? coordinates[0] : null;
+    const latitude = Array.isArray(coordinates) ? coordinates[1] : null;
+    if (!label || !street || !postalCode || !city || !banId || !inseeCode) continue;
+    if (!isCoordinate(longitude, 180) || !isCoordinate(latitude, 90)) continue;
     suggestions.push({
       label,
       streetNumber: nonEmptyString(p.housenumber),
@@ -49,6 +61,9 @@ export function parseBanResponse(json: unknown): AddressSuggestion[] {
       postalCode,
       city,
       banId,
+      longitude,
+      latitude,
+      inseeCode,
     });
   }
   return suggestions;

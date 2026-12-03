@@ -108,6 +108,27 @@ describe("registrationFormSchema", () => {
     if (!other.success) expect(registrationFormErrorCode(other.error)).toBe("INVALID_FORM");
   });
 
+  it("accepte des coordonnées valides ou absentes, refuse les valeurs hors bornes ou à moitié fournies", () => {
+    const schema = registrationFormSchema(rules);
+    const withPlayer = (over: Record<string, unknown>) => form({ players: [player(over), player()] });
+    expect(schema.safeParse(withPlayer({ longitude: 6.49, latitude: 48.59, inseeCode: "54329" })).success).toBe(true);
+    expect(schema.safeParse(withPlayer({ longitude: null, latitude: null, inseeCode: "" })).success).toBe(true);
+    expect(schema.safeParse(withPlayer({ inseeCode: "2A004" })).success).toBe(true);
+    expect(schema.safeParse(withPlayer({ longitude: 181, latitude: 48 })).success).toBe(false);
+    expect(schema.safeParse(withPlayer({ longitude: 6, latitude: -91 })).success).toBe(false);
+    expect(schema.safeParse(withPlayer({ longitude: 6, latitude: null })).success).toBe(false);
+    expect(schema.safeParse(withPlayer({ inseeCode: "5432" })).success).toBe(false);
+  });
+
+  it("transmet coordonnées et code commune, sans priority_area", () => {
+    const parsed = registrationFormSchema(rules).parse(
+      form({ players: [player({ longitude: 6.49, latitude: 48.59, inseeCode: "54329" }), player()] }),
+    );
+    const { p_team, p_players } = toRpcPayload(parsed);
+    expect(p_players[0]).toMatchObject({ longitude: 6.49, latitude: 48.59, insee_code: "54329" });
+    expect(p_team).not.toHaveProperty("priority_area");
+  });
+
   it("rejette un e-mail, un téléphone ou une catégorie invalides", () => {
     const t = (over: Record<string, unknown>) => form({ team: { ...form().team, ...over } });
     expect(schema.safeParse(t({ referentEmail: "pas-un-mail" })).success).toBe(false);
@@ -141,6 +162,9 @@ describe("toRpcPayload", () => {
       postal_code: "54300",
       city: "Lunéville",
       ban_id: "54329_0001_00012",
+      longitude: null,
+      latitude: null,
+      insee_code: null,
       parental_consent: true,
       image_consent: true,
       affiliation: "ufopass",

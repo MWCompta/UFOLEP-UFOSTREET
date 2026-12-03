@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AddressInput, type AddressValue } from "@/components/address/AddressInput";
+import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/address/AddressInput";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import {
@@ -43,7 +43,7 @@ const blankPlayer = (key: number): PlayerState => ({
   street: "",
   postalCode: "",
   city: "",
-  banId: "",
+  ...NO_GEOLOCATION,
   parentalConsent: false,
   imageConsent: false,
   affiliation: "none",
@@ -145,6 +145,9 @@ export function TeamForm({
             postalCode: p.postalCode,
             city: p.city,
             banId: p.banId,
+            longitude: p.longitude,
+            latitude: p.latitude,
+            inseeCode: p.inseeCode,
             parentalConsent: p.parentalConsent,
             imageConsent: p.imageConsent,
             affiliation: p.affiliation,
