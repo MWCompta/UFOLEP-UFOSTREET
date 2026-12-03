@@ -97,7 +97,7 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await blockAddressApi(visitor);
   await visitor.goto(`/t/${SLUG}`);
   await expect(visitor.getByRole("heading", { name: "E2E RDV Lunéville" })).toBeVisible();
-  await visitor.getByRole("link", { name: "Inscrire une équipe" }).click();
+  await visitor.getByRole("link", { name: "S'inscrire" }).click();
   await visitor.waitForURL(`**/t/${SLUG}/inscription`);
   await visitor.getByRole("link", { name: "Inscrire une équipe complète" }).click();
   await visitor.waitForURL(`**/t/${SLUG}/inscription?mode=equipe`);

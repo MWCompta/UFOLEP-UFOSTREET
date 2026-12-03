@@ -68,7 +68,7 @@ export default async function PublicTournamentPage({ params }: { params: Promise
             href={`/t/${t.slug}/inscription`}
             className="rounded bg-secondary px-4 py-3 text-center font-heading text-2xl tracking-wide text-on-secondary uppercase shadow hover:brightness-95"
           >
-            Inscrire une équipe
+            S&apos;inscrire
           </Link>
         ) : (
           <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">

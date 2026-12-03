@@ -37,19 +37,22 @@ create table public.free_agents (
   team_id uuid references public.teams on delete set null,
   idempotency_key uuid not null unique,
   created_at timestamptz not null default now(),
-  constraint free_agents_coordinates_pair check ((longitude is null) = (latitude is null))
+  constraint free_agents_coordinates_pair check ((longitude is null) = (latitude is null)),
+  -- Placé·e dans une équipe ⇔ statut « assigned ».
+  constraint free_agents_assigned_team check ((status = 'assigned') = (team_id is not null))
 );
 create index free_agents_tournament_idx on public.free_agents (tournament_id, status);
 create index free_agents_category_idx on public.free_agents (category_id);
 create index free_agents_team_idx on public.free_agents (team_id);
 
 -- Privilèges explicites : aucun droit anon, aucun insert direct pour les connecté·es.
--- Statut, équipe, tournoi, adresse et résultat QPV/ZRR ne se modifient que par RPC.
+-- Équipe, tournoi, adresse et résultat QPV/ZRR ne se modifient que par RPC ; le statut
+-- seulement vers « available » / « withdrawn » (le placement passe par une RPC).
 revoke all on public.free_agents from public, anon, authenticated;
 grant select, delete on public.free_agents to authenticated;
 grant update (
   category_id, last_name, first_name, birth_date, gender, affiliation, licence_number,
-  parental_consent, image_consent, contact_name, contact_email, contact_phone
+  parental_consent, image_consent, contact_name, contact_email, contact_phone, status
 ) on public.free_agents to authenticated;
 grant select, insert, update, delete on public.free_agents to service_role;
 
@@ -87,6 +90,49 @@ revoke execute on function public.free_agents_category_guard() from public, anon
 create trigger free_agents_category_guard
   before insert or update of category_id, tournament_id on public.free_agents
   for each row execute function public.free_agents_category_guard();
+
+-- Statut : un·e utilisateur·rice connecté·e ne peut jamais poser « assigned » ; repasser
+-- à « available » / « withdrawn » libère l'équipe. (Les RPC security definer, dont le
+-- rôle courant est le propriétaire, placent librement.)
+create function public.free_agents_status_guard() returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status then
+    if new.status = 'assigned' and current_user in ('authenticated', 'anon') then
+      raise exception 'FORBIDDEN' using errcode = 'P0001';
+    end if;
+    if new.status <> 'assigned' then
+      new.team_id := null;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.free_agents_status_guard() from public, anon, authenticated;
+
+create trigger free_agents_status_guard
+  before update of status on public.free_agents
+  for each row execute function public.free_agents_status_guard();
+
+-- Équipe supprimée : les joueur·ses placé·es redeviennent disponibles.
+create function public.free_agents_release_on_team_delete() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.free_agents set status = 'available', team_id = null where team_id = old.id;
+  return old;
+end;
+$$;
+revoke execute on function public.free_agents_release_on_team_delete() from public, anon, authenticated, service_role;
+
+create trigger free_agents_release_on_team_delete
+  before delete on public.teams
+  for each row execute function public.free_agents_release_on_team_delete();
 
 -- ---------------------------------------------------------------------------
 -- Inscription publique d'un·e joueur·se seul·e

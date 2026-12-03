@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { isMinorOn, type RegistrationRules } from "@/lib/registration/forms";
 import { submitSoloRegistration, type SubmitResult } from "@/app/t/[slug]/inscription/actions";
-import type { CategoryOption } from "@/components/registration/TeamForm";
+import { eligibilityWarnings, type CategoryOption } from "@/components/registration/TeamForm";
 
 type PersonState = AddressValue & {
   lastName: string;
@@ -69,6 +69,7 @@ export function SoloForm({
   }, [done]);
 
   const minor = person.birthDate.length === 10 && isMinorOn(person.birthDate, startsOn);
+  const warnings = eligibilityWarnings(person, categories.find((c) => c.id === categoryId));
   const patch = (p: Partial<PersonState>) => setPerson((cur) => ({ ...cur, ...p }));
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -100,7 +101,7 @@ export function SoloForm({
           },
           // Majeur·e : la personne est son propre contact.
           contact: {
-            name: minor ? contact.name : `${person.firstName} ${person.lastName}`.trim(),
+            name: minor ? contact.name : `${person.firstName} ${person.lastName}`.trim().slice(0, 100),
             email: contact.email,
             phone: contact.phone,
           },
@@ -168,6 +169,15 @@ export function SoloForm({
             <option value="X">Autre</option>
           </Select>
         </Field>
+        {warnings.length > 0 && (
+          <ul role="status" className="rounded border border-primary p-2 text-sm">
+            {warnings.map((w) => (
+              <li key={w}>
+                Attention : {w} L&apos;organisateur pourra tout de même examiner l&apos;inscription.
+              </li>
+            ))}
+          </ul>
+        )}
         <AddressInput label="Adresse" value={person} onChange={(a) => patch(a)} />
         <Field label="Affiliation">
           <Select

@@ -348,6 +348,39 @@ describe("droits", () => {
     );
   });
 
+  it("statut : le chargé retire ou rétablit, jamais « assigned » ; équipe supprimée → available", async () => {
+    const t = await seedTournament();
+    const r = await asService(t, agent(t));
+    await committedAs(manager54, "update free_agents set status = 'withdrawn' where id = $1", [r.free_agent_id]);
+    await committedAs(manager54, "update free_agents set status = 'available' where id = $1", [r.free_agent_id]);
+    await expectDenied(
+      asUser(manager54, (q) => q("update free_agents set status = 'assigned' where id = $1", [r.free_agent_id])),
+    );
+    // Cohérence statut / équipe imposée par la base.
+    await expect(
+      db.query("update free_agents set status = 'assigned' where id = $1", [r.free_agent_id]),
+    ).rejects.toMatchObject({ code: "23514" });
+    const team = await one<{ id: string }>(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
+       values ($1, $2, 'Équipe libre 1', 'X', 'x@example.org', 'onsite') returning id`,
+      [t.id, t.categoryId],
+    );
+    await db.query("update free_agents set status = 'assigned', team_id = $2 where id = $1", [r.free_agent_id, team.id]);
+    await db.query("delete from teams where id = $1", [team.id]);
+    const after = await one<{ status: string; team_id: string | null }>(
+      "select status, team_id from free_agents where id = $1",
+      [r.free_agent_id],
+    );
+    expect(after).toEqual({ status: "available", team_id: null });
+    await db.query("update free_agents set status = 'assigned', team_id = $2 where id = $1", [r.free_agent_id, (await one<{ id: string }>(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
+       values ($1, $2, 'Équipe libre 2', 'X', 'x@example.org', 'onsite') returning id`, [t.id, t.categoryId])).id]);
+    await committedAs(manager54, "update free_agents set status = 'withdrawn' where id = $1", [r.free_agent_id]);
+    expect(
+      (await one<{ team_id: string | null }>("select team_id from free_agents where id = $1", [r.free_agent_id])).team_id,
+    ).toBeNull();
+  });
+
   it("une transaction de service annulée n'enregistre rien", async () => {
     const t = await seedTournament();
     const tx = await beginAsServiceRole();

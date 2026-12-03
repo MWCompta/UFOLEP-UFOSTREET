@@ -156,7 +156,11 @@ describe("droits de table explicites", () => {
       where a.attrelid = 'public.free_agents'::regclass and a.attnum > 0 and not a.attisdropped
         and has_column_privilege('authenticated', 'public.free_agents', a.attname, 'update')
       order by 1`);
-    expect(cols.map((c) => c.attname)).not.toContainEqual(expect.stringMatching(/^(status|team_id|tournament_id|in_qpv|qpv_code|in_frr|idempotency_key)$/));
+    const updatable = cols.map((c) => c.attname);
+    for (const forbidden of ["team_id", "tournament_id", "in_qpv", "qpv_code", "in_frr", "idempotency_key", "street"]) {
+      expect(updatable).not.toContain(forbidden);
+    }
+    expect(updatable).toContain("status");
   });
 
   it("qpv_areas / frr_communes : lecture authenticated seulement, écriture service_role", async () => {

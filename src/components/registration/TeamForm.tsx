@@ -62,7 +62,7 @@ const STATUS_TEXT: Record<string, string> = {
   forfeit: "Cette équipe est déclarée forfait.",
 };
 
-function eligibilityWarnings(p: PlayerState, category: CategoryOption | undefined): string[] {
+export function eligibilityWarnings(p: Pick<PlayerState, "birthDate" | "gender">, category: CategoryOption | undefined): string[] {
   if (!category || p.birthDate.length !== 10) return [];
   const rule: CategoryRule = {
     label: category.label,
