@@ -188,6 +188,35 @@ describe("create_teams_from_free_agents", () => {
     ]);
   });
 
+  it("attestation de l'équipe : absente si un·e mineur·e du groupe n'en a pas, sinon la plus récente", async () => {
+    const t = await seedTournament();
+    const minor = await agent(t, { birth_date: "2014-05-12" });
+    const adult = await agent(t);
+    const other = await agent(t, { birth_date: "2014-06-12" });
+    await db.query("update free_agents set consent_attested_at = null where id = $1", [minor]);
+    await createAs(manager54, t, [
+      { category_id: t.categoryId, name: "Sans", members: [minor, adult] },
+      { category_id: t.categoryId, name: "Avec", members: [other] },
+    ]);
+    const rows = await db.query<{ name: string; attested: boolean }>(
+      "select name, consent_attested_at is not null attested from teams where tournament_id = $1 order by name",
+      [t.id],
+    );
+    expect(rows).toEqual([
+      { name: "Avec", attested: true },
+      { name: "Sans", attested: false },
+    ]);
+  });
+
+  it("réglages invalides : plafond de repli de 8 joueur·ses comme l'application", async () => {
+    const t = await seedTournament();
+    await db.query("update tournaments set settings = '{}' where id = $1", [t.id]);
+    const ids: string[] = [];
+    for (let i = 0; i < 9; i += 1) ids.push(await agent(t));
+    await expectRaise(createAs(manager54, t, [{ category_id: t.categoryId, members: ids }]), "PLAYER_COUNT");
+    expect(await createAs(manager54, t, [{ category_id: t.categoryId, members: ids.slice(0, 8) }])).toBe(1);
+  });
+
   it("joueur·se déjà « assigned » : FREE_AGENT_UNAVAILABLE, aucun changement", async () => {
     const t = await seedTournament();
     const a = await agent(t);

@@ -82,6 +82,7 @@ declare
   v_expires timestamptz;
   v_max_expiry timestamptz;
   v_id uuid;
+  v_constraint text;
 begin
   if v_uid is null or not public.can_manage_tournament(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -139,6 +140,10 @@ begin
       v_workshops, v_expires, v_uid, p_token_ciphertext
     ) returning id into v_id;
   exception when unique_violation then
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint = 'staff_tokens_pkey' then
+      raise exception 'INVALID_TOKEN_ID' using errcode = 'P0001';
+    end if;
     raise exception 'INVALID_TOKEN_HASH' using errcode = 'P0001';
   end;
 
@@ -213,6 +218,11 @@ begin
   select * into v_tok from public.staff_tokens k where k.id = p_token_id;
   if v_uid is null or not found or not public.can_manage_tournament(v_tok.tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  if v_tok.revoked_at is null and v_tok.expires_at <= now() and v_tok.token_ciphertext is not null then
+    -- Accès expiré : le chiffré, devenu inutile, est effacé.
+    update public.staff_tokens set token_ciphertext = null where id = p_token_id;
+    return null;
   end if;
   if v_tok.revoked_at is not null or v_tok.expires_at <= now() or v_tok.token_ciphertext is null then
     return null;

@@ -375,10 +375,37 @@ describe("droits", () => {
     await db.query("update free_agents set status = 'assigned', team_id = $2 where id = $1", [r.free_agent_id, (await one<{ id: string }>(
       `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
        values ($1, $2, 'Équipe libre 2', 'X', 'x@example.org', 'onsite') returning id`, [t.id, t.categoryId])).id]);
-    await committedAs(manager54, "update free_agents set status = 'withdrawn' where id = $1", [r.free_agent_id]);
+    // Une personne placée ne se retire pas par son statut : le chargé n'y touche plus.
+    await expectRaise(
+      asUser(manager54, (q) => q("update free_agents set status = 'withdrawn' where id = $1", [r.free_agent_id])),
+      "FORBIDDEN",
+    );
+    await expectRaise(
+      asUser(manager54, (q) => q("update free_agents set status = 'available' where id = $1", [r.free_agent_id])),
+      "FORBIDDEN",
+    );
     expect(
-      (await one<{ team_id: string | null }>("select team_id from free_agents where id = $1", [r.free_agent_id])).team_id,
-    ).toBeNull();
+      (await one<{ status: string; team_id: string | null }>("select status, team_id from free_agents where id = $1", [r.free_agent_id])).status,
+    ).toBe("assigned");
+  });
+
+  it("suppression en cascade du tournoi : équipe et inscription placée partent sans erreur", async () => {
+    const t = await seedTournament();
+    const r = await asService(t, agent(t));
+    const team = await one<{ id: string }>(
+      `insert into teams (tournament_id, category_id, name, referent_name, referent_email, registered_via)
+       values ($1, $2, 'Équipe libre 1', 'X', 'x@example.org', 'onsite') returning id`,
+      [t.id, t.categoryId],
+    );
+    await db.query("update free_agents set status = 'assigned', team_id = $2 where id = $1", [r.free_agent_id, team.id]);
+    // Le garde-fou « brouillon seulement » est levé le temps de la suppression (comme le nettoyage e2e).
+    await db.query("alter table tournaments disable trigger tournaments_delete_guard");
+    try {
+      await db.query("delete from tournaments where id = $1", [t.id]);
+    } finally {
+      await db.query("alter table tournaments enable trigger tournaments_delete_guard");
+    }
+    expect(await db.query("select 1 from free_agents where tournament_id = $1", [t.id])).toEqual([]);
   });
 
   it("une transaction de service annulée n'enregistre rien", async () => {

@@ -11,6 +11,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 
+const MAX_SKIPPED_SHOWN = 20;
+
 export type ImportResult = { ok: false; errors: string[] };
 
 /**
@@ -65,13 +67,15 @@ export async function importTeams(tournamentId: string, input: unknown, attested
   const { data, error } = await supabase.rpc("import_teams", { p_tournament_id: tournament.id, p_teams: teams });
   if (error) {
     const message = rpcErrorCode(error) || (error.code === "42501" ? "FORBIDDEN" : "");
-    return fail(importRpcError(message));
+    return fail(importRpcError(message, error.details));
   }
 
   const path = `/espace/tournois/${tournament.id}/equipes`;
   revalidatePath(path, "layout");
   const outcome = data as { created?: number; skipped?: string[] } | null;
   const query = new URLSearchParams({ importees: String(outcome?.created ?? 0) });
-  for (const name of (outcome?.skipped ?? []).slice(0, 20)) query.append("ignorees", name);
+  const skipped = outcome?.skipped ?? [];
+  for (const name of skipped.slice(0, MAX_SKIPPED_SHOWN)) query.append("ignorees", name);
+  if (skipped.length > MAX_SKIPPED_SHOWN) query.set("autres", String(skipped.length - MAX_SKIPPED_SHOWN));
   redirect(`${path}?${query.toString()}`);
 }

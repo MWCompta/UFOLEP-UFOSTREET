@@ -167,6 +167,7 @@ describe("messages d'import", () => {
   it("« CODE|équipe » → message français avec le nom de l'équipe", async () => {
     const { importRpcError } = await import("@/lib/registration/import-errors");
     expect(importRpcError("TEAM_NAME_TAKEN|Lions")).toBe("Équipe « Lions » : Ce nom d'équipe est déjà pris dans ce tournoi.");
+    expect(importRpcError("TEAM_RENAMED|Lions", "Tigres")).toBe("Équipe « Lions » : déjà importée puis renommée en « Tigres »");
     expect(importRpcError("FORBIDDEN|")).toBe("Action non autorisée.");
     expect(importRpcError("TOO_MANY_TEAMS|")).toContain("200");
   });

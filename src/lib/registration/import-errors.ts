@@ -47,11 +47,16 @@ export function describeFormIssues(error: ZodError): string {
 }
 
 /** Erreur « CODE|nom de l'équipe » renvoyée par import_teams → message français. */
-export function importRpcError(message: string): string {
+export function importRpcError(message: string, detail?: string | null): string {
   const sep = message.indexOf("|");
   if (sep === -1) return tournamentErrorMessage(message.trim());
   const code = message.slice(0, sep).trim();
   const name = message.slice(sep + 1).trim();
-  const text = tournamentErrorMessage(code);
+  const current = (detail ?? "").trim();
+  // Équipe déjà importée puis renommée : le détail porte son nom actuel.
+  const text =
+    code === "TEAM_RENAMED" && current !== ""
+      ? `déjà importée puis renommée en « ${current} »`
+      : tournamentErrorMessage(code);
   return name === "" ? text : teamError(name, text);
 }

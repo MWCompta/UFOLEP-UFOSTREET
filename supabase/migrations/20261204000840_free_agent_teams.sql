@@ -65,7 +65,8 @@ begin
 
   v_reg := case when jsonb_typeof(v_t.settings -> 'registration') = 'object'
                 then v_t.settings -> 'registration' else '{}'::jsonb end;
-  v_max := least(coalesce(public._setting_int(v_reg, 'maxPlayers'), 30), 30);
+  -- Réglage absent ou invalide : même valeur de repli que l'application (8 joueur·ses).
+  v_max := least(coalesce(public._setting_int(v_reg, 'maxPlayers'), 8), 30);
   v_adult_born_before := (v_t.starts_on - interval '18 years')::date;
 
   if jsonb_typeof(p_groups) is distinct from 'array'
@@ -171,7 +172,13 @@ begin
     order by (a.birth_date > v_adult_born_before), a.created_at, a.id
     limit 1;
 
-    select max(a.consent_attested_at) into v_attested
+    -- Attestation de l'équipe : absente si un·e mineur·e du groupe n'a pas la sienne,
+    -- sinon la plus récente.
+    select case
+             when coalesce(bool_or(a.birth_date > v_adult_born_before and a.consent_attested_at is null), false) then null
+             else max(a.consent_attested_at)
+           end
+    into v_attested
     from public.free_agents a where a.id = any (v_members);
 
     v_number := public._next_team_number(p_tournament_id);

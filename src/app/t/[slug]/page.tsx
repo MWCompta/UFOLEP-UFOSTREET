@@ -31,7 +31,7 @@ export default async function PublicTournamentPage({ params }: { params: Promise
         <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
           UFO Street League
         </p>
-        <h1 className="text-grunge text-5xl break-words sm:text-6xl">{t.name}</h1>
+        <h1 className={`${t.name.length <= 40 ? "text-grunge " : ""}text-5xl break-words sm:text-6xl`}>{t.name}</h1>
         <p className="text-lg font-semibold">{dates}</p>
         {t.location && <p>{t.location}</p>}
       </header>

@@ -868,7 +868,7 @@ describe("corrections directes du chargé", () => {
         entity_id: s.teamId,
         details: { tournament_id: s.t.id, columns: ["name", "referent_email"] },
       },
-      { action: "player.updated", entity_id: s.minor, details: { team_id: s.teamId, columns: ["city", "street"] } },
+      { action: "player.updated", entity_id: s.minor, details: { team_id: s.teamId, columns: ["ban_id", "city", "street"] } },
       {
         action: "team.status_changed",
         entity_id: s.teamId,

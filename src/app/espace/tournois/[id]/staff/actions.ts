@@ -137,7 +137,7 @@ export async function revealStaffLink(tournamentId: string, tokenId: string): Pr
   const { data, error } = await supabase.rpc("staff_token_ciphertext", { p_token_id: id.data });
   if (error) return { error: tournamentErrorMessage(errorCode(error)) };
   if (typeof data !== "string") {
-    return { error: "Réaffichage indisponible : accès révoqué, expiré ou créé sans clé de chiffrement." };
+    return { error: "Réaffichage indisponible pour cet accès (créé avant la fonction ou clé absente)." };
   }
   let token: string;
   try {

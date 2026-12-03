@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { proposeTeams } from "@/domain/tournament/team-proposal";
+import { pickReferent, proposeTeams } from "@/domain/tournament/team-proposal";
 
 const agents = (n: number, categoryId = "c1", prefix = "a") =>
   Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, categoryId }));
@@ -61,5 +61,13 @@ describe("proposeTeams", () => {
   it("minimum de 1 et maximum incohérent : reste utilisable", () => {
     expect(sizes(proposeTeams(agents(3), 1, 1))).toEqual([1, 1, 1]);
     expect(sizes(proposeTeams(agents(3), 0, 0))).toEqual([1, 1, 1]);
+  });
+});
+
+describe("pickReferent", () => {
+  it("adulte d'abord, sinon premier inscrit, null si vide", () => {
+    expect(pickReferent([{ id: "a", isMinor: true }, { id: "b", isMinor: false }, { id: "c", isMinor: false }])?.id).toBe("b");
+    expect(pickReferent([{ id: "a", isMinor: true }, { id: "b", isMinor: true }])?.id).toBe("a");
+    expect(pickReferent([])).toBeNull();
   });
 });

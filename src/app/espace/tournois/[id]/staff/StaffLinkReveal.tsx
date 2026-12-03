@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type SyntheticEvent } from "react";
+import { useRef, useState, useTransition, type SyntheticEvent } from "react";
 import { revealStaffLink, type RevealedLink } from "./actions";
 import { StaffLinkView } from "./StaffLinkView";
 
@@ -11,18 +11,23 @@ import { StaffLinkView } from "./StaffLinkView";
 export function StaffLinkReveal({ tournamentId, tokenId, label }: { tournamentId: string; tokenId: string; label: string }) {
   const [result, setResult] = useState<RevealedLink | null>(null);
   const [pending, startTransition] = useTransition();
+  // Numéro de la demande en cours : une réponse tardive (bloc refermé ou rouvert) est ignorée.
+  const requestId = useRef(0);
 
   function onToggle(event: SyntheticEvent<HTMLDetailsElement>) {
+    const current = ++requestId.current;
     if (!event.currentTarget.open) {
       setResult(null);
       return;
     }
     startTransition(async () => {
+      let next: RevealedLink;
       try {
-        setResult(await revealStaffLink(tournamentId, tokenId));
+        next = await revealStaffLink(tournamentId, tokenId);
       } catch {
-        setResult({ error: "Réaffichage impossible pour le moment. Réessayez." });
+        next = { error: "Réaffichage impossible pour le moment. Réessayez." };
       }
+      if (current === requestId.current) setResult(next);
     });
   }
 

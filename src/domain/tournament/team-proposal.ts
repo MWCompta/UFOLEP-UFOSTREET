@@ -30,3 +30,13 @@ export function proposeTeams(agents: ProposalAgent[], minPlayers: number, maxPla
   }
   return out;
 }
+
+export type ReferentCandidate = { id: string; isMinor: boolean };
+
+/**
+ * Référent·e d'un groupe, comme la base : une personne adulte d'abord, puis l'ordre
+ * d'inscription (l'ordre du tableau). Renvoie null pour un groupe vide.
+ */
+export function pickReferent<T extends ReferentCandidate>(members: T[]): T | null {
+  return members.find((m) => !m.isMinor) ?? members[0] ?? null;
+}

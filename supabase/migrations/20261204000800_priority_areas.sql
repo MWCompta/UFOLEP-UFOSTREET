@@ -81,6 +81,7 @@ declare
   v_n int;
   v_j int;
   v_inside boolean;
+  v_cross double precision;
 begin
   in_qpv := null;
   qpv_code := null;
@@ -104,8 +105,13 @@ begin
           v_n := coalesce(array_length(v_xs, 1), 0);
           v_j := v_n;
           for v_i in 1 .. v_n loop
-            if (v_ys[v_i] > p_lat) <> (v_ys[v_j] > p_lat)
-               and p_lon < (v_xs[v_j] - v_xs[v_i]) * (p_lat - v_ys[v_i]) / (v_ys[v_j] - v_ys[v_i]) + v_xs[v_i] then
+            -- Abscisse où l'arête croise la latitude du point ; arête horizontale : jamais
+            -- de division par zéro (elle ne croise rien).
+            v_cross := case
+              when v_ys[v_j] = v_ys[v_i] then v_xs[v_i]
+              else (v_xs[v_j] - v_xs[v_i]) * (p_lat - v_ys[v_i]) / (v_ys[v_j] - v_ys[v_i]) + v_xs[v_i]
+            end;
+            if (v_ys[v_i] > p_lat) <> (v_ys[v_j] > p_lat) and p_lon < v_cross then
               v_inside := not v_inside;
             end if;
             v_j := v_i;
@@ -158,7 +164,8 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Adresse modifiée sans nouvelles coordonnées (saisie à la main) : localisation
--- remise à inconnu. Coordonnées ou code INSEE modifiés : QPV / FRR recalculés.
+-- et identifiant BAN remis à inconnu. Coordonnées, code INSEE ou identifiant BAN
+-- (non nul) modifiés = adresse fournie : QPV / FRR recalculés.
 create function public.players_location_guard() returns trigger
 language plpgsql
 security definer
@@ -166,14 +173,18 @@ set search_path = ''
 as $$
 declare
   v_loc record;
+  v_supplied boolean;
 begin
+  v_supplied := (new.longitude, new.latitude, new.insee_code)
+                  is distinct from (old.longitude, old.latitude, old.insee_code)
+                or (new.ban_id is not null and new.ban_id is distinct from old.ban_id);
   if (new.street_number, new.street, new.postal_code, new.city)
        is distinct from (old.street_number, old.street, old.postal_code, old.city)
-     and (new.longitude, new.latitude, new.insee_code)
-       is not distinct from (old.longitude, old.latitude, old.insee_code) then
+     and not v_supplied then
     new.longitude := null;
     new.latitude := null;
     new.insee_code := null;
+    new.ban_id := null;
   end if;
 
   if (new.longitude, new.latitude, new.insee_code)
@@ -188,7 +199,7 @@ end;
 $$;
 
 create trigger players_location_guard
-  before update of street_number, street, postal_code, city, longitude, latitude, insee_code
+  before update of street_number, street, postal_code, city, ban_id, longitude, latitude, insee_code
   on public.players
   for each row execute function public.players_location_guard();
 

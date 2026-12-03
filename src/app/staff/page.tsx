@@ -262,6 +262,13 @@ export default async function StaffPage({
   if (accesses.length === 0) return <Expired />;
   const receives = (a: Access) => RECEPTION_ROLES.includes(a.staff_role);
   const firstReception = accesses.find(receives);
+  // Accueil + staff complet sur le même tournoi : un seul panneau d'accueil.
+  const receptionShown = new Set<string>();
+  const showsReception = (a: Access) => {
+    if (!receives(a) || receptionShown.has(a.tournament_id)) return false;
+    receptionShown.add(a.tournament_id);
+    return true;
+  };
   return (
     <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
@@ -278,7 +285,7 @@ export default async function StaffPage({
               · accès jusqu&apos;au {time.format(new Date(a.expires_at))}
             </p>
           </header>
-          {receives(a) && (
+          {showsReception(a) && (
             <Reception
               access={a}
               q={a === firstReception ? (q ?? "") : ""}

@@ -287,12 +287,25 @@ begin
 end;
 $$;
 
+-- Sel d'import propre à chaque tournoi (aléatoire, jamais exposé) : la clé d'idempotence
+-- des équipes importées n'est ainsi pas calculable à partir du seul nom. Table interne :
+-- lue et écrite uniquement par import_teams (security definer) ; rôle de service pour
+-- l'administration.
+create table public.tournament_import_salts (
+  tournament_id uuid primary key references public.tournaments (id) on delete cascade,
+  salt uuid not null default gen_random_uuid()
+);
+revoke all on public.tournament_import_salts from public, anon, authenticated;
+grant select, insert, update, delete on public.tournament_import_salts to service_role;
+alter table public.tournament_import_salts enable row level security;
+
 -- Import : p_teams = [{ "team": p_team, "players": p_players }, …] (au plus 200).
 -- Chaque équipe passe par _register_team (mêmes validations que l'inscription en ligne),
--- statut « confirmed », mode « import ». Clé d'idempotence dérivée de (tournoi, nom en
--- minuscules) : rejouer le même fichier ne crée aucun doublon (équipes déjà importées
+-- statut « confirmed », mode « import ». Clé d'idempotence dérivée du sel du tournoi et
+-- du nom en minuscules (même tournoi, même nom → même clé) : rejouer le même fichier ne crée aucun doublon (équipes déjà importées
 -- ignorées). Un nom présent deux fois dans l'envoi, ou déjà pris par une équipe d'une autre
--- origine, est refusé (TEAM_NAME_TAKEN). Tout ou rien : l'exception renvoyée a pour
+-- origine, est refusé (TEAM_NAME_TAKEN) ; une équipe déjà importée puis renommée
+-- donne TEAM_RENAMED (nouveau nom en détail de l'erreur). Tout ou rien : l'exception renvoyée a pour
 -- message « CODE|nom de l'équipe » et annule toute la transaction. Retourne
 -- {created: nombre d'équipes créées, skipped: noms des équipes déjà importées ignorées}.
 create function public.import_teams(p_tournament_id uuid, p_teams jsonb) returns jsonb
@@ -310,6 +323,9 @@ declare
   v_skipped jsonb := '[]'::jsonb;
   v_msg text;
   v_state text;
+  v_detail text;
+  v_salt uuid;
+  v_current text;
 begin
   if not public.can_manage_tournament(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
@@ -322,6 +338,10 @@ begin
   if v_t.status in ('draft', 'finished', 'archived') then
     raise exception 'REGISTRATION_CLOSED' using errcode = 'P0001';
   end if;
+
+  insert into public.tournament_import_salts (tournament_id) values (p_tournament_id)
+    on conflict (tournament_id) do nothing;
+  select s.salt into v_salt from public.tournament_import_salts s where s.tournament_id = p_tournament_id;
 
   if jsonb_typeof(p_teams) is distinct from 'array' then
     raise exception 'INVALID_TEAM' using errcode = 'P0001';
@@ -345,16 +365,19 @@ begin
       end if;
       v_seen := v_seen || lower(v_name);
 
-      v_key := md5('import:' || p_tournament_id::text || ':' || lower(v_name))::uuid;
+      v_key := md5('import:' || v_salt::text || ':' || lower(v_name))::uuid;
       if exists (select 1 from public.teams tm where tm.idempotency_key = v_key) then
         -- Rejeu : ignorée seulement si c'est bien la même équipe importée (même tournoi,
         -- mode « import », même nom) ; sinon la clé est occupée par une autre équipe.
-        if not exists (
-          select 1 from public.teams tm
-          where tm.idempotency_key = v_key and tm.tournament_id = p_tournament_id
-            and tm.registered_via = 'import' and lower(tm.name) = lower(v_name)
-        ) then
+        select tm.name into v_current from public.teams tm
+        where tm.idempotency_key = v_key and tm.tournament_id = p_tournament_id
+          and tm.registered_via = 'import';
+        if not found then
           raise exception 'TEAM_NAME_TAKEN' using errcode = 'P0001';
+        end if;
+        if lower(v_current) <> lower(v_name) then
+          -- Importée sous ce nom puis renommée : ni ignorée ni recréée.
+          raise exception 'TEAM_RENAMED' using errcode = 'P0001', detail = v_current;
         end if;
         v_skipped := v_skipped || to_jsonb(v_name);
       else
@@ -364,9 +387,9 @@ begin
         v_created := v_created + 1;
       end if;
     exception when others then
-      get stacked diagnostics v_msg = message_text, v_state = returned_sqlstate;
+      get stacked diagnostics v_msg = message_text, v_state = returned_sqlstate, v_detail = pg_exception_detail;
       if v_state = 'P0001' then
-        raise exception '%|%', v_msg, coalesce(v_name, '') using errcode = 'P0001';
+        raise exception '%|%', v_msg, coalesce(v_name, '') using errcode = 'P0001', detail = v_detail;
       end if;
       raise;
     end;

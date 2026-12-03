@@ -110,6 +110,10 @@ async function main() {
   });
   if (qpv.length === 0 || frr.length === 0) throw new Error("Fichier vide : rien n'est chargé.");
 
+  // Cible affichée avant toute écriture (aucun mot de passe).
+  const target = values.pg ? new URL(values.pg).host : new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://inconnu").host;
+  console.log(`Cible : ${target}`);
+
   let client: Client | null = null;
   let upsert: Upsert;
   if (values.pg) {
@@ -120,7 +124,8 @@ async function main() {
     upsert = supabaseUpsert();
   }
   try {
-    for (const batch of chunk(qpv)) await upsert("qpv_areas", "code", batch);
+    // Lots réduits : un quartier porte de gros multipolygones.
+    for (const batch of chunk(qpv, 50)) await upsert("qpv_areas", "code", batch);
     for (const batch of chunk(frr)) await upsert("frr_communes", "insee_code", batch);
   } finally {
     await client?.end();

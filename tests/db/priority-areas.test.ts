@@ -278,6 +278,21 @@ describe("correction de l'adresse par le chargé", () => {
     });
   });
 
+  it("adresse saisie à la main → identifiant BAN effacé ; nouvel identifiant BAN fourni → conservé avec la localisation", async () => {
+    const id = await seededPlayer();
+    await db.query("update players set ban_id = 'ban-ancien' where id = $1", [id]);
+    await db.query("update players set street = 'rue Neuve', city = 'Metz' where id = $1", [id]);
+    expect(await db.query("select ban_id, longitude, insee_code from players where id = $1", [id])).toEqual([
+      { ban_id: null, longitude: null, insee_code: null },
+    ]);
+    // Adresse BAN fournie : l'identifiant change (non nul) sans nouvelles coordonnées → pas de remise à inconnu.
+    await db.query("update players set longitude = 70.1, latitude = -29.9, insee_code = '88001' where id = $1", [id]);
+    await db.query("update players set street = 'rue Verte', ban_id = 'ban-nouveau' where id = $1", [id]);
+    expect(await db.query("select ban_id, longitude, insee_code from players where id = $1", [id])).toEqual([
+      { ban_id: "ban-nouveau", longitude: 70.1, insee_code: "88001" },
+    ]);
+  });
+
   it("adresse corrigée avec coordonnées → localisation recalculée", async () => {
     const id = await seededPlayer();
     await asUser(manager54, async (q) => {

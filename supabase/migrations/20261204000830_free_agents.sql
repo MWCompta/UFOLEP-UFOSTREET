@@ -91,9 +91,11 @@ create trigger free_agents_category_guard
   before insert or update of category_id, tournament_id on public.free_agents
   for each row execute function public.free_agents_category_guard();
 
--- Statut : un·e utilisateur·rice connecté·e ne peut jamais poser « assigned » ; repasser
--- à « available » / « withdrawn » libère l'équipe. (Les RPC security definer, dont le
--- rôle courant est le propriétaire, placent librement.)
+-- Statut : un·e utilisateur·rice connecté·e ne peut jamais poser « assigned » ni changer
+-- le statut d'une personne déjà placée (la retirer passe par la suppression de l'équipe,
+-- qui la libère). Seuls « available » ↔ « withdrawn » sont permis. (Les RPC security
+-- definer et le trigger de libération, dont le rôle courant est le propriétaire, placent
+-- et libèrent librement.)
 create function public.free_agents_status_guard() returns trigger
 language plpgsql
 security invoker
@@ -101,7 +103,7 @@ set search_path = ''
 as $$
 begin
   if new.status is distinct from old.status then
-    if new.status = 'assigned' and current_user in ('authenticated', 'anon') then
+    if current_user in ('authenticated', 'anon') and (new.status = 'assigned' or old.status = 'assigned') then
       raise exception 'FORBIDDEN' using errcode = 'P0001';
     end if;
     if new.status <> 'assigned' then
@@ -124,7 +126,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.free_agents set status = 'available', team_id = null where team_id = old.id;
+  -- Suppression en cascade du tournoi : les inscriptions partent avec lui, rien à libérer.
+  if exists (select 1 from public.tournaments t where t.id = old.tournament_id) then
+    update public.free_agents set status = 'available', team_id = null where team_id = old.id;
+  end if;
   return old;
 end;
 $$;

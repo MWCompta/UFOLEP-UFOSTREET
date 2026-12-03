@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
   CONSENT_ATTESTATION_REQUIRED:
     "Cochez l'attestation : vous devez détenir l'autorisation écrite du responsable légal de chaque joueur·se mineur·e.",
   IMAGE_CONSENT_REQUIRED: "Le consentement au droit à l'image est obligatoire.",
+  TEAM_RENAMED: "Cette équipe a déjà été importée puis renommée.",
   TOO_MANY_TEAMS: "Trop d'équipes dans un même import (200 au maximum).",
   INVALID_PLAYER: "Les informations d'un·e joueur·se sont invalides.",
   INVALID_TEAM: "Les informations de l'équipe sont invalides.",
@@ -46,6 +47,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_TOKEN: "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur.",
   APP_URL_MISSING: "L'adresse de l'application (APP_URL) n'est pas configurée : impossible de créer un lien d'accès.",
   INVALID_TOKEN_HASH: "Lien d'accès invalide.",
+  INVALID_TOKEN_ID: "Lien d'accès invalide.",
   INVALID_TOKEN_CIPHERTEXT: "Lien d'accès invalide.",
   INVALID_EXPIRY: "La date d'expiration est invalide.",
   INVALID_ROLE: "Rôle invalide.",

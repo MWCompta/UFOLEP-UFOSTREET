@@ -12,6 +12,7 @@ type AgentRow = {
   first_name: string;
   last_name: string;
   birth_date: string;
+  contact_name: string;
   gender: "F" | "M" | "X" | null;
   status: "available" | "assigned" | "withdrawn";
   created_at: string;
@@ -43,7 +44,7 @@ export default async function FreeAgentsPage({
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
     supabase
       .from("free_agents")
-      .select("id, category_id, first_name, last_name, birth_date, gender, status, created_at")
+      .select("id, category_id, first_name, last_name, birth_date, contact_name, gender, status, created_at")
       .eq("tournament_id", id)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true }),
@@ -127,6 +128,8 @@ export default async function FreeAgentsPage({
               id: a.id,
               categoryId: a.category_id,
               label: `${a.first_name} ${a.last_name}`,
+              isMinor: ageOn(a.birth_date, t.starts_on) < 18,
+              contactName: a.contact_name,
             }))}
             minPlayers={minPlayers}
             maxPlayers={maxPlayers}

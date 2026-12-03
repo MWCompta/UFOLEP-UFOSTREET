@@ -144,13 +144,39 @@ describe("import_teams", () => {
     const t = await seedTournament();
     await importAs(manager54, t, [item(t, "Lions")]);
     await db.query("update teams set name = 'Tigres' where tournament_id = $1", [t.id]);
-    await expectRaise(importAs(manager54, t, [item(t, "Lions")]), "TEAM_NAME_TAKEN|Lions");
+    // Message « TEAM_RENAMED|ancien nom », nouveau nom dans le détail de l'erreur.
+    const tx = await beginAsUser(manager54);
+    let caught: { message?: string; detail?: string } | null = null;
+    try {
+      await tx.q("select public.import_teams($1, $2)", [t.id, JSON.stringify([item(t, "Lions")])]);
+    } catch (err) {
+      caught = err as { message?: string; detail?: string };
+    } finally {
+      await tx.rollback();
+    }
+    expect(caught?.message).toBe("TEAM_RENAMED|Lions");
+    expect(caught?.detail).toBe("Tigres");
     expect(await names(t)).toEqual(["Tigres"]);
+  });
+
+  it("la clé d'idempotence dépend d'un sel du tournoi, non calculable depuis le nom", async () => {
+    const t = await seedTournament();
+    await importAs(manager54, t, [item(t, "Lions")]);
+    const guess = (await db.query<{ k: string }>("select md5('import:' || $1::text || ':' || 'lions')::uuid k", [t.id]))[0].k;
+    const real = (await db.query<{ k: string }>("select idempotency_key k from teams where tournament_id = $1", [t.id]))[0].k;
+    expect(real).not.toBe(guess);
+    await expectDenied(asUser(manager54, (q) => q("select salt from tournament_import_salts")));
   });
 
   it("clé dérivée déjà portée par une équipe non importée → TEAM_NAME_TAKEN", async () => {
     const t = await seedTournament();
-    const key = (await db.query<{ k: string }>("select md5('import:' || $1::text || ':' || 'lions')::uuid k", [t.id]))[0].k;
+    await db.query("insert into tournament_import_salts (tournament_id) values ($1)", [t.id]);
+    const key = (
+      await db.query<{ k: string }>(
+        "select md5('import:' || salt::text || ':' || 'lions')::uuid k from tournament_import_salts where tournament_id = $1",
+        [t.id],
+      )
+    )[0].k;
     const online = item(t, "Lions");
     const slug = (await db.query<{ slug: string }>("select slug from tournaments where id = $1", [t.id]))[0].slug;
     await db.query("select public.submit_team_registration($1, $2, $3, $4)", [

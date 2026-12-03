@@ -24,7 +24,7 @@ export function HeroSlides({ urls }: { urls: string[] }) {
           <img
             key={url}
             src={url}
-            alt={`Ambiance d'un tournoi UFO Street League (photo ${i + 1} sur ${n})`}
+            alt=""
             className="hero-slide absolute inset-0 h-full w-full object-cover grayscale-[35%]"
             style={style}
             loading={i === 0 ? "eager" : "lazy"}

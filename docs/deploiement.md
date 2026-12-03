@@ -170,6 +170,12 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 
 Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
 
+Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es) et `…840` (proposition d'équipes). À appliquer dans l'ordre, puis :
+
+1. Ajouter le secret **`STAFF_TOKEN_KEY`** (clé de chiffrement des liens staff). Générez-la avec `openssl rand -base64 32`, puis dans Cloudflare : **Workers & Pages → votre Worker → Settings → Variables and Secrets → Add** (type **Secret**), et redéployez. Voir « Clé des liens staff » plus haut.
+2. Rotation : changer la clé rend impossible le réaffichage des liens chiffrés avec l'ancienne (les accès restent valables, seul l'affichage du lien et du QR est perdu). Pour retrouver un lien, révoquer puis recréer l'accès.
+3. Charger les périmètres QPV et la liste FRR avec `pnpm load:priority-areas` (le script affiche la base visée avant d'écrire).
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.

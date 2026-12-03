@@ -57,7 +57,7 @@ export function finalsFieldState(format: FinalsFormat): {
 } {
   return {
     qualifiers: FREE_QUALIFIERS_FORMATS.includes(format),
-    thirdPlace: format === "semis" || format === "quarters",
+    thirdPlace: format === "semis" || format === "quarters" || format === "full_bracket",
     placementMatches: format === "quarters",
     seeding: format !== "none",
     tieBreak: format !== "none",
@@ -72,6 +72,19 @@ export const DEFAULT_FINALS: FinalsConfig = {
   placementMatches: false,
   tieBreak: "sudden_death",
 };
+
+/** Remet à leur valeur par défaut les réglages sans objet pour le format (pure, testée). */
+export function neutralizeFinals(input: FinalsConfig): FinalsConfig {
+  const active = finalsFieldState(input.format);
+  return {
+    format: input.format,
+    qualifiers: active.qualifiers ? input.qualifiers : null,
+    seeding: active.seeding ? input.seeding : DEFAULT_FINALS.seeding,
+    thirdPlace: active.thirdPlace && input.thirdPlace,
+    placementMatches: active.placementMatches && input.placementMatches,
+    tieBreak: active.tieBreak ? input.tieBreak : DEFAULT_FINALS.tieBreak,
+  };
+}
 
 export const FINALS_LABELS: Record<FinalsFormat, string> = {
   none: "Aucune — classement seul",

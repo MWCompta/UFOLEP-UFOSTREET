@@ -42,6 +42,7 @@ export function FinalsFormatFields({ initial }: { initial: FinalsConfig }) {
         <h2 className="font-heading text-xl">Réglages de la phase finale</h2>
         <p className="text-sm text-muted">
           Les réglages grisés n&apos;ont pas d&apos;objet pour le format choisi.
+          Les réglages sans objet sont réinitialisés à l&apos;enregistrement.
         </p>
         <Field
           label="Nombre de qualifiés"

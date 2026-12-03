@@ -5,7 +5,7 @@ import { db } from "./harness";
 // (Les projets Supabase récents n'accordent rien par défaut : un oubli casse l'API en production.)
 type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: boolean; svc_sel: boolean };
 
-const INTERNAL_TABLES = ["registration_attempts"];
+const INTERNAL_TABLES = ["registration_attempts", "tournament_import_salts"];
 // Lecture authenticated colonne par colonne (une colonne réservée aux RPC) : vérifiées plus bas.
 const COLUMN_GRANTED_TABLES = ["staff_tokens"];
 

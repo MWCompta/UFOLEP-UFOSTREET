@@ -811,7 +811,30 @@ describe("lien staff réaffichable (chiffré)", () => {
 
     const expired = await createEncrypted(t);
     await db.query("update staff_tokens set expires_at = now() - interval '1 minute' where id = $1", [expired.id]);
-    expect((await asUser(f.manager54, (q) => q<{ c: string | null }>(CIPHERTEXT, [expired.id])))[0].c).toBeNull();
+    const got = await callCommitted<{ c: string | null }>(f.manager54, CIPHERTEXT, [expired.id]);
+    expect(got[0].c).toBeNull();
+    // Le chiffré d'un accès expiré est effacé à la relecture.
+    expect(
+      await one("select token_ciphertext, has_ciphertext from staff_tokens where id = $1", [expired.id]),
+    ).toEqual({ token_ciphertext: null, has_ciphertext: false });
+  });
+
+  it("identifiant d'accès déjà utilisé → INVALID_TOKEN_ID ; empreinte déjà utilisée → INVALID_TOKEN_HASH", async () => {
+    const t = await seedTournament();
+    const first = await createEncrypted(t);
+    const token = generateStaffToken();
+    await expectRaise(
+      asUser(f.manager54, async (q) =>
+        q(CREATE_FULL, [t.id, await hashStaffToken(token), "Accueil", "reception", [], null, first.id, null]),
+      ),
+      "INVALID_TOKEN_ID",
+    );
+    await expectRaise(
+      asUser(f.manager54, async (q) =>
+        q(CREATE_FULL, [t.id, await hashStaffToken(first.token), "Accueil", "reception", [], null, crypto.randomUUID(), null]),
+      ),
+      "INVALID_TOKEN_HASH",
+    );
   });
 
   it("création sans chiffré (clé absente) : rétrocompatible, has_ciphertext faux, relecture null", async () => {

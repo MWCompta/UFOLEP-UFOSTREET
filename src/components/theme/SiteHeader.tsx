@@ -5,6 +5,8 @@ import { Wordmark } from "./Wordmark";
 export function SiteHeader({ logoUrl, signedIn }: { logoUrl: string | null; signedIn: boolean }) {
   const linkClass =
     "rounded px-2 py-1 font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-secondary";
+  const ctaClass =
+    "rounded bg-secondary px-3 py-1.5 font-semibold text-on-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary";
   return (
     <header className="bg-street-dark border-b-4 border-secondary text-on-primary">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
@@ -29,11 +31,11 @@ export function SiteHeader({ logoUrl, signedIn }: { logoUrl: string | null; sign
             </li>
             <li>
               {signedIn ? (
-                <Link href="/espace" className="rounded bg-secondary px-3 py-1.5 font-semibold text-on-secondary">
+                <Link href="/espace" className={ctaClass}>
                   Mon espace
                 </Link>
               ) : (
-                <Link href="/connexion" className="rounded bg-secondary px-3 py-1.5 font-semibold text-on-secondary">
+                <Link href="/connexion" className={ctaClass}>
                   Se connecter
                 </Link>
               )}
