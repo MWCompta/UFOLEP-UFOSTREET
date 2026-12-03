@@ -170,11 +170,20 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 
 Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
 
-Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es) et `…840` (proposition d'équipes). À appliquer dans l'ordre, puis :
+Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810` (rôle « Staff complet » et lien staff réaffichable), `…820` (import Excel d'équipes), `…830` (joueur·ses seul·es) et `…840` (proposition d'équipes). **Ordre impératif** :
 
-1. Ajouter le secret **`STAFF_TOKEN_KEY`** (clé de chiffrement des liens staff). Générez-la avec `openssl rand -base64 32`, puis dans Cloudflare : **Workers & Pages → votre Worker → Settings → Variables and Secrets → Add** (type **Secret**), et redéployez. Voir « Clé des liens staff » plus haut.
-2. Rotation : changer la clé rend impossible le réaffichage des liens chiffrés avec l'ancienne (les accès restent valables, seul l'affichage du lien et du QR est perdu). Pour retrouver un lien, révoquer puis recréer l'accès.
-3. Charger les périmètres QPV et la liste FRR avec `pnpm load:priority-areas` (le script affiche la base visée avant d'écrire).
+1. Avant tout, vérifier qu'aucune équipe n'a de valeur QPV/ZRR saisie à la main : `select priority_area, count(*) from public.teams group by 1;` (la migration 800 supprime cette colonne). Exporter les lignes concernées si besoin.
+2. Appliquer les migrations 800 à 840 dans l'ordre.
+3. Charger les périmètres QPV et la liste FRR **avant** de mettre en ligne la nouvelle version (sinon les inscriptions faites entre-temps seraient classées « hors QPV/ZRR » au lieu d'« inconnu ») :
+   `pnpm load:priority-areas <qpv.geojson> <frr.csv>` — le script lit `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans `.env.local` (vérifier qu'il vise bien la production : il affiche la base visée avant d'écrire), ou `--pg <url>` pour une connexion PostgreSQL directe. Options de noms de colonnes : voir l'en-tête de `scripts/load-priority-areas.ts`.
+4. Ajouter le secret **`STAFF_TOKEN_KEY`** (clé de chiffrement des liens staff). Générez-la avec `openssl rand -base64 32`, puis dans Cloudflare : **Workers & Pages → votre Worker → Settings → Variables and Secrets → Add** (type **Secret**). Voir « Clé des liens staff » plus haut.
+5. Fusionner dans `main` aussitôt (le déploiement est automatique) : entre l'étape 2 et la mise en ligne, l'ancienne fiche équipe ne fonctionne plus.
+6. Si des inscriptions avec coordonnées existaient avant le chargement, recalculer :
+   `update public.players p set (in_qpv, qpv_code, in_frr) = (select * from public.locate_priority_areas(p.longitude, p.latitude, p.insee_code)) where p.longitude is not null or p.insee_code is not null;` (idem pour `public.free_agents`).
+
+Rotation de `STAFF_TOKEN_KEY` : changer la clé rend impossible le réaffichage des liens chiffrés avec l'ancienne (les accès restent valables, seul l'affichage du lien et du QR est perdu). Pour retrouver un lien, révoquer puis recréer l'accès.
+
+Limite connue : les joueur·ses importé·es par Excel n'ont pas de coordonnées, leur QPV/ZRR reste « inconnu ».
 
 ## À ne pas faire
 

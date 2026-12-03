@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
@@ -41,7 +40,7 @@ export async function importTeams(tournamentId: string, input: unknown, attested
   const teams: { team: unknown; players: unknown }[] = [];
   for (const t of parsedInput.data) {
     const parsed = schema.safeParse({
-      idempotencyKey: randomUUID(),
+      idempotencyKey: globalThis.crypto.randomUUID(),
       contact_fax: "",
       team: {
         name: t.name,
