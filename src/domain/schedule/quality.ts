@@ -1,12 +1,12 @@
+import {
+  categoriesOf,
+  roundCategories,
+  rotationWorkshops,
+  TRIO_RULE_EXCLUDED,
+  visitSegments,
+  type RotationRound,
+} from "./rotation-utils";
 import type { PlannedMatch, TeamRef, WorkshopRef } from "./types";
-
-export type RotationRound = {
-  round: number;
-  /** null = toutes les catégories jouent ce tour. */
-  categoryIds: string[] | null;
-  /** La contrainte (1) (visite de chaque atelier) recommence à ce tour. */
-  resetVisits?: boolean;
-};
 
 export type QualityReport = {
   /** Rencontres en trop entre deux mêmes équipes (Σ (rencontres − 1)). */
@@ -28,36 +28,6 @@ type EvaluationInput = {
   teams: TeamRef[];
   workshops: WorkshopRef[];
 };
-
-export const TRIO_RULE_EXCLUDED = "versus";
-
-/** Ateliers utilisés par la rotation. */
-export function rotationWorkshops(workshops: WorkshopRef[]): WorkshopRef[] {
-  return workshops.filter((w) => w.inRotation);
-}
-
-/** Catégories jouant un tour (null = toutes celles des équipes), sans doublon. */
-export function roundCategories(
-  round: RotationRound,
-  allCategories: string[],
-): string[] {
-  if (round.categoryIds === null) return allCategories;
-  return allCategories.filter((c) => round.categoryIds!.includes(c));
-}
-
-/** Catégories des équipes, dans l'ordre de première apparition. */
-export function categoriesOf(teams: TeamRef[]): string[] {
-  return [...new Set(teams.map((t) => t.categoryId))];
-}
-
-/** Index de période de visites de chaque tour (incrémenté à chaque resetVisits). */
-export function visitSegments(rounds: RotationRound[]): number[] {
-  let seg = 0;
-  return rounds.map((r, i) => {
-    if (i > 0 && r.resetVisits) seg++;
-    return seg;
-  });
-}
 
 const teamLabel = (t: TeamRef | undefined, id: string) =>
   t ? (t.number !== null ? `${t.name} (n° ${t.number})` : t.name) : id;
@@ -100,6 +70,16 @@ export function evaluateRotation(
     }
     const w = workshopById.get(m.workshopId);
     const wLabel = w?.label ?? m.workshopId;
+    if (!w)
+      hardViolations.push(
+        `Tour ${m.round} : atelier inconnu (${m.workshopId})`,
+      );
+    else if (!w.inRotation)
+      hardViolations.push(`Tour ${m.round} : ${wLabel} n'est pas en rotation`);
+    if (!roundCategories(input.rounds[ri], categories).includes(m.categoryId))
+      hardViolations.push(
+        `Tour ${m.round} : la catégorie de la rencontre sur ${wLabel} ne joue pas à ce tour`,
+      );
     if (workshopUsedIn[ri].has(m.workshopId))
       hardViolations.push(
         `Tour ${m.round} : ${wLabel} accueille plusieurs rencontres`,
@@ -114,7 +94,17 @@ export function evaluateRotation(
         `Tour ${m.round} : rencontre à trois sur ${wLabel} (règle ${w?.ruleType ?? "inconnue"})`,
       );
     const ids = m.teams.map((t) => t.teamId);
-    if (ids.some((id) => teamById.get(id)?.categoryId !== m.categoryId))
+    for (const id of ids)
+      if (!teamById.has(id))
+        hardViolations.push(
+          `Tour ${m.round} : équipe inconnue (${id}) sur ${wLabel}`,
+        );
+    if (
+      ids.some(
+        (id) =>
+          teamById.has(id) && teamById.get(id)!.categoryId !== m.categoryId,
+      )
+    )
       hardViolations.push(
         `Tour ${m.round} : rencontre entre catégories différentes sur ${wLabel}`,
       );

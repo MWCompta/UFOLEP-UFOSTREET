@@ -1,41 +1,55 @@
-import { createRng, randomInt, shuffle } from "./random";
 import {
-  categoriesOf,
-  roundCategories,
-  rotationWorkshops,
-  TRIO_RULE_EXCLUDED,
-  visitSegments,
-  type RotationRound,
-} from "./quality";
-import type { PlannedMatch, TeamRef, WorkshopRef } from "./types";
+  capacityNotice,
+  categoryLoads,
+  plan,
+  type CapacityInput,
+  type Plan,
+} from "./capacity";
+import { hungarian } from "./hungarian";
+import { evaluateRotation } from "./quality";
+import { createRng, randomInt, shuffle } from "./random";
+import { TRIO_RULE_EXCLUDED } from "./rotation-utils";
+import type { PlannedMatch } from "./types";
 
-export type RotationInput = {
-  rounds: RotationRound[];
-  teams: TeamRef[];
-  workshops: WorkshopRef[];
-  oddTeamMode: "bye" | "trio";
+export { capacityNotice };
+
+export type RotationInput = CapacityInput & {
   /** Paires d'équipes à ne pas faire se rencontrer (si possible). */
   avoidOpponents?: [string, string][];
   seed: number;
+  /**
+   * Multiplicateur des budgets d'itérations (défaut 1) : plus d'effort,
+   * meilleure chance d'atteindre l'optimum, calcul plus long.
+   */
+  effort?: number;
+  /** Coupure de sécurité en millisecondes (voir RotationResult.truncated). */
   timeBudgetMs?: number;
 };
 
-const DEFAULT_TIME_BUDGET_MS = 3000;
+/**
+ * Coupure de sécurité seulement : l'arrêt normal repose sur des budgets
+ * d'itérations, pour qu'une même graine donne toujours le même résultat.
+ */
+const DEFAULT_TIME_BUDGET_MS = 10_000;
 
 /*
- * Critères, du plus grave au moins grave : [adversaires à éviter qui se
- * rencontrent, ateliers non visités, écart de passages > 1, adversaires
+ * Critères, du plus grave au moins grave : [ateliers non visités, écart de
+ * passages > 1, adversaires à éviter qui se rencontrent, adversaires
  * répétés, écart de repos > 1 dans une catégorie]. Les contraintes dures
  * (une rencontre par équipe / par atelier et par tour, pas de rencontre
  * mixte, rencontre à trois hors atelier « versus ») sont garanties par la
  * construction et par les mouvements : elles n'entrent pas dans le coût.
  *
  * La meilleure solution est retenue selon l'ordre lexicographique
- * (LEX_WEIGHTS). Le recuit simulé suit des poids modérés (SEARCH_WEIGHTS)
- * qui lui permettent de dégrader un critère pour en débloquer un autre.
+ * (LEX_WEIGHTS) : il est exact tant que chaque critère reste sous 1000
+ * unités (1000 répétitions, 1000 couples équipe-atelier non visités…),
+ * et le total reste un entier exact (< 2^53) tant que les ateliers non
+ * visités restent sous 9000. Le recuit simulé suit des poids modérés
+ * (SEARCH_WEIGHTS) qui lui permettent de dégrader un critère pour en
+ * débloquer un autre.
  */
 const LEX_WEIGHTS = [1e12, 1e9, 1e6, 1e3, 1] as const;
-const SEARCH_WEIGHTS = [100, 4, 4, 1, 1] as const;
+const SEARCH_WEIGHTS = [4, 4, 3, 1, 1] as const;
 const VISIT_UNIT = 2 ** 24; // codage : ateliers non visités × unité + écart
 
 const TEMPERATURE_START = 2;
@@ -44,151 +58,27 @@ const COOLING_CYCLE = 150_000; // itérations par cycle de refroidissement
 const COMPENSATED_SHARE = 0.7; // part des échanges d'équipes composés
 /** Bruit de la réaffectation optimale des ateliers d'un tour. */
 const REASSIGN_NOISE = 2.5;
-/** Réaffectations (ou itérations du recuit) sans progrès avant d'arrêter. */
-const REASSIGN_IDLE_QUICK = 40_000;
+/*
+ * Budgets d'itérations (réaffectations de tour ou mouvements du recuit),
+ * pour un problème de référence de REFERENCE_PLACEMENTS places
+ * équipe × tour ; ils sont proportionnels à la taille du problème (facteur
+ * borné à [1/2, 4]). Une phase s'arrête après IDLE itérations sans
+ * progrès, et au plus après MAX itérations.
+ */
+const REFERENCE_PLACEMENTS = 128;
+const REASSIGN_IDLE_QUICK = 15_000;
+const REASSIGN_MAX_QUICK = 30_000;
 const REASSIGN_IDLE_BEFORE_ANNEAL = 5_000;
-const ANNEAL_IDLE = 800_000;
+const REASSIGN_MAX_BEFORE_ANNEAL = 15_000;
+const ANNEAL_IDLE = 250_000;
+const ANNEAL_MAX = 600_000;
 /**
- * Essais au plus ; chacun repart d'une construction tirée au hasard. Les
- * premiers se limitent aux réaffectations d'ateliers (rapides, et souvent
+ * Essais ; chacun repart d'une construction tirée au hasard. Les premiers
+ * se limitent aux réaffectations d'ateliers (rapides, et souvent
  * suffisantes quand tours = ateliers) ; les suivants ajoutent le recuit.
  */
-const MAX_ATTEMPTS = 10;
+const MAX_ATTEMPTS = 6;
 const QUICK_ATTEMPTS = 2;
-/** Part du budget de temps réservée aux essais rapides. */
-const QUICK_BUDGET_SHARE = 0.25;
-
-type Allocation = { categoryId: string; matches: number; trio: boolean };
-
-/**
- * Nombre de rencontres par catégorie sur un tour : ⌊n/2⌋ chacune, réduit
- * au prorata si les ateliers manquent ; une rencontre à trois (mode trio,
- * effectif impair) seulement s'il reste un atelier non « versus ».
- */
-function allocateRound(
-  categories: { id: string; size: number }[],
-  workshopCount: number,
-  trioWorkshopCount: number,
-  oddTeamMode: "bye" | "trio",
-): Allocation[] {
-  const wanted = categories.map((c) =>
-    c.size >= 2 ? Math.floor(c.size / 2) : 0,
-  );
-  const total = wanted.reduce((a, b) => a + b, 0);
-  let counts = wanted;
-  if (total > workshopCount) {
-    const quotas = wanted.map((d) => (workshopCount * d) / total);
-    counts = quotas.map(Math.floor);
-    let left = workshopCount - counts.reduce((a, b) => a + b, 0);
-    const order = quotas
-      .map((q, i) => ({ i, frac: q - Math.floor(q) }))
-      .sort((a, b) => b.frac - a.frac || a.i - b.i);
-    for (const { i } of order) {
-      if (left === 0) break;
-      counts[i]++;
-      left--;
-    }
-  }
-  let triosLeft = trioWorkshopCount;
-  return categories.map((c, i) => {
-    const trio =
-      oddTeamMode === "trio" &&
-      c.size % 2 === 1 &&
-      c.size >= 3 &&
-      counts[i] === wanted[i] &&
-      triosLeft > 0;
-    if (trio) triosLeft--;
-    return { categoryId: c.id, matches: counts[i], trio };
-  });
-}
-
-type Plan = {
-  categories: string[];
-  teamsByCategory: Map<string, TeamRef[]>;
-  workshops: WorkshopRef[];
-  segments: number[];
-  allocations: Allocation[][];
-};
-
-function plan(
-  input: Pick<RotationInput, "rounds" | "teams" | "workshops" | "oddTeamMode">,
-): Plan {
-  const workshops = rotationWorkshops(input.workshops);
-  const trioCount = workshops.filter(
-    (w) => w.ruleType !== TRIO_RULE_EXCLUDED,
-  ).length;
-  const categories = categoriesOf(input.teams);
-  const teamsByCategory = new Map<string, TeamRef[]>(
-    categories.map((c) => [c, input.teams.filter((t) => t.categoryId === c)]),
-  );
-  const allocations = input.rounds.map((r) =>
-    allocateRound(
-      roundCategories(r, categories).map((id) => ({
-        id,
-        size: teamsByCategory.get(id)!.length,
-      })),
-      workshops.length,
-      trioCount,
-      input.oddTeamMode,
-    ),
-  );
-  return {
-    categories,
-    teamsByCategory,
-    workshops,
-    segments: visitSegments(input.rounds),
-    allocations,
-  };
-}
-
-/**
- * Par période de visites et par catégorie (d'au moins deux équipes) :
- * places en rencontre sur l'ensemble des tours ; par catégorie : nombre de
- * paires d'adversaires formées (une rencontre à trois en forme trois).
- */
-function categoryLoads(p: Plan) {
-  const placements = new Map<string, { size: number; placed: number }>();
-  const meetings = new Map<string, { size: number; count: number }>();
-  const restingPerRound = p.allocations.map((alloc, r) => {
-    let resting = 0;
-    for (const a of alloc) {
-      const size = p.teamsByCategory.get(a.categoryId)!.length;
-      if (size < 2) continue;
-      const placed = 2 * a.matches + (a.trio ? 1 : 0);
-      resting += size - placed;
-      const key = `${p.segments[r]}|${a.categoryId}`;
-      const pl = placements.get(key) ?? { size, placed: 0 };
-      pl.placed += placed;
-      placements.set(key, pl);
-      const m = meetings.get(a.categoryId) ?? { size, count: 0 };
-      m.count += a.matches + (a.trio ? 2 : 0);
-      meetings.set(a.categoryId, m);
-    }
-    return resting;
-  });
-  return {
-    placements: [...placements.values()],
-    meetings: [...meetings.values()],
-    restingPerRound,
-  };
-}
-
-/**
- * À afficher avant génération : équipes au repos par tour (au plus) et
- * impossibilité de faire visiter tous les ateliers à toutes les équipes.
- */
-export function capacityNotice(
-  input: Pick<RotationInput, "rounds" | "teams" | "workshops" | "oddTeamMode">,
-): { restingPerRound: number; workshopsUnreachable: boolean } {
-  const p = plan(input);
-  const loads = categoryLoads(p);
-  return {
-    restingPerRound: Math.max(0, ...loads.restingPerRound),
-    workshopsUnreachable: loads.placements.some(
-      (l) => l.placed < p.workshops.length * l.size,
-    ),
-  };
-}
 
 /** Une catégorie sur un tour : équipes rangées par rencontre, puis au repos. */
 type Slot = {
@@ -204,34 +94,60 @@ type Slot = {
 /** Identifie une rencontre dans un tour : indexInRound * MAX_GROUPS + n°. */
 const MAX_GROUPS = 1 << 12;
 
-type Attempt = { cost: number; matches: PlannedMatch[] };
+type Attempt = { cost: number; matches: PlannedMatch[]; truncated: boolean };
 
-export function generateRotation(input: RotationInput): PlannedMatch[] {
+export type RotationResult = {
+  matches: PlannedMatch[];
+  /**
+   * La coupure de sécurité (timeBudgetMs) a interrompu la recherche : le
+   * résultat dépend alors de la vitesse de l'appareil (non reproductible).
+   */
+  truncated: boolean;
+};
+
+export function generateRotation(input: RotationInput): RotationResult {
   const p = plan(input);
   if (p.workshops.length === 0) throw new Error("NO_ROTATION_WORKSHOP");
   const rng = createRng(input.seed);
-  const budget = input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
-  const started = Date.now();
-  const deadline = started + budget;
-  const quickDeadline = started + budget * QUICK_BUDGET_SHARE;
+  const deadline = Date.now() + (input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
   const lowerBound = costLowerBound(p);
+  const placements = p.allocations.reduce(
+    (sum, alloc) =>
+      sum +
+      alloc.reduce(
+        (s, a) =>
+          p.teamsByCategory.get(a.categoryId)!.length < 2
+            ? s
+            : s + p.teamsByCategory.get(a.categoryId)!.length,
+        0,
+      ),
+    0,
+  );
+  const scale =
+    Math.min(4, Math.max(0.5, placements / REFERENCE_PLACEMENTS)) *
+    (input.effort ?? 1);
   let best: Attempt | null = null;
+  let truncated = false;
   for (let k = 0; k < MAX_ATTEMPTS; k++) {
-    const quick = k < QUICK_ATTEMPTS && Date.now() < quickDeadline;
     const result = solveOnce(input, p, rng, {
-      deadline: quick ? quickDeadline : deadline,
+      deadline,
       lowerBound,
-      withAnnealing: !quick,
+      withAnnealing: k >= QUICK_ATTEMPTS,
+      scale,
     });
+    truncated ||= result.truncated;
     if (!best || result.cost < best.cost) best = result;
-    if (best.cost <= lowerBound || Date.now() > deadline) break;
+    if (best.cost <= lowerBound || truncated) break;
   }
   const workshopOrder = new Map(p.workshops.map((w, i) => [w.id, i]));
-  return best!.matches.sort(
+  const matches = best!.matches.sort(
     (a, b) =>
       a.round! - b.round! ||
       workshopOrder.get(a.workshopId)! - workshopOrder.get(b.workshopId)!,
   );
+  if (evaluateRotation(matches, input).hardViolations.length)
+    throw new Error("GENERATOR_INVARIANT");
+  return { matches, truncated };
 }
 
 /**
@@ -247,7 +163,7 @@ function costLowerBound(p: Plan): number {
   let repeats = 0;
   for (const m of loads.meetings)
     repeats += Math.max(0, m.count - (m.size * (m.size - 1)) / 2);
-  return unvisited * LEX_WEIGHTS[1] + repeats * LEX_WEIGHTS[3];
+  return unvisited * LEX_WEIGHTS[0] + repeats * LEX_WEIGHTS[3];
 }
 
 /**
@@ -264,8 +180,15 @@ function solveOnce(
     deadline,
     lowerBound,
     withAnnealing,
-  }: { deadline: number; lowerBound: number; withAnnealing: boolean },
+    scale,
+  }: {
+    deadline: number;
+    lowerBound: number;
+    withAnnealing: boolean;
+    scale: number;
+  },
 ): Attempt {
+  let truncated = false;
   const W = p.workshops.length;
   const R = input.rounds.length;
   const trioOk = p.workshops.map((w) => w.ruleType !== TRIO_RULE_EXCLUDED);
@@ -491,9 +414,9 @@ function solveOnce(
     const unvisited = Math.floor(visitTotal / VISIT_UNIT);
     const spread = visitTotal - unvisited * VISIT_UNIT;
     return (
-      avoidHits * w[0] +
-      unvisited * w[1] +
-      spread * w[2] +
+      unvisited * w[0] +
+      spread * w[1] +
+      avoidHits * w[2] +
       repeats * w[3] +
       restTotal * w[4]
     );
@@ -586,11 +509,14 @@ function solveOnce(
     (s) => s.sizes.length + (s.groupOf.includes(-1) ? 1 : 0) >= 2,
   );
   // Slots d'une même catégorie et d'une même période de visites.
-  const siblings = new Map<string, Slot[]>();
+  const byGroup = new Map<string, Slot[]>();
   for (const s of slots) {
     const key = `${s.category}|${p.segments[s.round]}`;
-    siblings.set(key, [...(siblings.get(key) ?? []), s]);
+    byGroup.set(key, [...(byGroup.get(key) ?? []), s]);
   }
+  const siblings = new Map<Slot, Slot[]>(
+    slots.map((s) => [s, byGroup.get(`${s.category}|${p.segments[s.round]}`)!]),
+  );
   const placeOf = (s: Slot, k: number) =>
     s.groupOf[k] === -1 ? -1 : s.workshopOf[s.groupOf[k]];
 
@@ -606,9 +532,7 @@ function solveOnce(
     const pa = placeOf(slot, i);
     const pb = placeOf(slot, j);
     const candidates: [Slot, number, number][] = [];
-    for (const other of siblings.get(
-      `${slot.category}|${p.segments[slot.round]}`,
-    )!) {
+    for (const other of siblings.get(slot)!) {
       if (other === slot) continue;
       const ia = other.teams.indexOf(a);
       const ib = other.teams.indexOf(b);
@@ -641,7 +565,11 @@ function solveOnce(
    * rencontré. teamMoveShare = part des échanges d'équipes (le reste :
    * échanges d'ateliers dans un tour).
    */
-  function anneal(teamMoveShare: number, idleLimit: number) {
+  function anneal(
+    teamMoveShare: number,
+    idleLimit: number,
+    maxIterations: number,
+  ) {
     const canSwapTeams = swappable.length > 0 && teamMoveShare > 0;
     const canSwapWorkshops = W >= 2 && R > 0 && teamMoveShare < 1;
     if (!canSwapTeams && !canSwapWorkshops) return;
@@ -653,10 +581,13 @@ function solveOnce(
     );
     for (
       let it = 0, idle = 0;
-      best > lowerBound && idle < idleLimit;
+      best > lowerBound && idle < idleLimit && it < maxIterations;
       it++, idle++
     ) {
-      if ((it & 1023) === 0 && Date.now() > deadline) break;
+      if ((it & 1023) === 0 && Date.now() > deadline) {
+        truncated = true;
+        break;
+      }
       temperature *= cooling;
       if (temperature < TEMPERATURE_END) temperature = TEMPERATURE_START;
       let undo: () => void;
@@ -747,13 +678,16 @@ function solveOnce(
     visitTotal += after - before;
   }
 
-  function reassignPhase(idleLimit: number) {
+  function reassignPhase(idleLimit: number, maxIterations: number) {
     for (
       let it = 0, idle = 0;
-      best > lowerBound && idle < idleLimit && R > 0;
+      best > lowerBound && idle < idleLimit && it < maxIterations && R > 0;
       it++, idle++
     ) {
-      if ((it & 63) === 0 && Date.now() > deadline) break;
+      if ((it & 63) === 0 && Date.now() > deadline) {
+        truncated = true;
+        break;
+      }
       reassignRound(randomInt(rng, R), REASSIGN_NOISE);
       const lex = weighted(LEX_WEIGHTS);
       if (lex < best) {
@@ -765,10 +699,14 @@ function solveOnce(
     restore(bestState);
   }
 
+  const budget = (n: number) => Math.round(n * scale);
   if (withAnnealing) {
-    reassignPhase(REASSIGN_IDLE_BEFORE_ANNEAL);
-    anneal(0.5, ANNEAL_IDLE);
-  } else reassignPhase(REASSIGN_IDLE_QUICK);
+    reassignPhase(
+      budget(REASSIGN_IDLE_BEFORE_ANNEAL),
+      budget(REASSIGN_MAX_BEFORE_ANNEAL),
+    );
+    if (!truncated) anneal(0.5, budget(ANNEAL_IDLE), budget(ANNEAL_MAX));
+  } else reassignPhase(budget(REASSIGN_IDLE_QUICK), budget(REASSIGN_MAX_QUICK));
 
   // ----- Résultat -----
   const matches: PlannedMatch[] = [];
@@ -785,57 +723,5 @@ function solveOnce(
         })),
       });
     });
-  return { cost: best, matches };
-}
-
-/**
- * Affectation de coût minimal (méthode hongroise) : lignes ≤ colonnes ;
- * renvoie la colonne choisie pour chaque ligne.
- */
-function hungarian(cost: number[][]): number[] {
-  const n = cost.length;
-  const m = cost[0].length;
-  const u = new Array<number>(n + 1).fill(0);
-  const v = new Array<number>(m + 1).fill(0);
-  const rowOf = new Array<number>(m + 1).fill(0); // colonne -> ligne (1-based)
-  const way = new Array<number>(m + 1).fill(0);
-  for (let i = 1; i <= n; i++) {
-    rowOf[0] = i;
-    let j0 = 0;
-    const minv = new Array<number>(m + 1).fill(Infinity);
-    const used = new Array<boolean>(m + 1).fill(false);
-    do {
-      used[j0] = true;
-      const i0 = rowOf[j0];
-      let delta = Infinity;
-      let j1 = 0;
-      for (let j = 1; j <= m; j++) {
-        if (used[j]) continue;
-        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
-        if (cur < minv[j]) {
-          minv[j] = cur;
-          way[j] = j0;
-        }
-        if (minv[j] < delta) {
-          delta = minv[j];
-          j1 = j;
-        }
-      }
-      for (let j = 0; j <= m; j++) {
-        if (used[j]) {
-          u[rowOf[j]] += delta;
-          v[j] -= delta;
-        } else minv[j] -= delta;
-      }
-      j0 = j1;
-    } while (rowOf[j0] !== 0);
-    do {
-      const j1 = way[j0];
-      rowOf[j0] = rowOf[j1];
-      j0 = j1;
-    } while (j0 !== 0);
-  }
-  const result = new Array<number>(n).fill(-1);
-  for (let j = 1; j <= m; j++) if (rowOf[j] > 0) result[rowOf[j] - 1] = j - 1;
-  return result;
+  return { cost: best, matches, truncated };
 }

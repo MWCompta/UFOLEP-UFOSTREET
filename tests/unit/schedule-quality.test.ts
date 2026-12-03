@@ -74,6 +74,32 @@ describe("evaluateRotation — détection", () => {
   const teams = [1, 2, 3, 4].map((n) => team(n));
   const workshops = [workshop(1), workshop(2, "ranking")];
 
+  it("signale atelier inconnu ou hors rotation, catégorie absente du tour, équipe inconnue", () => {
+    const off = { ...workshop(3), inRotation: false };
+    const q = evaluateRotation(
+      [
+        match(1, 9, [1, 2]),
+        match(1, 3, [3, 4]),
+        match(2, 1, [1, 99]),
+        match(2, 2, [5, 6], "c2"),
+      ],
+      {
+        rounds: [
+          { round: 1, categoryIds: ["c1"] },
+          { round: 2, categoryIds: ["c1"] },
+        ],
+        teams: [...teams, team(5, "c2"), team(6, "c2")],
+        workshops: [...workshops, off],
+      },
+    );
+    const text = q.hardViolations.join("\n");
+    expect(q.hardViolations).toHaveLength(4);
+    expect(text).toMatch(/atelier inconnu \(w9\)/);
+    expect(text).toMatch(/Atelier 3 n'est pas en rotation/);
+    expect(text).toMatch(/équipe inconnue \(t99\)/);
+    expect(text).toMatch(/ne joue pas à ce tour/);
+  });
+
   it("compte les adversaires rencontrés plusieurs fois", () => {
     const q = evaluateRotation(
       [

@@ -39,6 +39,12 @@ const rounds = (count: number): RotationInput["rounds"] =>
     categoryIds: null,
   }));
 
+/**
+ * Cas sans solution de coût nul : la recherche épuise son budget
+ * d'itérations ; un effort réduit garde la suite rapide.
+ */
+const LOW_EFFORT = 0.25;
+
 function input(partial: Partial<RotationInput>): RotationInput {
   return {
     rounds: rounds(8),
@@ -46,15 +52,16 @@ function input(partial: Partial<RotationInput>): RotationInput {
     workshops: workshops(8),
     oddTeamMode: "bye",
     seed: 42,
-    timeBudgetMs: 2000,
     ...partial,
   };
 }
 
 function run(i: RotationInput) {
   const started = Date.now();
-  const matches = generateRotation(i);
+  const { matches, truncated } = generateRotation(i);
   const ms = Date.now() - started;
+  // Arrêt sur budget d'itérations, jamais sur la coupure de sécurité.
+  expect(truncated).toBe(false);
   const quality = evaluateRotation(matches, i);
   return { matches, quality, ms };
 }
@@ -73,7 +80,9 @@ describe("createRng", () => {
   });
 });
 
-describe("generateRotation", () => {
+// Les cas sont bornés par des budgets d'itérations ; ce délai ne sert que
+// de garde-fou, très au-dessus du pire cas mesuré.
+describe("generateRotation", { timeout: 30_000 }, () => {
   it("lève NO_ROTATION_WORKSHOP sans atelier en rotation", () => {
     const ws = workshops(2).map((w) => ({ ...w, inRotation: false }));
     expect(() => generateRotation(input({ workshops: ws }))).toThrow(
@@ -85,7 +94,6 @@ describe("generateRotation", () => {
     const i = input({
       teams: teams(16),
       rounds: rounds(12),
-      timeBudgetMs: 5000,
     });
     const { matches, quality, ms } = run(i);
     expect(quality.hardViolations).toEqual([]);
@@ -106,9 +114,7 @@ describe("generateRotation", () => {
   for (const n of [8, 10, 12, 14]) {
     for (const r of [8, 12]) {
       it(`${n} équipes, 8 ateliers, ${r} tours`, () => {
-        const { quality } = run(
-          input({ teams: teams(n), rounds: rounds(r), timeBudgetMs: 5000 }),
-        );
+        const { quality } = run(input({ teams: teams(n), rounds: rounds(r) }));
         expect(quality.hardViolations).toEqual([]);
         expect(quality.unvisited).toEqual([]);
         expect(quality.visitsMax - quality.visitsMin).toBeLessThanOrEqual(
@@ -121,7 +127,7 @@ describe("generateRotation", () => {
 
   it("9 équipes, mode bye : une équipe au repos par tour, repos équilibrés", () => {
     const { matches, quality } = run(
-      input({ teams: teams(9), rounds: rounds(8), timeBudgetMs: 1000 }),
+      input({ teams: teams(9), rounds: rounds(8) }),
     );
     expect(quality.hardViolations).toEqual([]);
     expect(quality.restsPerRound).toBe(1);
@@ -141,7 +147,7 @@ describe("generateRotation", () => {
         rounds: rounds(8),
         workshops: ws,
         oddTeamMode: "trio",
-        timeBudgetMs: 300,
+        effort: LOW_EFFORT,
       }),
     );
     expect(quality.hardViolations).toEqual([]);
@@ -158,7 +164,6 @@ describe("generateRotation", () => {
       input({
         teams: teams(9),
         oddTeamMode: "trio",
-        timeBudgetMs: 500,
       }),
     );
     expect(quality.hardViolations).toEqual([]);
@@ -169,8 +174,8 @@ describe("generateRotation", () => {
   it("deux catégories (10 + 6) partagent 8 ateliers sans rencontre mixte", () => {
     const i = input({
       teams: [...teams(10, "a"), ...teams(6, "b", 11)],
+      effort: LOW_EFFORT,
       rounds: rounds(8),
-      timeBudgetMs: 1000,
     });
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
@@ -192,7 +197,6 @@ describe("generateRotation", () => {
     const i = input({
       teams: teams(20),
       rounds: rounds(10),
-      timeBudgetMs: 2000,
     });
     expect(capacityNotice(i)).toEqual({
       restingPerRound: 4,
@@ -221,7 +225,6 @@ describe("generateRotation", () => {
   it("catégorie à une équipe : aucune rencontre pour elle, sans erreur", () => {
     const i = input({
       teams: [...teams(8), ...teams(1, "solo", 9)],
-      timeBudgetMs: 1000,
     });
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
@@ -242,7 +245,6 @@ describe("generateRotation", () => {
           categoryIds: ["b"],
         })),
       ],
-      timeBudgetMs: 1000,
     });
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
@@ -266,7 +268,7 @@ describe("generateRotation", () => {
         resetVisits: k === 8,
       })),
       avoidOpponents: avoid,
-      timeBudgetMs: 1000,
+      effort: LOW_EFFORT,
     });
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
@@ -297,20 +299,45 @@ describe("generateRotation", () => {
     }
   });
 
-  it("même graine → même résultat ; graine différente → autre rotation", () => {
-    // Cas résolu jusqu'au minorant : l'arrêt ne dépend pas du temps.
+  it("même graine → même résultat, même sans atteindre le minorant ; graine différente → autre rotation", () => {
+    // 10 + 6 équipes : le minorant de répétitions n'est pas atteint, la
+    // recherche va au bout de son budget d'itérations.
     const i = input({
-      teams: teams(10),
+      teams: [...teams(10, "a"), ...teams(6, "b", 11)],
+      effort: LOW_EFFORT,
       rounds: rounds(8),
-      timeBudgetMs: 5000,
     });
     const a = generateRotation(i);
+    expect(a.truncated).toBe(false);
     expect(generateRotation(i)).toEqual(a);
-    expect(generateRotation({ ...i, seed: 43 })).not.toEqual(a);
+    expect(generateRotation({ ...i, seed: 43 }).matches).not.toEqual(a.matches);
+  });
+
+  it("les visites d'ateliers priment sur avoidOpponents", () => {
+    // 4 équipes, 1 atelier, 2 tours : chaque équipe doit jouer une fois ;
+    // éviter toutes les rencontres de t1 l'empêcherait de visiter l'atelier.
+    const all = teams(4);
+    const i = input({
+      teams: all,
+      workshops: workshops(1),
+      rounds: rounds(2),
+      effort: LOW_EFFORT,
+      avoidOpponents: [
+        [all[0].id, all[1].id],
+        [all[0].id, all[2].id],
+        [all[0].id, all[3].id],
+      ],
+    });
+    const { matches, quality } = run(i);
+    expect(quality.hardViolations).toEqual([]);
+    expect(quality.unvisited).toEqual([]);
+    expect(
+      matches.some((m) => m.teams.some((t) => t.teamId === all[0].id)),
+    ).toBe(true);
   });
 
   it("positions numérotées à partir de 1", () => {
-    const matches = generateRotation(input({ timeBudgetMs: 500 }));
+    const { matches } = generateRotation(input({}));
     for (const m of matches) {
       expect(m.teams.map((t) => t.position)).toEqual(
         m.teams.map((_, k) => k + 1),
