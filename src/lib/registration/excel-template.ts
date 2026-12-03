@@ -39,9 +39,9 @@ export const TEMPLATE_COLUMNS: readonly TemplateColumn[] = [
   { key: "licenceNumber", header: "N° de licence", group: "player", required: false, text: true, width: 16 },
 ];
 
-/** Lignes validées par liste déroulante dans le modèle (plafond de lecture : MAX_IMPORT_ROWS). */
-export const TEMPLATE_VALIDATED_ROWS = 500;
+/** Lignes validées par liste déroulante dans le modèle (même plafond que la lecture). */
 export const MAX_IMPORT_ROWS = 2000;
+export const TEMPLATE_VALIDATED_ROWS = MAX_IMPORT_ROWS;
 export const MAX_IMPORT_TEAMS = 200;
 
 export const TEMPLATE_SHEET = "Équipes";
@@ -100,7 +100,7 @@ export type ImportTeam = {
   players: ImportPlayer[];
 };
 
-export type ParseResult = { teams: ImportTeam[]; errors: { row: number; message: string }[] };
+export type ParseResult = { teams: ImportTeam[]; errors: { row: number; message: string; global?: boolean }[] };
 
 /** Forme attendue côté serveur (le client n'est pas digne de confiance). */
 export const importTeamsSchema = z
@@ -152,7 +152,7 @@ export function parseTemplateDate(value: unknown): string | null {
     return date.toISOString().slice(0, 10);
   }
   if (typeof value === "string") {
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+    const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value.trim());
     return m ? isoFromParts(Number(m[3]), Number(m[2]), Number(m[1])) : null;
   }
   return null;
@@ -183,7 +183,7 @@ export function parseTemplateRows(rows: unknown[][], categories: Category[]): Pa
   });
   const missing = TEMPLATE_COLUMNS.filter((c) => !index.has(c.header)).map((c) => c.header);
   if (missing.length > 0) {
-    return { teams: [], errors: [{ row: 1, message: `Colonnes manquantes : ${missing.join(", ")}.` }] };
+    return { teams: [], errors: [{ row: 1, global: true, message: `Colonnes manquantes : ${missing.join(", ")}.` }] };
   }
   const col = (key: string) => index.get(TEMPLATE_COLUMNS.find((c) => c.key === key)!.header)!;
   const get = (row: unknown[], key: string): unknown => row[col(key)];
@@ -196,7 +196,7 @@ export function parseTemplateRows(rows: unknown[][], categories: Category[]): Pa
   if (dataRows.length > MAX_IMPORT_ROWS) {
     return {
       teams: [],
-      errors: [{ row: 1, message: `Le fichier contient ${dataRows.length} lignes : le maximum est ${MAX_IMPORT_ROWS}.` }],
+      errors: [{ row: 1, global: true, message: `Le fichier contient ${dataRows.length} lignes : le maximum est ${MAX_IMPORT_ROWS}.` }],
     };
   }
 

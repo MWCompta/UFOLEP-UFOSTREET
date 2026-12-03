@@ -82,6 +82,8 @@ describe("parseTemplateDate", () => {
     expect(parseTemplateDate("12/05/2014")).toBe("2014-05-12");
     expect(parseTemplateDate(" 1/2/2014 ")).toBe("2014-02-01");
     expect(parseTemplateDate("31/02/2014")).toBeNull();
+    expect(parseTemplateDate("12-05-2014")).toBe("2014-05-12");
+    expect(parseTemplateDate("12.05.2014")).toBe("2014-05-12");
     expect(parseTemplateDate("2014-05-12")).toBeNull();
     expect(parseTemplateDate("n'importe quoi")).toBeNull();
     expect(parseTemplateDate(-4)).toBeNull();
@@ -137,7 +139,7 @@ describe("parseTemplateRows", () => {
     const short = header.filter((h) => h !== "Ville" && h !== "Catégorie");
     const { teams, errors } = parseTemplateRows([short, ["x"]], categories);
     expect(teams).toEqual([]);
-    expect(errors).toEqual([{ row: 1, message: "Colonnes manquantes : Catégorie, Ville." }]);
+    expect(errors).toEqual([{ row: 1, global: true, message: "Colonnes manquantes : Catégorie, Ville." }]);
   });
 
   it("l'en-tête est comparé après suppression des espaces de bord, pas autrement", () => {

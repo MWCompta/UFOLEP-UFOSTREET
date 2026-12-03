@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { ExcelImport } from "@/components/registration/ExcelImport";
-import { ExcelTemplateButton } from "@/components/registration/ExcelTemplateButton";
+import { ExcelImport, ExcelTemplateButton } from "@/components/registration/ExcelTools";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 

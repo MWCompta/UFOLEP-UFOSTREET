@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { importTeams } from "@/app/espace/tournois/[id]/equipes/import/actions";
+import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import { parseTemplateRows, TEMPLATE_SHEET, type ParseResult } from "@/lib/registration/excel-template";
 
@@ -44,7 +45,7 @@ export function ExcelImport({ tournamentId, categories }: { tournamentId: string
     }
     setReading(true);
     try {
-      const ExcelJS = (await import("exceljs")).default;
+      const ExcelJS = await loadExcelJs();
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await file.arrayBuffer());
       const sheet = wb.getWorksheet(TEMPLATE_SHEET) ?? wb.worksheets[0];
@@ -110,7 +111,7 @@ export function ExcelImport({ tournamentId, categories }: { tournamentId: string
               <ul className="list-disc pl-5">
                 {report.errors.slice(0, 50).map((e, i) => (
                   <li key={i}>
-                    {e.row === 1 && /manquantes|lignes/.test(e.message) ? "" : `Ligne ${e.row} : `}
+                    {e.global ? "" : `Ligne ${e.row} : `}
                     {e.message}
                   </li>
                 ))}

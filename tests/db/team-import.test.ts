@@ -50,12 +50,13 @@ function item(t: Seeded, name: string, players: Record<string, unknown>[] = [{}]
 }
 
 // Transaction validée en cas de succès (les tests relisent les équipes), annulée sinon.
-async function importAs(user: string, t: Seeded, teams: unknown[]): Promise<number> {
+type ImportOutcome = { created: number; skipped: string[] };
+async function importAs(user: string, t: Seeded, teams: unknown[]): Promise<ImportOutcome> {
   const tx = await beginAsUser(user);
   try {
-    const rows = await tx.q<{ n: number }>("select public.import_teams($1, $2) n", [t.id, JSON.stringify(teams)]);
+    const rows = await tx.q<{ r: ImportOutcome }>("select public.import_teams($1, $2) r", [t.id, JSON.stringify(teams)]);
     await tx.commit();
-    return rows[0].n;
+    return rows[0].r;
   } catch (err) {
     await tx.rollback();
     throw err;
@@ -83,7 +84,7 @@ beforeAll(async () => {
 describe("import_teams", () => {
   it("crée les équipes confirmées, numérotées, via « import », attestation horodatée", async () => {
     const t = await seedTournament();
-    expect(await importAs(manager54, t, [item(t, "Lions", [{}, { first_name: "Léo" }]), item(t, "Ours")])).toBe(2);
+    expect((await importAs(manager54, t, [item(t, "Lions", [{}, { first_name: "Léo" }]), item(t, "Ours")])).created).toBe(2);
     const rows = await db.query<{ name: string; status: string; registered_via: string; number: number; attested: boolean; n: number }>(
       `select tm.name, tm.status, tm.registered_via, tm.number, tm.consent_attested_at is not null attested,
          (select count(*)::int from players p where p.team_id = tm.id) n
@@ -118,8 +119,8 @@ describe("import_teams", () => {
   it("rejouer le même fichier ne crée pas de doublon", async () => {
     const t = await seedTournament();
     const file = [item(t, "Lions"), item(t, "Ours")];
-    expect(await importAs(manager54, t, file)).toBe(2);
-    expect(await importAs(manager54, t, [...file, item(t, "Loups")])).toBe(1);
+    expect(await importAs(manager54, t, file)).toEqual({ created: 2, skipped: [] });
+    expect(await importAs(manager54, t, [...file, item(t, "Loups")])).toEqual({ created: 1, skipped: ["Lions", "Ours"] });
     expect(await names(t)).toEqual(["Lions", "Loups", "Ours"]);
   });
 
@@ -139,6 +140,30 @@ describe("import_teams", () => {
     expect(await names(t)).toEqual(["Pris"]);
   });
 
+  it("équipe importée puis renommée : réimporter l'ancien nom est refusé, pas dupliqué", async () => {
+    const t = await seedTournament();
+    await importAs(manager54, t, [item(t, "Lions")]);
+    await db.query("update teams set name = 'Tigres' where tournament_id = $1", [t.id]);
+    await expectRaise(importAs(manager54, t, [item(t, "Lions")]), "TEAM_NAME_TAKEN|Lions");
+    expect(await names(t)).toEqual(["Tigres"]);
+  });
+
+  it("clé dérivée déjà portée par une équipe non importée → TEAM_NAME_TAKEN", async () => {
+    const t = await seedTournament();
+    const key = (await db.query<{ k: string }>("select md5('import:' || $1::text || ':' || 'lions')::uuid k", [t.id]))[0].k;
+    const online = item(t, "Lions");
+    const slug = (await db.query<{ slug: string }>("select slug from tournaments where id = $1", [t.id]))[0].slug;
+    await db.query("select public.submit_team_registration($1, $2, $3, $4)", [
+      slug,
+      key,
+      JSON.stringify(online.team),
+      JSON.stringify(online.players),
+    ]);
+    await expectRaise(importAs(manager54, t, [item(t, "Lions")]), "TEAM_NAME_TAKEN|Lions");
+    expect(await names(t)).toEqual(["Lions"]);
+    expect((await db.query<{ v: string }>("select registered_via v from teams where tournament_id = $1", [t.id]))[0].v).toBe("online");
+  });
+
   it("refuse hors chargé du comité, anonyme, brouillon, terminé et plus de 200 équipes", async () => {
     const t = await seedTournament();
     await expectRaise(importAs(manager57, t, [item(t, "Lions")]), "FORBIDDEN");
@@ -155,7 +180,7 @@ describe("import_teams", () => {
   it("accepte un tournoi en cours ou inscriptions fermées", async () => {
     for (const status of ["registration_closed", "in_progress"]) {
       const t = await seedTournament(status);
-      expect(await importAs(manager54, t, [item(t, "Lions")])).toBe(1);
+      expect((await importAs(manager54, t, [item(t, "Lions")])).created).toBe(1);
     }
   });
 

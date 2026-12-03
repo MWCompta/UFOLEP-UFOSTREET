@@ -293,9 +293,9 @@ $$;
 -- minuscules) : rejouer le même fichier ne crée aucun doublon (équipes déjà importées
 -- ignorées). Un nom présent deux fois dans l'envoi, ou déjà pris par une équipe d'une autre
 -- origine, est refusé (TEAM_NAME_TAKEN). Tout ou rien : l'exception renvoyée a pour
--- message « CODE|nom de l'équipe » et annule toute la transaction. Retourne le nombre
--- d'équipes créées.
-create function public.import_teams(p_tournament_id uuid, p_teams jsonb) returns int
+-- message « CODE|nom de l'équipe » et annule toute la transaction. Retourne
+-- {created: nombre d'équipes créées, skipped: noms des équipes déjà importées ignorées}.
+create function public.import_teams(p_tournament_id uuid, p_teams jsonb) returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -307,6 +307,7 @@ declare
   v_key uuid;
   v_seen text[] := '{}';
   v_created int := 0;
+  v_skipped jsonb := '[]'::jsonb;
   v_msg text;
   v_state text;
 begin
@@ -345,7 +346,18 @@ begin
       v_seen := v_seen || lower(v_name);
 
       v_key := md5('import:' || p_tournament_id::text || ':' || lower(v_name))::uuid;
-      if public._registration_result(p_tournament_id, v_key) is null then
+      if exists (select 1 from public.teams tm where tm.idempotency_key = v_key) then
+        -- Rejeu : ignorée seulement si c'est bien la même équipe importée (même tournoi,
+        -- mode « import », même nom) ; sinon la clé est occupée par une autre équipe.
+        if not exists (
+          select 1 from public.teams tm
+          where tm.idempotency_key = v_key and tm.tournament_id = p_tournament_id
+            and tm.registered_via = 'import' and lower(tm.name) = lower(v_name)
+        ) then
+          raise exception 'TEAM_NAME_TAKEN' using errcode = 'P0001';
+        end if;
+        v_skipped := v_skipped || to_jsonb(v_name);
+      else
         perform public._register_team(
           p_tournament_id, v_key, v_item -> 'team', v_item -> 'players', 'import', 'confirmed'
         );
@@ -360,7 +372,7 @@ begin
     end;
   end loop;
 
-  return v_created;
+  return jsonb_build_object('created', v_created, 'skipped', v_skipped);
 end;
 $$;
 

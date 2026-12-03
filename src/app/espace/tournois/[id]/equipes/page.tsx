@@ -37,10 +37,11 @@ export default async function TeamsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; categorie?: string; statut?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; ignorees?: string | string[]; categorie?: string; statut?: string }>;
 }) {
   const { id } = await params;
-  const { erreur, ok, importees, categorie, statut } = await searchParams;
+  const { erreur, ok, importees, ignorees, categorie, statut } = await searchParams;
+  const skipped = (Array.isArray(ignorees) ? ignorees : ignorees ? [ignorees] : []).slice(0, 20);
   const imported = /^\d{1,3}$/.test(importees ?? "") ? Number(importees) : null;
   const { tournament: t } = await requireTournamentManager(id);
 
@@ -79,6 +80,7 @@ export default async function TeamsPage({
       {imported !== null && (
         <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
           Import terminé : {imported} équipe{imported > 1 ? "s" : ""} créée{imported > 1 ? "s" : ""}.
+          {skipped.length > 0 && ` Déjà importées, ignorées : ${skipped.join(", ")}.`}
         </p>
       )}
 

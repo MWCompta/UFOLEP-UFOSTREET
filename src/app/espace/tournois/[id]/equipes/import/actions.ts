@@ -70,5 +70,8 @@ export async function importTeams(tournamentId: string, input: unknown, attested
 
   const path = `/espace/tournois/${tournament.id}/equipes`;
   revalidatePath(path, "layout");
-  redirect(`${path}?importees=${typeof data === "number" ? data : teams.length}`);
+  const outcome = data as { created?: number; skipped?: string[] } | null;
+  const query = new URLSearchParams({ importees: String(outcome?.created ?? 0) });
+  for (const name of (outcome?.skipped ?? []).slice(0, 20)) query.append("ignorees", name);
+  redirect(`${path}?${query.toString()}`);
 }

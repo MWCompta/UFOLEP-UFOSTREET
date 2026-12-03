@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import {
   blankTemplateRows,
@@ -36,7 +37,7 @@ export function ExcelTemplateButton({ categoryLabels }: { categoryLabels: string
     setBusy(true);
     setFailed(false);
     try {
-      const ExcelJS = (await import("exceljs")).default;
+      const ExcelJS = await loadExcelJs();
       const wb = new ExcelJS.Workbook();
       const sheet = wb.addWorksheet(TEMPLATE_SHEET, { views: [{ state: "frozen", ySplit: 1 }] });
       const instructions = wb.addWorksheet(INSTRUCTIONS_SHEET);
