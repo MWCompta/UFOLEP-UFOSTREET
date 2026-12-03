@@ -4,6 +4,12 @@ import type { ImportTeam } from "@/lib/registration/excel-template";
 /** Requêtes simultanées au plus (l'API Géoplateforme tolère bien davantage). */
 export const GEOCODE_CONCURRENCY = 8;
 const REQUEST_TIMEOUT_MS = 8000;
+/** Pause après chaque requête d'un même « fil » (8 fils × 1 requête / 200 ms ≤ 40 req/s). */
+export const REQUEST_SPACING_MS = 200;
+/** Pauses avant les nouvelles tentatives en cas de réponse 429 ou 5xx. */
+export const RETRY_DELAYS_MS = [1000, 3000];
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** located : coordonnées trouvées ; not_found : adresse non reconnue ; unavailable : service injoignable. */
 export type GeocodeOutcome = "located" | "not_found" | "unavailable";
@@ -41,19 +47,33 @@ export async function geocodeImportTeams(
   let done = 0;
   onProgress(0, total);
 
-  async function worker() {
-    for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
+  async function fetchJson(url: string): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
       try {
         const res = await fetcher(url, {
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           credentials: "omit",
           referrerPolicy: "no-referrer",
         });
-        if (!res.ok) throw new Error(String(res.status));
-        responses.set(url, await res.json());
+        if (res.ok) return await res.json();
+        // Trop de requêtes ou erreur passagère du service : on réessaie après une pause.
+        if ((res.status === 429 || res.status >= 500) && attempt < RETRY_DELAYS_MS.length) {
+          await sleep(RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        return null;
       } catch {
-        responses.set(url, null);
+        return null;
       }
+    }
+  }
+
+  async function worker() {
+    for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
+      responses.set(url, await fetchJson(url));
+      // Espacement : 8 requêtes simultanées au plus et une pause par requête, pour rester
+      // sous la limite de l'API (environ 50 requêtes par seconde et par adresse IP).
+      if (queue.length > 0) await sleep(REQUEST_SPACING_MS);
       done += 1;
       onProgress(done, total);
     }
