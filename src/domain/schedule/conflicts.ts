@@ -1,0 +1,291 @@
+import { evaluateRotation } from "./quality";
+import {
+  categoriesOf,
+  TRIO_RULE_EXCLUDED,
+  type RotationRound,
+} from "./rotation-utils";
+import type {
+  PlannedMatch,
+  ScheduleDraft,
+  TeamRef,
+  WorkshopRef,
+} from "./types";
+
+export type Conflict = {
+  level: "blocking" | "warning";
+  code:
+    | "TEAM_TWICE_IN_ROUND"
+    | "WORKSHOP_TWICE_IN_ROUND"
+    | "CATEGORY_MIX"
+    | "TRIO_NOT_ALLOWED"
+    | "REPEATED_OPPONENT"
+    | "UNVISITED_WORKSHOP"
+    | "REST_IMBALANCE"
+    | "TEAM_NOT_ELIGIBLE"
+    | "TEAM_MISSING"
+    | "TEAM_CATEGORY_CHANGED";
+  round?: number;
+  workshopId?: string;
+  teamIds: string[];
+  message: string;
+};
+
+type Context = { teams: TeamRef[]; workshops: WorkshopRef[] };
+
+/** Statuts planifiables ; « forfait » reste au planning s'il y était déjà. */
+const SCHEDULABLE = new Set(["confirmed", "present"]);
+const KEPT_IF_SCHEDULED = "forfeit";
+
+const teamLabel = (t: TeamRef | undefined, id: string) =>
+  t ? (t.number !== null ? `${t.name} (n° ${t.number})` : t.name) : id;
+
+/** Tours globaux du brouillon, avec les catégories de la journée de chacun. */
+export function roundsOf(draft: ScheduleDraft): RotationRound[] {
+  const rounds: RotationRound[] = [];
+  let next = 1;
+  for (const day of draft.days) {
+    for (let i = 0; i < day.roundCount; i++) {
+      rounds.push({
+        round: next++,
+        categoryIds: day.categoryIds,
+        // Une journée complète chaque jour : les visites repartent à zéro.
+        resetVisits:
+          i === 0 &&
+          day.dayIndex !== draft.days[0].dayIndex &&
+          draft.settings.scenario === "full_each_day",
+      });
+    }
+  }
+  return rounds;
+}
+
+/** Journée (par dayIndex) d'une rencontre, ou undefined si inconnue. */
+function dayOf(draft: ScheduleDraft, m: PlannedMatch) {
+  if (m.phase === "rupture") {
+    const brk =
+      m.breakIndex !== undefined ? draft.breaks[m.breakIndex] : undefined;
+    return brk && draft.days.find((d) => d.dayIndex === brk.dayIndex);
+  }
+  if (m.round === undefined) return undefined;
+  let upTo = 0;
+  for (const day of draft.days) {
+    upTo += day.roundCount;
+    if (m.round <= upTo) return day;
+  }
+  return undefined;
+}
+
+/**
+ * Conflits d'un brouillon. Les conflits bloquants reprennent les contrôles de
+ * `save_schedule` portant sur les équipes, les catégories et les ateliers
+ * d'un tour ; les avertissements viennent de la qualité de la rotation.
+ */
+export function detectConflicts(
+  draft: ScheduleDraft,
+  ctx: Context,
+): Conflict[] {
+  const conflicts: Conflict[] = [];
+  const teamById = new Map(ctx.teams.map((t) => [t.id, t]));
+  const workshopById = new Map(ctx.workshops.map((w) => [w.id, w]));
+  const wLabel = (id: string) => workshopById.get(id)?.label ?? id;
+  const tLabel = (id: string) => teamLabel(teamById.get(id), id);
+
+  const teamPlace = new Map<string, number>(); // clé tour/bloc + équipe
+  const workshopPlace = new Map<string, number>();
+  const notEligible = new Set<string>();
+  const reportedTwice = new Set<string>();
+  const scheduled = new Set<string>();
+
+  draft.matches.forEach((m, index) => {
+    const isRotation = m.phase === "rotation";
+    const slot = isRotation ? `r${m.round}` : `b${m.breakIndex ?? `m${index}`}`;
+    const where = isRotation
+      ? `Tour ${m.round}`
+      : `Rupture « ${draft.breaks[m.breakIndex ?? -1]?.label ?? "?"} »`;
+    const round = isRotation ? m.round : undefined;
+    const ids = m.teams.map((t) => t.teamId);
+
+    if (isRotation) {
+      const key = `${slot}|${m.workshopId}`;
+      workshopPlace.set(key, (workshopPlace.get(key) ?? 0) + 1);
+      if (workshopPlace.get(key) === 2)
+        conflicts.push({
+          level: "blocking",
+          code: "WORKSHOP_TWICE_IN_ROUND",
+          round,
+          workshopId: m.workshopId,
+          teamIds: [],
+          message: `${where} : l'atelier ${wLabel(m.workshopId)} accueille plusieurs rencontres.`,
+        });
+      if (
+        ids.length === 3 &&
+        workshopById.get(m.workshopId)?.ruleType === TRIO_RULE_EXCLUDED
+      )
+        conflicts.push({
+          level: "blocking",
+          code: "TRIO_NOT_ALLOWED",
+          round,
+          workshopId: m.workshopId,
+          teamIds: ids,
+          message: `${where} : une rencontre à trois n'est pas possible sur ${wLabel(m.workshopId)} (duel uniquement).`,
+        });
+    }
+
+    for (const id of new Set(ids)) {
+      scheduled.add(id);
+      const key = `${slot}|${id}`;
+      const count = ids.filter((x) => x === id).length;
+      teamPlace.set(key, (teamPlace.get(key) ?? 0) + count);
+      if (teamPlace.get(key)! > 1 && !reportedTwice.has(key)) {
+        reportedTwice.add(key);
+        conflicts.push({
+          level: "blocking",
+          code: "TEAM_TWICE_IN_ROUND",
+          round,
+          workshopId: m.workshopId,
+          teamIds: [id],
+          message: `${where} : ${tLabel(id)} joue plusieurs rencontres.`,
+        });
+      }
+    }
+
+    // Équipes inconnues ou non planifiables.
+    for (const id of new Set(ids)) {
+      const t = teamById.get(id);
+      if (t && (SCHEDULABLE.has(t.status) || t.status === KEPT_IF_SCHEDULED))
+        continue;
+      if (notEligible.has(id)) continue;
+      notEligible.add(id);
+      conflicts.push({
+        level: "blocking",
+        code: "TEAM_NOT_ELIGIBLE",
+        round,
+        workshopId: m.workshopId,
+        teamIds: [id],
+        message: t
+          ? `${tLabel(id)} ne peut pas être planifiée (statut « ${t.status} »).`
+          : `Équipe inconnue au planning (${id}).`,
+      });
+    }
+
+    // Catégories : mélange entre équipes, ou équipe dont la catégorie a changé.
+    const known = ids
+      .map((id) => teamById.get(id))
+      .filter((t): t is TeamRef => t !== undefined);
+    const categories = new Set(known.map((t) => t.categoryId));
+    if (categories.size > 1)
+      conflicts.push({
+        level: "blocking",
+        code: "CATEGORY_MIX",
+        round,
+        workshopId: m.workshopId,
+        teamIds: ids,
+        message: `${where} : la rencontre sur ${wLabel(m.workshopId)} mélange des équipes de catégories différentes.`,
+      });
+    else
+      for (const t of known)
+        if (t.categoryId !== m.categoryId)
+          conflicts.push({
+            level: "blocking",
+            code: "TEAM_CATEGORY_CHANGED",
+            round,
+            workshopId: m.workshopId,
+            teamIds: [t.id],
+            message: `${where} : la catégorie de ${tLabel(t.id)} a changé depuis la génération. Régénérez le planning ou déplacez l'équipe.`,
+          });
+
+    // Catégorie absente de la journée de la rencontre.
+    const day = dayOf(draft, m);
+    if (day?.categoryIds && !day.categoryIds.includes(m.categoryId))
+      conflicts.push({
+        level: "blocking",
+        code: "CATEGORY_MIX",
+        round,
+        workshopId: m.workshopId,
+        teamIds: ids,
+        message: `${where} : la catégorie de la rencontre sur ${wLabel(m.workshopId)} ne joue pas ce jour-là.`,
+      });
+  });
+
+  // Avertissements : qualité de la rotation (équipes planifiables seulement).
+  const eligible = ctx.teams.filter(
+    (t) =>
+      SCHEDULABLE.has(t.status) ||
+      (t.status === KEPT_IF_SCHEDULED && scheduled.has(t.id)),
+  );
+  const rounds = roundsOf(draft);
+  const rotation = draft.matches.filter((m) => m.phase === "rotation");
+
+  const pairs = new Map<string, string[]>();
+  for (const m of rotation) {
+    const ids = m.teams.map((t) => t.teamId);
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const [a, b] = ids[i] < ids[j] ? [ids[i], ids[j]] : [ids[j], ids[i]];
+        pairs.set(`${a}|${b}`, [
+          ...(pairs.get(`${a}|${b}`) ?? []),
+          `${m.round}`,
+        ]);
+      }
+  }
+  for (const [key, list] of pairs)
+    if (list.length > 1) {
+      const teamIds = key.split("|");
+      conflicts.push({
+        level: "warning",
+        code: "REPEATED_OPPONENT",
+        round: Number(list[1]),
+        teamIds,
+        message: `${tLabel(teamIds[0])} et ${tLabel(teamIds[1])} se rencontrent ${list.length} fois (tours ${list.join(", ")}).`,
+      });
+    }
+
+  if (rounds.length > 0) {
+    const quality = evaluateRotation(rotation, {
+      rounds,
+      teams: eligible,
+      workshops: ctx.workshops,
+    });
+    for (const u of quality.unvisited)
+      conflicts.push({
+        level: "warning",
+        code: "UNVISITED_WORKSHOP",
+        workshopId: u.workshopId,
+        teamIds: [u.teamId],
+        message: `${tLabel(u.teamId)} ne passe jamais sur ${wLabel(u.workshopId)}.`,
+      });
+    for (const categoryId of categoriesOf(eligible)) {
+      const teams = eligible.filter((t) => t.categoryId === categoryId);
+      const q = evaluateRotation(
+        rotation.filter((m) => m.categoryId === categoryId),
+        { rounds, teams, workshops: ctx.workshops },
+      );
+      if (q.restsMax - q.restsMin > 1)
+        conflicts.push({
+          level: "warning",
+          code: "REST_IMBALANCE",
+          teamIds: teams.map((t) => t.id),
+          message: `Repos mal répartis dans cette catégorie : de ${q.restsMin} à ${q.restsMax} tours selon les équipes.`,
+        });
+    }
+  }
+
+  // Équipes confirmées ou présentes absentes du planning (catégories jouables).
+  const sizes = new Map<string, number>();
+  for (const t of eligible)
+    sizes.set(t.categoryId, (sizes.get(t.categoryId) ?? 0) + 1);
+  for (const t of eligible)
+    if (
+      SCHEDULABLE.has(t.status) &&
+      !scheduled.has(t.id) &&
+      (sizes.get(t.categoryId) ?? 0) >= 2
+    )
+      conflicts.push({
+        level: "warning",
+        code: "TEAM_MISSING",
+        teamIds: [t.id],
+        message: `${tLabel(t.id)} n'est dans aucune rencontre du planning.`,
+      });
+
+  return conflicts;
+}
