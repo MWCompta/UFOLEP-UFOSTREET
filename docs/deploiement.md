@@ -183,6 +183,8 @@ Module 2 bis (retours d'usage) : migrations `20261204000800` (QPV/ZRR), `…810`
 
 Rotation de `STAFF_TOKEN_KEY` : changer la clé rend impossible le réaffichage des liens chiffrés avec l'ancienne (les accès restent valables, seul l'affichage du lien et du QR est perdu). Pour retrouver un lien, révoquer puis recréer l'accès.
 
+Données chargées en production le 3 décembre 2026 : 1 584 périmètres QPV 2024 (ANCT, data.gouv.fr « Quartiers prioritaires de la politique de la ville (QPV) », fichier `QP2024_France_Hexagonale_Outre_Mer_WGS84.geojson`) et 19 933 communes FRR (zonage DGCL de juillet 2025, colonne `zonage_frr_juillet_2025` ≠ « non classée » du jeu data.gouv.fr « Exonération de CFE par commune en 2026 » ; les communes classées « partiellement » sont comptées FRR). À recharger en cas de révision du zonage.
+
 Limite connue : les joueur·ses importé·es par Excel n'ont pas de coordonnées, leur QPV/ZRR reste « inconnu ».
 
 ## À ne pas faire
