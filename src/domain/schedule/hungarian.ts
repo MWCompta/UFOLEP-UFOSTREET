@@ -9,11 +9,13 @@ export function hungarian(cost: number[][]): number[] {
   const v = new Array<number>(m + 1).fill(0);
   const rowOf = new Array<number>(m + 1).fill(0); // colonne -> ligne (1-based)
   const way = new Array<number>(m + 1).fill(0);
+  const minv = new Array<number>(m + 1);
+  const used = new Array<boolean>(m + 1);
   for (let i = 1; i <= n; i++) {
     rowOf[0] = i;
     let j0 = 0;
-    const minv = new Array<number>(m + 1).fill(Infinity);
-    const used = new Array<boolean>(m + 1).fill(false);
+    minv.fill(Infinity);
+    used.fill(false);
     do {
       used[j0] = true;
       const i0 = rowOf[j0];

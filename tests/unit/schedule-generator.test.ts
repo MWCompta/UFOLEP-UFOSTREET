@@ -111,19 +111,36 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     expect(ms).toBeLessThan(5000);
   });
 
+  // tours = ateliers est le cas difficile (plan de Howell) : plusieurs
+  // graines, pour ne pas dépendre d'un tirage favorable.
   for (const n of [8, 10, 12, 14]) {
     for (const r of [8, 12]) {
-      it(`${n} équipes, 8 ateliers, ${r} tours`, () => {
-        const { quality } = run(input({ teams: teams(n), rounds: rounds(r) }));
-        expect(quality.hardViolations).toEqual([]);
-        expect(quality.unvisited).toEqual([]);
-        expect(quality.visitsMax - quality.visitsMin).toBeLessThanOrEqual(
-          r % 8 === 0 ? 0 : 1,
-        );
-        if (r <= n - 1) expect(quality.repeatedPairs).toBe(0);
-      });
+      const seeds = r === 8 ? [1, 2, 3, 4, 5, 6] : [42];
+      for (const seed of seeds) {
+        it(`${n} équipes, 8 ateliers, ${r} tours, graine ${seed}`, () => {
+          const { quality } = run(
+            input({ teams: teams(n), rounds: rounds(r), seed }),
+          );
+          expect(quality.hardViolations).toEqual([]);
+          expect(quality.unvisited).toEqual([]);
+          expect(quality.visitsMax - quality.visitsMin).toBeLessThanOrEqual(
+            r % 8 === 0 ? 0 : 1,
+          );
+          if (r <= n - 1) expect(quality.repeatedPairs).toBe(0);
+        });
+      }
     }
   }
+
+  it("un effort nul, négatif ou invalide garde une recherche minimale", () => {
+    for (const effort of [0, -1, Number.NaN]) {
+      const { quality } = run(
+        input({ teams: teams(10), rounds: rounds(8), effort }),
+      );
+      expect(quality.unvisited).toEqual([]);
+      expect(quality.repeatedPairs).toBe(0);
+    }
+  });
 
   it("9 équipes, mode bye : une équipe au repos par tour, repos équilibrés", () => {
     const { matches, quality } = run(
@@ -309,6 +326,7 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     });
     const a = generateRotation(i);
     expect(a.truncated).toBe(false);
+    expect(a.reachedLowerBound).toBe(false);
     expect(generateRotation(i)).toEqual(a);
     expect(generateRotation({ ...i, seed: 43 }).matches).not.toEqual(a.matches);
   });

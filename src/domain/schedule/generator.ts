@@ -71,14 +71,22 @@ const REASSIGN_MAX_QUICK = 30_000;
 const REASSIGN_IDLE_BEFORE_ANNEAL = 5_000;
 const REASSIGN_MAX_BEFORE_ANNEAL = 15_000;
 const ANNEAL_IDLE = 250_000;
-const ANNEAL_MAX = 600_000;
+const ANNEAL_MAX = 250_000;
 /**
- * Essais ; chacun repart d'une construction tirée au hasard. Les premiers
- * se limitent aux réaffectations d'ateliers (rapides, et souvent
- * suffisantes quand tours = ateliers) ; les suivants ajoutent le recuit.
+ * Essais ; chacun repart d'une construction tirée au hasard.
+ * - Minorant réputé atteignable (voir lowerBoundPresumedTight) :
+ *   QUICK_ATTEMPTS essais rapides (réaffectations d'ateliers seules,
+ *   souvent suffisantes quand tours = ateliers), TIGHT_ANNEAL_ATTEMPTS
+ *   essais avec recuit, puis l'escalade : un essai par facteur, budgets
+ *   multipliés, jusqu'à atteindre le minorant.
+ * - Sinon : ANNEAL_ATTEMPTS essais avec recuit.
  */
-const MAX_ATTEMPTS = 6;
 const QUICK_ATTEMPTS = 2;
+const TIGHT_ANNEAL_ATTEMPTS = 2;
+const ESCALATION_FACTORS = [2, 2, 2, 4, 4];
+const ANNEAL_ATTEMPTS = 4;
+/** Effort minimal (un effort nul ou négatif désactiverait la recherche). */
+const MIN_EFFORT = 0.1;
 
 /** Une catégorie sur un tour : équipes rangées par rencontre, puis au repos. */
 type Slot = {
@@ -88,7 +96,11 @@ type Slot = {
   teams: Int32Array; // index d'équipes
   sizes: number[]; // taille de chaque rencontre
   groupOf: Int32Array; // position -> n° de rencontre, -1 = repos
+  /** Première position de chaque rencontre (positions contiguës). */
+  groupStart: Int32Array;
   workshopOf: Int32Array; // n° de rencontre -> atelier
+  /** Équipe -> position dans `teams` (-1 = hors catégorie). */
+  positionOf: Int32Array;
 };
 
 /** Identifie une rencontre dans un tour : indexInRound * MAX_GROUPS + n°. */
@@ -103,6 +115,8 @@ export type RotationResult = {
    * résultat dépend alors de la vitesse de l'appareil (non reproductible).
    */
   truncated: boolean;
+  /** Le coût minimal calculable a été atteint (résultat optimal). */
+  reachedLowerBound: boolean;
 };
 
 export function generateRotation(input: RotationInput): RotationResult {
@@ -111,34 +125,44 @@ export function generateRotation(input: RotationInput): RotationResult {
   const rng = createRng(input.seed);
   const deadline = Date.now() + (input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
   const lowerBound = costLowerBound(p);
-  const placements = p.allocations.reduce(
-    (sum, alloc) =>
-      sum +
-      alloc.reduce(
-        (s, a) =>
-          p.teamsByCategory.get(a.categoryId)!.length < 2
-            ? s
-            : s + p.teamsByCategory.get(a.categoryId)!.length,
-        0,
-      ),
-    0,
-  );
+  const loads = categoryLoads(p);
+  // Places équipe × tour des catégories d'au moins deux équipes.
+  const placements =
+    loads.placements.reduce((sum, l) => sum + l.placed, 0) +
+    loads.restingPerRound.reduce((sum, r) => sum + r, 0);
+  const effort = Number.isFinite(input.effort) ? input.effort! : 1;
   const scale =
     Math.min(4, Math.max(0.5, placements / REFERENCE_PLACEMENTS)) *
-    (input.effort ?? 1);
+    Math.max(MIN_EFFORT, effort);
   let best: Attempt | null = null;
   let truncated = false;
-  for (let k = 0; k < MAX_ATTEMPTS; k++) {
+  const attempt = (withAnnealing: boolean, factor = 1) => {
     const result = solveOnce(input, p, rng, {
       deadline,
       lowerBound,
-      withAnnealing: k >= QUICK_ATTEMPTS,
-      scale,
+      withAnnealing,
+      scale: scale * factor,
     });
     truncated ||= result.truncated;
     if (!best || result.cost < best.cost) best = result;
-    if (best.cost <= lowerBound || truncated) break;
-  }
+    return best.cost <= lowerBound || truncated;
+  };
+  const schedule: { withAnnealing: boolean; factor: number }[] =
+    lowerBoundPresumedTight(input, p)
+      ? [
+          ...Array(QUICK_ATTEMPTS).fill({ withAnnealing: false, factor: 1 }),
+          ...Array(TIGHT_ANNEAL_ATTEMPTS).fill({
+            withAnnealing: true,
+            factor: 1,
+          }),
+          ...ESCALATION_FACTORS.map((factor) => ({
+            withAnnealing: true,
+            factor,
+          })),
+        ]
+      : Array(ANNEAL_ATTEMPTS).fill({ withAnnealing: true, factor: 1 });
+  for (const step of schedule)
+    if (attempt(step.withAnnealing, step.factor)) break;
   const workshopOrder = new Map(p.workshops.map((w, i) => [w.id, i]));
   const matches = best!.matches.sort(
     (a, b) =>
@@ -147,7 +171,37 @@ export function generateRotation(input: RotationInput): RotationResult {
   );
   if (evaluateRotation(matches, input).hardViolations.length)
     throw new Error("GENERATOR_INVARIANT");
-  return { matches, truncated };
+  return {
+    matches,
+    truncated,
+    reachedLowerBound: best!.cost <= lowerBound,
+  };
+}
+
+/**
+ * Cas où le minorant est réputé atteignable (plans de Howell, cas
+ * Lunéville) : pas d'adversaires à éviter, une seule catégorie par tour,
+ * effectif pair, aucune équipe au repos et pas plus de n − 1 tours par
+ * catégorie. Ailleurs, le minorant est souvent inatteignable et l'escalade
+ * ne ferait que rallonger le calcul.
+ */
+function lowerBoundPresumedTight(input: RotationInput, p: Plan): boolean {
+  if (input.avoidOpponents?.length) return false;
+  const roundsPlayed = new Map<string, number>();
+  for (const alloc of p.allocations) {
+    const playing = alloc.filter(
+      (a) => p.teamsByCategory.get(a.categoryId)!.length >= 2,
+    );
+    if (playing.length > 1) return false;
+    for (const a of playing) {
+      const size = p.teamsByCategory.get(a.categoryId)!.length;
+      if (size % 2 === 1 || a.matches * 2 !== size) return false;
+      const played = (roundsPlayed.get(a.categoryId) ?? 0) + 1;
+      if (played > size - 1) return false;
+      roundsPlayed.set(a.categoryId, played);
+    }
+  }
+  return true;
 }
 
 /**
@@ -231,10 +285,8 @@ function solveOnce(
   const occupant: Int32Array[] = [];
 
   function groupMembers(slot: Slot, group: number): number[] {
-    const out: number[] = [];
-    for (let k = 0; k < slot.teams.length; k++)
-      if (slot.groupOf[k] === group) out.push(slot.teams[k]);
-    return out;
+    const start = slot.groupStart[group];
+    return Array.from(slot.teams.subarray(start, start + slot.sizes[group]));
   }
 
   for (let r = 0; r < R; r++) {
@@ -284,6 +336,11 @@ function solveOnce(
       matchList.forEach((m, g) => {
         for (let k = 0; k < m.length; k++) groupOf[pos++] = g;
       });
+      const groupStart = new Int32Array(matchList.length);
+      for (let g = 1; g < matchList.length; g++)
+        groupStart[g] = groupStart[g - 1] + matchList[g - 1].length;
+      const positionOf = new Int32Array(N).fill(-1);
+      flat.forEach((t, k) => (positionOf[t] = k));
       const slot: Slot = {
         round: r,
         indexInRound: roundSlots.length,
@@ -291,7 +348,9 @@ function solveOnce(
         teams: Int32Array.from(flat),
         sizes: matchList.map((m) => m.length),
         groupOf,
+        groupStart,
         workshopOf: new Int32Array(matchList.length).fill(-1),
+        positionOf,
       };
       roundSlots.push(slot);
       slots.push(slot);
@@ -358,6 +417,13 @@ function solveOnce(
     }
     return zeros * VISIT_UNIT + Math.max(0, max - min - 1);
   };
+  /** visitCost de chaque équipe × période, tenu à jour avec visitTotal. */
+  const visitCostOf = new Float64Array(segmentCount * N);
+  const refreshVisitCost = (seg: number, t: number) => {
+    const v = visitCost(seg, t);
+    visitTotal += v - visitCostOf[seg * N + t];
+    visitCostOf[seg * N + t] = v;
+  };
   const categoryTeams = p.categories.map((c) =>
     p.teamsByCategory.get(c)!.map((t) => teamIndex.get(t.id)!),
   );
@@ -404,7 +470,8 @@ function solveOnce(
         if (slot.groupOf[k] === -1) rests[slot.teams[k]]++;
     }
     visitTotal = 0;
-    for (const [seg, t] of activeTeamSegments) visitTotal += visitCost(seg, t);
+    visitCostOf.fill(0);
+    for (const [seg, t] of activeTeamSegments) refreshVisitCost(seg, t);
     restTotal = 0;
     for (const c of playingCategories) restTotal += restCost(c);
   }
@@ -431,22 +498,9 @@ function solveOnce(
     const gi = slot.groupOf[i];
     const gj = slot.groupOf[j];
     const restMoves = gi === -1 || gj === -1;
-    const before = visitCost(seg, a) + visitCost(seg, b);
     const restBefore = restMoves ? restCost(slot.category) : 0;
-    for (const [g, out, inn] of [
-      [gi, a, b],
-      [gj, b, a],
-    ] as const) {
-      if (g === -1) continue;
-      for (let k = 0; k < slot.teams.length; k++) {
-        if (slot.groupOf[k] !== g || slot.teams[k] === out) continue;
-        removePair(out, slot.teams[k]);
-        addPair(inn, slot.teams[k]);
-      }
-      const w = slot.workshopOf[g];
-      visits[(seg * N + out) * W + w]--;
-      visits[(seg * N + inn) * W + w]++;
-    }
+    if (gi !== -1) moveOut(slot, seg, gi, a, b);
+    if (gj !== -1) moveOut(slot, seg, gj, b, a);
     if (gi === -1) {
       rests[a]--;
       rests[b]++;
@@ -457,8 +511,32 @@ function solveOnce(
     }
     slot.teams[i] = b;
     slot.teams[j] = a;
-    visitTotal += visitCost(seg, a) + visitCost(seg, b) - before;
+    slot.positionOf[a] = j;
+    slot.positionOf[b] = i;
+    refreshVisitCost(seg, a);
+    refreshVisitCost(seg, b);
     if (restMoves) restTotal += restCost(slot.category) - restBefore;
+  }
+
+  /** Dans la rencontre g, l'équipe out cède sa place à inn. */
+  function moveOut(
+    slot: Slot,
+    seg: number,
+    g: number,
+    out: number,
+    inn: number,
+  ) {
+    const start = slot.groupStart[g];
+    const end = start + slot.sizes[g];
+    for (let k = start; k < end; k++) {
+      const t = slot.teams[k];
+      if (t === out) continue;
+      removePair(out, t);
+      addPair(inn, t);
+    }
+    const w = slot.workshopOf[g];
+    visits[(seg * N + out) * W + w]--;
+    visits[(seg * N + inn) * W + w]++;
   }
 
   /** Deux ateliers échangent leurs rencontres (l'un peut être libre). */
@@ -467,35 +545,32 @@ function solveOnce(
     const occ = occupant[r];
     const o1 = occ[w1];
     const o2 = occ[w2];
-    const moves: { slot: Slot; group: number; to: number }[] = [];
-    if (o1 !== -1)
-      moves.push({
-        slot: slotsByRound[r][Math.floor(o1 / MAX_GROUPS)],
-        group: o1 % MAX_GROUPS,
-        to: w2,
-      });
-    if (o2 !== -1)
-      moves.push({
-        slot: slotsByRound[r][Math.floor(o2 / MAX_GROUPS)],
-        group: o2 % MAX_GROUPS,
-        to: w1,
-      });
-    const members = moves.map((m) => groupMembers(m.slot, m.group));
-    let before = 0;
-    for (const ms of members) for (const t of ms) before += visitCost(seg, t);
-    moves.forEach((m, k) => {
-      const from = m.slot.workshopOf[m.group];
-      for (const t of members[k]) {
-        visits[(seg * N + t) * W + from]--;
-        visits[(seg * N + t) * W + m.to]++;
-      }
-      m.slot.workshopOf[m.group] = m.to;
-    });
+    if (o1 !== -1) moveMatch(r, seg, o1, w1, w2);
+    if (o2 !== -1) moveMatch(r, seg, o2, w2, w1);
     occ[w1] = o2;
     occ[w2] = o1;
-    let after = 0;
-    for (const ms of members) for (const t of ms) after += visitCost(seg, t);
-    visitTotal += after - before;
+  }
+
+  /** Déplace la rencontre o (codée) de l'atelier from vers to. */
+  function moveMatch(
+    r: number,
+    seg: number,
+    o: number,
+    from: number,
+    to: number,
+  ) {
+    const slot = slotsByRound[r][Math.floor(o / MAX_GROUPS)];
+    const g = o % MAX_GROUPS;
+    const start = slot.groupStart[g];
+    const end = start + slot.sizes[g];
+    for (let k = start; k < end; k++) {
+      const t = slot.teams[k];
+      const base = (seg * N + t) * W;
+      visits[base + from]--;
+      visits[base + to]++;
+      refreshVisitCost(seg, t);
+    }
+    slot.workshopOf[g] = to;
   }
 
   const trioAllowedAt = (r: number, from: number, to: number) => {
@@ -526,22 +601,33 @@ function solveOnce(
    * tours laisse passages et repos inchangés ; seuls les adversaires
    * changent.
    */
-  function compensatingSwap(slot: Slot, i: number, j: number) {
+  function compensatingSwap(slot: Slot, i: number, j: number): boolean {
     const a = slot.teams[i];
     const b = slot.teams[j];
     const pa = placeOf(slot, i);
     const pb = placeOf(slot, j);
-    const candidates: [Slot, number, number][] = [];
-    for (const other of siblings.get(slot)!) {
-      if (other === slot) continue;
-      const ia = other.teams.indexOf(a);
-      const ib = other.teams.indexOf(b);
-      if (placeOf(other, ia) === pb && placeOf(other, ib) === pa)
-        candidates.push([other, ia, ib]);
+    const others = siblings.get(slot)!;
+    let count = 0;
+    for (const other of others)
+      if (other !== slot && inverted(other, a, b, pa, pb)) count++;
+    if (!count) return false;
+    let pick = randomInt(rng, count);
+    for (const other of others) {
+      if (other === slot || !inverted(other, a, b, pa, pb)) continue;
+      if (pick-- === 0) {
+        partner = other;
+        partnerI = other.positionOf[a];
+        partnerJ = other.positionOf[b];
+        return true;
+      }
     }
-    if (!candidates.length) return null;
-    return candidates[randomInt(rng, candidates.length)];
+    return false;
   }
+  const inverted = (s: Slot, a: number, b: number, pa: number, pb: number) =>
+    placeOf(s, s.positionOf[a]) === pb && placeOf(s, s.positionOf[b]) === pa;
+  let partner: Slot = slots[0];
+  let partnerI = 0;
+  let partnerJ = 0;
 
   type State = { teams: Int32Array; workshopOf: Int32Array }[];
   const snapshot = (): State =>
@@ -552,6 +638,7 @@ function solveOnce(
   const restore = (state: State) => {
     slots.forEach((s, k) => {
       s.teams.set(state[k].teams);
+      s.teams.forEach((t, pos) => (s.positionOf[t] = pos));
       s.workshopOf.set(state[k].workshopOf);
     });
     rebuild();
@@ -590,32 +677,28 @@ function solveOnce(
       }
       temperature *= cooling;
       if (temperature < TEMPERATURE_END) temperature = TEMPERATURE_START;
-      let undo: () => void;
+      // Mouvement tenté, rejoué à l'identique pour l'annuler.
+      let slot: Slot | null = null;
+      let compound = false;
+      let x = 0;
+      let y = 0;
+      let r = 0;
       if (canSwapTeams && (!canSwapWorkshops || rng() < teamMoveShare)) {
-        const slot = swappable[randomInt(rng, swappable.length)];
-        const i = randomInt(rng, slot.teams.length);
-        const j = randomInt(rng, slot.teams.length);
-        if (slot.groupOf[i] === slot.groupOf[j]) continue;
-        const partner =
-          rng() < COMPENSATED_SHARE ? compensatingSwap(slot, i, j) : null;
-        swapTeams(slot, i, j);
-        if (partner) {
-          const [other, i2, j2] = partner;
-          swapTeams(other, i2, j2);
-          undo = () => {
-            swapTeams(other, i2, j2);
-            swapTeams(slot, i, j);
-          };
-        } else undo = () => swapTeams(slot, i, j);
+        slot = swappable[randomInt(rng, swappable.length)];
+        x = randomInt(rng, slot.teams.length);
+        y = randomInt(rng, slot.teams.length);
+        if (slot.groupOf[x] === slot.groupOf[y]) continue;
+        compound = rng() < COMPENSATED_SHARE && compensatingSwap(slot, x, y);
+        swapTeams(slot, x, y);
+        if (compound) swapTeams(partner, partnerI, partnerJ);
       } else {
-        const r = randomInt(rng, R);
-        const w1 = randomInt(rng, W);
-        const w2 = randomInt(rng, W);
-        if (w1 === w2 || (occupant[r][w1] === -1 && occupant[r][w2] === -1))
+        r = randomInt(rng, R);
+        x = randomInt(rng, W);
+        y = randomInt(rng, W);
+        if (x === y || (occupant[r][x] === -1 && occupant[r][y] === -1))
           continue;
-        if (!trioAllowedAt(r, w1, w2) || !trioAllowedAt(r, w2, w1)) continue;
-        swapWorkshops(r, w1, w2);
-        undo = () => swapWorkshops(r, w1, w2);
+        if (!trioAllowedAt(r, x, y) || !trioAllowedAt(r, y, x)) continue;
+        swapWorkshops(r, x, y);
       }
       const candidate = weighted(SEARCH_WEIGHTS);
       if (
@@ -629,7 +712,10 @@ function solveOnce(
           bestState = snapshot();
           idle = 0;
         }
-      } else undo();
+      } else if (slot) {
+        if (compound) swapTeams(partner, partnerI, partnerJ);
+        swapTeams(slot, x, y);
+      } else swapWorkshops(r, x, y);
     }
     restore(bestState);
   }
@@ -641,41 +727,48 @@ function solveOnce(
   function reassignRound(r: number, noise: number) {
     const seg = p.segments[r];
     const occ = occupant[r];
-    const groups: { slot: Slot; group: number; members: number[] }[] = [];
-    for (let w = 0; w < W; w++) {
-      const o = occ[w];
-      if (o === -1) continue;
-      const slot = slotsByRound[r][Math.floor(o / MAX_GROUPS)];
-      const group = o % MAX_GROUPS;
-      groups.push({ slot, group, members: groupMembers(slot, group) });
+    const matches: number[] = []; // rencontres codées du tour
+    for (let w = 0; w < W; w++) if (occ[w] !== -1) matches.push(occ[w]);
+    if (!matches.length) return;
+    const slotOf = (o: number) => slotsByRound[r][Math.floor(o / MAX_GROUPS)];
+    for (const o of matches) {
+      const slot = slotOf(o);
+      const g = o % MAX_GROUPS;
+      const start = slot.groupStart[g];
+      for (let k = start; k < start + slot.sizes[g]; k++)
+        visits[(seg * N + slot.teams[k]) * W + slot.workshopOf[g]]--;
     }
-    if (!groups.length) return;
-    let before = 0;
-    for (const g of groups) {
-      for (const t of g.members) before += visitCost(seg, t);
-      for (const t of g.members)
-        visits[(seg * N + t) * W + g.slot.workshopOf[g.group]]--;
-    }
-    const cost = groups.map((g) =>
-      p.workshops.map((_, w) => {
-        if (g.slot.sizes[g.group] === 3 && !trioOk[w]) return 1e9;
+    const cost = matches.map((o) => {
+      const slot = slotOf(o);
+      const g = o % MAX_GROUPS;
+      const start = slot.groupStart[g];
+      const row = new Array<number>(W);
+      for (let w = 0; w < W; w++) {
+        if (slot.sizes[g] === 3 && !trioOk[w]) {
+          row[w] = 1e9;
+          continue;
+        }
         let c = 0;
-        for (const t of g.members) c += 2 * visits[(seg * N + t) * W + w] + 1;
-        return c + noise * rng();
-      }),
-    );
+        for (let k = start; k < start + slot.sizes[g]; k++)
+          c += 2 * visits[(seg * N + slot.teams[k]) * W + w] + 1;
+        row[w] = c + noise * rng();
+      }
+      return row;
+    });
     const assignment = hungarian(cost);
     occ.fill(-1);
-    groups.forEach((g, k) => {
-      const w = assignment[k];
-      g.slot.workshopOf[g.group] = w;
-      occ[w] = g.slot.indexInRound * MAX_GROUPS + g.group;
-      for (const t of g.members) visits[(seg * N + t) * W + w]++;
+    matches.forEach((o, m) => {
+      const slot = slotOf(o);
+      const g = o % MAX_GROUPS;
+      const w = assignment[m];
+      slot.workshopOf[g] = w;
+      occ[w] = o;
+      const start = slot.groupStart[g];
+      for (let k = start; k < start + slot.sizes[g]; k++) {
+        visits[(seg * N + slot.teams[k]) * W + w]++;
+        refreshVisitCost(seg, slot.teams[k]);
+      }
     });
-    let after = 0;
-    for (const g of groups)
-      for (const t of g.members) after += visitCost(seg, t);
-    visitTotal += after - before;
   }
 
   function reassignPhase(idleLimit: number, maxIterations: number) {
