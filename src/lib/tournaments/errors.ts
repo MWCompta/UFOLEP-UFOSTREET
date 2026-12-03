@@ -53,6 +53,25 @@ const MESSAGES: Record<string, string> = {
   INVALID_ROLE: "Rôle invalide.",
   INVALID_LABEL: "Le libellé est invalide.",
   INVALID_DISPLAY_NAME: "Le prénom affiché est invalide.",
+  // Planning de rotation
+  SCHEDULE_STALE:
+    "Le planning a été modifié ailleurs depuis votre dernier chargement. Rechargez la page avant d'enregistrer.",
+  SCHEDULE_INVALID: "Le planning est illisible ou incomplet : régénérez-le ou vérifiez les jours et les blocs.",
+  SCHEDULE_EMPTY: "Le planning est vide : il n'y a rien à enregistrer ou à publier.",
+  SCHEDULE_TEAM_INVALID:
+    "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
+  SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
+  SCHEDULE_WORKSHOP_TWICE_IN_ROUND: "Un atelier accueille deux rencontres au même tour.",
+  SCHEDULE_CATEGORY_MIX:
+    "Une rencontre mélange deux catégories, ou une catégorie est planifiée un jour où elle ne joue pas.",
+  SCHEDULE_WORKSHOP_INVALID:
+    "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
+  SCHEDULE_TRIO_NOT_ALLOWED: "Une rencontre à trois équipes n'est pas permise sur un atelier en duel (règle « versus »).",
+  SCHEDULE_DAY_OUT_OF_RANGE: "Un jour du planning est en dehors de la période du tournoi.",
+  SCHEDULE_ROUND_OUT_OF_RANGE: "Un tour ou un bloc du planning ne correspond à aucun tour de la rotation.",
+  SCHEDULE_RESULTS_LOCKED: "Des résultats sont déjà saisis : le planning ne peut plus être remplacé.",
+  SCHEDULE_TOURNAMENT_CLOSED: "Le tournoi est terminé ou archivé : le planning n'est plus modifiable.",
+  SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
 };
 
 export const TOURNAMENT_GENERIC_ERROR = "Une erreur est survenue, réessayez.";

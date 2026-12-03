@@ -254,4 +254,49 @@ describe("droits de table explicites", () => {
       { relname: "workshops", anon_table: false, anon_write: false },
     ]);
   });
+  it("planning : cinq tables sans aucun droit anon ni écriture directe ; RPC réservées aux utilisateurs connectés", async () => {
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_sel: boolean; svc_write: boolean; rls: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_write,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        has_any_column_privilege('service_role', c.oid, 'insert, update')
+          or has_table_privilege('service_role', c.oid, 'delete') svc_write,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relname in ('schedules', 'schedule_days', 'schedule_breaks', 'matches', 'match_teams') order by 1`);
+    expect(rows.map((r) => r.relname)).toEqual(["match_teams", "matches", "schedule_breaks", "schedule_days", "schedules"]);
+    for (const r of rows) {
+      expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
+    }
+    const fn = await db.query<Record<string, boolean>>(`
+      select
+        has_function_privilege('anon', 'public.save_schedule(uuid, int, jsonb)', 'execute') save_anon,
+        has_function_privilege('authenticated', 'public.save_schedule(uuid, int, jsonb)', 'execute') save_auth,
+        has_function_privilege('service_role', 'public.save_schedule(uuid, int, jsonb)', 'execute') save_svc,
+        has_function_privilege('anon', 'public.publish_schedule(uuid, jsonb)', 'execute') pub_anon,
+        has_function_privilege('authenticated', 'public.publish_schedule(uuid, jsonb)', 'execute') pub_auth,
+        has_function_privilege('service_role', 'public.publish_schedule(uuid, jsonb)', 'execute') pub_svc,
+        has_function_privilege('anon', 'public.unpublish_schedule(uuid)', 'execute') unpub_anon,
+        has_function_privilege('authenticated', 'public.unpublish_schedule(uuid)', 'execute') unpub_auth,
+        has_function_privilege('service_role', 'public.unpublish_schedule(uuid)', 'execute') unpub_svc,
+        has_function_privilege('anon', 'public.public_schedule(text)', 'execute') pubread_anon,
+        has_function_privilege('authenticated', 'public.public_schedule(text)', 'execute') pubread_auth,
+        has_function_privilege('anon', 'public.staff_schedule(uuid)', 'execute') staff_anon,
+        has_function_privilege('authenticated', 'public.staff_schedule(uuid)', 'execute') staff_auth,
+        has_function_privilege('service_role', 'public.staff_schedule(uuid)', 'execute') staff_svc`);
+    expect(fn).toEqual([
+      {
+        save_anon: false, save_auth: true, save_svc: false,
+        pub_anon: false, pub_auth: true, pub_svc: false,
+        unpub_anon: false, unpub_auth: true, unpub_svc: false,
+        pubread_anon: true, pubread_auth: true,
+        staff_anon: false, staff_auth: true, staff_svc: false,
+      },
+    ]);
+  });
 });

@@ -167,3 +167,14 @@ cross join (values
 ) as v (family_id, name, rule, duration)
 where p.slug = 'ufostreet'
 on conflict (program_id, committee_id, name) do nothing;
+
+-- Formats de rupture pré-réglés du catalogue officiel (défaut : together). Rejouable.
+update public.activities
+set rupture_format = case name
+  when '1 contre 1' then 'duels'
+  when 'Talent UFO STREET' then 'passages'
+  else 'together'
+end
+where committee_id is null
+  and family_id = 'rupture'
+  and name in ('1 contre 1', 'Agilité', 'Parkour/Workout', 'Talent UFO STREET');
