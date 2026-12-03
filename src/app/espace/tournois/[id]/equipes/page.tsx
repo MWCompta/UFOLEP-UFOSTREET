@@ -37,10 +37,11 @@ export default async function TeamsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erreur?: string; ok?: string; categorie?: string; statut?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; importees?: string; categorie?: string; statut?: string }>;
 }) {
   const { id } = await params;
-  const { erreur, ok, categorie, statut } = await searchParams;
+  const { erreur, ok, importees, categorie, statut } = await searchParams;
+  const imported = /^\d{1,3}$/.test(importees ?? "") ? Number(importees) : null;
   const { tournament: t } = await requireTournamentManager(id);
 
   const supabase = await createServerSupabase();
@@ -75,6 +76,11 @@ export default async function TeamsPage({
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
+      {imported !== null && (
+        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+          Import terminé : {imported} équipe{imported > 1 ? "s" : ""} créée{imported > 1 ? "s" : ""}.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-xl">Équipes ({allTeams.length})</h2>
@@ -90,6 +96,12 @@ export default async function TeamsPage({
             className="rounded bg-primary px-3 py-2 text-sm font-semibold text-on-primary"
           >
             Ajouter une équipe
+          </Link>
+          <Link
+            href={`/espace/tournois/${t.id}/equipes/import`}
+            className="rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
+          >
+            Importer / modèle Excel
           </Link>
         </div>
       </div>

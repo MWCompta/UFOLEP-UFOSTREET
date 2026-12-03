@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
   CONSENT_ATTESTATION_REQUIRED:
     "Cochez l'attestation : vous devez détenir l'autorisation écrite du responsable légal de chaque joueur·se mineur·e.",
   IMAGE_CONSENT_REQUIRED: "Le consentement au droit à l'image est obligatoire.",
+  TOO_MANY_TEAMS: "Trop d'équipes dans un même import (200 au maximum).",
   INVALID_PLAYER: "Les informations d'un·e joueur·se sont invalides.",
   INVALID_TEAM: "Les informations de l'équipe sont invalides.",
   AFFILIATION_REQUIRED: "L'affiliation ou la structure est obligatoire pour ce tournoi.",

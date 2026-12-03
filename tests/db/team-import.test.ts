@@ -1,0 +1,168 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { asUser, beginAsUser, createUser, db, expectDenied, expectRaise } from "./harness";
+
+type Seeded = { id: string; categoryId: string };
+let manager54: string;
+let manager57: string;
+
+async function seedTournament(status = "registration_open"): Promise<Seeded> {
+  const c54 = (await db.query<{ id: string }>("select id from committees where code = '54'"))[0].id;
+  const programId = (await db.query<{ id: string }>("select id from programs where slug = 'ufostreet'"))[0].id;
+  const seasonId = (await db.query<{ id: string }>("select id from seasons where is_current"))[0].id;
+  const slug = `t-${crypto.randomUUID().slice(0, 12)}`;
+  const settings = { registration: { online: true, minPlayers: 1, maxPlayers: 8, requireReferentPhone: false } };
+  const [t] = await db.query<{ id: string }>(
+    `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type,
+       starts_on, ends_on, settings, finals, status)
+     values ($1, $2, $3, $4, 'Tournoi import', 'rdv', '2027-04-10', '2027-04-10', $5, '{"mode":"final"}', $6)
+     returning id`,
+    [c54, programId, seasonId, slug, JSON.stringify(settings), status],
+  );
+  const [c] = await db.query<{ id: string }>(
+    "insert into tournament_categories (tournament_id, label) values ($1, '11-14 ans') returning id",
+    [t.id],
+  );
+  return { id: t.id, categoryId: c.id };
+}
+
+function item(t: Seeded, name: string, players: Record<string, unknown>[] = [{}]) {
+  return {
+    team: {
+      category_id: t.categoryId,
+      name,
+      organization: "MJC",
+      referent_name: "Sam Durand",
+      referent_email: "sam@example.org",
+      consent_attestation: true,
+    },
+    players: players.map((p) => ({
+      last_name: "Martin",
+      first_name: "Lina",
+      birth_date: "2014-05-12",
+      street: "rue des Lilas",
+      postal_code: "54000",
+      city: "Nancy",
+      parental_consent: true,
+      image_consent: true,
+      ...p,
+    })),
+  };
+}
+
+// Transaction validée en cas de succès (les tests relisent les équipes), annulée sinon.
+async function importAs(user: string, t: Seeded, teams: unknown[]): Promise<number> {
+  const tx = await beginAsUser(user);
+  try {
+    const rows = await tx.q<{ n: number }>("select public.import_teams($1, $2) n", [t.id, JSON.stringify(teams)]);
+    await tx.commit();
+    return rows[0].n;
+  } catch (err) {
+    await tx.rollback();
+    throw err;
+  }
+}
+
+const names = async (t: Seeded) =>
+  (await db.query<{ name: string }>("select name from teams where tournament_id = $1 order by name", [t.id])).map((r) => r.name);
+
+beforeAll(async () => {
+  manager54 = await createUser();
+  manager57 = await createUser();
+  await db.query(
+    `insert into role_assignments (user_id, role, committee_id)
+     select $1, 'tournament_manager', id from committees where code = '54'`,
+    [manager54],
+  );
+  await db.query(
+    `insert into role_assignments (user_id, role, committee_id)
+     select $1, 'tournament_manager', id from committees where code = '57'`,
+    [manager57],
+  );
+});
+
+describe("import_teams", () => {
+  it("crée les équipes confirmées, numérotées, via « import », attestation horodatée", async () => {
+    const t = await seedTournament();
+    expect(await importAs(manager54, t, [item(t, "Lions", [{}, { first_name: "Léo" }]), item(t, "Ours")])).toBe(2);
+    const rows = await db.query<{ name: string; status: string; registered_via: string; number: number; attested: boolean; n: number }>(
+      `select tm.name, tm.status, tm.registered_via, tm.number, tm.consent_attested_at is not null attested,
+         (select count(*)::int from players p where p.team_id = tm.id) n
+       from teams tm where tm.tournament_id = $1 order by tm.name`,
+      [t.id],
+    );
+    expect(rows).toEqual([
+      { name: "Lions", status: "confirmed", registered_via: "import", number: 1, attested: true, n: 2 },
+      { name: "Ours", status: "confirmed", registered_via: "import", number: 2, attested: true, n: 1 },
+    ]);
+    const players = await db.query<{ in_qpv: boolean | null; in_frr: boolean | null }>(
+      "select in_qpv, in_frr from players p join teams tm on tm.id = p.team_id where tm.tournament_id = $1",
+      [t.id],
+    );
+    expect(players.every((p) => p.in_qpv === null && p.in_frr === null)).toBe(true);
+  });
+
+  it("tout ou rien : une équipe invalide n'en crée aucune ; le message porte code et nom", async () => {
+    const t = await seedTournament();
+    await expectRaise(
+      importAs(manager54, t, [item(t, "Valide"), item(t, "Cassée", [{ birth_date: "pas une date" }])]),
+      "INVALID_PLAYER|Cassée",
+    );
+    expect(await names(t)).toEqual([]);
+    await expectRaise(
+      importAs(manager54, t, [item(t, "Valide"), item(t, "Mineure", [{ parental_consent: false }])]),
+      "PARENTAL_CONSENT_REQUIRED|Mineure",
+    );
+    expect(await names(t)).toEqual([]);
+  });
+
+  it("rejouer le même fichier ne crée pas de doublon", async () => {
+    const t = await seedTournament();
+    const file = [item(t, "Lions"), item(t, "Ours")];
+    expect(await importAs(manager54, t, file)).toBe(2);
+    expect(await importAs(manager54, t, [...file, item(t, "Loups")])).toBe(1);
+    expect(await names(t)).toEqual(["Lions", "Loups", "Ours"]);
+  });
+
+  it("nom répété dans l'envoi ou pris par une inscription en ligne → TEAM_NAME_TAKEN, rien créé", async () => {
+    const t = await seedTournament();
+    await expectRaise(importAs(manager54, t, [item(t, "Lions"), item(t, "LIONS")]), "TEAM_NAME_TAKEN|LIONS");
+    expect(await names(t)).toEqual([]);
+    const slug = (await db.query<{ slug: string }>("select slug from tournaments where id = $1", [t.id]))[0].slug;
+    const online = item(t, "Pris");
+    await db.query("select public.submit_team_registration($1, $2, $3, $4)", [
+      slug,
+      crypto.randomUUID(),
+      JSON.stringify(online.team),
+      JSON.stringify(online.players),
+    ]);
+    await expectRaise(importAs(manager54, t, [item(t, "Nouvelle"), item(t, "pris")]), "TEAM_NAME_TAKEN|pris");
+    expect(await names(t)).toEqual(["Pris"]);
+  });
+
+  it("refuse hors chargé du comité, anonyme, brouillon, terminé et plus de 200 équipes", async () => {
+    const t = await seedTournament();
+    await expectRaise(importAs(manager57, t, [item(t, "Lions")]), "FORBIDDEN");
+    await expectDenied(asUser(null, (q) => q("select public.import_teams($1, '[]')", [t.id])));
+    for (const status of ["draft", "finished", "archived"]) {
+      const closed = await seedTournament(status);
+      await expectRaise(importAs(manager54, closed, [item(closed, "Lions")]), "REGISTRATION_CLOSED");
+    }
+    const many = Array.from({ length: 201 }, (_, i) => item(t, `Équipe ${i}`));
+    await expectRaise(importAs(manager54, t, many), "TOO_MANY_TEAMS");
+    expect(await names(t)).toEqual([]);
+  });
+
+  it("accepte un tournoi en cours ou inscriptions fermées", async () => {
+    for (const status of ["registration_closed", "in_progress"]) {
+      const t = await seedTournament(status);
+      expect(await importAs(manager54, t, [item(t, "Lions")])).toBe(1);
+    }
+  });
+
+  it("attestation absente → CONSENT_ATTESTATION_REQUIRED avec le nom de l'équipe", async () => {
+    const t = await seedTournament();
+    const bad = item(t, "Sans");
+    (bad.team as Record<string, unknown>).consent_attestation = false;
+    await expectRaise(importAs(manager54, t, [bad]), "CONSENT_ATTESTATION_REQUIRED|Sans");
+  });
+});

@@ -127,6 +127,15 @@ describe("droits de table explicites", () => {
     expect(svc).toEqual([{ rate: true, submit: true, open_to_public: false }]);
   });
 
+  it("import_teams : authenticated seulement ; _register_team reste interne", async () => {
+    const rows = await db.query<{ anon_x: boolean; auth_x: boolean; svc_x: boolean; reg_x: boolean }>(`
+      select has_function_privilege('anon', 'public.import_teams(uuid, jsonb)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.import_teams(uuid, jsonb)', 'execute') auth_x,
+        has_function_privilege('service_role', 'public.import_teams(uuid, jsonb)', 'execute') svc_x,
+        has_function_privilege('authenticated', 'public._register_team(uuid, uuid, jsonb, jsonb, text, text)', 'execute') reg_x`);
+    expect(rows).toEqual([{ anon_x: false, auth_x: true, svc_x: false, reg_x: false }]);
+  });
+
   it("qpv_areas / frr_communes : lecture authenticated seulement, écriture service_role", async () => {
     const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_ins: boolean; rls: boolean }>(`
       select c.relname,
