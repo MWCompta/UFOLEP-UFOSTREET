@@ -116,6 +116,65 @@ function rotationOpponents(matches: PlannedMatch[]): [string, string][] {
 
 export type RuptureOverrun = { breakIndex: number; minutes: number };
 
+/** Hachage FNV-1a 32 bits d'une chaîne. */
+function hashString(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Entrées des blocs de rupture à préparer. La graine d'un bloc dépend de son
+ * atelier (et de son rang parmi les blocs du même atelier), pas de sa place
+ * dans la liste : déplacer un bloc ne rebat ni les duels ni l'ordre de passage.
+ */
+function ruptureInputs(draft: ScheduleDraft, teams: TeamRef[]): RuptureInput[] {
+  const rotation = draft.matches.filter((m) => m.phase === "rotation");
+  const timeline = computeTimeline(draft);
+  const allCategories = [...new Set(teams.map((t) => t.categoryId))];
+  const priorOpponents = rotationOpponents(rotation);
+  const occurrences = new Map<string, number>();
+  const inputs: RuptureInput[] = [];
+
+  draft.breaks.forEach((brk, breakIndex) => {
+    if (brk.kind !== "rupture" || !brk.workshopId || !brk.ruptureFormat) return;
+    const occurrence = occurrences.get(brk.workshopId) ?? 0;
+    occurrences.set(brk.workshopId, occurrence + 1);
+    const entry = timeline.find((e) => e.breakIndex === breakIndex);
+    const day = draft.days.find((d) => d.dayIndex === brk.dayIndex);
+    if (!entry || !day) return;
+    const categoryIds = day.categoryIds ? allCategories.filter((c) => day.categoryIds!.includes(c)) : allCategories;
+    inputs.push({
+      breakIndex,
+      brk,
+      blockStart: entry.start,
+      teams: teams.filter((t) => categoryIds.includes(t.categoryId)),
+      categoryIds,
+      priorOpponents,
+      seed: (draft.settings.seed + hashString(`${brk.workshopId}#${occurrence}`)) >>> 0,
+    });
+  });
+  return inputs;
+}
+
+/** Dépassements des blocs de passages, sans recalculer les rencontres. */
+export function ruptureOverruns(draft: ScheduleDraft, teams: TeamRef[]): RuptureOverrun[] {
+  return overrunsOf(ruptureInputs(draft, teams));
+}
+
+function overrunsOf(inputs: RuptureInput[]): RuptureOverrun[] {
+  const overruns: RuptureOverrun[] = [];
+  for (const input of inputs) {
+    if (input.brk.ruptureFormat !== "passages") continue;
+    const over = passagesOverrun(input);
+    if (over > 0) overruns.push({ breakIndex: input.breakIndex, minutes: over });
+  }
+  return overruns;
+}
+
 /**
  * Garde la rotation et recalcule toutes les rencontres de rupture (formats,
  * horaires de passage) à partir du déroulé courant. Seules les catégories
@@ -126,35 +185,9 @@ export function rebuildRuptures(
   teams: TeamRef[],
 ): { draft: ScheduleDraft; overruns: RuptureOverrun[] } {
   const rotation = draft.matches.filter((m) => m.phase === "rotation");
-  const timeline = computeTimeline(draft);
-  const allCategories = [...new Set(teams.map((t) => t.categoryId))];
-  const priorOpponents = rotationOpponents(rotation);
-  const ruptures: PlannedMatch[] = [];
-  const overruns: RuptureOverrun[] = [];
-
-  draft.breaks.forEach((brk, breakIndex) => {
-    if (brk.kind !== "rupture" || !brk.workshopId || !brk.ruptureFormat) return;
-    const entry = timeline.find((e) => e.breakIndex === breakIndex);
-    const day = draft.days.find((d) => d.dayIndex === brk.dayIndex);
-    if (!entry || !day) return;
-    const categoryIds = day.categoryIds ? allCategories.filter((c) => day.categoryIds!.includes(c)) : allCategories;
-    const input: RuptureInput = {
-      breakIndex,
-      brk,
-      blockStart: entry.start,
-      teams: teams.filter((t) => categoryIds.includes(t.categoryId)),
-      categoryIds,
-      priorOpponents,
-      seed: draft.settings.seed + 1009 * (breakIndex + 1),
-    };
-    ruptures.push(...buildRuptureMatches(input));
-    if (brk.ruptureFormat === "passages") {
-      const over = passagesOverrun(input);
-      if (over > 0) overruns.push({ breakIndex, minutes: over });
-    }
-  });
-
-  return { draft: { ...draft, matches: [...rotation, ...ruptures] }, overruns };
+  const inputs = ruptureInputs(draft, teams);
+  const ruptures = inputs.flatMap((input) => buildRuptureMatches(input));
+  return { draft: { ...draft, matches: [...rotation, ...ruptures] }, overruns: overrunsOf(inputs) };
 }
 
 export type GenerateRequest = {
@@ -213,8 +246,16 @@ export function generateSchedule(req: GenerateRequest): GenerateResult {
  * L'indice d'un bloc dans le tableau (breakIndex) suit donc l'ordre affiché.
  */
 export function normalizeBreaks(days: ScheduleDay[], breaks: ScheduleBreak[]): ScheduleBreak[] {
+  return normalizeBreaksWithOrder(days, breaks).breaks;
+}
+
+/** Comme normalizeBreaks, avec `order[k]` = indice d'origine du k-ième bloc trié. */
+export function normalizeBreaksWithOrder(
+  days: ScheduleDay[],
+  breaks: ScheduleBreak[],
+): { breaks: ScheduleBreak[]; order: number[] } {
   const ranges = dayRoundRanges(days);
-  return breaks
+  const sorted = breaks
     .map((b, i) => {
       const range = ranges.get(b.dayIndex);
       const afterRound = range ? Math.min(range.r1, Math.max(range.r0, b.afterRound)) : b.afterRound;
@@ -223,8 +264,8 @@ export function normalizeBreaks(days: ScheduleDay[], breaks: ScheduleBreak[]): S
     .sort(
       (x, y) =>
         x.b.dayIndex - y.b.dayIndex || x.b.afterRound - y.b.afterRound || x.b.sortOrder - y.b.sortOrder || x.i - y.i,
-    )
-    .map(({ b }, sortOrder) => ({ ...b, sortOrder }));
+    );
+  return { breaks: sorted.map(({ b }, sortOrder) => ({ ...b, sortOrder })), order: sorted.map(({ i }) => i) };
 }
 
 /**

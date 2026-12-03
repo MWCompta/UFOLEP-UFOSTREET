@@ -217,18 +217,27 @@ export type ScheduleState = {
   publishedVersion: number;
   /** Date de la version publiée en ligne (null si rien n'est publié). */
   publishedAt: string | null;
+  /** Révision enregistrée qui a été publiée (null si rien n'est publié). */
+  publishedRevision: number | null;
   status: "draft" | "published" | "none";
 };
 
 export function scheduleState(
-  row: { revision: number; status: string; published_version: number; published_at: string | null } | null,
+  row: {
+    revision: number;
+    status: string;
+    published_version: number;
+    published_at: string | null;
+    published_revision: number;
+  } | null,
   isPublished: boolean,
 ): ScheduleState {
-  if (!row) return { revision: 0, publishedVersion: 0, publishedAt: null, status: "none" };
+  if (!row) return { revision: 0, publishedVersion: 0, publishedAt: null, publishedRevision: null, status: "none" };
   return {
     revision: row.revision,
     publishedVersion: row.published_version,
     publishedAt: isPublished ? row.published_at : null,
+    publishedRevision: isPublished ? row.published_revision : null,
     status: row.status === "published" ? "published" : "draft",
   };
 }
@@ -280,7 +289,7 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
     supabase
       .from("schedules")
-      .select("settings, scenario, round_minutes, odd_team_mode, seed, revision, status, published_version, published_at")
+      .select("settings, scenario, round_minutes, odd_team_mode, seed, revision, status, published_version, published_at, published_revision")
       .eq("tournament_id", id)
       .maybeSingle(),
     // L'instantané peut être volumineux : on ne fait que tester sa présence.

@@ -30,6 +30,9 @@ export default async function PlanningPage({ params }: { params: Promise<{ id: s
         <PlanningWorkspace
           tournament={{
             id: ctx.tournament.id,
+            name: ctx.tournament.name,
+            slug: ctx.tournament.slug,
+            status: ctx.tournament.status,
             startsOn: ctx.tournament.startsOn,
             endsOn: ctx.tournament.endsOn,
             ruptures: ctx.tournament.ruptures,
@@ -42,6 +45,7 @@ export default async function PlanningPage({ params }: { params: Promise<{ id: s
           revision={ctx.revision}
           publishedVersion={ctx.publishedVersion}
           publishedAt={ctx.publishedAt}
+          publishedRevision={ctx.publishedRevision}
           status={ctx.status}
         />
       )}

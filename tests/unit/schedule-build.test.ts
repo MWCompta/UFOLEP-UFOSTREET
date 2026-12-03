@@ -3,7 +3,9 @@ import {
   defaultBreaks,
   generateSchedule,
   normalizeBreaks,
+  normalizeBreaksWithOrder,
   rebuildRuptures,
+  ruptureOverruns,
   schedulableTeams,
   setDayRoundCount,
 } from "@/lib/schedule/build";
@@ -202,6 +204,23 @@ describe("rebuildRuptures", () => {
     expect(free.draft.matches.filter((m) => m.phase === "rupture")).toEqual([]);
   });
 
+  it("l'ordre de passage et les duels d'un bloc ne dépendent pas de sa place dans la liste des blocs", () => {
+    const many = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => team(n));
+    const passages = { dayIndex: 1, afterRound: 1, kind: "rupture" as const, label: "P", minutes: 40, workshopId: "rp", ruptureFormat: "passages" as const };
+    const duels = { dayIndex: 1, afterRound: 1, kind: "rupture" as const, label: "D", minutes: 20, workshopId: "rd", ruptureFormat: "duels" as const };
+    const orderOf = (d: ScheduleDraft, workshopId: string) =>
+      d.matches
+        .filter((m) => m.phase === "rupture" && m.workshopId === workshopId)
+        .flatMap((m) => [...m.teams].sort((a, b) => (a.plannedAt ?? "").localeCompare(b.plannedAt ?? "")).map((t) => t.teamId));
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const settings = { scenario: "single_day" as const, oddTeamMode: "bye" as const, seed };
+      const first = rebuildRuptures(draft({ settings, breaks: [{ ...passages, sortOrder: 0 }, { ...duels, sortOrder: 1 }] }), many).draft;
+      const second = rebuildRuptures(draft({ settings, breaks: [{ ...duels, sortOrder: 0 }, { ...passages, sortOrder: 1 }] }), many).draft;
+      expect(orderOf(second, "rp")).toEqual(orderOf(first, "rp"));
+      expect(orderOf(second, "rd")).toEqual(orderOf(first, "rd"));
+    }
+  });
+
   it("signale un bloc de passages trop court", () => {
     const base = draft({
       days: [{ ...draft().days[0], roundCount: 0 }],
@@ -210,6 +229,7 @@ describe("rebuildRuptures", () => {
       ],
     });
     expect(rebuildRuptures(base, teams).overruns).toEqual([{ breakIndex: 0, minutes: 3 }]);
+    expect(ruptureOverruns(base, teams)).toEqual([{ breakIndex: 0, minutes: 3 }]);
   });
 });
 
@@ -246,11 +266,14 @@ describe("normalizeBreaks", () => {
       { dayIndex: 1, date: "2026-06-20", startTime: "13:30", targetEndTime: null, roundCount: 4, categoryIds: null },
       { dayIndex: 2, date: "2026-06-21", startTime: "09:30", targetEndTime: null, roundCount: 4, categoryIds: null },
     ];
-    const breaks = normalizeBreaks(days, [
-      { dayIndex: 2, afterRound: 2, kind: "pause", label: "Trop tôt", minutes: 5, sortOrder: 0 },
-      { dayIndex: 1, afterRound: 3, kind: "show", label: "B", minutes: 5, sortOrder: 9 },
-      { dayIndex: 1, afterRound: 3, kind: "show", label: "A", minutes: 5, sortOrder: 4 },
-    ]);
+    const input = [
+      { dayIndex: 2, afterRound: 2, kind: "pause" as const, label: "Trop tôt", minutes: 5, sortOrder: 0 },
+      { dayIndex: 1, afterRound: 3, kind: "show" as const, label: "B", minutes: 5, sortOrder: 9 },
+      { dayIndex: 1, afterRound: 3, kind: "show" as const, label: "A", minutes: 5, sortOrder: 4 },
+    ];
+    const breaks = normalizeBreaks(days, input);
+    // Indice d'origine de chaque bloc trié (clés stables de l'éditeur de blocs).
+    expect(normalizeBreaksWithOrder(days, input)).toEqual({ breaks, order: [2, 1, 0] });
     expect(breaks.map((b) => [b.label, b.dayIndex, b.afterRound, b.sortOrder])).toEqual([
       ["A", 1, 3, 0],
       ["B", 1, 3, 1],

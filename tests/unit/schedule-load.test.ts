@@ -226,6 +226,7 @@ describe("scheduleState", () => {
       revision: 0,
       publishedVersion: 0,
       publishedAt: null,
+      publishedRevision: null,
       status: "none",
     });
   });
@@ -236,18 +237,26 @@ describe("scheduleState", () => {
       status: "published",
       published_version: 2,
       published_at: "2026-06-01T08:00:00+00:00",
+      published_revision: 4,
     };
     expect(scheduleState(row, true)).toStrictEqual({
       revision: 4,
       publishedVersion: 2,
       publishedAt: "2026-06-01T08:00:00+00:00",
+      publishedRevision: 4,
       status: "published",
     });
     expect(scheduleState({ ...row, status: "draft" }, false)).toStrictEqual({
       revision: 4,
       publishedVersion: 2,
       publishedAt: null,
+      publishedRevision: null,
       status: "draft",
     });
+  });
+
+  it("modifié depuis la publication : la révision publiée reste celle de la version en ligne", () => {
+    const row = { revision: 6, status: "draft", published_version: 2, published_at: "2026-06-01T08:00:00+00:00", published_revision: 4 };
+    expect(scheduleState(row, true)).toMatchObject({ revision: 6, publishedRevision: 4, status: "draft" });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { computeTimeline, dayOverrun } from "@/domain/schedule/timeline";
@@ -13,7 +13,7 @@ import type {
   TeamRef,
   WorkshopRef,
 } from "@/domain/schedule/types";
-import { dayRoundRanges, normalizeBreaks, type RuptureOverrun } from "@/lib/schedule/build";
+import { dayRoundRanges, normalizeBreaks, normalizeBreaksWithOrder, type RuptureOverrun } from "@/lib/schedule/build";
 import { BREAK_KIND_LABELS, RUPTURE_FORMAT_LABELS } from "@/lib/schedule/labels";
 
 const DEFAULT_MINUTES: Record<BreakKind, number> = {
@@ -69,15 +69,36 @@ export function BreaksEditor({
   const ranges = dayRoundRanges(days);
   const ruptureWorkshops = workshops.filter((w) => w.isRupture);
   const sorted = normalizeBreaks(days, breaks);
-  const commit = (next: ScheduleBreak[]) => onChange(normalizeBreaks(days, next));
+
+  // Clé stable par bloc (le bloc n'a pas d'identifiant) : elle suit le bloc
+  // quand il change de place, pour que le focus reste sur le bon champ.
+  const [keyState, setKeyState] = useState(() => ({ keys: sorted.map((_, i) => `bloc-${i}`), next: sorted.length }));
+  let keys = keyState.keys;
+  if (keys.length !== sorted.length) {
+    // Blocs remplacés de l'extérieur (annulation, régénération) : nouvelles clés.
+    keys = sorted.map((_, i) => `bloc-${keyState.next + i}`);
+    setKeyState({ keys, next: keyState.next + sorted.length });
+  }
+
+  /** `nextKeys[i]` = clé du bloc `next[i]` ; les clés suivent le tri. */
+  const commit = (next: ScheduleBreak[], nextKeys: string[]) => {
+    const normalized = normalizeBreaksWithOrder(days, next);
+    setKeyState((s) => ({ keys: normalized.order.map((i) => nextKeys[i]), next: s.next + 1 }));
+    onChange(normalized.breaks);
+  };
   const update = (index: number, patch: Partial<ScheduleBreak>) =>
-    commit(sorted.map((b, i) => (i === index ? { ...b, ...patch } : b)));
+    commit(
+      sorted.map((b, i) => (i === index ? { ...b, ...patch } : b)),
+      keys,
+    );
   const sameSlot = (a: ScheduleBreak, b: ScheduleBreak) => a.dayIndex === b.dayIndex && a.afterRound === b.afterRound;
 
   function swap(i: number, j: number) {
     const next = [...sorted];
+    const nextKeys = [...keys];
     [next[i], next[j]] = [{ ...next[j], sortOrder: next[i].sortOrder }, { ...next[i], sortOrder: next[j].sortOrder }];
-    commit(next);
+    [nextKeys[i], nextKeys[j]] = [nextKeys[j], nextKeys[i]];
+    commit(next, nextKeys);
   }
 
   function setKind(index: number, kind: BreakKind) {
@@ -92,9 +113,13 @@ export function BreaksEditor({
         sorted.map((x, i) =>
           i === index ? { ...rest, kind, label: w.label, workshopId: w.id, ruptureFormat: w.ruptureFormat } : x,
         ),
+        keys,
       );
     } else {
-      commit(sorted.map((x, i) => (i === index ? { ...rest, kind } : x)));
+      commit(
+        sorted.map((x, i) => (i === index ? { ...rest, kind } : x)),
+        keys,
+      );
     }
   }
 
@@ -115,7 +140,7 @@ export function BreaksEditor({
         sortOrder: sorted.length,
         ...(w ? { workshopId: w.id, ruptureFormat: w.ruptureFormat } : {}),
       },
-    ]);
+    ], [...keys, `bloc-${keyState.next}`]);
   }
 
   return (
@@ -127,7 +152,7 @@ export function BreaksEditor({
           const positions = Array.from({ length: range.r1 - range.r0 + 1 }, (_, k) => range.r0 + k);
           const legend = `Bloc ${i + 1} : ${b.label || BREAK_KIND_LABELS[b.kind]}`;
           return (
-            <li key={`${b.dayIndex}-${b.afterRound}-${b.sortOrder}`} className="rounded border border-muted p-3 odd:bg-surface">
+            <li key={keys[i]} className="rounded border border-muted p-3 odd:bg-surface">
               <fieldset className="flex flex-col gap-2">
                 <legend className="font-semibold">{legend}</legend>
                 <div className="grid gap-2 md:grid-cols-3">
@@ -233,7 +258,12 @@ export function BreaksEditor({
                     type="button"
                     variant="danger"
                     aria-label={`Supprimer ${legend}`}
-                    onClick={() => commit(sorted.filter((_, k) => k !== i))}
+                    onClick={() =>
+                      commit(
+                        sorted.filter((_, k) => k !== i),
+                        keys.filter((_, k) => k !== i),
+                      )
+                    }
                   >
                     Supprimer
                   </Button>
