@@ -99,6 +99,8 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await expect(visitor.getByRole("heading", { name: "E2E RDV Lunéville" })).toBeVisible();
   await visitor.getByRole("link", { name: "Inscrire une équipe" }).click();
   await visitor.waitForURL(`**/t/${SLUG}/inscription`);
+  await visitor.getByRole("link", { name: "Inscrire une équipe complète" }).click();
+  await visitor.waitForURL(`**/t/${SLUG}/inscription?mode=equipe`);
   await fillTeam(visitor, "Les Comètes", "cometes");
   await visitor.getByRole("button", { name: "Envoyer l'inscription" }).click();
   await expect(visitor.getByRole("heading", { name: "Inscription enregistrée" })).toBeVisible();
@@ -181,7 +183,7 @@ test("mobile : le formulaire d'inscription n'a pas de défilement horizontal", a
   const ctx = await browser.newContext(PIXEL_7);
   const page = await ctx.newPage();
   await blockAddressApi(page);
-  await page.goto(`/t/${SLUG}/inscription`);
+  await page.goto(`/t/${SLUG}/inscription?mode=equipe`);
   await expect(page.getByRole("heading", { name: "Inscrire une équipe" })).toBeVisible();
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);

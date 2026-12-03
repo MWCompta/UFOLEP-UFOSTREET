@@ -136,6 +136,29 @@ describe("droits de table explicites", () => {
     expect(rows).toEqual([{ anon_x: false, auth_x: true, svc_x: false, reg_x: false }]);
   });
 
+  it("free_agents : aucun droit anon, aucun insert direct ; submit_free_agent réservée au rôle de service", async () => {
+    const rows = await db.query<{ anon_any: boolean; auth_sel: boolean; auth_ins: boolean; svc_ins: boolean; rls: boolean }>(`
+      select has_table_privilege('anon', c.oid, 'select, insert, update, delete') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_table_privilege('authenticated', c.oid, 'insert') auth_ins,
+        has_table_privilege('service_role', c.oid, 'insert') svc_ins,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'free_agents'`);
+    expect(rows).toEqual([{ anon_any: false, auth_sel: true, auth_ins: false, svc_ins: true, rls: true }]);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean; svc_x: boolean }>(`
+      select has_function_privilege('anon', 'public.submit_free_agent(text, uuid, jsonb)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.submit_free_agent(text, uuid, jsonb)', 'execute') auth_x,
+        has_function_privilege('service_role', 'public.submit_free_agent(text, uuid, jsonb)', 'execute') svc_x`);
+    expect(fn).toEqual([{ anon_x: false, auth_x: false, svc_x: true }]);
+    const cols = await db.query<{ attname: string }>(`
+      select a.attname from pg_attribute a
+      where a.attrelid = 'public.free_agents'::regclass and a.attnum > 0 and not a.attisdropped
+        and has_column_privilege('authenticated', 'public.free_agents', a.attname, 'update')
+      order by 1`);
+    expect(cols.map((c) => c.attname)).not.toContainEqual(expect.stringMatching(/^(status|team_id|tournament_id|in_qpv|qpv_code|in_frr|idempotency_key)$/));
+  });
+
   it("qpv_areas / frr_communes : lecture authenticated seulement, écriture service_role", async () => {
     const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_ins: boolean; rls: boolean }>(`
       select c.relname,
