@@ -260,3 +260,112 @@ describe("scheduleState", () => {
     expect(scheduleState(row, true)).toMatchObject({ revision: 6, publishedRevision: 4, status: "draft" });
   });
 });
+
+describe("loadScheduleContext (au-delà de max_rows)", () => {
+  /** PostgREST tronque toute réponse à max_rows (1000 en local comme en production). */
+  const MAX_ROWS = 1000;
+
+  type Call = { table: string; head: boolean; single: boolean; range: [number, number] | null };
+
+  /** Client factice : chaque requête renvoie au plus MAX_ROWS lignes de sa plage. */
+  function fakeSupabase(tables: Record<string, unknown[]>) {
+    const calls: Call[] = [];
+    const from = (table: string) => {
+      const call: Call = { table, head: false, single: false, range: null };
+      calls.push(call);
+      const builder: Record<string, unknown> = {};
+      const chain = () => builder;
+      for (const name of ["eq", "order", "not", "in", "is"]) builder[name] = chain;
+      builder.select = (_columns: string, options?: { head?: boolean }) => {
+        call.head = options?.head === true;
+        return builder;
+      };
+      builder.range = (lo: number, hi: number) => {
+        call.range = [lo, hi];
+        return builder;
+      };
+      builder.maybeSingle = () => {
+        call.single = true;
+        return builder;
+      };
+      builder.then = (resolve: (value: unknown) => unknown) => {
+        const rows = tables[table] ?? [];
+        if (call.head) return Promise.resolve({ data: null, error: null, count: 0 }).then(resolve);
+        if (call.single) return Promise.resolve({ data: rows[0] ?? null, error: null }).then(resolve);
+        const [lo, hi] = call.range ?? [0, rows.length - 1];
+        return Promise.resolve({ data: rows.slice(lo, Math.min(hi + 1, lo + MAX_ROWS)), error: null }).then(resolve);
+      };
+      return builder;
+    };
+    return { client: { from }, calls };
+  }
+
+  it("lit toutes les rencontres et toutes les équipes, page par page", async () => {
+    const { createServerSupabase } = await import("@/lib/supabase/server");
+    const { requireTournamentManager } = await import("@/lib/tournaments/access");
+    const { loadScheduleContext } = await import("@/lib/schedule/load");
+
+    const teams = Array.from({ length: 1200 }, (_, i) => ({
+      id: `t${i}`,
+      number: i + 1,
+      name: `Équipe ${i + 1}`,
+      category_id: "c1",
+      status: "confirmed",
+    }));
+    const matches = Array.from({ length: 2400 }, (_, i) => ({
+      id: `m${String(i).padStart(5, "0")}`,
+      phase: "rotation",
+      round: Math.floor(i / 30) + 1,
+      break_id: null,
+      workshop_id: `w${i % 30}`,
+      category_id: "c1",
+      match_teams: [
+        { team_id: `t${(2 * i) % 1200}`, position: 1, planned_at: null },
+        { team_id: `t${(2 * i + 1) % 1200}`, position: 2, planned_at: null },
+      ],
+    }));
+    const { client, calls } = fakeSupabase({
+      teams,
+      workshops: [],
+      tournament_categories: [{ id: "c1", label: "11-14 ans" }],
+      schedules: [
+        {
+          settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
+          scenario: "single_day",
+          round_minutes: 12,
+          odd_team_mode: "bye",
+          seed: 1,
+          revision: 3,
+          status: "draft",
+          published_version: 0,
+          published_at: null,
+          published_revision: 0,
+        },
+      ],
+      schedule_days: [
+        { day_index: 1, date: "2027-04-10", start_time: "09:00:00", target_end_time: null, round_count: 80, category_ids: null },
+      ],
+      schedule_breaks: [],
+      matches,
+    });
+    vi.mocked(createServerSupabase).mockResolvedValue(client as never);
+    vi.mocked(requireTournamentManager).mockResolvedValue({
+      user: {} as never,
+      tournament: {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "T",
+        slug: "t",
+        status: "registration_closed",
+        starts_on: "2027-04-10",
+        ends_on: "2027-04-10",
+        settings: { ruptures: 0, storyChallenge: false },
+      } as never,
+    });
+
+    const ctx = await loadScheduleContext("11111111-1111-4111-8111-111111111111");
+    expect(ctx.teams).toHaveLength(1200);
+    expect(ctx.draft?.matches).toHaveLength(2400);
+    expect(new Set(ctx.draft?.matches.map((m) => `${m.round}|${m.workshopId}`)).size).toBe(2400);
+    expect(calls.filter((c) => c.table === "matches").length).toBeGreaterThanOrEqual(3);
+  });
+});

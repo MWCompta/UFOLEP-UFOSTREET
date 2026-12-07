@@ -12,6 +12,7 @@ import type {
   WorkshopRef,
 } from "@/domain/schedule/types";
 import { isoToParisLocal } from "@/lib/tournaments/paris-time";
+import { fetchAllPages } from "@/lib/supabase/paging";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 
@@ -274,12 +275,17 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
   const id = tournament.id;
   const supabase = await createServerSupabase();
   const [teams, workshops, categories, schedule, published, days, breaks, matches] = await Promise.all([
-    supabase
-      .from("teams")
-      .select("id, number, name, category_id, status")
-      .eq("tournament_id", id)
-      .order("number", { ascending: true, nullsFirst: false })
-      .order("created_at", { ascending: true }),
+    // Équipes, blocs et rencontres peuvent dépasser max_rows (1000) : lecture paginée.
+    fetchAllPages((from, to) =>
+      supabase
+        .from("teams")
+        .select("id, number, name, category_id, status")
+        .eq("tournament_id", id)
+        .order("number", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("workshops")
       .select("id, label, location_label, rule, duration_minutes, in_rotation, activities(family_id, rupture_format)")
@@ -302,14 +308,23 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       .from("schedule_days")
       .select("day_index, date, start_time, target_end_time, round_count, category_ids")
       .eq("tournament_id", id),
-    supabase
-      .from("schedule_breaks")
-      .select("id, day_index, after_round, kind, label, minutes, sort_order, workshop_id, rupture_format")
-      .eq("tournament_id", id),
-    supabase
-      .from("matches")
-      .select("id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)")
-      .eq("tournament_id", id),
+    fetchAllPages((from, to) =>
+      supabase
+        .from("schedule_breaks")
+        .select("id, day_index, after_round, kind, label, minutes, sort_order, workshop_id, rupture_format")
+        .eq("tournament_id", id)
+        .order("id")
+        .range(from, to),
+    ),
+    // Jusqu'à 3000 rencontres (save_schedule) ; chacune embarque ses 1 à 64 équipes.
+    fetchAllPages((from, to) =>
+      supabase
+        .from("matches")
+        .select("id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)")
+        .eq("tournament_id", id)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   const failed = [teams, workshops, categories, schedule, published, days, breaks, matches].find((r) => r.error);
   if (failed?.error) throw new Error(`SCHEDULE_LOAD_FAILED: ${failed.error.message}`);
