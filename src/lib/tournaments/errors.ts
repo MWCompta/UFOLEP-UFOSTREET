@@ -17,9 +17,10 @@ const MESSAGES: Record<string, string> = {
   // Ateliers, catégories
   ACTIVITY_NOT_AVAILABLE: "Cette activité n'est pas disponible pour ce tournoi.",
   ACTIVITY_NAME_TAKEN: "Une activité de ce nom existe déjà pour ce comité.",
+  WORKSHOP_IN_SCHEDULE: "Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer.",
   WORKSHOP_NOT_FOUND: "Atelier introuvable pour ce tournoi.",
   INVALID_WORKSHOP: "Atelier invalide.",
-  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes.",
+  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
   CATEGORY_NOT_FOUND: "Catégorie introuvable pour ce tournoi.",
   // Inscriptions
   REGISTRATION_CLOSED: "Les inscriptions sont fermées pour ce tournoi.",
@@ -53,6 +54,33 @@ const MESSAGES: Record<string, string> = {
   INVALID_ROLE: "Rôle invalide.",
   INVALID_LABEL: "Le libellé est invalide.",
   INVALID_DISPLAY_NAME: "Le prénom affiché est invalide.",
+  // Planning de rotation
+  SCHEDULE_STALE:
+    "Le planning a été modifié ailleurs depuis votre dernier chargement. Rechargez la page avant d'enregistrer.",
+  SCHEDULE_INVALID: "Le planning est illisible ou incomplet : régénérez-le ou vérifiez les jours et les blocs.",
+  SCHEDULE_EMPTY: "Le planning est vide : il n'y a rien à enregistrer ou à publier.",
+  SCHEDULE_TEAM_INVALID:
+    "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
+  SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
+  SCHEDULE_WORKSHOP_TWICE_IN_ROUND: "Un atelier accueille deux rencontres au même tour.",
+  SCHEDULE_CATEGORY_MIX:
+    "Une rencontre mélange deux catégories, ou une catégorie est planifiée un jour où elle ne joue pas.",
+  SCHEDULE_WORKSHOP_INVALID:
+    "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
+  SCHEDULE_TRIO_NOT_ALLOWED: "Une rencontre à trois équipes n'est pas permise sur un atelier en duel (règle « versus »).",
+  SCHEDULE_DAY_OUT_OF_RANGE: "Un jour du planning est en dehors de la période du tournoi.",
+  SCHEDULE_ROUND_OUT_OF_RANGE: "Un tour ou un bloc du planning ne correspond à aucun tour de la rotation.",
+  SCHEDULE_RESULTS_LOCKED: "Des résultats sont déjà saisis : le planning ne peut plus être remplacé.",
+  SCHEDULE_TOURNAMENT_CLOSED: "Le tournoi est terminé ou archivé : le planning n'est plus modifiable.",
+  SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
+  // Actions du planning (pas de code de la base)
+  SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
+  SCHEDULE_REQUEST_FAILED:
+    "La requête n'a pas abouti (connexion perdue ou serveur indisponible). Votre saisie est conservée sur cette page : réessayez.",
+  // Génération dans le navigateur (pas de code de la base)
+  NO_ROTATION_WORKSHOP:
+    "Aucun atelier n'est en rotation : cochez « En rotation » sur au moins un atelier dans l'onglet Ateliers.",
+  GENERATION_FAILED: "La génération a échoué. Réessayez ou modifiez les réponses de l'assistant.",
 };
 
 export const TOURNAMENT_GENERIC_ERROR = "Une erreur est survenue, réessayez.";

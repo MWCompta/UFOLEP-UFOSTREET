@@ -7,6 +7,7 @@ import { UFOSTREET_DEFAULT_RULES, scoringRuleSchema, type ScoringRule } from "@/
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { ruleFromFields } from "@/lib/admin/forms";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { defaultInRotation, workshopWriteErrorCode } from "@/lib/tournaments/workshop-rules";
 import { applyDurationSchema, customActivityFormSchema, workshopFormSchema } from "@/lib/tournaments/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -22,7 +23,7 @@ function done(tournamentId: string, query: string): never {
 function failure(tournamentId: string, error: { code?: string; message?: string }): never {
   const business = rpcErrorCode(error);
   let code = business;
-  if (!code) code = error.code === "23505" ? "ACTIVITY_NAME_TAKEN" : error.code === "42501" ? "FORBIDDEN" : "inconnue";
+  if (!code) code = workshopWriteErrorCode(error) ?? "inconnue";
   return done(tournamentId, `erreur=${encodeURIComponent(code)}`);
 }
 
@@ -46,7 +47,7 @@ export async function addWorkshop(formData: FormData) {
   const supabase = await createServerSupabase();
   const { data: activity } = await supabase
     .from("activities")
-    .select("id, name, default_rule")
+    .select("id, name, family_id, default_rule")
     .eq("id", activityId.data)
     .maybeSingle();
   if (!activity) done(tournament.id, "erreur=ACTIVITY_NOT_AVAILABLE");
@@ -59,6 +60,7 @@ export async function addWorkshop(formData: FormData) {
     label: activity.name.slice(0, 80),
     rule: rule.data,
     duration_minutes: tournament.settings.defaultDurationMinutes,
+    in_rotation: defaultInRotation(activity.family_id, rule.data),
     sort_order: await nextSortOrder(tournament.id),
   });
   if (error) failure(tournament.id, error);
@@ -75,6 +77,7 @@ export async function updateWorkshop(formData: FormData) {
     educators: str(formData, "educators"),
     durationMinutes: str(formData, "durationMinutes"),
     rule: ruleFromFields((n) => str(formData, n)),
+    inRotation: formData.get("inRotation") === "on",
   });
   if (!parsed.success) done(tournament.id, "erreur=INVALID_WORKSHOP");
   const v = parsed.data;
@@ -88,6 +91,7 @@ export async function updateWorkshop(formData: FormData) {
       educators: v.educators,
       duration_minutes: v.durationMinutes,
       rule: v.rule,
+      in_rotation: v.inRotation,
     })
     .eq("id", workshopId.data)
     .eq("tournament_id", tournament.id)
@@ -184,6 +188,7 @@ export async function createCustomActivity(formData: FormData) {
     label: v.name.slice(0, 80),
     rule,
     duration_minutes: v.durationMinutes,
+    in_rotation: defaultInRotation(v.familyId, rule),
     sort_order: await nextSortOrder(tournament.id),
   });
   if (workshopError) failure(tournament.id, workshopError);

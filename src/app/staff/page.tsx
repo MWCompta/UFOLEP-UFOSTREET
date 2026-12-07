@@ -6,6 +6,7 @@ import type { CategoryOption } from "@/components/registration/TeamForm";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/Field";
 import type { GenderRule } from "@/domain/tournament/eligibility";
+import { publishedScheduleSchema } from "@/lib/schedule/published";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -18,6 +19,7 @@ import {
   staffSignOut,
 } from "./actions";
 import { OnsiteTeam } from "./OnsiteTeam";
+import { StaffSchedule } from "./StaffSchedule";
 
 export const metadata: Metadata = {
   title: "Accès staff",
@@ -89,6 +91,35 @@ function ScoresPending() {
     >
       La saisie des scores arrive bientôt.
     </p>
+  );
+}
+
+/** Planning publié du tournoi (dernière version en ligne), en lecture seule. */
+async function Planning({ tournamentId, open }: { tournamentId: string; open: boolean }) {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("staff_schedule", {
+    p_tournament_id: tournamentId,
+  });
+  const parsed = data === null ? null : publishedScheduleSchema.safeParse(data);
+  return (
+    <details open={open} className="rounded border border-muted bg-surface p-3">
+      <summary className="cursor-pointer font-semibold">
+        Planning{parsed?.success ? ` (version ${parsed.data.version})` : ""}
+      </summary>
+      <div className="mt-3">
+        {error || (parsed && !parsed.success) ? (
+          <p role="alert" className="text-sm">
+            Le planning n&apos;a pas pu être chargé. Rechargez la page.
+          </p>
+        ) : !parsed ? (
+          <p role="status" className="text-sm">
+            Planning pas encore publié.
+          </p>
+        ) : (
+          <StaffSchedule schedule={parsed.data} />
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -269,6 +300,13 @@ export default async function StaffPage({
     receptionShown.add(a.tournament_id);
     return true;
   };
+  // Un seul planning par tournoi, quel que soit le nombre de rôles.
+  const planningShown = new Set<string>();
+  const showsPlanning = (a: Access) => {
+    if (planningShown.has(a.tournament_id)) return false;
+    planningShown.add(a.tournament_id);
+    return true;
+  };
   return (
     <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <h1 className="font-heading text-3xl">Accès staff</h1>
@@ -293,6 +331,9 @@ export default async function StaffPage({
             />
           )}
           {a.staff_role !== "reception" && <ScoresPending />}
+          {showsPlanning(a) && (
+            <Planning tournamentId={a.tournament_id} open={a.staff_role !== "reception"} />
+          )}
         </section>
       ))}
       <form action={staffSignOut}>

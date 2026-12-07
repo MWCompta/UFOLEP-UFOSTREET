@@ -17,6 +17,12 @@ describe("tournamentErrorMessage", () => {
     expect(tournamentErrorMessage(code)).toBe(expected);
   });
 
+  it("catégorie non supprimable (23503) : équipes ou planning", () => {
+    expect(tournamentErrorMessage("CATEGORY_HAS_TEAMS")).toBe(
+      "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
+    );
+  });
+
   it.each([
     "PLAYER_COUNT",
     "PARENTAL_CONSENT_REQUIRED",
@@ -49,6 +55,23 @@ describe("tournamentErrorMessage", () => {
     "FORBIDDEN",
     "INVALID_FORM",
     "NO_CURRENT_SEASON",
+    "WORKSHOP_IN_SCHEDULE",
+    "SCHEDULE_STALE",
+    "SCHEDULE_INVALID",
+    "SCHEDULE_EMPTY",
+    "SCHEDULE_TEAM_INVALID",
+    "SCHEDULE_TEAM_TWICE_IN_ROUND",
+    "SCHEDULE_WORKSHOP_TWICE_IN_ROUND",
+    "SCHEDULE_CATEGORY_MIX",
+    "SCHEDULE_WORKSHOP_INVALID",
+    "SCHEDULE_TRIO_NOT_ALLOWED",
+    "SCHEDULE_DAY_OUT_OF_RANGE",
+    "SCHEDULE_ROUND_OUT_OF_RANGE",
+    "SCHEDULE_RESULTS_LOCKED",
+    "SCHEDULE_TOURNAMENT_CLOSED",
+    "SCHEDULE_TOURNAMENT_DRAFT",
+    "NO_ROTATION_WORKSHOP",
+    "GENERATION_FAILED",
   ])("%s a un message dédié", (code) => {
     expect(tournamentErrorMessage(code)).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });

@@ -1,4 +1,5 @@
 import { RuleFields } from "@/components/admin/RuleFields";
+import { RUPTURE_FORMAT_LABELS } from "@/lib/schedule/labels";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
@@ -9,7 +10,13 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { addWorkshop, applyDurationToAll, createCustomActivity, deleteWorkshop, moveWorkshop, updateWorkshop } from "./actions";
 
 type Family = { id: string; label: string };
-type Activity = { id: string; family_id: string; name: string; committee_id: string | null };
+type Activity = {
+  id: string;
+  family_id: string;
+  name: string;
+  committee_id: string | null;
+  rupture_format: keyof typeof RUPTURE_FORMAT_LABELS;
+};
 type Workshop = {
   id: string;
   activity_id: string;
@@ -18,6 +25,7 @@ type Workshop = {
   educators: string;
   rule: unknown;
   duration_minutes: number;
+  in_rotation: boolean;
 };
 
 const DISTRIBUTION_FAMILIES: (keyof FamilyCounts)[] = ["classic", "citizenship", "urban", "freestyle", "rupture"];
@@ -37,14 +45,14 @@ export default async function AteliersPage({
     supabase.from("activity_families").select("id, label").order("sort_order"),
     supabase
       .from("activities")
-      .select("id, family_id, name, committee_id")
+      .select("id, family_id, name, committee_id, rupture_format")
       .eq("program_id", tournament.program_id)
       .eq("is_archived", false)
       .or(`committee_id.is.null,committee_id.eq.${tournament.committee_id}`)
       .order("name"),
     supabase
       .from("workshops")
-      .select("id, activity_id, label, location_label, educators, rule, duration_minutes")
+      .select("id, activity_id, label, location_label, educators, rule, duration_minutes, in_rotation")
       .eq("tournament_id", id)
       .order("sort_order")
       .order("id"),
@@ -53,6 +61,7 @@ export default async function AteliersPage({
   const acts = (activities ?? []) as Activity[];
   const items = (workshops ?? []) as Workshop[];
   const familyOf = new Map(acts.map((a) => [a.id, a.family_id]));
+  const activityOf = new Map(acts.map((a) => [a.id, a]));
 
   // Répartition indicative : équipes attendues = saisie, sinon plafond d'inscription.
   const typed = Number.parseInt(equipes ?? "", 10);
@@ -124,13 +133,17 @@ export default async function AteliersPage({
           {items.map((w, index) => {
             const parsed = scoringRuleSchema.safeParse(w.rule);
             const rule: ScoringRule = parsed.success ? parsed.data : UFOSTREET_DEFAULT_RULES.versus;
+            const activity = activityOf.get(w.activity_id);
+            const ruptureFormat = activity?.family_id === "rupture" ? RUPTURE_FORMAT_LABELS[activity.rupture_format] : null;
             return (
               <li key={w.id} className="rounded border border-muted p-3 odd:bg-surface">
                 <details>
                   <summary className="cursor-pointer">
                     <span className="font-semibold">{w.label}</span>{" "}
                     <span className="text-sm text-muted">
-                      {w.duration_minutes} min{w.location_label ? ` · ${w.location_label}` : ""}
+                      {w.duration_minutes} min{w.location_label ? ` · ${w.location_label}` : ""} ·{" "}
+                      {w.in_rotation ? "En rotation" : "Hors rotation"}
+                      {ruptureFormat ? ` · Rupture, format par défaut : ${ruptureFormat}` : ""}
                     </span>
                   </summary>
                   <form action={updateWorkshop} className="mt-3 flex flex-col gap-3">
@@ -155,6 +168,15 @@ export default async function AteliersPage({
                         defaultValue={w.duration_minutes}
                       />
                     </Field>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="inRotation" defaultChecked={w.in_rotation} />
+                      <span>En rotation (l&apos;atelier accueille des rencontres à chaque tour)</span>
+                    </label>
+                    {ruptureFormat && (
+                      <p className="text-xs text-muted">
+                        Format de rupture par défaut : {ruptureFormat}. Il se change bloc par bloc dans l&apos;onglet Planning.
+                      </p>
+                    )}
                     <RuleFields initial={rule} />
                     <Button className="self-start">Enregistrer</Button>
                   </form>

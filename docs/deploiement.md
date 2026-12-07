@@ -187,6 +187,17 @@ Données chargées en production le 3 décembre 2026 : 1 584 périmètres QPV 20
 
 Import Excel : le navigateur localise l'adresse de chaque joueur·se via la Géoplateforme (résultat accepté si score ≥ 0,6 et code postal/ville concordants) ; le serveur calcule QPV/ZRR depuis ces coordonnées. Adresse non trouvée ou service injoignable : QPV/ZRR « inconnu », l'import reste possible. Les équipes formées à partir des joueur·ses seul·es n'ont pas de référent·e.
 
+Module 3a (planning de rotation) : migration `20261205000900` (format de rupture des activités, ateliers « en rotation », tables du planning et des rencontres, enregistrement, publication et lecture publique / staff). **Ordre impératif** :
+
+1. Appliquer la migration `20261205000900` (elle n'ajoute que des colonnes avec valeur par défaut, des tables et des fonctions : la version en ligne continue de fonctionner).
+2. Vérifier les pré-réglages et les droits :
+   `select name, rupture_format from public.activities where family_id = 'rupture' and committee_id is null;` (1 contre 1 → `duels`, Agilité et Parkour/Workout → `together`, Talent UFO STREET → `passages`) ;
+   `select count(*) filter (where in_rotation), count(*) filter (where not in_rotation) from public.workshops;` (ruptures et défis hors rotation) ;
+   `select has_function_privilege('anon', 'public.public_schedule(text)', 'execute');` → `true`, et `select has_table_privilege('anon', 'public.matches', 'select');` → `false`.
+3. Fusionner dans `main` (le déploiement est automatique) : l'onglet « Planning » et le bloc « Planning » du staff apparaissent.
+
+Le planning se calcule dans le navigateur du chargé : rien à configurer côté serveur. Le public et le staff ne voient que la dernière version publiée.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.

@@ -16,6 +16,7 @@ function done(tournamentId: string, query: string): never {
 }
 
 function failureCode(error: { code?: string }): string {
+  // 23503 : catégorie encore référencée par une équipe ou une rencontre du planning.
   if (error.code === "23503") return "CATEGORY_HAS_TEAMS";
   return error.code === "42501" ? "FORBIDDEN" : "inconnue";
 }

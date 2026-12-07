@@ -54,6 +54,7 @@ export const workshopFormSchema = z.object({
   educators: z.string().trim().max(300),
   durationMinutes: z.coerce.number().int().min(1).max(240),
   rule: scoringRuleSchema,
+  inRotation: z.boolean(),
 });
 
 export const applyDurationSchema = z.object({ durationMinutes: z.coerce.number().int().min(1).max(240) });
