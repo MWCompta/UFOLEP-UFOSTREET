@@ -144,22 +144,26 @@ async function readGrid(page: Page): Promise<Map<number, string[][]>> {
 /**
  * Échange de deux équipes du dernier tour qui crée à coup sûr un adversaire répété :
  * (a contre x, b contre y) devient (b contre x, a contre y), et b a déjà joué x plus tôt (ou a, y).
- * Le conflit est marqué au tour de la seconde rencontre, donc à ce dernier tour.
+ * Le conflit est marqué aux tours des deux rencontres : ce dernier tour et `earlier`.
  */
 function swapCreatingRepeat(grid: Map<number, string[][]>, round: number) {
-  const met = new Set<string>();
+  const met = new Map<string, number>();
   const key = (p: string, q: string) => [p, q].sort().join("|");
   for (const [r, matches] of grid)
-    if (r !== round) for (const [p, q] of matches) met.add(key(p, q));
+    if (r !== round) for (const [p, q] of matches) met.set(key(p, q), r);
   const last = grid.get(round)!;
   for (const [a, x] of last)
     for (const [b, y] of last) {
       if (a === b || a === x || b === x) continue;
-      if (met.has(key(b, x))) return { a, b, repeated: [b, x] };
-      if (met.has(key(a, y))) return { a, b, repeated: [a, y] };
+      if (met.has(key(b, x))) return { a, b, repeated: [b, x], earlier: met.get(key(b, x))! };
+      if (met.has(key(a, y))) return { a, b, repeated: [a, y], earlier: met.get(key(a, y))! };
     }
   throw new Error(`Aucun échange du tour ${round} ne crée d'adversaire répété`);
 }
+
+/** Valeur exacte d'un indicateur du rapport de qualité (cellule de la ligne). */
+const qualityValue = (page: Page, name: RegExp) =>
+  page.getByRole("region", { name: "Rapport de qualité" }).getByRole("row", { name }).getByRole("cell");
 
 const teamButton = (page: Page, label: string, round: number) =>
   page.getByRole("button", { name: new RegExp(`^${label}, tour ${round}(,|$)`) });
@@ -180,157 +184,173 @@ test("planning d'une journée : génération, échange, annulation, enregistreme
   test.setTimeout(240_000);
   const slug = randomSlug();
   const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  page.on("dialog", (d) => d.accept());
-  await login(page, "charge54@test.local");
-
-  const tournamentId = await createTournament(page, "E2E Planning un jour", isoDay(10), isoDay(10), slug);
-  await seedWorkshopsAndTeams(tournamentId);
-  const base = `/espace/tournois/${tournamentId}`;
-
-  // Tournoi ouvert (la publication est refusée pour un brouillon).
-  await page.goto(`${base}/infos`);
-  await page.getByRole("button", { name: "Passer à « Inscriptions ouvertes »" }).click();
-  await expect(page.getByText("Statut actuel :")).toContainText("Inscriptions ouvertes");
-
-  // Onglet Planning → assistant (1 jour : horaires, tours, ruptures).
-  await page.getByRole("link", { name: "Planning", exact: true }).click();
-  await page.waitForURL(`**${base}/planning`);
-  await expect(page.getByText(`(${TEAM_COUNT} équipes)`)).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: /^1\. Horaires de chaque jour$/ })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Jours et scénario" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Suivant" }).click();
-  await expect(page.getByLabel(/Nombre de tours — jour 1/)).toHaveValue("8");
-  await page.getByRole("button", { name: "Précédent" }).click();
-  await runWizardToGrid(page, 2);
-
-  // Rapport de qualité : aucun adversaire répété, chaque atelier visité une fois, aucun repos.
-  const quality = page.getByRole("region", { name: "Rapport de qualité" });
-  await expect(quality.getByRole("row", { name: /Adversaires rencontrés deux fois/ })).toContainText("0");
-  await expect(quality.getByRole("row", { name: /Passages par atelier/ })).toContainText("1 – 1");
-  await expect(quality.getByRole("row", { name: /Ateliers non visités/ })).toContainText("0");
-  const conflictsHeading = page.getByRole("heading", { name: /^Conflits \(/ });
-  await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
-
-  // Grille : 8 tours de 8 rencontres, 16 équipes différentes par tour.
-  const grid = await readGrid(page);
-  expect([...grid.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-  for (const matches of grid.values()) {
-    expect(matches).toHaveLength(8);
-    expect(new Set(matches.flat()).size).toBe(TEAM_COUNT);
-  }
-
-  // Échange de deux équipes → conflit affiché → annuler.
-  const { a, b, repeated } = swapCreatingRepeat(grid, 8);
-  await teamButton(page, a, 8).click();
-  await teamButton(page, b, 8).click();
-  await expect(page.getByRole("status").filter({ hasText: /Tour 8 : .* échangées\./ })).toBeVisible();
-  await expect(conflictsHeading).toHaveText(/^Conflits \(0 bloquant, [1-9]\d* avertissements?\)$/);
-  await expect(page.getByRole("listitem").filter({ hasText: /Avertissement.*se rencontrent 2 fois/ }).first()).toBeVisible();
-  for (const label of repeated) await expect(teamButton(page, label, 8)).toHaveAccessibleName(/conflit attention/);
-  await expect(quality.getByRole("row", { name: /Adversaires rencontrés deux fois/ }).getByRole("cell")).not.toHaveText("0");
-  await page.getByRole("button", { name: "Annuler la dernière modification" }).click();
-  await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
-  for (const label of repeated) await expect(teamButton(page, label, 8)).not.toHaveAccessibleName(/conflit/);
-  expect(await readGrid(page)).toEqual(grid);
-
-  // Enregistrer → révision 1.
-  const planningStatus = page.getByRole("region", { name: "Planning" }).getByRole("status");
-  await expect(planningStatus).toHaveText("Modifications non enregistrées.");
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(planningStatus).toHaveText("Enregistré (révision 1).");
-
-  // Rechargement : le planning enregistré revient tel quel.
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Grille de rotation" })).toBeVisible();
-  expect(await readGrid(page)).toEqual(grid);
-
-  // Publier → version 1.
-  await page.getByRole("button", { name: "Publier le planning (version 1)" }).click();
-  const publication = page.getByRole("region", { name: "Publication" });
-  await expect(publication.getByRole("status")).toContainText("Version 1 publiée le");
-
-  // Lecture publique (anon) : public_schedule renvoie la version 1 avec les rencontres.
-  const { data: published, error } = await anonClient().rpc("public_schedule", { p_slug: slug });
-  expect(error).toBeNull();
-  expect(published.version).toBe(1);
-  const snapshot = published.snapshot as { tournament: { slug: string }; days: unknown[]; teams: unknown[] };
-  expect(snapshot.tournament.slug).toBe(slug);
-  expect(snapshot.days).toHaveLength(1);
-  expect(snapshot.teams).toHaveLength(TEAM_COUNT);
-
-  // Atelier au planning : la suppression est refusée avec un message clair.
-  await page.goto(`${base}/ateliers`);
-  await page.getByRole("button", { name: `Supprimer ${ROTATION_ACTIVITIES[0]}`, exact: true }).click();
-  await expect(
-    page.getByText("Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: `Supprimer ${ROTATION_ACTIVITIES[0]}`, exact: true })).toBeVisible();
-
-  // Vue staff : la grille publiée (version 1).
-  await page.goto(`${base}/staff`);
-  await page.getByLabel(/^Libellé/).fill("Planning");
-  await page.getByRole("button", { name: "Créer l'accès" }).click();
-  const reveal = page.getByRole("region", { name: "Nouvel accès" });
-  const staffLink = (await reveal.getByTestId("staff-link").innerText()).trim();
-
   const staffCtx = await browser.newContext();
-  const staff = await staffCtx.newPage();
-  await staff.goto(staffLink);
-  await staff.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
-  await staff.getByLabel("Votre prénom").fill("Inès");
-  await staff.getByRole("button", { name: "Accéder" }).click();
-  await staff.waitForURL((url) => url.pathname === "/staff" && url.hash === "");
-  await staff.getByText("Planning (version 1)").click();
-  await expect(staff.getByText(/^Version 1 publiée le/)).toBeVisible();
-  await expect(staff.getByText(/· Tour 1$/)).toBeVisible();
-  await expect(staff.getByText(/· Tour 8$/)).toBeVisible();
-  const [p, q] = grid.get(1)![0];
-  const teamText = (label: string) => label.replace(/^n° (\d+) (.*)$/, "$2");
-  await expect(staff.getByText(new RegExp(`${teamText(p)}.* contre .*${teamText(q)}`)).first()).toBeVisible();
-  await expect(staff.getByText(`Rupture : ${RUPTURE_ACTIVITY}`)).toBeVisible();
-  await staffCtx.close();
-  await ctx.close();
+  try {
+    const page = await ctx.newPage();
+    page.on("dialog", (d) => d.accept());
+    await login(page, "charge54@test.local");
+
+    const tournamentId = await createTournament(page, "E2E Planning un jour", isoDay(10), isoDay(10), slug);
+    await seedWorkshopsAndTeams(tournamentId);
+    const base = `/espace/tournois/${tournamentId}`;
+
+    // Tournoi ouvert (la publication est refusée pour un brouillon).
+    await page.goto(`${base}/infos`);
+    await page.getByRole("button", { name: "Passer à « Inscriptions ouvertes »" }).click();
+    await expect(page.getByText("Statut actuel :")).toContainText("Inscriptions ouvertes");
+
+    // Onglet Planning → assistant (1 jour : horaires, tours, ruptures).
+    await page.getByRole("link", { name: "Planning", exact: true }).click();
+    await page.waitForURL(`**${base}/planning`);
+    await expect(page.getByText(`(${TEAM_COUNT} équipes)`)).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: /^1\. Horaires de chaque jour$/ })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Jours et scénario" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await expect(page.getByLabel(/Nombre de tours — jour 1/)).toHaveValue("8");
+    await page.getByRole("button", { name: "Précédent" }).click();
+    await runWizardToGrid(page, 2);
+
+    // Rapport de qualité : aucun adversaire répété, chaque atelier visité une fois, aucun repos.
+    const repeatedPairs = qualityValue(page, /Adversaires rencontrés deux fois/);
+    await expect(repeatedPairs).toHaveText("0");
+    await expect(qualityValue(page, /Passages par atelier/)).toHaveText("1 – 1");
+    await expect(qualityValue(page, /Ateliers non visités/)).toHaveText("0");
+    const conflictsHeading = page.getByRole("heading", { name: /^Conflits \(/ });
+    await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
+
+    // Grille : 8 tours de 8 rencontres, 16 équipes différentes par tour.
+    const grid = await readGrid(page);
+    expect([...grid.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    for (const matches of grid.values()) {
+      expect(matches).toHaveLength(8);
+      expect(new Set(matches.flat()).size).toBe(TEAM_COUNT);
+    }
+
+    // Échange de deux équipes → conflit affiché → annuler.
+    const { a, b, repeated, earlier } = swapCreatingRepeat(grid, 8);
+    await teamButton(page, a, 8).click();
+    await teamButton(page, b, 8).click();
+    await expect(page.getByRole("status").filter({ hasText: /Tour 8 : .* échangées\./ })).toBeVisible();
+    await expect(conflictsHeading).toHaveText(/^Conflits \(0 bloquant, [1-9]\d* avertissements?\)$/);
+    await expect(page.getByRole("listitem").filter({ hasText: /Avertissement.*se rencontrent 2 fois/ }).first()).toBeVisible();
+    // Les deux rencontres de la paire sont marquées : ce tour 8 et le tour de la première.
+    for (const round of [earlier, 8])
+      for (const label of repeated) await expect(teamButton(page, label, round)).toHaveAccessibleName(/conflit attention/);
+    await expect(repeatedPairs).not.toHaveText("0");
+    await page.getByRole("button", { name: "Annuler la dernière modification" }).click();
+    await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
+    for (const round of [earlier, 8])
+      for (const label of repeated) await expect(teamButton(page, label, round)).not.toHaveAccessibleName(/conflit/);
+    await expect.poll(() => readGrid(page)).toEqual(grid);
+
+    // Enregistrer → révision 1.
+    const planningStatus = page.getByRole("region", { name: "Planning" }).getByRole("status");
+    await expect(planningStatus).toHaveText("Modifications non enregistrées.");
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(planningStatus).toHaveText("Enregistré (révision 1).");
+
+    // Rechargement : le planning enregistré revient tel quel.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Grille de rotation" })).toBeVisible();
+    await expect.poll(() => readGrid(page)).toEqual(grid);
+
+    // Publier → version 1.
+    await page.getByRole("button", { name: "Publier le planning (version 1)" }).click();
+    const publication = page.getByRole("region", { name: "Publication" });
+    await expect(publication.getByRole("status")).toContainText("Version 1 publiée le");
+
+    // Lecture publique (anon) : public_schedule renvoie la version 1 avec les rencontres.
+    const { data: published, error } = await anonClient().rpc("public_schedule", { p_slug: slug });
+    expect(error).toBeNull();
+    expect(published.version).toBe(1);
+    const snapshot = published.snapshot as { tournament: { slug: string }; days: unknown[]; teams: unknown[] };
+    expect(snapshot.tournament.slug).toBe(slug);
+    expect(snapshot.days).toHaveLength(1);
+    expect(snapshot.teams).toHaveLength(TEAM_COUNT);
+
+    // Atelier au planning : la suppression est refusée avec un message clair.
+    await page.goto(`${base}/ateliers`);
+    await page.getByRole("button", { name: `Supprimer ${ROTATION_ACTIVITIES[0]}`, exact: true }).click();
+    await expect(
+      page.getByText("Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer."),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: `Supprimer ${ROTATION_ACTIVITIES[0]}`, exact: true })).toBeVisible();
+
+    // Vue staff : la grille publiée (version 1).
+    await page.goto(`${base}/staff`);
+    await page.getByLabel(/^Libellé/).fill("Planning");
+    await page.getByRole("button", { name: "Créer l'accès" }).click();
+    const reveal = page.getByRole("region", { name: "Nouvel accès" });
+    const staffLink = (await reveal.getByTestId("staff-link").innerText()).trim();
+
+    const staff = await staffCtx.newPage();
+    await staff.goto(staffLink);
+    await staff.waitForURL((url) => url.pathname === "/staff/acces" && url.hash === "");
+    await staff.getByLabel("Votre prénom").fill("Inès");
+    await staff.getByRole("button", { name: "Accéder" }).click();
+    await staff.waitForURL((url) => url.pathname === "/staff" && url.hash === "");
+    await staff.getByText("Planning (version 1)").click();
+    await expect(staff.getByText(/^Version 1 publiée le/)).toBeVisible();
+    await expect(staff.getByText(/· Tour 1$/)).toBeVisible();
+    await expect(staff.getByText(/· Tour 8$/)).toBeVisible();
+    const [p, q] = grid.get(1)![0];
+    const teamText = (label: string) => label.replace(/^n° (\d+) (.*)$/, "$2");
+    await expect(staff.getByText(new RegExp(`${teamText(p)}.* contre .*${teamText(q)}`)).first()).toBeVisible();
+    await expect(staff.getByText(`Rupture : ${RUPTURE_ACTIVITY}`)).toBeVisible();
+  } finally {
+    await staffCtx.close();
+    await ctx.close();
+  }
 });
 
 test("tournoi de deux jours : rotation répartie, suppression du brouillon avec son planning", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  page.on("dialog", (d) => d.accept());
-  await login(page, "charge54@test.local");
+  let tournamentId: string;
+  try {
+    const page = await ctx.newPage();
+    page.on("dialog", (d) => d.accept());
+    await login(page, "charge54@test.local");
 
-  const tournamentId = await createTournament(page, "E2E Planning deux jours", isoDay(20), isoDay(21), randomSlug());
-  await seedWorkshopsAndTeams(tournamentId);
-  const base = `/espace/tournois/${tournamentId}`;
+    tournamentId = await createTournament(page, "E2E Planning deux jours", isoDay(20), isoDay(21), randomSlug());
+    await seedWorkshopsAndTeams(tournamentId);
+    const base = `/espace/tournois/${tournamentId}`;
 
-  await page.goto(`${base}/planning`);
-  await expect(page.getByRole("heading", { name: "Jours et scénario" })).toBeVisible();
-  await page.getByText("Rotation répartie sur 2 jours").click();
-  await expect(page.getByRole("radio", { name: /Rotation répartie sur 2 jours/ })).toBeChecked();
-  await page.getByRole("button", { name: "Suivant" }).click();
-  await expect(page.getByRole("group", { name: /^Jour 1 — / })).toBeVisible();
-  await expect(page.getByRole("group", { name: /^Jour 2 — / })).toBeVisible();
-  await page.getByRole("button", { name: "Suivant" }).click();
-  await expect(page.getByLabel(/Nombre de tours — jour 1/)).toHaveValue("4");
-  await expect(page.getByLabel(/Nombre de tours — jour 2/)).toHaveValue("4");
-  await runWizardToGrid(page, 1);
+    await page.goto(`${base}/planning`);
+    await expect(page.getByRole("heading", { name: "Jours et scénario" })).toBeVisible();
+    await page.getByText("Rotation répartie sur 2 jours").click();
+    await expect(page.getByRole("radio", { name: /Rotation répartie sur 2 jours/ })).toBeChecked();
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await expect(page.getByRole("group", { name: /^Jour 1 — / })).toBeVisible();
+    await expect(page.getByRole("group", { name: /^Jour 2 — / })).toBeVisible();
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await expect(page.getByLabel(/Nombre de tours — jour 1/)).toHaveValue("4");
+    await expect(page.getByLabel(/Nombre de tours — jour 2/)).toHaveValue("4");
+    await runWizardToGrid(page, 1);
 
-  // Deux jours affichés : intertitres de la grille, tours 1-4 puis 5-8.
-  const gridRegion = page.getByRole("region", { name: "Grille de rotation (défilable)" });
-  await expect(gridRegion.getByRole("columnheader", { name: /^Jour 1 — / })).toBeVisible();
-  await expect(gridRegion.getByRole("columnheader", { name: /^Jour 2 — / })).toBeVisible();
-  const grid = await readGrid(page);
-  expect([...grid.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-  const quality = page.getByRole("region", { name: "Rapport de qualité" });
-  await expect(quality.getByRole("row", { name: /Adversaires rencontrés deux fois/ })).toContainText("0");
+    // Deux jours affichés : intertitres de la grille, tours 1-4 puis 5-8.
+    const gridRegion = page.getByRole("region", { name: "Grille de rotation (défilable)" });
+    await expect(gridRegion.getByRole("columnheader", { name: /^Jour 1 — / })).toBeVisible();
+    await expect(gridRegion.getByRole("columnheader", { name: /^Jour 2 — / })).toBeVisible();
+    const grid = await readGrid(page);
+    expect([...grid.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    await expect(qualityValue(page, /Adversaires rencontrés deux fois/)).toHaveText("0");
 
-  const planningStatus = page.getByRole("region", { name: "Planning" }).getByRole("status");
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
-  await expect(planningStatus).toHaveText("Enregistré (révision 1).");
-  // Brouillon : la publication attend l'ouverture du tournoi.
-  await expect(page.getByText("Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.")).toBeVisible();
-  await ctx.close();
+    // Rechargement sans enregistrer : la saisie gardée dans l'onglet est proposée puis reprise.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Saisie non enregistrée retrouvée" })).toBeVisible();
+    await page.getByRole("button", { name: "Reprendre ma saisie" }).click();
+    await expect(page.getByRole("heading", { name: "Saisie non enregistrée retrouvée" })).toHaveCount(0);
+    await expect.poll(() => readGrid(page)).toEqual(grid);
+
+    const planningStatus = page.getByRole("region", { name: "Planning" }).getByRole("status");
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(planningStatus).toHaveText("Enregistré (révision 1).");
+    // Brouillon : la publication attend l'ouverture du tournoi.
+    await expect(page.getByText("Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
 
   // Suppression du brouillon par PostgREST (clés différées vers ateliers, catégories, équipes).
   const db = serviceClient();
