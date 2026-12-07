@@ -1,12 +1,9 @@
 /**
- * Préparation et génération du planning, côté navigateur (assistant, Web
- * Worker, déroulé). Aucune de ces fonctions ne doit tourner côté serveur :
- * la génération est trop coûteuse pour la limite de calcul de Cloudflare.
+ * Préparation du planning côté navigateur (assistant, éditeur, déroulé).
+ * La génération elle-même est dans generate.ts, chargé seulement par le Web
+ * Worker : ce module ne doit jamais importer le générateur, pour le garder
+ * hors du paquet JavaScript de la page.
  */
-import { capacityNotice } from "@/domain/schedule/capacity";
-import { roundsOf } from "@/domain/schedule/conflicts";
-import { generateRotation } from "@/domain/schedule/generator";
-import { evaluateRotation, type QualityReport } from "@/domain/schedule/quality";
 import { buildRuptureMatches, passagesOverrun, type RuptureInput } from "@/domain/schedule/ruptures";
 import { computeTimeline } from "@/domain/schedule/timeline";
 import type {
@@ -190,54 +187,16 @@ export function rebuildRuptures(
   return { draft: { ...draft, matches: [...rotation, ...ruptures] }, overruns: overrunsOf(inputs) };
 }
 
-export type GenerateRequest = {
-  /** Réglages, jours et blocs ; les rencontres éventuelles sont remplacées. */
-  draft: ScheduleDraft;
-  /** Équipes à planifier (voir schedulableTeams). */
-  teams: TeamRef[];
-  workshops: WorkshopRef[];
-  effort?: number;
-  timeBudgetMs?: number;
-};
-
-export type GenerateResult = {
-  matches: PlannedMatch[];
-  quality: QualityReport;
-  capacity: { restingPerRound: number; workshopsUnreachable: boolean };
-  /** La recherche a été interrompue par la limite de temps : résultat partiel. */
-  truncated: boolean;
-  ruptureOverruns: RuptureOverrun[];
-};
-
-/** Rotation puis ruptures. Lève NO_ROTATION_WORKSHOP s'il y a des tours sans atelier en rotation. */
-export function generateSchedule(req: GenerateRequest): GenerateResult {
-  const rounds = roundsOf(req.draft);
-  const base = {
-    rounds,
-    teams: req.teams,
-    workshops: req.workshops,
-    oddTeamMode: req.draft.settings.oddTeamMode,
-  };
-  let rotation: PlannedMatch[] = [];
-  let truncated = false;
-  if (rounds.length > 0) {
-    const result = generateRotation({
-      ...base,
-      seed: req.draft.settings.seed,
-      ...(req.effort !== undefined ? { effort: req.effort } : {}),
-      ...(req.timeBudgetMs !== undefined ? { timeBudgetMs: req.timeBudgetMs } : {}),
-    });
-    rotation = result.matches;
-    truncated = result.truncated;
-  }
-  const { draft, overruns } = rebuildRuptures({ ...req.draft, matches: rotation }, req.teams);
-  return {
-    matches: draft.matches,
-    quality: evaluateRotation(rotation, base),
-    capacity: rounds.length > 0 ? capacityNotice(base) : { restingPerRound: 0, workshopsUnreachable: false },
-    truncated,
-    ruptureOverruns: overruns,
-  };
+/**
+ * Vrai si les rencontres de rotation de `matches` sont exactement celles de
+ * la génération (mêmes objets : rebuildRuptures les garde, une modification
+ * de la grille les remplace). Sert à n'afficher « Rotation optimale » que
+ * sur une rotation non retouchée.
+ */
+export function unchangedRotation(matches: PlannedMatch[], generated: PlannedMatch[] | null): boolean {
+  if (!generated) return false;
+  const rotation = matches.filter((m) => m.phase === "rotation");
+  return rotation.length === generated.length && rotation.every((m, i) => m === generated[i]);
 }
 
 /**

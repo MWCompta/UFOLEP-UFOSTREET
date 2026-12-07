@@ -6,14 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { detectConflicts } from "@/domain/schedule/conflicts";
 import { applyEdit, createHistory, redo, undo, type History } from "@/domain/schedule/edits";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
-import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
+import type { PlannedMatch, ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import {
   rebuildRuptures,
   ruptureOverruns,
   schedulableTeams,
   setDayRoundCount,
-  type GenerateRequest,
+  unchangedRotation,
 } from "@/lib/schedule/build";
+import type { GenerateRequest } from "@/lib/schedule/generate";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import type { WorkerResponse } from "./generate.worker";
 import { QualityPanel } from "./QualityPanel";
@@ -87,6 +88,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
+  // Rotation générée au minorant (null sinon) : « optimale » tant qu'elle n'est pas retouchée.
+  const [optimalRotation, setOptimalRotation] = useState<PlannedMatch[] | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -138,6 +141,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       }
       replace({ ...answers, matches: response.result.matches });
       setTruncated(response.result.truncated);
+      setOptimalRotation(
+        response.result.reachedLowerBound ? response.result.matches.filter((m) => m.phase === "rotation") : null,
+      );
       setSave({ kind: "idle" });
       setMode("editor");
     };
@@ -429,7 +435,13 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         />
       </section>
 
-      <QualityPanel draft={draft} teams={teams} workshops={workshops} truncated={truncated} />
+      <QualityPanel
+        draft={draft}
+        teams={teams}
+        workshops={workshops}
+        truncated={truncated}
+        optimal={unchangedRotation(draft.matches, optimalRotation)}
+      />
 
       <section aria-labelledby="deroule-titre" className="flex flex-col gap-3">
         <h2 id="deroule-titre" className="font-heading text-xl">

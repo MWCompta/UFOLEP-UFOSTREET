@@ -9,11 +9,14 @@ export function QualityPanel({
   teams,
   workshops,
   truncated,
+  optimal = false,
 }: {
   draft: ScheduleDraft;
   teams: TeamRef[];
   workshops: WorkshopRef[];
   truncated: boolean;
+  /** Rotation générée au minorant de son coût et non retouchée depuis. */
+  optimal?: boolean;
 }) {
   const rounds = roundsOf(draft);
   const rotation = draft.matches.filter((m) => m.phase === "rotation");
@@ -43,6 +46,9 @@ export function QualityPanel({
       <h2 id="qualite-titre" className="font-heading text-xl">
         Rapport de qualité
       </h2>
+      {optimal && !truncated && (
+        <p className="font-semibold">Rotation optimale : aucune autre rotation ne fait mieux avec ces équipes et ces ateliers.</p>
+      )}
       {truncated && (
         <p role="alert" className="font-semibold">
           Génération interrompue (temps limite), résultat partiel.

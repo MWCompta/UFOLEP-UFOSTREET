@@ -3,7 +3,7 @@
  * secondes) tourne hors du fil principal pour ne pas figer l'écran, et
  * jamais côté serveur (limite de calcul de Cloudflare).
  */
-import { generateSchedule, type GenerateRequest, type GenerateResult } from "@/lib/schedule/build";
+import { generateSchedule, type GenerateRequest, type GenerateResult } from "@/lib/schedule/generate";
 
 export type WorkerResponse = { ok: true; result: GenerateResult } | { ok: false; code: string };
 
