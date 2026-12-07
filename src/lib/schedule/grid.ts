@@ -240,9 +240,11 @@ export function conflictMarks(conflicts: Conflict[]) {
     if (map.get(key) !== "blocking") map.set(key, level);
   };
   for (const c of conflicts) {
-    if (c.round === undefined) continue;
-    if (c.workshopId !== undefined) raise(cells, `${c.round}|${c.workshopId}`, c.level);
-    for (const id of c.teamIds) raise(teams, `${c.round}|${id}`, c.level);
+    const rounds = c.rounds ?? (c.round !== undefined ? [c.round] : []);
+    for (const round of rounds) {
+      if (c.workshopId !== undefined) raise(cells, `${round}|${c.workshopId}`, c.level);
+      for (const id of c.teamIds) raise(teams, `${round}|${id}`, c.level);
+    }
   }
   return {
     cell: (key: string) => cells.get(key),

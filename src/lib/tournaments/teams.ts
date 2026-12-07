@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkEligibility, type CategoryRule, type EligibilityIssue } from "@/domain/tournament/eligibility";
+import type { TeamStatus } from "@/domain/tournament/team-status";
 
 export type WarningCategory = CategoryRule;
 
@@ -42,17 +43,7 @@ export function teamWarnings(players: WarningPlayer[], category: CategoryRule, t
   return out;
 }
 
-export const TEAM_STATUSES = ["pending", "confirmed", "waitlisted", "rejected", "present", "forfeit"] as const;
-export type TeamStatus = (typeof TEAM_STATUSES)[number];
-
-export const TEAM_STATUS_LABELS: Record<TeamStatus, string> = {
-  pending: "En attente",
-  confirmed: "Confirmée",
-  waitlisted: "Liste d'attente",
-  rejected: "Refusée",
-  present: "Présente",
-  forfeit: "Forfait",
-};
+export { TEAM_STATUSES, TEAM_STATUS_LABELS, type TeamStatus } from "@/domain/tournament/team-status";
 
 /** Actions de statut proposées selon le statut courant. */
 export const STATUS_ACTIONS: Record<TeamStatus, { to: TeamStatus; label: string }[]> = {

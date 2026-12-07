@@ -210,6 +210,14 @@ describe("gridRows", () => {
 });
 
 describe("conflictMarks", () => {
+  it("un conflit sur plusieurs tours (adversaire répété) marque l'équipe à chacun", () => {
+    const marks = conflictMarks([
+      { level: "warning", code: "REPEATED_OPPONENT", round: 3, rounds: [1, 3], teamIds: ["t1", "t2"], message: "" },
+    ]);
+    for (const round of [1, 3]) for (const id of ["t1", "t2"]) expect(marks.team(round, id)).toBe("warning");
+    expect(marks.team(2, "t1")).toBeUndefined();
+  });
+
   it("niveau le plus grave par case (tour × atelier) et par équipe d'un tour ; rien sans tour", () => {
     const c = (over: Partial<Conflict>): Conflict => ({
       level: "warning",

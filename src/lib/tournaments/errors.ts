@@ -20,7 +20,7 @@ const MESSAGES: Record<string, string> = {
   WORKSHOP_IN_SCHEDULE: "Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer.",
   WORKSHOP_NOT_FOUND: "Atelier introuvable pour ce tournoi.",
   INVALID_WORKSHOP: "Atelier invalide.",
-  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes.",
+  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
   CATEGORY_NOT_FOUND: "Catégorie introuvable pour ce tournoi.",
   // Inscriptions
   REGISTRATION_CLOSED: "Les inscriptions sont fermées pour ce tournoi.",

@@ -1,3 +1,4 @@
+import { teamStatusLabel } from "../tournament/team-status";
 import { evaluateRotation } from "./quality";
 import {
   categoriesOf,
@@ -17,6 +18,7 @@ export type Conflict = {
     | "TEAM_TWICE_IN_ROUND"
     | "WORKSHOP_TWICE_IN_ROUND"
     | "CATEGORY_MIX"
+    | "CATEGORY_UNKNOWN"
     | "TRIO_NOT_ALLOWED"
     | "REPEATED_OPPONENT"
     | "UNVISITED_WORKSHOP"
@@ -28,7 +30,10 @@ export type Conflict = {
     | "ROUND_OUT_OF_RANGE"
     | "MATCH_SIZE_INVALID"
     | "BREAK_INVALID";
+  /** Tour où le conflit est montré (cible de « Voir dans la grille »). */
   round?: number;
+  /** Tous les tours à marquer dans la grille, s'il y en a plusieurs (sinon `round`). */
+  rounds?: number[];
   workshopId?: string;
   teamIds: string[];
   message: string;
@@ -42,6 +47,11 @@ type Context = {
    * peut pas être ajoutée (save_schedule). Absent : toute équipe forfait passe.
    */
   previouslyScheduledTeamIds?: string[];
+  /**
+   * Catégories du tournoi : une catégorie absente de cette liste (supprimée
+   * depuis) est un conflit bloquant. Absent : pas de contrôle.
+   */
+  categories?: { id: string }[];
 };
 
 /** Statuts planifiables ; « forfait » reste au planning s'il y était déjà. */
@@ -103,6 +113,21 @@ export function detectConflicts(
   const tLabel = (id: string) => teamLabel(teamById.get(id), id);
 
   const totalRounds = draft.days.reduce((n, d) => n + d.roundCount, 0);
+  const knownCategories = ctx.categories
+    ? new Set(ctx.categories.map((c) => c.id))
+    : null;
+  const unknownCategory = (id: string) =>
+    knownCategories !== null && !knownCategories.has(id);
+
+  // Journées : catégories qui n'existent plus (supprimées depuis la génération).
+  for (const day of draft.days)
+    if (day.categoryIds?.some(unknownCategory))
+      conflicts.push({
+        level: "blocking",
+        code: "CATEGORY_UNKNOWN",
+        teamIds: [],
+        message: `Jour ${day.dayIndex} : une catégorie de la journée n'existe plus. Modifiez les réponses de l'assistant puis régénérez.`,
+      });
 
   // Blocs : tour d'insertion dans la plage et dans la journée du bloc.
   draft.breaks.forEach((b, index) => {
@@ -264,10 +289,17 @@ export function detectConflicts(
         workshopId: m.workshopId,
         teamIds: [id],
         message: t
-          ? `${tLabel(id)} ne peut pas être planifiée (statut « ${t.status} »).`
+          ? `${tLabel(id)} ne peut pas être planifiée (statut « ${teamStatusLabel(t.status)} »).`
           : `Équipe inconnue au planning (${id}).`,
       });
     }
+
+    if (unknownCategory(m.categoryId))
+      push(
+        "CATEGORY_UNKNOWN",
+        `la catégorie de la rencontre sur ${wLabel(m.workshopId)} n'existe plus. Régénérez le planning.`,
+        ids,
+      );
 
     // Catégories : mélange entre équipes, ou équipe dont la catégorie a changé.
     const known = [...new Set(ids)]
@@ -317,27 +349,28 @@ export function detectConflicts(
   const rounds = roundsOf(draft);
   const rotation = draft.matches.filter((m) => m.phase === "rotation");
 
-  const pairs = new Map<string, string[]>();
+  const pairs = new Map<string, number[]>();
   for (const m of rotation) {
+    if (m.round === undefined) continue;
     const ids = m.teams.map((t) => t.teamId);
     for (let i = 0; i < ids.length; i++)
       for (let j = i + 1; j < ids.length; j++) {
         const [a, b] = ids[i] < ids[j] ? [ids[i], ids[j]] : [ids[j], ids[i]];
-        pairs.set(`${a}|${b}`, [
-          ...(pairs.get(`${a}|${b}`) ?? []),
-          `${m.round}`,
-        ]);
+        pairs.set(`${a}|${b}`, [...(pairs.get(`${a}|${b}`) ?? []), m.round]);
       }
   }
   for (const [key, list] of pairs)
     if (list.length > 1) {
       const teamIds = key.split("|");
+      const rounds = [...new Set(list)].sort((x, y) => x - y);
       conflicts.push({
         level: "warning",
         code: "REPEATED_OPPONENT",
-        round: Number(list[1]),
+        // Montré à la seconde rencontre ; chaque rencontre est marquée dans la grille.
+        round: rounds[1] ?? rounds[0],
+        rounds,
         teamIds,
-        message: `${tLabel(teamIds[0])} et ${tLabel(teamIds[1])} se rencontrent ${list.length} fois (tours ${list.join(", ")}).`,
+        message: `${tLabel(teamIds[0])} et ${tLabel(teamIds[1])} se rencontrent ${list.length} fois (tours ${rounds.join(", ")}).`,
       });
     }
 

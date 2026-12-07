@@ -187,8 +187,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   }
 
   const conflicts = useMemo(
-    () => (draft ? detectConflicts(draft, { teams: props.teams, workshops, previouslyScheduledTeamIds }) : []),
-    [draft, props.teams, workshops, previouslyScheduledTeamIds],
+    () => (draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : []),
+    [draft, props.teams, workshops, categories, previouslyScheduledTeamIds],
   );
   const blocking = conflicts.filter((c) => c.level === "blocking");
   // Dépassements seuls : les rencontres de rupture sont déjà recalculées à chaque modification.

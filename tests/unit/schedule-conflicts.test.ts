@@ -229,6 +229,36 @@ describe("detectConflicts — codes", () => {
     expect(c).toMatchObject({ level: "warning", teamIds: ["t1", "t2"] });
   });
 
+  it("REPEATED_OPPONENT : une seule entrée, tous les tours des rencontres marqués", () => {
+    const found = find(
+      draftOf([rm(1, 1, [1, 2]), rm(2, 2, [3, 4]), rm(3, 1, [1, 2])], 3),
+      "REPEATED_OPPONENT",
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ round: 3, rounds: [1, 3] });
+  });
+
+  it("TEAM_NOT_ELIGIBLE : statut affiché en français", () => {
+    const c = { teams: [team(1), team(2, "c1", "waitlisted")], workshops };
+    const [found] = find(draftOf([rm(1, 1, [1, 2])], 1), "TEAM_NOT_ELIGIBLE", c);
+    expect(found.message).toBe("Équipe 2 (n° 2) ne peut pas être planifiée (statut « Liste d'attente »).");
+  });
+
+  it("CATEGORY_UNKNOWN : catégorie inconnue sur une rencontre ou une journée (bloquant)", () => {
+    const c = { teams: [team(1), team(2)], workshops, categories: [{ id: "c1", label: "11-14 ans" }] };
+    const onMatch = find(draftOf([rm(1, 1, [1, 2], "c9")], 1), "CATEGORY_UNKNOWN", c);
+    expect(onMatch).toHaveLength(1);
+    expect(onMatch[0]).toMatchObject({ level: "blocking", round: 1, workshopId: "w1" });
+    const d = draftOf([rm(1, 1, [1, 2])], 1);
+    d.days[0].categoryIds = ["c1", "c9"];
+    const onDay = find(d, "CATEGORY_UNKNOWN", c);
+    expect(onDay).toHaveLength(1);
+    expect(onDay[0].level).toBe("blocking");
+    expect(onDay[0].message).toMatch(/^Jour 1 : /);
+    // Sans liste de catégories dans le contexte : pas de contrôle.
+    expect(find(draftOf([rm(1, 1, [1, 2], "c9")], 1), "CATEGORY_UNKNOWN")).toEqual([]);
+  });
+
   it("UNVISITED_WORKSHOP (avertissement)", () => {
     const c = {
       teams: [team(1), team(2)],

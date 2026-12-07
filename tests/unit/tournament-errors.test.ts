@@ -17,6 +17,12 @@ describe("tournamentErrorMessage", () => {
     expect(tournamentErrorMessage(code)).toBe(expected);
   });
 
+  it("catégorie non supprimable (23503) : équipes ou planning", () => {
+    expect(tournamentErrorMessage("CATEGORY_HAS_TEAMS")).toBe(
+      "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
+    );
+  });
+
   it.each([
     "PLAYER_COUNT",
     "PARENTAL_CONSENT_REQUIRED",
