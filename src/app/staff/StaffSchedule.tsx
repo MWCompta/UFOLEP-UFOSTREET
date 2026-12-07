@@ -3,8 +3,7 @@
 import { useMemo, useState } from "react";
 import { Field, Select } from "@/components/ui/Field";
 import { publishedDays, type PublishedSchedule } from "@/lib/schedule/published";
-import { BREAK_KIND_LABELS } from "@/lib/schedule/labels";
-import type { BreakKind } from "@/domain/schedule/types";
+import { timelineEntryTitle } from "@/lib/schedule/labels";
 
 const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const publishedFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" });
@@ -17,8 +16,6 @@ function formatDay(date: string) {
 /** Heure murale : les ISO de l'instantané portent déjà le décalage de Paris. */
 const hhmm = (iso: string) => iso.slice(11, 16);
 
-const entryTitle = (kind: string, label: string) =>
-  kind === "round" ? label : `${BREAK_KIND_LABELS[kind as BreakKind] ?? "Bloc"} : ${label}`;
 
 /** Planning publié, en lecture seule : un jour à la fois, filtrable par atelier. */
 export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
@@ -87,7 +84,7 @@ export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
                     {hhmm(e.start)}
                     {e.start !== e.end ? `–${hhmm(e.end)}` : ""}
                   </span>{" "}
-                  · {entryTitle(e.kind, e.label)}
+                  · {timelineEntryTitle(e.kind, e.label)}
                 </p>
                 {e.kind === "round" && e.matches.length === 0 && (
                   <p className="text-muted">{workshopId ? "Atelier libre à ce tour." : "Aucune rencontre."}</p>

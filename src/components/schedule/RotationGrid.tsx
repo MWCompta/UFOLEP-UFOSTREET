@@ -19,7 +19,7 @@ import {
   type GridTarget,
   type MarkLevel,
 } from "@/lib/schedule/grid";
-import { BREAK_KIND_LABELS } from "@/lib/schedule/labels";
+import { timelineEntryTitle } from "@/lib/schedule/labels";
 import { formatDay, hhmm } from "./TimelineEditor";
 
 const LEVEL_TEXT: Record<MarkLevel, string> = { blocking: "bloquant", warning: "attention" };
@@ -164,7 +164,17 @@ export function RotationGrid({
       <div className="flex flex-wrap items-end gap-2">
         <div className="w-full max-w-56">
           <Field label="Catégorie affichée">
-            <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <Select
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                // Une sélection masquée par le filtre ne doit pas rester active.
+                if (selection) {
+                  setSelection(null);
+                  setMessage("Sélection annulée (catégorie affichée modifiée).");
+                }
+              }}
+            >
               <option value="">Toutes les catégories</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -174,10 +184,22 @@ export function RotationGrid({
             </Select>
           </Field>
         </div>
-        <Button type="button" variant="secondary" disabled={!canUndo} onClick={onUndo}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!canUndo}
+          onClick={onUndo}
+          aria-label="Annuler la dernière modification"
+        >
           Annuler
         </Button>
-        <Button type="button" variant="secondary" disabled={!canRedo} onClick={onRedo}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!canRedo}
+          onClick={onRedo}
+          aria-label="Rétablir la dernière modification annulée"
+        >
           Rétablir
         </Button>
         {selection?.kind === "team" && (
@@ -257,7 +279,7 @@ export function RotationGrid({
                     <td colSpan={colCount} className="p-2 text-xs">
                       <span className="sticky left-2">
                         {hhmm(row.start)}
-                        {row.start !== row.end ? ` – ${hhmm(row.end)}` : ""} · {BREAK_KIND_LABELS[row.breakKind]} : {row.label}
+                        {row.start !== row.end ? ` – ${hhmm(row.end)}` : ""} · {timelineEntryTitle(row.breakKind, row.label)}
                       </span>
                     </td>
                   </tr>

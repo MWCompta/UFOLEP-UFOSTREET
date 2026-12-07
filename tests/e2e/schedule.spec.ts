@@ -229,7 +229,7 @@ test("planning d'une journée : génération, échange, annulation, enregistreme
   await expect(page.getByRole("listitem").filter({ hasText: /Avertissement.*se rencontrent 2 fois/ }).first()).toBeVisible();
   for (const label of repeated) await expect(teamButton(page, label, 8)).toHaveAccessibleName(/conflit attention/);
   await expect(quality.getByRole("row", { name: /Adversaires rencontrés deux fois/ }).getByRole("cell")).not.toHaveText("0");
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await page.getByRole("button", { name: "Annuler la dernière modification" }).click();
   await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
   for (const label of repeated) await expect(teamButton(page, label, 8)).not.toHaveAccessibleName(/conflit/);
   expect(await readGrid(page)).toEqual(grid);

@@ -14,7 +14,7 @@ import type {
   WorkshopRef,
 } from "@/domain/schedule/types";
 import { dayRoundRanges, normalizeBreaks, normalizeBreaksWithOrder, type RuptureOverrun } from "@/lib/schedule/build";
-import { BREAK_KIND_LABELS, RUPTURE_FORMAT_LABELS } from "@/lib/schedule/labels";
+import { BREAK_KIND_LABELS, RUPTURE_FORMAT_LABELS, timelineEntryTitle } from "@/lib/schedule/labels";
 
 const DEFAULT_MINUTES: Record<BreakKind, number> = {
   rupture: 15,
@@ -464,7 +464,7 @@ export function TimelineEditor({
                         {e.start !== e.end ? ` – ${hhmm(e.end)}` : ""}
                       </td>
                       <td className="py-1 align-top">
-                        {e.kind === "round" ? e.label : `${BREAK_KIND_LABELS[e.kind]} : ${e.label}`}
+                        {timelineEntryTitle(e.kind, e.label)}
                         {brk?.ruptureFormat && (
                           <span className="text-muted"> ({RUPTURE_FORMAT_LABELS[brk.ruptureFormat]})</span>
                         )}
