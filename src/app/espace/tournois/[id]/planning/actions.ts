@@ -5,6 +5,7 @@ import { z } from "zod";
 import { SNAPSHOT_KEYS } from "@/domain/schedule/snapshot";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
+import { getSessionUser } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -81,6 +82,14 @@ function rpcFailure(error: { code?: string; message?: string }): ActionFailure {
   return failure(rpcErrorCode(error) || (error.code === "42501" ? "FORBIDDEN" : "inconnue"));
 }
 
+/**
+ * Session expirée : un échec lisible plutôt que la redirection de
+ * requireTournamentManager, qui ferait perdre la saisie de l'onglet.
+ */
+async function sessionExpired(): Promise<ActionFailure | null> {
+  return (await getSessionUser()) ? null : failure("SESSION_EXPIRED");
+}
+
 function revalidate(tournamentId: string) {
   revalidatePath(`/espace/tournois/${tournamentId}`, "layout");
 }
@@ -91,6 +100,8 @@ export async function saveSchedule(
   expectedRevision: number,
   draft: ScheduleDraft,
 ): Promise<ScheduleActionResult> {
+  const expired = await sessionExpired();
+  if (expired) return expired;
   const { tournament } = await requireTournamentManager(tournamentId);
   const parsed = draftSchema.safeParse(draft);
   if (!parsed.success || !Number.isInteger(expectedRevision)) return failure("SCHEDULE_INVALID");
@@ -111,6 +122,8 @@ export async function publishSchedule(
   expectedRevision: number,
   snapshot: Record<string, unknown>,
 ): Promise<PublishActionResult> {
+  const expired = await sessionExpired();
+  if (expired) return expired;
   const { tournament } = await requireTournamentManager(tournamentId);
   const parsed = snapshotSchema.safeParse(snapshot);
   if (!parsed.success || !Number.isInteger(expectedRevision)) return failure("SCHEDULE_INVALID");
@@ -126,6 +139,8 @@ export async function publishSchedule(
 }
 
 export async function unpublishSchedule(tournamentId: string): Promise<{ ok: true } | ActionFailure> {
+  const expired = await sessionExpired();
+  if (expired) return expired;
   const { tournament } = await requireTournamentManager(tournamentId);
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("unpublish_schedule", { p_tournament_id: tournament.id });

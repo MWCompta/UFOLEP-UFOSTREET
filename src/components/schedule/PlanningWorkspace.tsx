@@ -15,6 +15,7 @@ import {
   unchangedRotation,
 } from "@/lib/schedule/build";
 import type { GenerateRequest } from "@/lib/schedule/generate";
+import { clearLocalDraft, readLocalDraft, sessionStore, writeLocalDraft } from "@/lib/schedule/local-draft";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import type { WorkerResponse } from "./generate.worker";
 import { QualityPanel } from "./QualityPanel";
@@ -47,8 +48,6 @@ type SaveState =
   | { kind: "saved"; revision: number }
   | { kind: "error"; message: string }
   | { kind: "stale" };
-
-const STALE_MESSAGE = "Le planning a été modifié ailleurs, rechargez la page.";
 
 const publishedFormat = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "long",
@@ -93,6 +92,30 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
   const workerRef = useRef<Worker | null>(null);
+  // Saisie non enregistrée retrouvée dans l'onglet (rechargement, session expirée) : restauration proposée.
+  const [restorable, setRestorable] = useState<ScheduleDraft | null>(() => {
+    const local = readLocalDraft(sessionStore(), tournament.id);
+    return local && JSON.stringify(local) !== JSON.stringify(props.draft) ? local : null;
+  });
+
+  // Copie de secours de la saisie non enregistrée (effacée une fois enregistrée ou annulée).
+  useEffect(() => {
+    if (restorable) return; // ne pas écraser la copie retrouvée avant le choix de la personne
+    if (dirty && draft) writeLocalDraft(sessionStore(), tournament.id, draft);
+    else clearLocalDraft(sessionStore(), tournament.id);
+  }, [draft, dirty, restorable, tournament.id]);
+
+  function restoreLocalDraft() {
+    if (!restorable) return;
+    replace(restorable);
+    setRestorable(null);
+    setMode("editor");
+  }
+
+  function discardLocalDraft() {
+    clearLocalDraft(sessionStore(), tournament.id);
+    setRestorable(null);
+  }
 
   useEffect(() => () => workerRef.current?.terminate(), []);
 
@@ -178,7 +201,14 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     setSave({ kind: "saving" });
     setCopied(false);
     const saving = draft;
-    const result = await saveSchedule(tournament.id, revision, saving);
+    let result: Awaited<ReturnType<typeof saveSchedule>>;
+    try {
+      result = await saveSchedule(tournament.id, revision, saving);
+    } catch {
+      // Réseau coupé, serveur indisponible : la saisie reste sur la page (et dans l'onglet).
+      setSave({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      return;
+    }
     if (result.ok) {
       setRevision(result.revision);
       setSavedDraft(saving);
@@ -218,7 +248,13 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       categories,
       generatedAt: new Date().toISOString(),
     });
-    const result = await publishSchedule(tournament.id, revision, snapshot);
+    let result: Awaited<ReturnType<typeof publishSchedule>>;
+    try {
+      result = await publishSchedule(tournament.id, revision, snapshot);
+    } catch {
+      setPublish({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      return;
+    }
     if (result.ok) {
       setPublication({ version: result.version, at: new Date().toISOString(), revision });
       setLastVersion(result.version);
@@ -235,7 +271,13 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     if (!publication) return;
     if (!window.confirm("Dépublier ? Le public et le staff ne verront plus de planning jusqu'à la prochaine publication.")) return;
     setPublish({ kind: "busy" });
-    const result = await unpublishSchedule(tournament.id);
+    let result: Awaited<ReturnType<typeof unpublishSchedule>>;
+    try {
+      result = await unpublishSchedule(tournament.id);
+    } catch {
+      setPublish({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      return;
+    }
     if (result.ok) {
       setPublication(null);
       setPublish({ kind: "idle" });
@@ -266,9 +308,14 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
               ? "La version en ligne est à jour."
               : null;
 
+  const restoreBanner = restorable && (
+    <RestoreBanner onRestore={restoreLocalDraft} onDiscard={discardLocalDraft} />
+  );
+
   if (mode === "wizard" || !draft) {
     return (
       <div className="flex flex-col gap-3">
+        {restoreBanner}
         <ScheduleWizard
           tournament={tournament}
           teams={teams}
@@ -286,6 +333,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-6">
+      {restoreBanner}
       <section aria-labelledby="planning-etat" className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
         <h2 id="planning-etat" className="font-heading text-xl">
           Planning
@@ -326,7 +374,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         )}
         {save.kind === "stale" && (
           <div role="alert" className="flex flex-col gap-2 text-sm">
-            <p className="font-semibold">{STALE_MESSAGE}</p>
+            <p className="font-semibold">{tournamentErrorMessage("SCHEDULE_STALE")}</p>
             <p>Votre saisie est conservée sur cette page : copiez-la avant de recharger si vous voulez la garder.</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="secondary" onClick={copyDraft}>
@@ -463,6 +511,31 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         />
       </section>
     </div>
+  );
+}
+
+function RestoreBanner({ onRestore, onDiscard }: { onRestore: () => void; onDiscard: () => void }) {
+  return (
+    <section
+      aria-labelledby="restauration-titre"
+      className="flex flex-col gap-2 rounded border-2 border-primary bg-surface p-3 text-sm"
+    >
+      <h2 id="restauration-titre" className="font-heading text-lg">
+        Saisie non enregistrée retrouvée
+      </h2>
+      <p>
+        Ce navigateur a gardé une version du planning modifiée dans cet onglet et jamais enregistrée. Voulez-vous la
+        reprendre ?
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={onRestore}>
+          Reprendre ma saisie
+        </Button>
+        <Button type="button" variant="secondary" onClick={onDiscard}>
+          Ignorer
+        </Button>
+      </div>
+    </section>
   );
 }
 
