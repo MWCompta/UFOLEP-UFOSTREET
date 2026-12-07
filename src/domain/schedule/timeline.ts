@@ -32,20 +32,75 @@ function formatHHMM(minutes: number): string {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-const offsetFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: TIME_ZONE,
-  timeZoneName: "longOffset",
-});
+type OffsetOf = (utcMs: number) => number;
+
+/** Décalage lu dans « GMT+02:00 » (longOffset) ou « GMT+2 » (shortOffset) ; « GMT » seul = 0. */
+function offsetFromZoneName(format: Intl.DateTimeFormat): OffsetOf {
+  return (utcMs) => {
+    const part =
+      format
+        .formatToParts(new Date(utcMs))
+        .find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+    const m = /GMT(?:([+-])(\d{1,2})(?::?(\d{2}))?)?/.exec(part);
+    if (!m || !m[1]) return 0;
+    return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+  };
+}
+
+/** Dernier recours : écart entre l'heure murale de Paris et l'heure UTC du même instant. */
+function computedOffset(): OffsetOf {
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIME_ZONE,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (utcMs) => {
+    const at = Math.floor(utcMs / 60000) * 60000;
+    const parts = Object.fromEntries(
+      format.formatToParts(new Date(at)).map((p) => [p.type, p.value]),
+    );
+    const wall = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour) % 24,
+      Number(parts.minute),
+    );
+    return Math.round((wall - at) / 60000);
+  };
+}
+
+let offsetOf: OffsetOf | null = null;
+
+/**
+ * Créé au premier usage, jamais au chargement du module : les anciens
+ * navigateurs (Safari < 15.4) refusent `timeZoneName: "longOffset"` par une
+ * RangeError, qui ferait échouer toute la page. Repli : shortOffset, puis
+ * calcul à partir de l'heure murale.
+ */
+function offsetFinder(): OffsetOf {
+  if (offsetOf) return offsetOf;
+  for (const timeZoneName of ["longOffset", "shortOffset"] as const) {
+    try {
+      offsetOf = offsetFromZoneName(
+        new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, timeZoneName }),
+      );
+      return offsetOf;
+    } catch {
+      // Option non prise en charge : essai suivant.
+    }
+  }
+  offsetOf = computedOffset();
+  return offsetOf;
+}
 
 /** Décalage Europe/Paris (en minutes) à un instant UTC donné. */
 function parisOffsetMinutes(utcMs: number): number {
-  const part =
-    offsetFormat
-      .formatToParts(new Date(utcMs))
-      .find((p) => p.type === "timeZoneName")?.value ?? "GMT";
-  const m = /GMT(?:([+-])(\d{2}):(\d{2}))?/.exec(part);
-  if (!m || !m[1]) return 0;
-  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+  return offsetFinder()(utcMs);
 }
 
 /** Heure murale Europe/Paris (date + minutes depuis minuit, débordement permis) -> ISO avec décalage. */
