@@ -132,6 +132,40 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     }
   }
 
+  // Cas qui passent le filtre « minorant atteignable » sans que la
+  // recherche l'atteigne : l'escalade doit rester bornée (temps borné par
+  // les itérations, jamais par la coupure de sécurité de 10 s).
+  it("16 équipes, 8 ateliers, 15 tours : escalade bornée, sans coupure", () => {
+    const { ms } = run(
+      input({
+        teams: teams(16),
+        workshops: workshops(8),
+        rounds: rounds(15),
+        seed: 1,
+      }),
+    );
+    expect(ms).toBeLessThan(5000);
+  });
+
+  // 8 × 8 (8 tours > n − 1, minorant : 4 répétitions) : petit problème,
+  // recherche élargie ; minorant atteint sur chacune des 40 graines.
+  it("8 équipes, 8 tours : minorant atteint sur 40 graines", () => {
+    const missed: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const result = generateRotation(input({ seed }));
+      expect(result.truncated).toBe(false);
+      if (!result.reachedLowerBound) missed.push(seed);
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("4 équipes, 3 ateliers, 3 tours (minorant inatteignable) : rapide", () => {
+    const { ms } = run(
+      input({ teams: teams(4), workshops: workshops(3), rounds: rounds(3) }),
+    );
+    expect(ms).toBeLessThan(500);
+  });
+
   it("un effort nul, négatif ou invalide garde une recherche minimale", () => {
     for (const effort of [0, -1, Number.NaN]) {
       const { quality } = run(

@@ -70,8 +70,23 @@ const REASSIGN_IDLE_QUICK = 15_000;
 const REASSIGN_MAX_QUICK = 30_000;
 const REASSIGN_IDLE_BEFORE_ANNEAL = 5_000;
 const REASSIGN_MAX_BEFORE_ANNEAL = 15_000;
-const ANNEAL_IDLE = 250_000;
 const ANNEAL_MAX = 250_000;
+/**
+ * Plancher du recuit hors minorant réputé atteignable : les petits
+ * problèmes (facteur de taille 1/2) gardent un budget suffisant.
+ */
+const ANNEAL_FLOOR = 300_000;
+/**
+ * Budget total de l'escalade (itérations de recuit, effort 1) :
+ * min(ESCALATION_CAP / s², ESCALATION_PER_PLACEMENT × places²), où s est
+ * le facteur de taille. Il décroît pour les grands problèmes (chaque
+ * itération y coûte plus cher, et un minorant inatteignable y épuiserait
+ * le budget en vain) comme pour les tout petits (minorant souvent
+ * inatteignable, peu de configurations). Mesures (effort 1) : 16×8×15
+ * ≤ 2,5 s, 20×10×19 ≤ 3 s, 4×3×3 ≈ 0,2 s ; 12×8 garde son budget.
+ */
+const ESCALATION_CAP = 1_500_000;
+const ESCALATION_PER_PLACEMENT = 290;
 /**
  * Essais ; chacun repart d'une construction tirée au hasard.
  * - Minorant réputé atteignable (voir lowerBoundPresumedTight) :
@@ -79,12 +94,16 @@ const ANNEAL_MAX = 250_000;
  *   souvent suffisantes quand tours = ateliers), TIGHT_ANNEAL_ATTEMPTS
  *   essais avec recuit, puis l'escalade : un essai par facteur, budgets
  *   multipliés, jusqu'à atteindre le minorant.
- * - Sinon : ANNEAL_ATTEMPTS essais avec recuit.
+ * - Sinon : ANNEAL_ATTEMPTS essais avec recuit, précédés pour les petits
+ *   problèmes (au plus SMALL_PLACEMENTS places) des QUICK_ATTEMPTS essais
+ *   rapides : peu coûteux à cette taille, ils trouvent souvent l'optimum
+ *   (8 × 8 : minorant atteint sur 40 graines sur 40).
  */
 const QUICK_ATTEMPTS = 2;
 const TIGHT_ANNEAL_ATTEMPTS = 2;
 const ESCALATION_FACTORS = [2, 2, 2, 4, 4];
 const ANNEAL_ATTEMPTS = 4;
+const SMALL_PLACEMENTS = 64;
 /** Effort minimal (un effort nul ou négatif désactiverait la recherche). */
 const MIN_EFFORT = 0.1;
 
@@ -136,33 +155,61 @@ export function generateRotation(input: RotationInput): RotationResult {
     Math.max(MIN_EFFORT, effort);
   let best: Attempt | null = null;
   let truncated = false;
+  const effortFactor = Math.max(MIN_EFFORT, effort);
+  const sizeScale = scale / effortFactor;
+  const tight = lowerBoundPresumedTight(input, p);
+  const annealBase =
+    (tight
+      ? ANNEAL_MAX * sizeScale
+      : Math.max(ANNEAL_FLOOR, ANNEAL_MAX * sizeScale)) * effortFactor;
+  let escalationLeft =
+    Math.min(
+      ESCALATION_CAP / (sizeScale * sizeScale),
+      ESCALATION_PER_PLACEMENT * placements * placements,
+    ) * effortFactor;
   const attempt = (withAnnealing: boolean, factor = 1) => {
+    let annealIterations = annealBase * factor;
+    if (factor > 1) {
+      annealIterations = Math.min(annealIterations, escalationLeft);
+      escalationLeft -= annealIterations;
+    }
     const result = solveOnce(input, p, rng, {
       deadline,
       lowerBound,
       withAnnealing,
-      scale: scale * factor,
+      // Essais rapides : budget plafonné à celui du problème de référence.
+      scale: withAnnealing
+        ? (scale * annealIterations) / annealBase
+        : Math.min(sizeScale, 1) * effortFactor,
+      annealIterations: Math.round(annealIterations),
     });
     truncated ||= result.truncated;
     if (!best || result.cost < best.cost) best = result;
     return best.cost <= lowerBound || truncated;
   };
-  const schedule: { withAnnealing: boolean; factor: number }[] =
-    lowerBoundPresumedTight(input, p)
-      ? [
-          ...Array(QUICK_ATTEMPTS).fill({ withAnnealing: false, factor: 1 }),
-          ...Array(TIGHT_ANNEAL_ATTEMPTS).fill({
-            withAnnealing: true,
-            factor: 1,
-          }),
-          ...ESCALATION_FACTORS.map((factor) => ({
-            withAnnealing: true,
-            factor,
-          })),
-        ]
-      : Array(ANNEAL_ATTEMPTS).fill({ withAnnealing: true, factor: 1 });
-  for (const step of schedule)
+  const schedule: { withAnnealing: boolean; factor: number }[] = tight
+    ? [
+        ...Array(QUICK_ATTEMPTS).fill({ withAnnealing: false, factor: 1 }),
+        ...Array(TIGHT_ANNEAL_ATTEMPTS).fill({
+          withAnnealing: true,
+          factor: 1,
+        }),
+        ...ESCALATION_FACTORS.map((factor) => ({
+          withAnnealing: true,
+          factor,
+        })),
+      ]
+    : [
+        ...Array(placements <= SMALL_PLACEMENTS ? QUICK_ATTEMPTS : 0).fill({
+          withAnnealing: false,
+          factor: 1,
+        }),
+        ...Array(ANNEAL_ATTEMPTS).fill({ withAnnealing: true, factor: 1 }),
+      ];
+  for (const step of schedule) {
+    if (step.factor > 1 && escalationLeft <= 0) break;
     if (attempt(step.withAnnealing, step.factor)) break;
+  }
   const workshopOrder = new Map(p.workshops.map((w, i) => [w.id, i]));
   const matches = best!.matches.sort(
     (a, b) =>
@@ -235,11 +282,13 @@ function solveOnce(
     lowerBound,
     withAnnealing,
     scale,
+    annealIterations,
   }: {
     deadline: number;
     lowerBound: number;
     withAnnealing: boolean;
     scale: number;
+    annealIterations: number;
   },
 ): Attempt {
   let truncated = false;
@@ -798,7 +847,7 @@ function solveOnce(
       budget(REASSIGN_IDLE_BEFORE_ANNEAL),
       budget(REASSIGN_MAX_BEFORE_ANNEAL),
     );
-    if (!truncated) anneal(0.5, budget(ANNEAL_IDLE), budget(ANNEAL_MAX));
+    if (!truncated) anneal(0.5, annealIterations, annealIterations);
   } else reassignPhase(budget(REASSIGN_IDLE_QUICK), budget(REASSIGN_MAX_QUICK));
 
   // ----- Résultat -----
