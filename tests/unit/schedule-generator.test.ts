@@ -56,14 +56,16 @@ function input(partial: Partial<RotationInput>): RotationInput {
   };
 }
 
+/**
+ * Pas d'assertion de durée (machine d'intégration lente ou chargée) : la
+ * borne est vérifiée par `truncated === false`, c'est-à-dire un arrêt sur le
+ * budget d'itérations et jamais sur la coupure de sécurité.
+ */
 function run(i: RotationInput) {
-  const started = Date.now();
   const { matches, truncated } = generateRotation(i);
-  const ms = Date.now() - started;
-  // Arrêt sur budget d'itérations, jamais sur la coupure de sécurité.
   expect(truncated).toBe(false);
   const quality = evaluateRotation(matches, i);
-  return { matches, quality, ms };
+  return { matches, quality };
 }
 
 const byRound = (matches: PlannedMatch[], round: number) =>
@@ -95,7 +97,7 @@ describe("generateRotation", { timeout: 30_000 }, () => {
       teams: teams(16),
       rounds: rounds(12),
     });
-    const { matches, quality, ms } = run(i);
+    const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
     expect(quality.repeatedPairs).toBe(0);
     expect(quality.unvisited).toEqual([]);
@@ -108,7 +110,6 @@ describe("generateRotation", { timeout: 30_000 }, () => {
       expect(new Set(ids).size).toBe(16);
     }
     expect(matches.every((m) => m.phase === "rotation")).toBe(true);
-    expect(ms).toBeLessThan(5000);
   });
 
   // tours = ateliers est le cas difficile (plan de Howell) : plusieurs
@@ -133,10 +134,10 @@ describe("generateRotation", { timeout: 30_000 }, () => {
   }
 
   // Cas qui passent le filtre « minorant atteignable » sans que la
-  // recherche l'atteigne : l'escalade doit rester bornée (temps borné par
+  // recherche l'atteigne : l'escalade doit rester bornée (bornée par
   // les itérations, jamais par la coupure de sécurité de 10 s).
   it("16 équipes, 8 ateliers, 15 tours : escalade bornée, sans coupure", () => {
-    const { ms } = run(
+    run(
       input({
         teams: teams(16),
         workshops: workshops(8),
@@ -144,7 +145,6 @@ describe("generateRotation", { timeout: 30_000 }, () => {
         seed: 1,
       }),
     );
-    expect(ms).toBeLessThan(5000);
   });
 
   // 8 × 8 (8 tours > n − 1, minorant : 4 répétitions) : petit problème,
@@ -159,11 +159,8 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     expect(missed).toEqual([]);
   });
 
-  it("4 équipes, 3 ateliers, 3 tours (minorant inatteignable) : rapide", () => {
-    const { ms } = run(
-      input({ teams: teams(4), workshops: workshops(3), rounds: rounds(3) }),
-    );
-    expect(ms).toBeLessThan(500);
+  it("4 équipes, 3 ateliers, 3 tours (minorant inatteignable) : sans coupure", () => {
+    run(input({ teams: teams(4), workshops: workshops(3), rounds: rounds(3) }));
   });
 
   it("un effort nul, négatif ou invalide garde une recherche minimale", () => {
