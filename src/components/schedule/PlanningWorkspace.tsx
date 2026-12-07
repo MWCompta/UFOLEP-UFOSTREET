@@ -235,23 +235,24 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     const next = lastVersion + 1;
     if (!window.confirm(`Publier la version ${next} ? Le public et le staff verront ce planning.`)) return;
     setPublish({ kind: "busy" });
-    const snapshot = buildSnapshot(draft, {
-      tournament: {
-        id: tournament.id,
-        name: tournament.name,
-        slug: tournament.slug,
-        startsOn: tournament.startsOn,
-        endsOn: tournament.endsOn,
-      },
-      teams: props.teams,
-      workshops,
-      categories,
-      generatedAt: new Date().toISOString(),
-    });
     let result: Awaited<ReturnType<typeof publishSchedule>>;
     try {
+      const snapshot = buildSnapshot(draft, {
+        tournament: {
+          id: tournament.id,
+          name: tournament.name,
+          slug: tournament.slug,
+          startsOn: tournament.startsOn,
+          endsOn: tournament.endsOn,
+        },
+        teams: props.teams,
+        workshops,
+        categories,
+        generatedAt: new Date().toISOString(),
+      });
       result = await publishSchedule(tournament.id, revision, snapshot);
     } catch {
+      // Instantané impossible à construire, réseau coupé : jamais bloqué sur « Publication… ».
       setPublish({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
       return;
     }
