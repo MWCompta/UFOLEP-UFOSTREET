@@ -686,6 +686,10 @@ begin
   if v_t.status = 'draft' then
     raise exception 'SCHEDULE_TOURNAMENT_DRAFT' using errcode = 'P0001';
   end if;
+  -- Comme save_schedule : plus de nouvelle version une fois le tournoi terminé ou archivé.
+  if v_t.status in ('finished', 'archived') then
+    raise exception 'SCHEDULE_TOURNAMENT_CLOSED' using errcode = 'P0001';
+  end if;
   select s.revision into v_revision from public.schedules s where s.tournament_id = p_tournament_id;
   if v_revision is null
      or not (

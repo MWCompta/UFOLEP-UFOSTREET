@@ -537,6 +537,21 @@ describe("publication", () => {
     await expectRaise(callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify([1])]), "SCHEDULE_INVALID");
   });
 
+  it("tournoi terminé ou archivé : SCHEDULE_TOURNAMENT_CLOSED, sans changement", async () => {
+    for (const status of ["finished", "archived"]) {
+      const s = await seedTournament();
+      await save(f.manager54, s, 0, validDraft(s));
+      for (const step of ["in_progress", "finished", "archived"]) {
+        await db.query("update tournaments set status = $2 where id = $1", [s.id, step]);
+        if (step === status) break;
+      }
+      await expectRaise(callAs(f.manager54, PUBLISH, [s.id, 1, JSON.stringify(snap(1))]), "SCHEDULE_TOURNAMENT_CLOSED");
+      expect(await one("select status, published_version, published_snapshot from schedules where tournament_id = $1", [s.id])).toEqual({
+        status: "draft", published_version: 0, published_snapshot: null,
+      });
+    }
+  });
+
   it("cycle complet : version 1, brouillon après modification (version publiée servie), republication, dépublication", async () => {
     const s = await seedTournament();
     await save(f.manager54, s, 0, validDraft(s));
