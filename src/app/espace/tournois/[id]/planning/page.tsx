@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PlanningWorkspace } from "@/components/schedule/PlanningWorkspace";
+import { PlanningWorkspaceLoader } from "@/components/schedule/PlanningWorkspaceLoader";
 import { loadScheduleContext } from "@/lib/schedule/load";
 
 export default async function PlanningPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,7 @@ export default async function PlanningPage({ params }: { params: Promise<{ id: s
           .
         </p>
       ) : (
-        <PlanningWorkspace
+        <PlanningWorkspaceLoader
           tournament={{
             id: ctx.tournament.id,
             name: ctx.tournament.name,
