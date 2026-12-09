@@ -6,9 +6,10 @@
 import { z } from "zod";
 
 const iso = z.string();
+const ruptureFormat = z.enum(["together", "duels", "passages", "free"]);
 
 const snapshotSchema = z.object({
-  days: z.array(z.object({ dayIndex: z.number(), date: z.string() })),
+  days: z.array(z.object({ dayIndex: z.number(), date: z.string(), categoryIds: z.array(z.string()).nullable() })),
   timeline: z.array(
     z.object({
       dayIndex: z.number(),
@@ -28,9 +29,11 @@ const snapshotSchema = z.object({
       workshopId: z.string(),
       workshopLabel: z.string(),
       locationLabel: z.string(),
+      categoryId: z.string(),
       categoryLabel: z.string(),
       teams: z.array(
         z.object({
+          teamId: z.string(),
           position: z.number(),
           number: z.number().nullable(),
           name: z.string(),
@@ -40,6 +43,18 @@ const snapshotSchema = z.object({
     }),
   ),
   workshops: z.array(z.object({ id: z.string(), label: z.string(), locationLabel: z.string() })),
+  teams: z.array(
+    z.object({ teamId: z.string(), number: z.number().nullable(), name: z.string(), categoryId: z.string() }),
+  ),
+  categories: z.array(z.object({ id: z.string(), label: z.string() })),
+  breaks: z.array(
+    z.object({
+      breakIndex: z.number(),
+      kind: z.string(),
+      ruptureFormat: ruptureFormat.nullable(),
+      workshopId: z.string().nullable(),
+    }),
+  ),
 });
 
 export const publishedScheduleSchema = z.object({
@@ -69,7 +84,8 @@ export type PublishedEntry = {
 
 export type PublishedDay = { dayIndex: number; date: string; entries: PublishedEntry[] };
 
-const teamLabel = (t: SnapshotMatch["teams"][number]) => (t.number !== null ? `n° ${t.number} ${t.name}` : t.name);
+export const teamLabel = (t: SnapshotMatch["teams"][number]) =>
+  t.number !== null ? `n° ${t.number} ${t.name}` : t.name;
 
 /**
  * Déroulé publié par jour ; avec un atelier, chaque tour ne garde que sa
@@ -79,10 +95,15 @@ export function publishedDays(snapshot: Snapshot, workshopId: string | null): Pu
   const matchesOf = (e: Snapshot["timeline"][number]) =>
     snapshot.matches
       .filter((m) =>
-        e.round !== null ? m.phase === "rotation" && m.round === e.round : m.phase === "rupture" && m.breakIndex === e.breakIndex,
+        e.round !== null
+          ? m.phase === "rotation" && m.round === e.round
+          : m.phase === "rupture" && m.breakIndex === e.breakIndex,
       )
       .filter((m) => workshopId === null || m.workshopId === workshopId)
-      .sort((a, b) => a.workshopLabel.localeCompare(b.workshopLabel, "fr") || a.categoryLabel.localeCompare(b.categoryLabel, "fr"))
+      .sort(
+        (a, b) =>
+          a.workshopLabel.localeCompare(b.workshopLabel, "fr") || a.categoryLabel.localeCompare(b.categoryLabel, "fr"),
+      )
       .map((m) => ({
         workshopId: m.workshopId,
         workshopLabel: m.workshopLabel,
@@ -100,6 +121,13 @@ export function publishedDays(snapshot: Snapshot, workshopId: string | null): Pu
       date: d.date,
       entries: snapshot.timeline
         .filter((e) => e.dayIndex === d.dayIndex)
-        .map((e) => ({ kind: e.kind, label: e.label, start: e.start, end: e.end, round: e.round, matches: matchesOf(e) })),
+        .map((e) => ({
+          kind: e.kind,
+          label: e.label,
+          start: e.start,
+          end: e.end,
+          round: e.round,
+          matches: matchesOf(e),
+        })),
     }));
 }
