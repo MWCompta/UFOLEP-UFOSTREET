@@ -36,8 +36,12 @@ export function SitePlanEditor({
 
   const run = (action: () => Promise<PlanResult>, success: string) =>
     startTransition(async () => {
-      const result = await action();
-      setMessage(result.ok ? { ok: true, text: success } : { ok: false, text: result.message });
+      try {
+        const result = await action();
+        setMessage(result.ok ? { ok: true, text: success } : { ok: false, text: result.message });
+      } catch {
+        setMessage({ ok: false, text: "Enregistrement impossible, réessayez." });
+      }
     });
 
   const place = (x: number, y: number) => {
