@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_PASSWORD } from "../../scripts/lib/e2e-constants";
@@ -98,6 +100,8 @@ async function seedWorkshopsAndTeams(tournamentId: string) {
       duration_minutes: a.default_duration_minutes,
       sort_order: i,
       in_rotation: name !== RUPTURE_ACTIVITY,
+      // Prénoms d'éducateur·rices : fiche d'atelier du chargé seulement, jamais publique.
+      educators: i === 0 ? "Samia, Hugo" : "",
     };
   });
   const w = await db.from("workshops").insert(workshops);
@@ -149,8 +153,7 @@ async function readGrid(page: Page): Promise<Map<number, string[][]>> {
 function swapCreatingRepeat(grid: Map<number, string[][]>, round: number) {
   const met = new Map<string, number>();
   const key = (p: string, q: string) => [p, q].sort().join("|");
-  for (const [r, matches] of grid)
-    if (r !== round) for (const [p, q] of matches) met.set(key(p, q), r);
+  for (const [r, matches] of grid) if (r !== round) for (const [p, q] of matches) met.set(key(p, q), r);
   const last = grid.get(round)!;
   for (const [a, x] of last)
     for (const [b, y] of last) {
@@ -159,6 +162,24 @@ function swapCreatingRepeat(grid: Map<number, string[][]>, round: number) {
       if (met.has(key(a, y))) return { a, b, repeated: [a, y], earlier: met.get(key(a, y))! };
     }
   throw new Error(`Aucun échange du tour ${round} ne crée d'adversaire répété`);
+}
+
+/**
+ * Clique un bouton PDF et renvoie le fichier téléchargé (contrôle : en-tête « %PDF- », non vide).
+ * Avec PDF_SAMPLE_DIR, le fichier y est aussi copié (exemples joints aux rapports).
+ */
+async function downloadPdf(page: Page, name: string | RegExp) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60_000 }),
+    page.getByRole("button", { name }).click(),
+  ]);
+  const file = await readFile((await download.path())!);
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  expect(file.length).toBeGreaterThan(1000);
+  expect(file.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  if (process.env.PDF_SAMPLE_DIR)
+    await download.saveAs(path.join(process.env.PDF_SAMPLE_DIR, download.suggestedFilename()));
+  return file;
 }
 
 /** Valeur exacte d'un indicateur du rapport de qualité (cellule de la ligne). */
@@ -175,12 +196,13 @@ async function runWizardToGrid(page: Page, nextClicks: number) {
   await expect(page.getByRole("heading", { name: "Grille de rotation" })).toBeVisible({ timeout: 60_000 });
 }
 
-
 test.beforeAll(async () => {
   await deleteE2eTournaments();
 });
 
-test("planning d'une journée : génération, échange, annulation, enregistrement, publication, staff", async ({ browser }) => {
+test("planning d'une journée : génération, échange, annulation, enregistrement, publication, staff", async ({
+  browser,
+}) => {
   test.setTimeout(240_000);
   const slug = randomSlug();
   const ctx = await browser.newContext();
@@ -232,10 +254,16 @@ test("planning d'une journée : génération, échange, annulation, enregistreme
     await teamButton(page, b, 8).click();
     await expect(page.getByRole("status").filter({ hasText: /Tour 8 : .* échangées\./ })).toBeVisible();
     await expect(conflictsHeading).toHaveText(/^Conflits \(0 bloquant, [1-9]\d* avertissements?\)$/);
-    await expect(page.getByRole("listitem").filter({ hasText: /Avertissement.*se rencontrent 2 fois/ }).first()).toBeVisible();
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: /Avertissement.*se rencontrent 2 fois/ })
+        .first(),
+    ).toBeVisible();
     // Les deux rencontres de la paire sont marquées : ce tour 8 et le tour de la première.
     for (const round of [earlier, 8])
-      for (const label of repeated) await expect(teamButton(page, label, round)).toHaveAccessibleName(/conflit attention/);
+      for (const label of repeated)
+        await expect(teamButton(page, label, round)).toHaveAccessibleName(/conflit attention/);
     await expect(repeatedPairs).not.toHaveText("0");
     await page.getByRole("button", { name: "Annuler la dernière modification" }).click();
     await expect(conflictsHeading).toHaveText("Conflits (0 bloquant, 0 avertissement)");
@@ -267,6 +295,28 @@ test("planning d'une journée : génération, échange, annulation, enregistreme
     expect(snapshot.tournament.slug).toBe(slug);
     expect(snapshot.days).toHaveLength(1);
     expect(snapshot.teams).toHaveLength(TEAM_COUNT);
+
+    // Documents (navigateur) : feuilles d'équipe de la version publiée, fiches d'atelier du brouillon.
+    const documents = page.getByRole("region", { name: "Documents" });
+    await expect(documents.getByRole("heading", { name: "Version publiée (1)" })).toBeVisible();
+    await downloadPdf(page, "Toutes les feuilles d'équipe (version 1)");
+    await downloadPdf(page, "Toutes les fiches d'atelier (BROUILLON)");
+
+    // Pages publiques d'une équipe et d'un atelier : PDF de la page (sans éducateur·rice : tests unitaires).
+    const visitor = await ctx.browser()!.newContext();
+    try {
+      const pub = await visitor.newPage();
+      await pub.goto(`/t/${slug}/equipe/1`);
+      await expect(pub.getByRole("heading", { name: /^Équipe n° 1 / })).toBeVisible();
+      await downloadPdf(pub, "Télécharger le PDF");
+      const workshopId = (snapshot as unknown as { workshops: { id: string; label: string }[] }).workshops.find(
+        (w) => w.label === ROTATION_ACTIVITIES[0],
+      )!.id;
+      await pub.goto(`/t/${slug}/atelier/${workshopId}`);
+      await downloadPdf(pub, "Télécharger le PDF");
+    } finally {
+      await visitor.close();
+    }
 
     // Atelier au planning : la suppression est refusée avec un message clair.
     await page.goto(`${base}/ateliers`);
@@ -347,21 +397,32 @@ test("tournoi de deux jours : rotation répartie, suppression du brouillon avec 
     await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await expect(planningStatus).toHaveText("Enregistré (révision 1).");
     // Brouillon : la publication attend l'ouverture du tournoi.
-    await expect(page.getByText("Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.")).toBeVisible();
+    await expect(
+      page.getByText("Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning."),
+    ).toBeVisible();
   } finally {
     await ctx.close();
   }
 
   // Suppression du brouillon par PostgREST (clés différées vers ateliers, catégories, équipes).
   const db = serviceClient();
-  const before = await db.from("matches").select("id", { count: "exact", head: true }).eq("tournament_id", tournamentId);
+  const before = await db
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("tournament_id", tournamentId);
   expect(before.count).toBeGreaterThan(0);
   const manager = await managerClient();
   const { data: deleted, error } = await manager.from("tournaments").delete().eq("id", tournamentId).select("id");
   expect(error).toBeNull();
   expect(deleted).toEqual([{ id: tournamentId }]);
-  const after = await db.from("schedules").select("tournament_id", { count: "exact", head: true }).eq("tournament_id", tournamentId);
+  const after = await db
+    .from("schedules")
+    .select("tournament_id", { count: "exact", head: true })
+    .eq("tournament_id", tournamentId);
   expect(after.count).toBe(0);
-  const matchesAfter = await db.from("matches").select("id", { count: "exact", head: true }).eq("tournament_id", tournamentId);
+  const matchesAfter = await db
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("tournament_id", tournamentId);
   expect(matchesAfter.count).toBe(0);
 });

@@ -58,3 +58,27 @@ export const UFOSTREET_DEFAULT_RULES: Record<
 export function parseScoringRule(input: unknown): ScoringRule {
   return scoringRuleSchema.parse(input);
 }
+
+const pts = (n: number) => `${n} ${n > 1 ? "pts" : "pt"}`;
+const ordinal = (i: number) => (i === 0 ? "1re place" : `${i + 1}e`);
+
+/** Barème en une ligne pour la fiche d'atelier imprimée (« Victoire 4 pts · nul 2 pts · défaite 2 pts ») ; "" si illisible. */
+export function scoringRuleSummary(input: unknown): string {
+  const parsed = scoringRuleSchema.safeParse(input);
+  if (!parsed.success) return "";
+  const r = parsed.data;
+  const tie =
+    (r.type === "versus" || r.type === "winners") && r.tieCountsAsWin ? " · égalité comptée comme victoire" : "";
+  switch (r.type) {
+    case "versus":
+      return `Victoire ${pts(r.win)} · nul ${pts(r.draw)} · défaite ${pts(r.loss)}${tie}`;
+    case "cooperation":
+      return `Réussite ${pts(r.success)} · échec ${pts(r.failure)}`;
+    case "winners":
+      return `Gagnant·e·s ${pts(r.winner)} · autres ${pts(r.other)}${tie}`;
+    case "ranking":
+      return [...r.places.map((p, i) => `${ordinal(i)} ${pts(p)}`), `autres ${pts(r.others)}`].join(" · ");
+    case "contract":
+      return `Contrat rempli ${pts(r.fulfilled)} · non rempli ${pts(r.failed)}`;
+  }
+}

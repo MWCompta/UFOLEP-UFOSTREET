@@ -3,12 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { SNAPSHOT_KEYS } from "@/domain/schedule/snapshot";
+import { scoringRuleSummary } from "@/domain/scoring/rules";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
+import { appBaseUrl } from "@/lib/app-url";
 import { getSessionUser } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 
 export type ActionFailure = { ok: false; code: string; message: string };
 export type ScheduleActionResult = { ok: true; revision: number } | ActionFailure;
@@ -25,7 +28,11 @@ const draftSchema = z.object({
   settings: z.object({
     scenario: z.enum(["single_day", "split_two_days", "rotation_then_finals", "category_per_day", "full_each_day"]),
     oddTeamMode: z.enum(["bye", "trio"]),
-    seed: z.number().int().min(0).max(2 ** 31 - 1),
+    seed: z
+      .number()
+      .int()
+      .min(0)
+      .max(2 ** 31 - 1),
   }),
   roundMinutes: z.number().int().min(1).max(240),
   days: z
@@ -147,4 +154,50 @@ export async function unpublishSchedule(tournamentId: string): Promise<{ ok: tru
   if (error) return rpcFailure(error);
   revalidate(tournament.id);
   return { ok: true };
+}
+
+export type DocumentsData = {
+  ok: true;
+  /** Base absolue des URL publiques (QR) ; null sans APP_URL en production. */
+  appUrl: string | null;
+  location: string;
+  dates: string;
+  /** Réservés au chargé : fiches d'atelier imprimées, jamais publiques. */
+  educators: Record<string, string>;
+  ruleSummary: Record<string, string>;
+  /** Version publiée brute (staff_schedule), contrôlée dans le navigateur ; null si rien n'est publié. */
+  published: unknown;
+};
+
+/**
+ * Données des PDF de l'onglet Planning (chargé seulement) : en-tête du
+ * tournoi, éducateur·rices et barème de chaque atelier, version publiée.
+ * Aucune mise en forme ici (limite de calcul) : le PDF est construit dans le navigateur.
+ */
+export async function loadDocumentsData(
+  tournamentId: string,
+  withPublished: boolean,
+): Promise<DocumentsData | ActionFailure> {
+  const expired = await sessionExpired();
+  if (expired) return expired;
+  const { tournament } = await requireTournamentManager(tournamentId);
+  const supabase = await createServerSupabase();
+  const [workshops, published] = await Promise.all([
+    supabase.from("workshops").select("id, educators, rule").eq("tournament_id", tournament.id),
+    withPublished
+      ? supabase.rpc("staff_schedule", { p_tournament_id: tournament.id })
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (workshops.error) return rpcFailure(workshops.error);
+  if (published.error) return rpcFailure(published.error);
+  const rows = (workshops.data ?? []) as { id: string; educators: string | null; rule: unknown }[];
+  return {
+    ok: true,
+    appUrl: appBaseUrl(process.env),
+    location: tournament.location ?? "",
+    dates: publicPeriod(tournament.starts_on, tournament.ends_on),
+    educators: Object.fromEntries(rows.map((w) => [w.id, w.educators ?? ""])),
+    ruleSummary: Object.fromEntries(rows.map((w) => [w.id, scoringRuleSummary(w.rule)])),
+    published: published.data ?? null,
+  };
 }

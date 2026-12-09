@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
-import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { appBaseUrl } from "@/lib/app-url";
+import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
+import { loadPublicSchedule, loadPublicTournamentHeader } from "@/lib/schedule/public-load";
 import { teamItinerary, versionLabel } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; numero: string }> };
@@ -26,7 +29,10 @@ export default async function PublicTeamPage({ params }: Props) {
   const { slug, numero } = await params;
   const n = parseNumber(numero);
   if (n === null) notFound();
-  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+  const [{ tournament, schedule, plan }, header] = await Promise.all([
+    loadPublicSchedule(slug),
+    loadPublicTournamentHeader(slug),
+  ]);
   const back = (
     <Link href={`/t/${tournament.slug}`} className="text-primary underline">
       ← {tournament.name}
@@ -45,6 +51,8 @@ export default async function PublicTeamPage({ params }: Props) {
   }
   const it = teamItinerary(schedule.snapshot, n);
   if (!it) notFound();
+  const path = publicTeamPath(tournament.slug, n);
+  const base = appBaseUrl(process.env);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
@@ -56,7 +64,15 @@ export default async function PublicTeamPage({ params }: Props) {
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
       <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
       <TeamItinerary steps={it.steps} />
-      <QrBlock path={`/t/${tournament.slug}/equipe/${n}`} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
+      <TeamSheetPdf
+        snapshot={teamSubset(schedule.snapshot, n)}
+        version={schedule.version}
+        publishedAt={schedule.publishedAt}
+        tournament={{ name: tournament.name, ...header }}
+        url={base ? `${base}${path}` : null}
+        teamNumber={n}
+      />
+      <QrBlock path={path} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
     </main>
   );
 }

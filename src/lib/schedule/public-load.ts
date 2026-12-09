@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { publishedScheduleSchema, type PublishedSchedule } from "./published";
 
 const planSchema = z.object({
@@ -70,4 +71,24 @@ export async function loadPublicSchedule(slug: string): Promise<{
   };
 
   return { tournament: { name: planInfo.name, slug }, schedule, plan };
+}
+
+/**
+ * Lieu et dates du tournoi publié, pour l'en-tête du PDF de la page (lecture
+ * anonyme permise hors brouillon). Valeurs vides si la lecture échoue : le
+ * PDF reste disponible.
+ */
+export async function loadPublicTournamentHeader(slug: string): Promise<{ location: string; dates: string }> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("tournaments")
+    .select("location, starts_on, ends_on")
+    .eq("slug", slug)
+    .neq("status", "draft")
+    .maybeSingle();
+  if (error) console.error("tournaments (en-tête PDF)", error.message);
+  const row = data as { location: string | null; starts_on: string; ends_on: string } | null;
+  return row
+    ? { location: row.location ?? "", dates: publicPeriod(row.starts_on, row.ends_on) }
+    : { location: "", dates: "" };
 }

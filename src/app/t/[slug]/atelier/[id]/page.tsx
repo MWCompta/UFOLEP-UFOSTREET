@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { WorkshopSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
-import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { appBaseUrl } from "@/lib/app-url";
+import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
+import { loadPublicSchedule, loadPublicTournamentHeader } from "@/lib/schedule/public-load";
 import { versionLabel, workshopSheet } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; id: string }> };
@@ -24,7 +27,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicWorkshopPage({ params }: Props) {
   const { slug, id } = await params;
   if (!UUID.test(id)) notFound();
-  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+  const [{ tournament, schedule, plan }, header] = await Promise.all([
+    loadPublicSchedule(slug),
+    loadPublicTournamentHeader(slug),
+  ]);
   const back = (
     <Link href={`/t/${tournament.slug}`} className="text-primary underline">
       ← {tournament.name}
@@ -43,6 +49,8 @@ export default async function PublicWorkshopPage({ params }: Props) {
   }
   const sheet = workshopSheet(schedule.snapshot, id);
   if (!sheet) notFound();
+  const path = publicWorkshopPath(tournament.slug, id);
+  const base = appBaseUrl(process.env);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
@@ -51,6 +59,15 @@ export default async function PublicWorkshopPage({ params }: Props) {
       {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
       <WorkshopSheet steps={sheet.steps} />
+      <WorkshopSheetPdf
+        snapshot={workshopSubset(schedule.snapshot, id)}
+        version={schedule.version}
+        publishedAt={schedule.publishedAt}
+        tournament={{ name: tournament.name, ...header }}
+        url={base ? `${base}${path}` : null}
+        workshopId={id}
+        label={sheet.workshop.label}
+      />
       {plan.imageUrl && (
         <section aria-labelledby="plan" className="flex flex-col gap-2">
           <h2 id="plan" className="text-2xl">
@@ -59,11 +76,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
           <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} highlightId={id} />
         </section>
       )}
-      <QrBlock
-        path={`/t/${tournament.slug}/atelier/${id}`}
-        label={`atelier ${sheet.workshop.label}`}
-        fileName={`qr-atelier-${id}`}
-      />
+      <QrBlock path={path} label={`atelier ${sheet.workshop.label}`} fileName={`qr-atelier-${id}`} />
     </main>
   );
 }
