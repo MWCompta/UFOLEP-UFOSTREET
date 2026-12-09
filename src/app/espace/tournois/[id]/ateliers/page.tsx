@@ -220,13 +220,18 @@ export default async function AteliersPage({
             <div key={f.id} className="flex flex-col gap-1">
               <h3 className="font-semibold">{f.label}</h3>
               {list.length === 0 && <p className="text-sm text-muted">Aucune activité.</p>}
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col">
                 {list.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-muted/60 px-2 py-1.5 text-sm odd:bg-surface hover:bg-primary/5"
+                  >
                     <span>
                       {a.name}
                       {a.committee_id ? <span className="text-muted"> (personnalisée)</span> : null}
                     </span>
+                    {/* Repère visuel : relie l'activité à son bouton « Ajouter ». */}
+                    <span aria-hidden="true" className="min-w-8 flex-1 self-center border-b-2 border-dotted border-muted" />
                     <form action={addWorkshop}>
                       <input type="hidden" name="id" value={id} />
                       <input type="hidden" name="activityId" value={a.id} />

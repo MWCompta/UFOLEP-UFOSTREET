@@ -247,39 +247,55 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   const template = new ExcelJS.Workbook();
   await template.xlsx.load((await readFile(templatePath)) as unknown as ArrayBuffer);
   const sheet = template.getWorksheet("Équipes")!;
-  const headers = (sheet.getRow(1).values as unknown[]).slice(1).map(String);
-  expect(headers).toEqual(expect.arrayContaining(["Nom de l'équipe", "Catégorie", "Référent·e e-mail", "Nom", "Prénom", "Date de naissance (JJ/MM/AAAA)"]));
-  // Vierge : aucune cellule renseignée sous l'en-tête (les lignes suivantes ne portent que des listes déroulantes).
+  // Ligne 1 : bandeau Équipe / Joueur·se ; ligne 2 : en-têtes (* = obligatoire).
+  const headers = (sheet.getRow(2).values as unknown[]).slice(1).map(String);
+  expect(headers).toEqual(
+    expect.arrayContaining([
+      "Équipe : nom *",
+      "Équipe : catégorie *",
+      "Référent·e : prénom *",
+      "Référent·e : e-mail *",
+      "Joueur·se : nom *",
+      "Joueur·se : prénom *",
+      "Joueur·se : date de naissance (JJ/MM/AAAA) *",
+    ]),
+  );
+  // Vierge : aucune cellule renseignée sous les en-têtes (zone guidée : cadres, couleurs et listes déroulantes).
   let filled = 0;
   sheet.eachRow((row, n) => {
-    if (n > 1 && (row.values as unknown[]).some((v) => v !== null && v !== undefined && v !== "")) filled += 1;
+    if (n > 2 && (row.values as unknown[]).some((v) => v !== null && v !== undefined && v !== "")) filled += 1;
   });
   expect(filled).toBe(0);
 
-  // 3. Import d'un petit fichier (modèle rempli de 3 joueur·ses) : équipe créée, rejeu sans doublon.
+  // 3. Import d'un fichier à deux équipes (3 joueur·ses chacune) : équipes créées, rejeu sans doublon.
   const players = [
-    ["Alpha", "Ana", "12/05/2014"],
-    ["Bravo", "Ben", "13/05/2014"],
-    ["Charlie", "Cléo", "14/05/2014"],
+    ["Les Importées", "Alpha", "Ana", "12/05/2014"],
+    ["Les Importées", "Bravo", "Ben", "13/05/2014"],
+    ["Les Importées", "Charlie", "Cléo", "14/05/2014"],
+    ["Les Secondes", "Delta", "Dan", "15/05/2014"],
+    ["Les Secondes", "Echo", "Eva", "16/05/2014"],
+    ["Les Secondes", "Fox", "Fée", "17/05/2014"],
   ];
-  players.forEach(([last, first, birth], i) => {
-    const row: Record<string, string> = {
-      "Nom de l'équipe": "Les Importées",
-      "Catégorie": "11-14 ans (possiblement mixte)",
-      "Référent·e nom": "Référente Import",
-      "Référent·e e-mail": "import@test.local",
-      "Référent·e téléphone": "0612345678",
-      "Nom": last,
-      "Prénom": first,
-      "Date de naissance (JJ/MM/AAAA)": birth,
-      "Voie": "rue des Tests",
-      "Code postal": "54300",
-      "Ville": "Lunéville",
-      "Autorisation parentale (oui/non)": "oui",
-      "Droit à l'image (oui/non)": "oui",
+  players.forEach(([teamName, last, first, birth], i) => {
+    const row: Record<string, string | number> = {
+      "Équipe : nom *": teamName,
+      "Équipe : catégorie *": "11-14 ans (possiblement mixte)",
+      "Référent·e : nom *": "Import",
+      "Référent·e : prénom *": teamName === "Les Importées" ? "Référente" : "Second",
+      "Référent·e : e-mail *": teamName === "Les Importées" ? "import@test.local" : "second@test.local",
+      // Saisi en chiffres : Excel le stocke comme un nombre (zéro initial restitué à la lecture).
+      "Référent·e : téléphone": 612345678,
+      "Joueur·se : nom *": last,
+      "Joueur·se : prénom *": first,
+      "Joueur·se : date de naissance (JJ/MM/AAAA) *": birth,
+      "Joueur·se : voie (rue, avenue…) *": "rue des Tests",
+      "Joueur·se : code postal *": "54300",
+      "Joueur·se : ville *": "Lunéville",
+      "Joueur·se : autorisation parentale (oui/non)": "oui",
+      "Joueur·se : droit à l'image (oui/non)": "oui",
     };
     headers.forEach((h, c) => {
-      if (row[h]) sheet.getCell(2 + i, c + 1).value = row[h];
+      if (row[h]) sheet.getCell(3 + i, c + 1).value = row[h];
     });
   });
   const filledPath = join(dir, "equipes.xlsx");
@@ -301,18 +317,19 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   async function importFile() {
     await charge.goto(`${base}/equipes/import`);
     await charge.getByLabel("Fichier rempli (.xlsx)").setInputFiles(filledPath);
-    await expect(charge.getByText("1 équipe trouvée (3 joueur·ses).")).toBeVisible();
-    await expect(charge.getByText("Adresses localisées : 3 sur 3.")).toBeVisible();
+    await expect(charge.getByText("2 équipes trouvées (6 joueur·ses).")).toBeVisible();
+    await expect(charge.getByText("Adresses localisées : 6 sur 6.")).toBeVisible();
     await charge.getByLabel(/J'atteste détenir l'autorisation écrite/).check();
     await charge.getByRole("button", { name: "Importer" }).click();
   }
   await importFile();
-  await charge.waitForURL(/\/equipes\?importees=1/);
-  await expect(charge.getByText(/Import terminé : 1 équipe créée/)).toBeVisible();
+  await charge.waitForURL(/\/equipes\?importees=2/);
+  await expect(charge.getByText(/Import terminé : 2 équipes créées/)).toBeVisible();
   await expect(charge.getByRole("listitem").filter({ hasText: "Les Importées" })).toContainText("Confirmée");
+  await expect(charge.getByRole("listitem").filter({ hasText: "Les Secondes" })).toContainText("Confirmée");
   await importFile();
   await charge.waitForURL(/\/equipes\?importees=0/);
-  await expect(charge.getByText(/Déjà importées, ignorées : Les Importées/)).toBeVisible();
+  await expect(charge.getByText(/Déjà importées, ignorées : Les Importées, Les Secondes/)).toBeVisible();
 
   // 4. Staff « complet » : accueil + scores ; le chargé réaffiche ensuite le lien.
   await charge.goto(`${base}/staff`);
