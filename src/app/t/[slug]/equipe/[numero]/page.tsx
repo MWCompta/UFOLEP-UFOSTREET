@@ -1,0 +1,65 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { NextStation } from "@/components/public-schedule/NextStation";
+import { QrBlock } from "@/components/public-schedule/QrBlock";
+import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
+import { loadPublicSchedule, numberedMarkers } from "@/lib/schedule/public-load";
+import { teamItinerary, versionLabel } from "@/lib/schedule/views";
+
+type Props = { params: Promise<{ slug: string; numero: string }> };
+
+const parseNumber = (v: string) => (/^[1-9]\d{0,5}$/.test(v) ? Number(v) : null);
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug, numero } = await params;
+  const { tournament, schedule } = await loadPublicSchedule(slug);
+  const n = parseNumber(numero);
+  const team = n === null || !schedule ? null : schedule.snapshot.teams.find((t) => t.number === n);
+  return {
+    title: team ? `Équipe n° ${team.number} ${team.name} — ${tournament.name}` : `Équipe — ${tournament.name}`,
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function PublicTeamPage({ params }: Props) {
+  const { slug, numero } = await params;
+  const n = parseNumber(numero);
+  if (n === null) notFound();
+  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+  const back = (
+    <Link href={`/t/${tournament.slug}`} className="text-primary underline">
+      ← {tournament.name}
+    </Link>
+  );
+  if (!schedule) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+        {back}
+        <h1 className="text-4xl">Équipe n° {n}</h1>
+        <p role="status" className="rounded border border-muted bg-surface p-3">
+          Planning pas encore publié.
+        </p>
+      </main>
+    );
+  }
+  const it = teamItinerary(schedule.snapshot, n);
+  if (!it) notFound();
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+      {back}
+      <h1 className="text-4xl break-words">
+        Équipe n° {it.team.number} {it.team.name}
+      </h1>
+      <p className="text-muted">{it.team.categoryLabel}</p>
+      <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
+      <NextStation
+        steps={it.steps}
+        plan={{ imageUrl: plan.imageUrl, markers: numberedMarkers(plan.markers, schedule.snapshot.workshops) }}
+      />
+      <TeamItinerary steps={it.steps} />
+      <QrBlock path={`/t/${tournament.slug}/equipe/${n}`} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
+    </main>
+  );
+}
