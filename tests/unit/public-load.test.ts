@@ -17,6 +17,9 @@ vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supa
 
 const { loadPublicSchedule } = await import("@/lib/schedule/public-load");
 
+/** Lieu et dates fournis par public_site_plan (en-tête des PDF de page). */
+const HEAD = { location: "Gymnase de Lunéville", startsOn: "2026-12-19", endsOn: "2026-12-20" };
+
 const snapshot = {
   days: [],
   timeline: [],
@@ -30,7 +33,7 @@ const snapshot = {
 describe("loadPublicSchedule", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    rpcResults = { public_site_plan: { name: "Tournoi", imagePath: null, markers: [] } };
+    rpcResults = { public_site_plan: { ...HEAD, name: "Tournoi", imagePath: null, markers: [] } };
   });
 
   it("tournoi absent ou brouillon : 404", async () => {
@@ -41,6 +44,13 @@ describe("loadPublicSchedule", () => {
   it("plan de forme invalide : 404, jamais 500", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     rpcResults.public_site_plan = { imagePath: 3 };
+    await expect(loadPublicSchedule("t")).rejects.toThrow("NEXT_NOT_FOUND");
+    log.mockRestore();
+  });
+
+  it("lieu ou dates absents : forme invalide, 404", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcResults.public_site_plan = { name: "T", imagePath: null, markers: [] };
     await expect(loadPublicSchedule("t")).rejects.toThrow("NEXT_NOT_FOUND");
     log.mockRestore();
   });
@@ -63,6 +73,7 @@ describe("loadPublicSchedule", () => {
   it("planning valide et URL d'image via getPublicUrl", async () => {
     rpcResults.public_schedule = { version: 2, publishedAt: "2026-12-01T10:00:00Z", snapshot };
     rpcResults.public_site_plan = {
+      ...HEAD,
       name: "Tournoi",
       imagePath: "abc/plan.png",
       markers: [
@@ -74,7 +85,7 @@ describe("loadPublicSchedule", () => {
     expect(r.schedule?.version).toBe(2);
     expect(getPublicUrl).toHaveBeenCalledWith("abc/plan.png");
     expect(r.plan.imageUrl).toBe("https://files.test/abc/plan.png");
-    expect(r.tournament).toEqual({ name: "Tournoi", slug: "t" });
+    expect(r.tournament).toEqual({ name: "Tournoi", slug: "t", ...HEAD });
     expect(r.plan.markers).toEqual([
       { workshopId: "w1", number: 3, label: "Foot (Terrain A)", x: 0.1, y: 0.2 },
       { workshopId: "w2", number: 5, label: "Roller", x: 0.5, y: 0.6 },
@@ -82,7 +93,7 @@ describe("loadPublicSchedule", () => {
   });
 
   it("plan sans image : imageUrl null", async () => {
-    rpcResults.public_site_plan = { name: "T", imagePath: null, markers: [] };
+    rpcResults.public_site_plan = { ...HEAD, name: "T", imagePath: null, markers: [] };
     expect((await loadPublicSchedule("t")).plan.imageUrl).toBeNull();
     expect(getPublicUrl).not.toHaveBeenCalled();
   });

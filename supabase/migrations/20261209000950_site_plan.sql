@@ -136,6 +136,10 @@ set search_path = ''
 as $$
   select jsonb_build_object(
     'name', t.name,
+    -- Lieu et dates : en-tête des PDF publics (lecture publique sans accès direct à la table).
+    'location', t.location,
+    'startsOn', t.starts_on,
+    'endsOn', t.ends_on,
     'imagePath', t.site_plan_path,
     'markers', coalesce((
       select jsonb_agg(

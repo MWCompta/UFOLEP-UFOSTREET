@@ -219,3 +219,120 @@ describe("scoringRuleSummary", () => {
     expect(scoringRuleSummary(null)).toBe("");
   });
 });
+
+// Deux jours : trio et repos au tour 1, rupture en passages (heure par équipe), tour 2 le lendemain.
+const draft2: ScheduleDraft = {
+  settings: { scenario: "split_two_days", oddTeamMode: "trio", seed: 1 },
+  roundMinutes: 10,
+  days: [
+    { dayIndex: 1, date: "2026-06-20", startTime: "09:00", targetEndTime: null, roundCount: 1, categoryIds: null },
+    { dayIndex: 2, date: "2026-06-21", startTime: "09:00", targetEndTime: null, roundCount: 1, categoryIds: null },
+  ],
+  breaks: [
+    {
+      dayIndex: 1,
+      afterRound: 1,
+      kind: "rupture",
+      label: "Talent",
+      minutes: 20,
+      workshopId: "wr",
+      ruptureFormat: "passages",
+      sortOrder: 0,
+    },
+  ],
+  matches: [
+    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 2, workshopId: "w2", categoryId: "cA", teams: [pt(1, 1), pt(4, 2)] },
+    {
+      phase: "rupture",
+      breakIndex: 0,
+      workshopId: "wr",
+      categoryId: "cA",
+      teams: [
+        { ...pt(1, 1), plannedAt: "2026-06-20T09:10:00+02:00" },
+        { ...pt(2, 2), plannedAt: "2026-06-20T09:17:00+02:00" },
+      ],
+    },
+  ],
+};
+const snapshot2 = publishedScheduleSchema.parse({
+  version: 1,
+  publishedAt: "2026-06-14T07:05:00Z",
+  snapshot: buildSnapshot(draft2, {
+    tournament: { id: "x", name: "Tournoi", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-21" },
+    teams: [team(1, "cA"), team(2, "cA"), team(3, "cA"), team(4, "cA")],
+    workshops: [workshop("w1"), workshop("w2"), workshop("wr", { inRotation: false, isRupture: true })],
+    categories: [{ id: "cA", label: "11-14 ans" }],
+    generatedAt: "2026-06-14T07:00:00.000Z",
+  }),
+}).snapshot;
+
+/** Lignes du tableau de la page i, en texte (cellules fusionnées : chaîne vide). */
+const rows = (doc: { content: Content }, i: number) => {
+  const page = pages(doc)[i] as { stack: [unknown, { table: { body: unknown[][] } }] };
+  return page.stack[1].table.body.map((row) =>
+    row.map((c) => (typeof c === "string" ? c : String((c as { text?: unknown }).text ?? ""))),
+  );
+};
+
+describe("passages, trio, repos, pas de rencontre, plusieurs jours", () => {
+  const common = { snapshot: snapshot2, version: 1, publishedAt: null, tournament, urls: {}, qr: {} };
+
+  it("feuille d'équipe", () => {
+    const doc = teamSheetsDoc({ ...common, teamNumbers: [1, 4] });
+    const day1 = ["Jour 1 · samedi 20 juin 2026", "", "", "", ""];
+    const day2 = ["Jour 2 · dimanche 21 juin 2026", "", "", "", ""];
+    // Équipe 1 : trio (deux adversaires), passage avec son heure, jour 2.
+    expect(rows(doc, 0)).toEqual([
+      ["Tour", "Horaire", "Terrain", "Activité", "Adversaire"],
+      day1,
+      ["Tour 1", "09:00 – 09:10", "Terrain w1", "Atelier w1", "n° 2 Équipe 2\nn° 3 Équipe 3"],
+      ["Rupture : Talent", "09:10 – 09:30", "Terrain wr", "Atelier wr", "Passage n° 1 à 09:10"],
+      day2,
+      ["Tour 2", "09:00 – 09:10", "Terrain w2", "Atelier w2", "n° 4 Équipe 4"],
+    ]);
+    // Équipe 4 : repos au tour 1 et pendant les passages.
+    expect(rows(doc, 1)).toEqual([
+      ["Tour", "Horaire", "Terrain", "Activité", "Adversaire"],
+      day1,
+      ["Tour 1", "09:00 – 09:10", "—", "Repos", ""],
+      ["Rupture : Talent", "09:10 – 09:30", "—", "Repos", ""],
+      day2,
+      ["Tour 2", "09:00 – 09:10", "Terrain w2", "Atelier w2", "n° 1 Équipe 1"],
+    ]);
+    // L'intertitre de jour couvre toute la largeur.
+    const body = (pages(doc)[0] as { stack: [unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[1].table
+      .body;
+    expect(body[1][0].colSpan).toBe(5);
+  });
+
+  it("fiche d'atelier", () => {
+    const doc = workshopSheetsDoc({ ...common, workshopIds: ["w1", "wr"] });
+    const head = ["Tour", "Horaire", "Équipe A", "contre", "Équipe B", "Score A", "Score B"];
+    const day1 = ["Jour 1 · samedi 20 juin 2026", "", "", "", "", "", ""];
+    const day2 = ["Jour 2 · dimanche 21 juin 2026", "", "", "", "", "", ""];
+    const none = (tour: string, when: string) => [tour, when, "Pas de rencontre", "", "", "", ""];
+    // w1 : trio (deux équipes B), pause intercalée, pas de rencontre le jour 2.
+    expect(rows(doc, 0)).toEqual([
+      head,
+      day1,
+      ["Tour 1", "09:00 – 09:10", "n° 1 Équipe 1", "contre", "n° 2 Équipe 2\nn° 3 Équipe 3", " ", " "],
+      ["", "09:10 – 09:30", "Rupture : Talent", "", "", "", ""],
+      day2,
+      none("Tour 2", "09:00 – 09:10"),
+    ]);
+    // wr : passages, une ligne par équipe avec son heure et une case de score.
+    expect(rows(doc, 1)).toEqual([
+      head,
+      day1,
+      none("Tour 1", "09:00 – 09:10"),
+      ["Rupture : Talent", "09:10", "n° 1 Équipe 1", "", "", " ", ""],
+      ["Rupture : Talent", "09:17", "n° 2 Équipe 2", "", "", " ", ""],
+      day2,
+      none("Tour 2", "09:00 – 09:10"),
+    ]);
+    const body = (pages(doc)[0] as { stack: [unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[1].table
+      .body;
+    expect(body[1][0].colSpan).toBe(7);
+  });
+});

@@ -172,7 +172,9 @@ export type DocumentsData = {
 /**
  * Données des PDF de l'onglet Planning (chargé seulement) : en-tête du
  * tournoi, éducateur·rices et barème de chaque atelier, version publiée.
- * Aucune mise en forme ici (limite de calcul) : le PDF est construit dans le navigateur.
+ * Limite de calcul : seul le barème de chaque atelier (petit objet) est contrôlé
+ * ici (safeParse dans scoringRuleSummary) ; l'instantané publié, volumineux, est
+ * renvoyé brut et contrôlé dans le navigateur, où le PDF est construit.
  */
 export async function loadDocumentsData(
   tournamentId: string,

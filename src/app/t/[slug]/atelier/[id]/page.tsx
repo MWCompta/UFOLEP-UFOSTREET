@@ -7,7 +7,8 @@ import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
-import { loadPublicSchedule, loadPublicTournamentHeader } from "@/lib/schedule/public-load";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { versionLabel, workshopSheet } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; id: string }> };
@@ -27,10 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicWorkshopPage({ params }: Props) {
   const { slug, id } = await params;
   if (!UUID.test(id)) notFound();
-  const [{ tournament, schedule, plan }, header] = await Promise.all([
-    loadPublicSchedule(slug),
-    loadPublicTournamentHeader(slug),
-  ]);
+  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
   const back = (
     <Link href={`/t/${tournament.slug}`} className="text-primary underline">
       ← {tournament.name}
@@ -63,7 +61,11 @@ export default async function PublicWorkshopPage({ params }: Props) {
         snapshot={workshopSubset(schedule.snapshot, id)}
         version={schedule.version}
         publishedAt={schedule.publishedAt}
-        tournament={{ name: tournament.name, ...header }}
+        tournament={{
+          name: tournament.name,
+          location: tournament.location,
+          dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+        }}
         url={base ? `${base}${path}` : null}
         workshopId={id}
         label={sheet.workshop.label}

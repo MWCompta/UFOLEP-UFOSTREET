@@ -19,8 +19,8 @@ async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
 async function seed(status: string): Promise<{ id: string; slug: string; ws: string[] }> {
   const slug = `sp-${crypto.randomUUID().slice(0, 12)}`;
   const t = await one<{ id: string }>(
-    `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, settings, finals, status)
-     values ($1, $2, $3, $4, 'Tournoi plan', 'rdv', '2027-04-10', '2027-04-10', '{}', '{"mode":"final"}', $5) returning id`,
+    `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, location, starts_on, ends_on, settings, finals, status)
+     values ($1, $2, $3, $4, 'Tournoi plan', 'rdv', 'Gymnase de Lunéville', '2027-04-10', '2027-04-11', '{}', '{"mode":"final"}', $5) returning id`,
     [f.c54, f.programId, f.seasonId, slug, status],
   );
   const ws: string[] = [];
@@ -153,14 +153,14 @@ describe("plan du site : lecture publique", () => {
         [t.slug],
       )
     )[0].r;
-    expect(Object.keys(r).sort()).toEqual(["imagePath", "markers", "name"]);
+    expect(Object.keys(r).sort()).toEqual(["endsOn", "imagePath", "location", "markers", "name", "startsOn"]);
     expect(r.imagePath).toBe(`${t.id}/plan-3.jpeg`);
     expect(r.markers).toHaveLength(1);
     expect(Object.keys(r.markers[0]).sort()).toEqual(["label", "locationLabel", "number", "workshopId", "x", "y"]);
     expect(r.markers[0]).toMatchObject({ workshopId: t.ws[0], label: "Foot à 5", x: 0.1, y: 0.9 });
   });
 
-  it("numéro = rang parmi tous les ateliers (sort_order, id), nom du tournoi et lieu fournis", async () => {
+  it("numéro = rang parmi tous les ateliers (sort_order, id), nom, lieu et dates du tournoi fournis", async () => {
     const t = await seed("registration_open");
     await callAs(f.manager54, SET_POS, [t.ws[1], 0.3, 0.4]);
     const order = (
@@ -169,13 +169,22 @@ describe("plan du site : lecture publique", () => {
       ])
     ).map((r) => r.id);
     const r = (
-      await callAs<{ r: { name: string; markers: { number: number; locationLabel: string }[] } }>(
-        null,
-        "select public.public_site_plan($1) r",
-        [t.slug],
-      )
+      await callAs<{
+        r: {
+          name: string;
+          location: string;
+          startsOn: string;
+          endsOn: string;
+          markers: { number: number; locationLabel: string }[];
+        };
+      }>(null, "select public.public_site_plan($1) r", [t.slug])
     )[0].r;
     expect(r.name).toBe("Tournoi plan");
+    expect({ location: r.location, startsOn: r.startsOn, endsOn: r.endsOn }).toEqual({
+      location: "Gymnase de Lunéville",
+      startsOn: "2027-04-10",
+      endsOn: "2027-04-11",
+    });
     expect(r.markers).toHaveLength(1);
     expect(r.markers[0].number).toBe(order.indexOf(t.ws[1]) + 1);
     expect(r.markers[0].locationLabel).toBe("Terrain 1");

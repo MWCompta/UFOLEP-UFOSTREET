@@ -7,7 +7,8 @@ import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
-import { loadPublicSchedule, loadPublicTournamentHeader } from "@/lib/schedule/public-load";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { teamItinerary, versionLabel } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; numero: string }> };
@@ -29,10 +30,7 @@ export default async function PublicTeamPage({ params }: Props) {
   const { slug, numero } = await params;
   const n = parseNumber(numero);
   if (n === null) notFound();
-  const [{ tournament, schedule, plan }, header] = await Promise.all([
-    loadPublicSchedule(slug),
-    loadPublicTournamentHeader(slug),
-  ]);
+  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
   const back = (
     <Link href={`/t/${tournament.slug}`} className="text-primary underline">
       ← {tournament.name}
@@ -68,7 +66,11 @@ export default async function PublicTeamPage({ params }: Props) {
         snapshot={teamSubset(schedule.snapshot, n)}
         version={schedule.version}
         publishedAt={schedule.publishedAt}
-        tournament={{ name: tournament.name, ...header }}
+        tournament={{
+          name: tournament.name,
+          location: tournament.location,
+          dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+        }}
         url={base ? `${base}${path}` : null}
         teamNumber={n}
       />

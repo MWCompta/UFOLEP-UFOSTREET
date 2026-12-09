@@ -2,11 +2,15 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { publishedScheduleSchema, type PublishedSchedule } from "./published";
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const planSchema = z.object({
   name: z.string(),
+  location: z.string(),
+  startsOn: ymd,
+  endsOn: ymd,
   imagePath: z.string().nullable(),
   markers: z.array(
     z.object({
@@ -39,7 +43,8 @@ export function planMarkers(markers: PublicPlanMarker[]) {
  * ou si l'instantané est illisible (journalisé, jamais d'erreur 500).
  */
 export async function loadPublicSchedule(slug: string): Promise<{
-  tournament: { name: string; slug: string };
+  /** Lieu et dates (AAAA-MM-JJ) pour l'en-tête des PDF de page. */
+  tournament: { name: string; slug: string; location: string; startsOn: string; endsOn: string };
   schedule: PublishedSchedule | null;
   plan: { imageUrl: string | null; markers: ReturnType<typeof planMarkers> };
 }> {
@@ -70,25 +75,15 @@ export async function loadPublicSchedule(slug: string): Promise<{
     markers: planMarkers(planInfo.markers),
   };
 
-  return { tournament: { name: planInfo.name, slug }, schedule, plan };
-}
-
-/**
- * Lieu et dates du tournoi publié, pour l'en-tête du PDF de la page (lecture
- * anonyme permise hors brouillon). Valeurs vides si la lecture échoue : le
- * PDF reste disponible.
- */
-export async function loadPublicTournamentHeader(slug: string): Promise<{ location: string; dates: string }> {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from("tournaments")
-    .select("location, starts_on, ends_on")
-    .eq("slug", slug)
-    .neq("status", "draft")
-    .maybeSingle();
-  if (error) console.error("tournaments (en-tête PDF)", error.message);
-  const row = data as { location: string | null; starts_on: string; ends_on: string } | null;
-  return row
-    ? { location: row.location ?? "", dates: publicPeriod(row.starts_on, row.ends_on) }
-    : { location: "", dates: "" };
+  return {
+    tournament: {
+      name: planInfo.name,
+      slug,
+      location: planInfo.location,
+      startsOn: planInfo.startsOn,
+      endsOn: planInfo.endsOn,
+    },
+    schedule,
+    plan,
+  };
 }
