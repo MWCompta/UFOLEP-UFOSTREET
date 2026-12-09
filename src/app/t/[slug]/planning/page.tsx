@@ -3,7 +3,7 @@ import Link from "next/link";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { ScheduleGrid } from "@/components/public-schedule/ScheduleGrid";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
-import { loadPublicSchedule, numberedMarkers } from "@/lib/schedule/public-load";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { versionLabel } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ categorie?: string | string[] }> };
@@ -80,7 +80,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
           <h2 id="plan" className="text-2xl">
             Plan du site
           </h2>
-          <SitePlanView imageUrl={plan.imageUrl} markers={numberedMarkers(plan.markers, snapshot.workshops)} />
+          <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} />
         </section>
       )}
 

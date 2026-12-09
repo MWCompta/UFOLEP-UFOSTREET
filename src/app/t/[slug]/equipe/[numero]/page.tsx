@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
-import { loadPublicSchedule, numberedMarkers } from "@/lib/schedule/public-load";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { teamItinerary, versionLabel } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; numero: string }> };
@@ -54,10 +54,7 @@ export default async function PublicTeamPage({ params }: Props) {
       </h1>
       <p className="text-muted">{it.team.categoryLabel}</p>
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
-      <NextStation
-        steps={it.steps}
-        plan={{ imageUrl: plan.imageUrl, markers: numberedMarkers(plan.markers, schedule.snapshot.workshops) }}
-      />
+      <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
       <TeamItinerary steps={it.steps} />
       <QrBlock path={`/t/${tournament.slug}/equipe/${n}`} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
     </main>

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
-import { loadPublicSchedule, numberedMarkers } from "@/lib/schedule/public-load";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { versionLabel, workshopSheet } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string; id: string }> };
@@ -56,11 +56,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
           <h2 id="plan" className="text-2xl">
             Plan du site
           </h2>
-          <SitePlanView
-            imageUrl={plan.imageUrl}
-            markers={numberedMarkers(plan.markers, schedule.snapshot.workshops)}
-            highlightId={id}
-          />
+          <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} highlightId={id} />
         </section>
       )}
       <QrBlock

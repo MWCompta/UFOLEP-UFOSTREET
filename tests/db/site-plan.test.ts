@@ -153,11 +153,32 @@ describe("plan du site : lecture publique", () => {
         [t.slug],
       )
     )[0].r;
-    expect(Object.keys(r).sort()).toEqual(["imagePath", "markers"]);
+    expect(Object.keys(r).sort()).toEqual(["imagePath", "markers", "name"]);
     expect(r.imagePath).toBe(`${t.id}/plan-3.jpeg`);
     expect(r.markers).toHaveLength(1);
-    expect(Object.keys(r.markers[0]).sort()).toEqual(["label", "workshopId", "x", "y"]);
-    expect(r.markers[0]).toEqual({ workshopId: t.ws[0], label: "Foot à 5", x: 0.1, y: 0.9 });
+    expect(Object.keys(r.markers[0]).sort()).toEqual(["label", "locationLabel", "number", "workshopId", "x", "y"]);
+    expect(r.markers[0]).toMatchObject({ workshopId: t.ws[0], label: "Foot à 5", x: 0.1, y: 0.9 });
+  });
+
+  it("numéro = rang parmi tous les ateliers (sort_order, id), nom du tournoi et lieu fournis", async () => {
+    const t = await seed("registration_open");
+    await callAs(f.manager54, SET_POS, [t.ws[1], 0.3, 0.4]);
+    const order = (
+      await callAs<{ id: string }>(null, "select id from workshops where tournament_id = $1 order by sort_order, id", [
+        t.id,
+      ])
+    ).map((r) => r.id);
+    const r = (
+      await callAs<{ r: { name: string; markers: { number: number; locationLabel: string }[] } }>(
+        null,
+        "select public.public_site_plan($1) r",
+        [t.slug],
+      )
+    )[0].r;
+    expect(r.name).toBe("Tournoi plan");
+    expect(r.markers).toHaveLength(1);
+    expect(r.markers[0].number).toBe(order.indexOf(t.ws[1]) + 1);
+    expect(r.markers[0].locationLabel).toBe("Terrain 1");
   });
 
   it("tournoi inconnu : null", async () => {

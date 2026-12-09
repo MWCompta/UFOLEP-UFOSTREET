@@ -135,13 +135,21 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object(
+    'name', t.name,
     'imagePath', t.site_plan_path,
     'markers', coalesce((
       select jsonb_agg(
-        jsonb_build_object('workshopId', w.id, 'label', w.label, 'x', w.plan_x, 'y', w.plan_y)
-        order by w.sort_order, w.label, w.id)
-      from public.workshops w
-      where w.tournament_id = t.id and w.plan_x is not null and w.plan_y is not null
+        jsonb_build_object('workshopId', n.id, 'number', n.number, 'label', n.label,
+          'locationLabel', n.location_label, 'x', n.plan_x, 'y', n.plan_y)
+        order by n.number)
+      from (
+        -- Numéro = rang parmi TOUS les ateliers du tournoi (sort_order, id), comme l'éditeur.
+        select w.id, w.label, w.location_label, w.plan_x, w.plan_y,
+          row_number() over (order by w.sort_order, w.id) as number
+        from public.workshops w
+        where w.tournament_id = t.id
+      ) n
+      where n.plan_x is not null and n.plan_y is not null
     ), '[]'::jsonb)
   )
   from public.tournaments t

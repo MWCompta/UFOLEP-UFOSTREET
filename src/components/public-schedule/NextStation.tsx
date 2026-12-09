@@ -23,7 +23,20 @@ export function NextStation({ steps, plan }: { steps: ItineraryStep[]; plan: Pla
   const idx = now ? nextStepIndex(steps, now) : null;
   // Prochaine rencontre à partir du pas en cours (pas de repos ni de pause).
   const station = idx === null ? null : (steps.slice(idx).find((s) => s.status === "match") ?? null);
-  const hh = (iso: string) => iso.slice(11, 16);
+  // Hors du jour courant (heure de Paris), préciser le jour : « samedi 12 décembre, 09:00 ».
+  const when = (iso: string) => {
+    const day = iso.slice(0, 10);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(now ?? new Date());
+    if (day === today) return iso.slice(11, 16);
+    const [y, m, d] = day.split("-").map(Number);
+    const label = new Intl.DateTimeFormat("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(y, m - 1, d)));
+    return `${label}, ${iso.slice(11, 16)}`;
+  };
 
   return (
     <>
@@ -35,7 +48,7 @@ export function NextStation({ steps, plan }: { steps: ItineraryStep[]; plan: Pla
         {now === null
           ? "Calcul de la prochaine station…"
           : station
-            ? `Prochaine station : ${hh(station.slot.start)}, ${stepText(station)}`
+            ? `Prochaine station : ${when(station.slot.start)}, ${stepText(station)}`
             : "Plus de station prévue."}
       </p>
       {plan.imageUrl && (
