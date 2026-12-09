@@ -11,6 +11,7 @@ const TABS = [
   ["inscriptions", "Inscriptions"],
   ["equipes", "Équipes"],
   ["planning", "Planning"],
+  ["plan", "Plan du site"],
   ["staff", "Staff"],
 ] as const;
 
