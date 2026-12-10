@@ -61,6 +61,10 @@ export type TournamentSettings = {
   storyChallenge: boolean;
   coachCards: boolean;
   forfeitPoints: number;
+  /** Score attribué à l'adversaire d'un forfait en duel (ex. 3-0). */
+  forfeitScore: number;
+  /** Qui saisit les résultats : animateur·rices + table, ou table seule. */
+  scoringBy: "table" | "scorers";
   tieBreakers: (typeof TIE_BREAKERS)[number][];
 };
 
@@ -90,6 +94,8 @@ export const tournamentSettingsSchema = z.object({
   storyChallenge: z.boolean(),
   coachCards: z.boolean(),
   forfeitPoints: z.number().int().min(0).max(100),
+  forfeitScore: z.number().int().min(0).max(50).default(3),
+  scoringBy: z.enum(["table", "scorers"]).default("scorers"),
   tieBreakers: z
     .array(z.enum(TIE_BREAKERS))
     .min(1)
@@ -123,6 +129,8 @@ export function defaultSettings(eventType: EventType): TournamentSettings {
     storyChallenge: true,
     coachCards: true,
     forfeitPoints: 0,
+    forfeitScore: 3,
+    scoringBy: "scorers",
     tieBreakers: ["points", "goal_difference", "goals_for", "draw"],
   };
 }

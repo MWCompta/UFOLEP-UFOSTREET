@@ -22,6 +22,8 @@ const formatEntries: [string, string][] = [
   ["storyChallenge", "oui"],
   ["coachCards", "non"],
   ["forfeitPoints", "0"],
+  ["forfeitScore", "3"],
+  ["scoringBy", "scorers"],
   ["defaultDurationMinutes", "10"],
   ["tieBreakers", "points"],
   ["tieBreakers", "draw"],

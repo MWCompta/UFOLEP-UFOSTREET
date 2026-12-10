@@ -2,7 +2,7 @@ import { FinalsFormatFields } from "@/components/espace/FinalsFormatFields";
 import { TieBreakerOrder } from "@/components/espace/TieBreakerOrder";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, TextInput, YesNo } from "@/components/ui/Field";
+import { Field, Select, TextInput, YesNo } from "@/components/ui/Field";
 import { COACH_CARDS, COACH_CARDS_INTRO } from "@/domain/tournament/settings";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { saveFormat } from "./actions";
@@ -46,6 +46,15 @@ export default async function FormatPage({
             </Field>
             <Field label="Points de forfait">
               <TextInput type="number" name="forfeitPoints" min={0} max={100} required defaultValue={s.forfeitPoints} />
+            </Field>
+            <Field label="Score d'un forfait (duel)">
+              <TextInput type="number" name="forfeitScore" min={0} max={50} required defaultValue={s.forfeitScore} />
+            </Field>
+            <Field label="Qui saisit les résultats">
+              <Select name="scoringBy" defaultValue={s.scoringBy}>
+                <option value="scorers">Animateur·rices et table de marque</option>
+                <option value="table">Table de marque seule</option>
+              </Select>
             </Field>
             <YesNo name="storyChallenge" label="Défi 11 Story" value={s.storyChallenge} />
           </div>
