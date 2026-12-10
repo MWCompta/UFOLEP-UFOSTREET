@@ -32,10 +32,11 @@ function fieldLabel(c: TemplateColumn, rules: RegistrationRules): string {
   return isRequired(c, rules) ? `${base} *` : base;
 }
 
-const checkbox = (): Content => ({
-  canvas: [{ type: "rect", x: 0, y: 1, w: BOX, h: BOX, lineWidth: 1 }],
-  width: BOX + 4,
-});
+const checkbox = () =>
+  ({
+    canvas: [{ type: "rect", x: 0, y: 1, w: BOX, h: BOX, lineWidth: 1 }],
+    width: BOX + 4,
+  }) as Content;
 
 function fieldGrid(cols: TemplateColumn[], rules: RegistrationRules): Content {
   const body: TableCell[][] = [];

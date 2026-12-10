@@ -35,18 +35,20 @@ async function TournamentShell({
   ];
 
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 p-4 md:my-8 md:p-6">
-      <Link href="/espace/tournois" className="text-sm text-primary underline">
+    <main className="panel mx-auto print:m-0 print:w-full print:max-w-none print:border-0 print:p-0 print:shadow-none my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 p-4 md:my-8 md:p-6">
+      <Link href="/espace/tournois" className="text-sm text-primary underline print:hidden">
         Mes tournois
       </Link>
-      <header className="flex flex-wrap items-center justify-between gap-2">
+      <header className="flex flex-wrap items-center print:hidden justify-between gap-2">
         <h1 className="font-heading text-3xl">{tournament.name}</h1>
         <span className="rounded border border-primary px-2 py-1 text-sm text-primary">
           {STATUS_LABELS[tournament.status]}
         </span>
       </header>
-      <TournamentTabs tournamentId={id} />
-      <section aria-label="Liste de contrôle" className="rounded border border-muted bg-surface p-3">
+      <div className="print:hidden">
+        <TournamentTabs tournamentId={id} />
+      </div>
+      <section aria-label="Liste de contrôle" className="print:hidden rounded border border-muted bg-surface p-3">
         <h2 className="mb-2 text-sm font-semibold">Préparation du tournoi</h2>
         <ul className="flex flex-col gap-1 text-sm">
           {checklist.map((c) => (

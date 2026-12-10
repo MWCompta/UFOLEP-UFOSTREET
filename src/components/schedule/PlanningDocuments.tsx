@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { loadDocumentsData, type DocumentsData } from "@/app/espace/tournois/[id]/planning/actions";
 import { PdfButton } from "@/components/pdf/PdfButton";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
@@ -113,6 +114,18 @@ export function PlanningDocuments(props: Props) {
     });
   }
 
+  async function globalGrid(kind: "published" | "draft", perCategory: boolean) {
+    const [{ globalGridDoc }, src] = await Promise.all([import("@/lib/pdf/global-grid"), source(kind)]);
+    return globalGridDoc({
+      snapshot: src.snapshot,
+      version: src.version,
+      publishedAt: src.publishedAt,
+      tournament: header(src.data),
+      categoryId: null,
+      perCategory,
+    });
+  }
+
   const versions: { kind: "published" | "draft"; title: string; suffix: string; hint: string }[] = [
     ...(props.publishedVersion !== null
       ? [
@@ -144,6 +157,14 @@ export function PlanningDocuments(props: Props) {
         PDF à imprimer, préparés dans votre navigateur. Les fiches d&apos;atelier portent les prénoms des
         éducateur·rices : ne les diffusez pas en ligne.
       </p>
+      {props.publishedVersion !== null && (
+        <p className="text-sm">
+          <Link href={`/espace/tournois/${tournament.id}/planning/qr`} className="text-primary underline">
+            Planche de QR à imprimer
+          </Link>{" "}
+          (une vignette par équipe et par atelier, version publiée).
+        </p>
+      )}
       {versions.map((v) => (
         <div key={v.kind} className="flex flex-col gap-2">
           <h3 className="font-semibold">{v.title}</h3>
@@ -158,6 +179,16 @@ export function PlanningDocuments(props: Props) {
               label={`Toutes les fiches d'atelier (${v.suffix})`}
               fileName={pdfFileName("fiches-ateliers", tournament.name, v.suffix)}
               build={() => workshopSheets(v.kind)}
+            />
+            <PdfButton
+              label={`Planning global (toutes catégories) (${v.suffix})`}
+              fileName={pdfFileName("planning-global", tournament.name, v.suffix)}
+              build={() => globalGrid(v.kind, false)}
+            />
+            <PdfButton
+              label={`Planning global par catégorie (${v.suffix})`}
+              fileName={pdfFileName("planning-global-categories", tournament.name, v.suffix)}
+              build={() => globalGrid(v.kind, true)}
             />
           </div>
         </div>
