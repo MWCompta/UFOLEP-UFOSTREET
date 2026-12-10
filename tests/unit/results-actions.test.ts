@@ -234,12 +234,21 @@ describe("saveMatchResult", () => {
       expectedVersion: 0,
       entries: [
         { teamId: A, forfeit: true, card: "cheh" },
-        { teamId: B, card: "double_point" },
+        { teamId: B, score: 7, card: "double_point" },
       ],
     });
     expect(saveCalls()[1][1].p_teams).toMatchObject([
       { teamId: A, forfeit: true, card: null, points: 0, outcome: "loss", goalsFor: 0, goalsAgainst: 3, score: null },
-      { teamId: B, forfeit: false, card: "double_point", points: 8, outcome: "win", goalsFor: 3, goalsAgainst: 0 },
+      {
+        teamId: B,
+        forfeit: false,
+        card: "double_point",
+        points: 8,
+        outcome: "win",
+        goalsFor: 3,
+        goalsAgainst: 0,
+        score: null,
+      },
     ]);
   });
 

@@ -98,11 +98,13 @@ export function buildResultPayload(
     forfeitScore: settings.forfeitScore,
   });
   const played = (e: EntryInput) => !e.forfeit;
+  // Duel avec forfait : score fixé par forfeitScore (goalsFor / goalsAgainst), aucun score saisi gardé.
+  const scored = rule.type === "versus" && clean.every(played);
   return {
     ok: true,
     teams: clean.map((e, i) => ({
       teamId: e.teamId,
-      score: rule.type === "versus" && played(e) ? (e.score ?? null) : null,
+      score: scored ? (e.score ?? null) : null,
       success: (rule.type === "cooperation" || rule.type === "contract") && played(e) ? (e.success ?? null) : null,
       place: rule.type === "ranking" && played(e) ? (e.place ?? null) : null,
       winner: rule.type === "winners" && played(e) ? e.winner === true : null,
