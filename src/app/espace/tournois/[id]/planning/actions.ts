@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { SNAPSHOT_KEYS } from "@/domain/schedule/snapshot";
 import { scoringRuleSummary } from "@/domain/scoring/rules";
+import { canTransition } from "@/domain/tournament/status";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { appBaseUrl } from "@/lib/app-url";
@@ -154,6 +156,33 @@ export async function unpublishSchedule(tournamentId: string): Promise<{ ok: tru
   if (error) return rpcFailure(error);
   revalidate(tournament.id);
   return { ok: true };
+}
+
+/**
+ * « Démarrer le tournoi » : passe le tournoi en `in_progress` (ouvre la saisie des
+ * résultats), seulement quand le planning publié est à jour.
+ */
+export async function startTournament(formData: FormData) {
+  const { tournament } = await requireTournamentManager(String(formData.get("id") ?? ""));
+  const back = `/espace/tournois/${tournament.id}/planning`;
+  if (!canTransition(tournament.status, "in_progress")) redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
+  const supabase = await createServerSupabase();
+  const { data: schedule } = await supabase
+    .from("schedules")
+    .select("status")
+    .eq("tournament_id", tournament.id)
+    .not("published_snapshot", "is", null)
+    .maybeSingle();
+  if (schedule?.status !== "published") redirect(`${back}?erreur=SCHEDULE_NOT_PUBLISHED`);
+  const { data, error } = await supabase
+    .from("tournaments")
+    .update({ status: "in_progress" })
+    .eq("id", tournament.id)
+    .select("id");
+  if (error) redirect(`${back}?erreur=${encodeURIComponent(rpcFailure(error).code)}`);
+  if (!data || data.length === 0) redirect(`${back}?erreur=FORBIDDEN`);
+  revalidatePath(`/espace/tournois/${tournament.id}`, "layout");
+  redirect(`${back}?ok=demarre`);
 }
 
 export type DocumentsData = {

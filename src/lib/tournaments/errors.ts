@@ -59,6 +59,8 @@ const MESSAGES: Record<string, string> = {
     "Le planning a été modifié ailleurs depuis votre dernier chargement. Rechargez la page avant d'enregistrer.",
   SCHEDULE_INVALID: "Le planning est illisible ou incomplet : régénérez-le ou vérifiez les jours et les blocs.",
   SCHEDULE_EMPTY: "Le planning est vide : il n'y a rien à enregistrer ou à publier.",
+  SCHEDULE_NOT_PUBLISHED:
+    "Publiez d'abord la dernière version du planning : le tournoi ne démarre qu'avec un planning publié à jour.",
   SCHEDULE_TEAM_INVALID:
     "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
   SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",

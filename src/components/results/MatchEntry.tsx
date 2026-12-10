@@ -1,0 +1,319 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
+import type { ScoringRule } from "@/domain/scoring/rules";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import { CardFields, ForfeitFields, TeamFields, type FormEntry, type FormTeam } from "./EntryForms";
+
+type ResultTeam = {
+  teamId: string;
+  score: number | null;
+  success: boolean | null;
+  place: number | null;
+  winner: boolean | null;
+  forfeit: boolean;
+  card: CoachCard | null;
+  coachDuelWon: boolean | null;
+  points: number;
+};
+export type EntryCurrent = { version: number; enteredBy: string | null; updatedAt: string; teams: ResultTeam[] };
+
+export type MatchEntryProps = {
+  tournamentId: string;
+  matchId: string;
+  title: string;
+  subtitle: string;
+  rule: ScoringRule;
+  teams: (FormTeam & { cardsLeft: CoachCard[] })[];
+  current: EntryCurrent | null;
+  forfeitTeamIds: string[];
+  deadline: string | null;
+  /** Délai dépassé au rendu de la page (heure du serveur). */
+  late: boolean;
+  /** Table de marque (ou staff complet) : saisit après le délai, corrige avec motif. */
+  table: boolean;
+  settings: { forfeitPoints: number; forfeitScore: number; coachCards: boolean };
+  saveAction: (input: {
+    tournamentId: string;
+    matchId: string;
+    expectedVersion: number;
+    entries: FormEntry[];
+    reason?: string;
+  }) => Promise<{ ok: true; version: number } | { ok: false; code: string; message: string; current?: unknown }>;
+};
+
+const hhmm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const at = (iso: string | null) => (iso ? hhmm.format(new Date(iso)) : "");
+
+function fromCurrent(
+  teams: FormTeam[],
+  current: EntryCurrent | null,
+  forfeitTeamIds: string[],
+): Record<string, FormEntry> {
+  const byTeam = new Map((current?.teams ?? []).map((t) => [t.teamId, t]));
+  return Object.fromEntries(
+    teams.map((t): [string, FormEntry] => {
+      const c = byTeam.get(t.teamId);
+      if (!c) return [t.teamId, { teamId: t.teamId, forfeit: forfeitTeamIds.includes(t.teamId) }];
+      return [
+        t.teamId,
+        {
+          teamId: t.teamId,
+          score: c.score ?? undefined,
+          success: c.success ?? undefined,
+          place: c.place ?? undefined,
+          winner: c.winner ?? undefined,
+          forfeit: c.forfeit,
+          card: c.card,
+          coachDuelWon: c.coachDuelWon,
+        },
+      ];
+    }),
+  );
+}
+
+function isCurrent(v: unknown): v is EntryCurrent {
+  return typeof v === "object" && v !== null && Array.isArray((v as EntryCurrent).teams);
+}
+
+/** Résumé lisible d'un résultat enregistré (affiché en cas de conflit). */
+function summary(rule: ScoringRule, teams: FormTeam[], current: EntryCurrent): string {
+  const label = new Map(teams.map((t) => [t.teamId, t.label]));
+  return current.teams
+    .map((t) => {
+      const detail = t.forfeit
+        ? "forfait"
+        : rule.type === "versus"
+          ? `score ${t.score ?? "—"}`
+          : rule.type === "ranking"
+            ? `${t.place === 1 ? "1re" : `${t.place}e`} place`
+            : rule.type === "winners"
+              ? t.winner
+                ? "gagnant·e"
+                : "non gagnant·e"
+              : t.success
+                ? rule.type === "contract"
+                  ? "rempli"
+                  : "réussi"
+                : rule.type === "contract"
+                  ? "non rempli"
+                  : "échoué";
+      return `${label.get(t.teamId) ?? "Équipe"} : ${detail}, ${t.points} pts`;
+    })
+    .join(" · ");
+}
+
+type Feedback =
+  | { kind: "error"; message: string }
+  | { kind: "conflict"; message: string; current: EntryCurrent | null };
+
+/** Saisie d'une rencontre sur téléphone : formulaire du barème, points avant « Valider », forfait, cartes. */
+export function MatchEntry(props: MatchEntryProps) {
+  const { rule, teams, settings, table, late } = props;
+  const [version, setVersion] = useState(props.current?.version ?? 0);
+  const [entries, setEntries] = useState(() => fromCurrent(teams, props.current, props.forfeitTeamIds));
+  const [dirty, setDirty] = useState(false);
+  const [showForfeit, setShowForfeit] = useState(() => Object.values(entries).some((e) => e.forfeit));
+  const [showCards, setShowCards] = useState(() => Object.values(entries).some((e) => e.card));
+  const [reason, setReason] = useState("");
+  const [reasonAsked, setReasonAsked] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [pending, startTransition] = useTransition();
+  // Cartes jouées par cette rencontre telles qu'enregistrées : toujours proposées (re-saisie).
+  const [ownCards] = useState(() => new Map((props.current?.teams ?? []).map((t) => [t.teamId, t.card])));
+
+  const ordered = teams.map((t) => entries[t.teamId] ?? { teamId: t.teamId });
+  const invalid = validateEntries(rule, ordered);
+  const points = invalid ? null : computeMatchPoints(rule, ordered, settings);
+  const scorerLocked = !table && late;
+  const needsReason = table && version > 0 && (late || reasonAsked);
+  const disabled = pending || scorerLocked;
+
+  const patch = (teamId: string, p: Partial<FormEntry>) => {
+    setEntries((prev) => ({ ...prev, [teamId]: { ...(prev[teamId] ?? { teamId }), ...p } }));
+    setDirty(true);
+    setFeedback(null);
+  };
+
+  const available: Record<string, CoachCard[]> = Object.fromEntries(
+    teams.map((t) => {
+      const own = ownCards.get(t.teamId);
+      const cards = new Set<CoachCard>(t.cardsLeft);
+      if (own) cards.add(own);
+      return [t.teamId, (["cheh", "coach_duel", "double_point"] as const).filter((c) => cards.has(c))];
+    }),
+  );
+
+  const submit = () => {
+    if (pending || invalid) return;
+    if (needsReason && reason.trim() === "") {
+      setFeedback({ kind: "error", message: tournamentErrorMessage("REASON_REQUIRED") });
+      return;
+    }
+    startTransition(async () => {
+      const r = await props.saveAction({
+        tournamentId: props.tournamentId,
+        matchId: props.matchId,
+        expectedVersion: version,
+        entries: ordered,
+        ...(needsReason ? { reason: reason.trim() } : {}),
+      });
+      if (r.ok) {
+        setVersion(r.version);
+        setDirty(false);
+        setReason("");
+        setReasonAsked(false);
+        setFeedback(null);
+        return;
+      }
+      if (r.code === "REASON_REQUIRED") setReasonAsked(true);
+      if (r.code === "RESULT_VERSION_CONFLICT") {
+        setFeedback({ kind: "conflict", message: r.message, current: isCurrent(r.current) ? r.current : null });
+        return;
+      }
+      setFeedback({ kind: "error", message: r.message });
+    });
+  };
+
+  const resume = (current: EntryCurrent) => {
+    setVersion(current.version);
+    setEntries(fromCurrent(teams, current, []));
+    setDirty(false);
+    setFeedback(null);
+  };
+
+  const status =
+    version > 0 && !dirty
+      ? late
+        ? table
+          ? "Enregistré ✓ · délai passé : correction avec motif"
+          : "Enregistré ✓ · délai passé : seule la table de marque peut corriger"
+        : `Enregistré ✓ · modifiable jusqu'à ${at(props.deadline)}`
+      : scorerLocked
+        ? "Délai de saisie passé : la table de marque saisit ce résultat."
+        : version > 0
+          ? "Modification non enregistrée"
+          : props.deadline
+            ? `À saisir avant ${at(props.deadline)}`
+            : "À saisir";
+
+  const label = new Map(teams.map((t) => [t.teamId, t.label]));
+
+  return (
+    <article className="flex flex-col gap-3 rounded border border-muted bg-surface p-3" aria-label={props.title}>
+      <header>
+        <h3 className="font-semibold">{props.title}</h3>
+        <p className="text-sm text-muted">{props.subtitle}</p>
+      </header>
+
+      <ul className="flex flex-col gap-3">
+        {teams.map((t) => (
+          <li key={t.teamId} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-base font-semibold">{t.label}</span>
+            <TeamFields
+              rule={rule}
+              team={t}
+              entry={entries[t.teamId] ?? { teamId: t.teamId }}
+              teamCount={teams.length}
+              onChange={patch}
+              disabled={disabled}
+            />
+          </li>
+        ))}
+      </ul>
+
+      <p aria-live="polite" className="font-semibold">
+        {points
+          ? `→ ${points.map((p) => `${label.get(p.teamId)} ${p.points} pt${p.points > 1 ? "s" : ""}`).join(" · ")}`
+          : invalid === "RESULT_INCOMPLETE"
+            ? "Résultat incomplet"
+            : "Résultat invalide"}
+      </p>
+
+      {showForfeit && <ForfeitFields teams={teams} entries={entries} onChange={patch} disabled={disabled} />}
+      {showCards && settings.coachCards && (
+        <CardFields teams={teams} entries={entries} available={available} onChange={patch} disabled={disabled} />
+      )}
+
+      {needsReason && (
+        <label className="flex flex-col gap-1 text-sm">
+          Motif de la correction (obligatoire après le délai)
+          <textarea
+            className="rounded border border-muted bg-surface px-3 py-2 text-base"
+            maxLength={500}
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            disabled={pending}
+          />
+        </label>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={submit}
+          disabled={disabled || invalid !== null || (version > 0 && !dirty)}
+          className="min-h-12 flex-1 rounded bg-primary px-4 text-lg font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? "Enregistrement…" : "Valider"}
+        </button>
+        <button
+          type="button"
+          aria-expanded={showForfeit}
+          onClick={() => setShowForfeit((v) => !v)}
+          disabled={disabled}
+          className="min-h-12 rounded border border-primary px-3 text-primary disabled:opacity-50"
+        >
+          Forfait…
+        </button>
+        {settings.coachCards && (
+          <button
+            type="button"
+            aria-expanded={showCards}
+            onClick={() => setShowCards((v) => !v)}
+            disabled={disabled}
+            className="min-h-12 rounded border border-primary px-3 text-primary disabled:opacity-50"
+          >
+            Carte coach…
+          </button>
+        )}
+      </div>
+
+      <p role="status" className="text-sm">
+        {status}
+      </p>
+
+      {feedback?.kind === "error" && (
+        <p role="alert" className="rounded border border-primary p-2 text-sm">
+          {feedback.message}
+        </p>
+      )}
+      {feedback?.kind === "conflict" && (
+        <div role="alert" className="flex flex-col gap-2 rounded border border-primary p-2 text-sm">
+          <p>{feedback.message}</p>
+          {feedback.current ? (
+            <>
+              <p>
+                Résultat actuel
+                {feedback.current.enteredBy ? ` (saisi par ${feedback.current.enteredBy}` : " ("}
+                {feedback.current.enteredBy ? ", " : ""}à {at(feedback.current.updatedAt)}) :{" "}
+                {summary(rule, teams, feedback.current)}
+              </p>
+              <button
+                type="button"
+                onClick={() => resume(feedback.current as EntryCurrent)}
+                className="min-h-12 rounded border border-primary px-3 font-semibold text-primary"
+              >
+                Reprendre
+              </button>
+            </>
+          ) : (
+            <p>Rechargez la page pour voir le résultat actuel.</p>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

@@ -82,15 +82,15 @@ function Failed() {
   );
 }
 
-/** Écran d'attente : la saisie des scores et la table de marque arrivent au module 4. */
-function ScoresPending() {
+/** Lien vers l'écran de saisie (animateur·rice, table de marque, staff complet). */
+function ScoresLink({ tournamentId }: { tournamentId: string }) {
   return (
-    <p
-      role="status"
-      className="rounded border border-muted bg-surface p-3 text-sm"
+    <Link
+      href={`/staff/saisie?t=${tournamentId}`}
+      className="flex min-h-12 items-center justify-center rounded bg-primary px-4 text-lg font-semibold text-on-primary"
     >
-      La saisie des scores arrive bientôt.
-    </p>
+      Saisir les résultats
+    </Link>
   );
 }
 
@@ -229,6 +229,11 @@ async function Reception({
                 {tm.status !== "forfeit" && tm.status !== "rejected" && (
                   <form action={forfeitTeam}>
                     <input type="hidden" name="teamId" value={tm.id} />
+                    <input
+                      type="hidden"
+                      name="tournamentId"
+                      value={access.tournament_id}
+                    />
                     <Button variant="danger">Forfait : {tm.name}</Button>
                   </form>
                 )}
@@ -300,6 +305,13 @@ export default async function StaffPage({
     receptionShown.add(a.tournament_id);
     return true;
   };
+  // Un seul lien de saisie par tournoi (l'écran réunit les droits de tous les rôles).
+  const scoresShown = new Set<string>();
+  const showsScores = (a: Access) => {
+    if (scoresShown.has(a.tournament_id)) return false;
+    scoresShown.add(a.tournament_id);
+    return true;
+  };
   // Un seul planning par tournoi, quel que soit le nombre de rôles.
   const planningShown = new Set<string>();
   const showsPlanning = (a: Access) => {
@@ -330,7 +342,9 @@ export default async function StaffPage({
               showSearch={a === firstReception}
             />
           )}
-          {a.staff_role !== "reception" && <ScoresPending />}
+          {a.staff_role !== "reception" && showsScores(a) && (
+            <ScoresLink tournamentId={a.tournament_id} />
+          )}
           {showsPlanning(a) && (
             <Planning tournamentId={a.tournament_id} open={a.staff_role !== "reception"} />
           )}

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { SubmitResult } from "@/app/t/[slug]/inscription/actions";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
+import { settleForfeitDuels } from "@/lib/results/save";
 import { registrationFormErrorCode, registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
@@ -16,7 +17,7 @@ function errorCode(error: { code?: string; message?: string }): string {
   return rpcErrorCode(error) || (error.code === "42501" ? "FORBIDDEN" : "inconnue");
 }
 
-async function changeStatus(rpc: "check_in_team" | "mark_forfeit", formData: FormData) {
+async function changeStatus(rpc: "check_in_team", formData: FormData) {
   const teamId = uuid.safeParse(String(formData.get("teamId") ?? ""));
   if (!teamId.success) redirect("/staff?erreur=FORBIDDEN");
   const supabase = await createServerSupabase();
@@ -29,8 +30,20 @@ export async function checkInTeam(formData: FormData) {
   await changeStatus("check_in_team", formData);
 }
 
+/**
+ * Forfait (accueil) : `mark_forfeit`, puis, comme le forfait de journée de la table,
+ * résultat complet de chaque duel à venir quand la session a le droit de saisir
+ * (staff complet) ; sinon les rencontres gardent le forfait pré-coché.
+ */
 export async function forfeitTeam(formData: FormData) {
-  await changeStatus("mark_forfeit", formData);
+  const teamId = uuid.safeParse(String(formData.get("teamId") ?? ""));
+  const tournamentId = uuid.safeParse(String(formData.get("tournamentId") ?? ""));
+  if (!teamId.success || !tournamentId.success) redirect("/staff?erreur=FORBIDDEN");
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("mark_forfeit", { p_team_id: teamId.data });
+  if (!error) await settleForfeitDuels(supabase, tournamentId.data, teamId.data, null);
+  revalidatePath("/staff", "layout");
+  redirect(error ? `/staff?erreur=${encodeURIComponent(errorCode(error))}` : "/staff?ok=1");
 }
 
 /** Inscription sur place (accueil) : la RPC fait foi (droits staff actifs, tournoi ouvert, validations). */
