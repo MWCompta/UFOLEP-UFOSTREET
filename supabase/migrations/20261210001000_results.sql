@@ -1043,6 +1043,25 @@ as $$
     ), '[]'::jsonb),
     'tieBreakers', coalesce((select t.settings -> 'tieBreakers' from t), '["points"]'::jsonb)
   ) || case when p_staff then jsonb_build_object(
+    -- Toutes les rencontres (saisies ou non, rencontres libres comprises) : la saisie
+    -- relie l'instantané publié (sans identifiant de rencontre) aux rencontres en base.
+    'matches', coalesce((
+      select jsonb_agg(jsonb_build_object(
+          'matchId', m.id,
+          'phase', m.phase,
+          'round', m.round,
+          'breakIndex', case when m.phase = 'rupture' then b.idx end,
+          'workshopId', m.workshop_id,
+          'categoryId', m.category_id,
+          'teamIds', (
+            select coalesce(jsonb_agg(mt.team_id order by mt.position), '[]'::jsonb)
+            from public.match_teams mt where mt.match_id = m.id
+          )
+        ) order by m.phase, m.round, b.idx, m.id)
+      from public.matches m
+      left join brk b on b.id = m.break_id
+      where m.tournament_id = p_tournament_id
+    ), '[]'::jsonb),
     'corrections', coalesce((
       select jsonb_agg(jsonb_build_object(
           'matchId', c.match_id,

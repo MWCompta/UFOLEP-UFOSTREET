@@ -999,6 +999,7 @@ describe("lecture des résultats", () => {
         at: string;
       }[];
       cardsLeft: Record<string, string[]>;
+      matches: { matchId: string; teamIds: string[] }[];
     };
     const r = (await callAs<{ r: Staff }>(await staff(s, "reception"), SR, [s.id]))[0].r;
     const rot = r.results.find((x) => x.matchId === s.m.r1w1)!;
@@ -1010,6 +1011,24 @@ describe("lecture des résultats", () => {
     expect(c.every((x) => x.author === "Léa")).toBe(true);
     expect(r.cardsLeft[s.t[1]].sort()).toEqual(["cheh", "double_point"]);
     expect(r.cardsLeft[s.t[2]].sort()).toEqual(["cheh", "coach_duel", "double_point"]);
+    // Toutes les rencontres, saisies ou non (la saisie relie l'instantané aux identifiants).
+    expect(r.matches.map((x) => x.matchId).sort()).toEqual(Object.values(s.m).sort());
+    expect(r.matches.find((x) => x.matchId === s.m.r1w1)).toEqual({
+      matchId: s.m.r1w1,
+      phase: "rotation",
+      round: 1,
+      breakIndex: null,
+      workshopId: s.w1,
+      categoryId: s.catA,
+      teamIds: [s.t[1], s.t[2]],
+    });
+    expect(r.matches.find((x) => x.matchId === s.m.rup)).toMatchObject({
+      phase: "rupture",
+      round: null,
+      breakIndex: 0,
+      workshopId: s.wr,
+      teamIds: [s.t[1], s.t[4]],
+    });
     expect((await callAs<{ r: Staff }>(await staff(s, "scorer", [s.w1]), SR, [s.id]))[0].r.results).toHaveLength(2);
     expect((await callAs<{ r: Staff }>(f.manager54, SR, [s.id]))[0].r.results).toHaveLength(2);
     const other = await seed();
