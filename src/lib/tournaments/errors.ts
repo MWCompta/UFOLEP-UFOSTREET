@@ -75,6 +75,19 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
   SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
+  // Résultats, table de marque
+  RESULTS_CLOSED:
+    "La saisie des résultats est fermée : le tournoi n'est pas en cours, ou le planning a été modifié sans être republié.",
+  RESULT_VERSION_CONFLICT:
+    "Résultat modifié entre-temps : vérifiez le résultat actuel affiché, puis reprenez votre saisie si besoin.",
+  RESULT_DEADLINE_PASSED:
+    "Le délai de saisie de cette rencontre est passé : demandez à la table de marque de saisir ou corriger le résultat.",
+  REASON_REQUIRED: "Le délai de correction est passé : indiquez le motif de la saisie ou de la correction.",
+  COACH_CARD_USED: "Cette carte coach a déjà été jouée par cette équipe.",
+  RESULT_TEAMS_MISMATCH: "Les équipes saisies ne correspondent pas à celles de la rencontre. Rechargez la page.",
+  RESULT_INVALID: "Le résultat saisi est invalide : vérifiez les scores, les points et les cartes.",
+  FREE_MATCH_INVALID:
+    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:

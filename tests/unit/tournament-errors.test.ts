@@ -72,6 +72,14 @@ describe("tournamentErrorMessage", () => {
     "SCHEDULE_TOURNAMENT_DRAFT",
     "NO_ROTATION_WORKSHOP",
     "GENERATION_FAILED",
+    "RESULTS_CLOSED",
+    "RESULT_VERSION_CONFLICT",
+    "RESULT_DEADLINE_PASSED",
+    "REASON_REQUIRED",
+    "COACH_CARD_USED",
+    "RESULT_TEAMS_MISMATCH",
+    "RESULT_INVALID",
+    "FREE_MATCH_INVALID",
   ])("%s a un message dédié", (code) => {
     expect(tournamentErrorMessage(code)).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });

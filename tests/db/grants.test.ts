@@ -299,6 +299,60 @@ describe("droits de table explicites", () => {
       },
     ]);
   });
+  it("résultats : six tables sans droit anon ni écriture directe ; anon n'exécute que public_results", async () => {
+    const tables = ["match_forfeits", "match_result_teams", "match_results", "result_corrections", "story_results", "tie_draws"];
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_sel: boolean; svc_write: boolean; rls: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_write,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        has_any_column_privilege('service_role', c.oid, 'insert, update')
+          or has_table_privilege('service_role', c.oid, 'delete') svc_write,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = any ($1) order by 1`, [tables]);
+    expect(rows.map((r) => r.relname)).toEqual(tables);
+    for (const r of rows) {
+      expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
+    }
+    const fns: [string, boolean][] = [
+      ["public.public_results(text)", true],
+      ["public.staff_results(uuid)", false],
+      ["public.save_match_result(uuid, int, jsonb, text)", false],
+      ["public.create_free_match(uuid, uuid, uuid, uuid[])", false],
+      ["public.save_story_result(uuid, uuid, boolean, int)", false],
+      ["public.set_tie_draw(uuid, uuid, uuid[])", false],
+      ["public.declare_day_forfeit(uuid)", false],
+      ["public.mark_forfeit(uuid)", false],
+    ];
+    for (const [fn, anon] of fns) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon, auth: true, svc: false });
+    }
+    for (const fn of [
+      "public._result_deadline(uuid)",
+      "public._match_start(uuid)",
+      "public._break_index(uuid)",
+      "public._can_score_table(uuid)",
+      "public._forfeit_team_matches(uuid)",
+    ]) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
+    }
+  });
   it("plan du site : anon lit public_site_plan, pas les écritures", async () => {
     const r = await db.query<{ read: boolean; pos: boolean; plan: boolean; auth_pos: boolean; auth_plan: boolean }>(`
       select has_function_privilege('anon', 'public.public_site_plan(text)', 'execute') read,
