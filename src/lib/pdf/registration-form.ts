@@ -16,7 +16,10 @@ export type RegistrationFormInput = {
 
 const BOX = 10;
 const PREFIX = /^(Équipe|Référent·e|Joueur·se) : /;
-const short = (c: TemplateColumn) => c.header.replace(PREFIX, "");
+const short = (c: TemplateColumn) => {
+  const h = c.header.replace(PREFIX, "");
+  return h.charAt(0).toUpperCase() + h.slice(1);
+};
 
 function isRequired(c: TemplateColumn, rules: RegistrationRules): boolean {
   if (c.key === "referentPhone") return rules.requireReferentPhone;
@@ -106,13 +109,13 @@ export function registrationFormDoc(input: RegistrationFormInput): TDocumentDefi
       text: `Joueur·ses (de ${rules.minPlayers} à ${rules.maxPlayers})`,
       style: "subtitle",
       margin: [0, 4, 0, 3],
-      pageBreak: "before",
     },
     {
       table: {
         headerRows: 1,
         dontBreakRows: true,
-        widths: players.map((c) => (c.width >= 22 ? "*" : "auto")),
+        // Largeurs proportionnelles à celles du modèle Excel (770 pt utiles moins les marges des cellules en A4 paysage).
+        widths: players.map((c) => Math.round(c.width * 2.8)),
         body: [playerHeader, ...Array.from({ length: rules.maxPlayers }, blankRow)],
       },
       layout: { paddingTop: () => 8, paddingBottom: () => 8, paddingLeft: () => 3, paddingRight: () => 3 },

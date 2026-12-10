@@ -147,21 +147,21 @@ describe("registrationFormDoc", () => {
     const text = JSON.stringify(doc.content);
     for (const s of [
       "Équipe",
-      "structure",
+      "Structure",
       "Référent·e",
-      "prénom",
-      "e-mail",
-      "date de naissance",
+      "Prénom",
+      "E-mail",
+      "Date de naissance",
       "11-14 ans",
       "15-17 ans",
-      "autorisation parentale",
+      "Autorisation parentale",
     ])
       expect(text).toContain(s);
     expect(doc.pageOrientation).toBe("landscape");
   });
 
   it("téléphone : facultatif quand non exigé, obligatoire sinon", () => {
-    expect(JSON.stringify(doc.content)).toContain("téléphone (facultatif)");
+    expect(JSON.stringify(doc.content)).toContain("Téléphone (facultatif)");
     const req = registrationFormDoc({ tournament, categories: [], rules: { ...rules, requireReferentPhone: true } });
     expect(JSON.stringify(req.content)).not.toContain("(facultatif)");
   });

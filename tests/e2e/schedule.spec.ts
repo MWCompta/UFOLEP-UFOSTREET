@@ -301,6 +301,19 @@ test("planning d'une journée : génération, échange, annulation, enregistreme
     await expect(documents.getByRole("heading", { name: "Version publiée (1)" })).toBeVisible();
     await downloadPdf(page, "Toutes les feuilles d'équipe (version 1)");
     await downloadPdf(page, "Toutes les fiches d'atelier (BROUILLON)");
+    await downloadPdf(page, "Planning global (toutes catégories) (version 1)");
+    await downloadPdf(page, "Planning global par catégorie (BROUILLON)");
+
+    // Fiche d'inscription papier vierge (page d'import) et planche de QR (version publiée).
+    await page.goto(`${base}/equipes/import`);
+    await downloadPdf(page, "Fiche d'inscription papier (PDF vierge)");
+    await page.goto(`${base}/planning/qr`);
+    await expect(page.getByRole("heading", { name: "Planche de QR" })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^QR code : Équipe n° 1 / })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^QR code : Équipe n° 1 / }).locator("svg")).toBeVisible();
+    if (process.env.PDF_SAMPLE_DIR)
+      await page.screenshot({ path: path.join(process.env.PDF_SAMPLE_DIR, "qr-board.png"), fullPage: true });
+    await page.goto(`${base}/planning`);
 
     // Pages publiques d'une équipe et d'un atelier : PDF de la page (sans éducateur·rice : tests unitaires).
     const visitor = await ctx.browser()!.newContext();
