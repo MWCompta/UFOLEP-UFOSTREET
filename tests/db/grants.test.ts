@@ -343,6 +343,13 @@ describe("droits de table explicites", () => {
       "public._break_index(uuid)",
       "public._can_score_table(uuid)",
       "public._forfeit_team_matches(uuid)",
+      "public._match_timeline_entry(uuid)",
+      "public._results_open(uuid)",
+      "public._canonical_result(jsonb)",
+      "public._stored_result(uuid)",
+      "public._author_name(uuid, uuid)",
+      "public._results_payload(uuid, boolean)",
+      "public.teams_forfeit_at()",
     ]) {
       const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
         `select has_function_privilege('anon', $1, 'execute') anon,

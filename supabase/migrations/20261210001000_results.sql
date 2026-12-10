@@ -99,12 +99,16 @@ create trigger teams_forfeit_at
   before insert or update of status on public.teams
   for each row execute function public.teams_forfeit_at();
 
--- Équipes déjà forfait : heure du dernier passage en forfait d'après le journal.
+-- Équipes déjà forfait : heure du dernier passage en forfait d'après le journal, à défaut
+-- la création de l'équipe (teams n'a pas de colonne updated_at) : toutes ont une valeur.
 update public.teams tm
-set forfeit_at = (
-  select max(a.created_at) from public.audit_log a
-  where a.action = 'team.status_changed' and a.entity = 'team'
-    and a.entity_id = tm.id::text and a.details ->> 'to' = 'forfeit'
+set forfeit_at = coalesce(
+  (
+    select max(a.created_at) from public.audit_log a
+    where a.action = 'team.status_changed' and a.entity = 'team'
+      and a.entity_id = tm.id::text and a.details ->> 'to' = 'forfeit'
+  ),
+  tm.created_at
 )
 where tm.status = 'forfeit';
 
@@ -465,6 +469,7 @@ set search_path = ''
 as $$
 declare
   v_ids uuid[];
+  v_inserted uuid[];
   v_tournament_id uuid;
 begin
   select coalesce(array_agg(x.id order by x.starts_at, x.id), '{}') into v_ids
@@ -477,16 +482,21 @@ begin
   ) x
   where x.starts_at > now();
 
-  insert into public.match_forfeits (match_id, team_id)
-  select u.id, p_team_id from unnest(v_ids) as u(id)
-  on conflict do nothing;
+  with ins as (
+    insert into public.match_forfeits (match_id, team_id)
+    select u.id, p_team_id from unnest(v_ids) as u(id)
+    on conflict do nothing
+    returning match_id
+  )
+  select coalesce(array_agg(ins.match_id order by ins.match_id), '{}') into v_inserted from ins;
 
-  if cardinality(v_ids) > 0 then
+  -- Journal seulement si des rencontres viennent d'être marquées (pas au rejeu).
+  if cardinality(v_inserted) > 0 then
     select tm.tournament_id into v_tournament_id from public.teams tm where tm.id = p_team_id;
     insert into public.audit_log (actor_id, action, entity, entity_id, details)
     values (
       auth.uid(), 'team.day_forfeit', 'team', p_team_id::text,
-      jsonb_build_object('tournament_id', v_tournament_id, 'match_ids', to_jsonb(v_ids))
+      jsonb_build_object('tournament_id', v_tournament_id, 'match_ids', to_jsonb(v_inserted))
     );
   end if;
   return v_ids;
@@ -619,14 +629,15 @@ begin
     raise exception 'RESULT_VERSION_CONFLICT' using errcode = 'P0001';
   end if;
 
-  -- Délai : après, le scorer ne saisit plus ; la table et le chargé donnent un motif.
+  -- Délai : après, le scorer ne saisit plus ; la table et le chargé saisissent librement
+  -- une rencontre jamais saisie (feuille recopiée), mais corrigent avec un motif.
   v_deadline := public._result_deadline(p_match_id);
   v_late := v_deadline is null or now() >= v_deadline;
   if v_late then
     if v_scorer then
       raise exception 'RESULT_DEADLINE_PASSED' using errcode = 'P0001';
     end if;
-    if v_reason is null then
+    if v_version > 0 and v_reason is null then
       raise exception 'REASON_REQUIRED' using errcode = 'P0001';
     end if;
   end if;
@@ -663,10 +674,10 @@ begin
       raise exception 'RESULT_INVALID' using errcode = 'P0001';
   end;
 
-  -- Correction (résultat existant) ou saisie tardive : tracée avec son motif.
-  if v_version > 0 or v_late then
+  -- Correction (résultat existant) : tracée avec son motif (facultatif dans le délai).
+  if v_version > 0 then
     insert into public.result_corrections (match_id, author, before, after, reason)
-    values (p_match_id, v_uid, case when v_version > 0 then v_old end, v_new, v_reason);
+    values (p_match_id, v_uid, v_old, v_new, v_reason);
   end if;
 
   update public.matches
@@ -833,7 +844,15 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
   perform 1 from public.tournaments t where t.id = p_tournament_id for share;
-  if not public._results_open(p_tournament_id) then
+  -- Tirage : aussi après la fin du tournoi (égalités finales), jamais en brouillon ni archivé.
+  if not exists (
+    select 1
+    from public.tournaments t
+    join public.schedules sc on sc.tournament_id = t.id
+    where t.id = p_tournament_id
+      and t.status in ('in_progress', 'finished')
+      and sc.published_snapshot is not null
+  ) then
     raise exception 'RESULTS_CLOSED' using errcode = 'P0001';
   end if;
   if not exists (

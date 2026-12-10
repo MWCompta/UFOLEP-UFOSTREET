@@ -546,23 +546,24 @@ describe("save_match_result : idempotence, versions, corrections", () => {
 });
 
 describe("save_match_result : délai de correction", () => {
-  it("délai passé : scorer refusé ; table sans motif REASON_REQUIRED, avec motif acceptée et tracée", async () => {
+  it("délai passé : scorer refusé ; première saisie libre pour la table ; correction avec motif, tracée", async () => {
     const s = await seed({ day1: "2020-06-20", day2: "2020-06-21" });
     const scorer = await staff(s, "scorer", [s.w1]);
     const table = await staff(s, "scorekeeper");
     await expectRaise(saveAs(scorer, s.m.r1w1, 0, duel(s.t[1], s.t[2], 1, 0)), "RESULT_DEADLINE_PASSED");
-    await expectRaise(saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 1, 0)), "REASON_REQUIRED");
-    await expectRaise(saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 1, 0), "   "), "REASON_REQUIRED");
-    expect(await saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 1, 0), "Feuille retrouvée")).toBe(1);
-    // Saisie tardive tracée (avant : rien).
-    let c = await corrections(s.m.r1w1);
-    expect(c).toHaveLength(1);
-    expect(c[0]).toMatchObject({ author: table, reason: "Feuille retrouvée", before: null });
-    // Correction par le chargé : motif obligatoire.
+    // Feuille recopiée en retard : première saisie sans motif, pas une correction.
+    expect(await saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 1, 0))).toBe(1);
+    expect(await corrections(s.m.r1w1)).toEqual([]);
+    expect(await saveAs(f.manager54, s.m.r1w2, 0, duel(s.t[3], s.t[4], 1, 0))).toBe(1);
+    // Correction après le délai (table ou chargé) : motif obligatoire.
+    await expectRaise(saveAs(table, s.m.r1w1, 1, duel(s.t[1], s.t[2], 0, 1)), "REASON_REQUIRED");
+    await expectRaise(saveAs(table, s.m.r1w1, 1, duel(s.t[1], s.t[2], 0, 1), "   "), "REASON_REQUIRED");
     await expectRaise(saveAs(f.manager54, s.m.r1w1, 1, duel(s.t[1], s.t[2], 0, 1)), "REASON_REQUIRED");
     expect(await saveAs(f.manager54, s.m.r1w1, 1, duel(s.t[1], s.t[2], 0, 1), "Erreur de saisie")).toBe(2);
-    c = await corrections(s.m.r1w1);
-    expect(c.map((x) => x.reason)).toEqual(["Feuille retrouvée", "Erreur de saisie"]);
+    const c = await corrections(s.m.r1w1);
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ author: f.manager54, reason: "Erreur de saisie" });
+    expect(c[0].before).not.toBeNull();
     // Le scorer ne corrige plus, même à l'identique d'une autre valeur.
     await expectRaise(saveAs(scorer, s.m.r1w1, 2, duel(s.t[1], s.t[2], 5, 1)), "RESULT_DEADLINE_PASSED");
     // Rejeu identique : sans effet, même après le délai.
@@ -703,6 +704,12 @@ describe("forfaits", () => {
       (await callAs<{ ids: string[] }>(table, "select public.declare_day_forfeit($1) ids", [s.t[1]]))[0].ids,
     ).toEqual([s.m.r5w1]);
     expect(await db.query("select 1 from match_forfeits where team_id = $1", [s.t[1]])).toHaveLength(1);
+    // Journal : une seule ligne (le rejeu ne marque rien de nouveau).
+    const audit = await db.query<{ details: { match_ids: string[] } }>(
+      "select details from audit_log where action = 'team.day_forfeit' and entity_id = $1",
+      [s.t[1]],
+    );
+    expect(audit.map((a) => a.details.match_ids)).toEqual([[s.m.r5w1]]);
     // Résultats intacts.
     expect(await one("select version from match_results where match_id = $1", [s.m.r4w1])).toEqual({ version: 1 });
   });
@@ -830,6 +837,14 @@ describe("rencontres libres, 11 Story, tirage au sort", () => {
     await expectRaise(callAs(await staff(s, "reception"), DRAW, [s.id, s.catA, [s.t[1]]]), "FORBIDDEN");
     await callAs(table, DRAW, [s.id, s.catA, []]);
     expect(await db.query("select 1 from tie_draws where tournament_id = $1", [s.id])).toEqual([]);
+    // Tournoi terminé : le tirage reste possible (égalités finales), pas la saisie.
+    await db.query("update tournaments set status = 'finished' where id = $1", [s.id]);
+    await callAs(table, DRAW, [s.id, s.catA, [s.t[1], s.t[2]]]);
+    expect(await db.query("select 1 from tie_draws where tournament_id = $1", [s.id])).toHaveLength(1);
+    await expectRaise(callAs(table, STORY, [s.id, s.t[1], true, 3]), "RESULTS_CLOSED");
+    // Archivé : fermé.
+    await db.query("update tournaments set status = 'archived' where id = $1", [s.id]);
+    await expectRaise(callAs(table, DRAW, [s.id, s.catA, [s.t[1]]]), "RESULTS_CLOSED");
   });
 });
 
@@ -991,7 +1006,7 @@ describe("lecture des résultats", () => {
     expect(rot.enteredBy).toBe("Léa");
     expect(rot.teams[0]).toMatchObject({ teamId: s.t[1], coachDuelWon: true, card: "coach_duel", score: 6 });
     const c = r.corrections.filter((x) => x.matchId === s.m.r1w1);
-    expect(c.map((x) => x.reason)).toEqual(["Motif secret", "Autre motif secret"]);
+    expect(c.map((x) => x.reason)).toEqual(["Autre motif secret"]);
     expect(c.every((x) => x.author === "Léa")).toBe(true);
     expect(r.cardsLeft[s.t[1]].sort()).toEqual(["cheh", "double_point"]);
     expect(r.cardsLeft[s.t[2]].sort()).toEqual(["cheh", "coach_duel", "double_point"]);
