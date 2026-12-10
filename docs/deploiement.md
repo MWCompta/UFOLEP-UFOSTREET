@@ -198,6 +198,17 @@ Module 3a (planning de rotation) : migration `20261205000900` (format de rupture
 
 Le planning se calcule dans le navigateur du chargé : rien à configurer côté serveur. Le public et le staff ne voient que la dernière version publiée.
 
+Module 3b (plan du site, pages publiques du planning, PDF) : migration `20261209000950` (bucket public `tournament-assets` pour l'image du plan, position des ateliers sur le plan, enregistrement du plan et lecture publique). **Ordre impératif** :
+
+1. Appliquer la migration `20261209000950` (colonnes nullables et fonctions : la version en ligne continue de fonctionner).
+2. Vérifier le bucket et les droits :
+   `select id, public from storage.buckets where id = 'tournament-assets';` → `public = true` ;
+   `select has_function_privilege('anon', 'public.public_site_plan(text)', 'execute');` → `true` ;
+   `select has_function_privilege('anon', 'public.set_site_plan(uuid, text)', 'execute');` → `false` (idem pour `public.set_workshop_plan_position(uuid, numeric, numeric)` : réservées aux chargés connectés).
+3. Fusionner dans `main` (le déploiement est automatique) : l'onglet « Plan du site », les pages publiques `/t/<slug>/planning`, `/t/<slug>/equipe/<n°>`, `/t/<slug>/atelier/<id>`, la planche de QR et les PDF apparaissent.
+
+Les PDF et les QR se fabriquent dans le navigateur : rien à configurer côté serveur. Les pages publiques n'affichent aucune donnée de joueur·se ni prénom d'éducateur·rice, et seulement la dernière version publiée (« Planning pas encore publié » sinon). `APP_URL` doit être renseignée : elle sert à construire les adresses des QR.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
