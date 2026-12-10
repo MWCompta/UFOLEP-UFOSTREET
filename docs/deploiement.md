@@ -79,7 +79,10 @@ Le service d'e-mail intégré à Supabase n'envoie qu'aux membres de votre équi
    <h2>Connexion à la plateforme de tournois UFOLEP</h2>
    <p>Cliquez sur le lien ci-dessous pour vous connecter :</p>
    <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=magiclink">Me connecter</a></p>
-   <p>Ce lien est à usage unique et expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.</p>
+   <p>
+     Ce lien est à usage unique et expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce
+     message.
+   </p>
    ```
 
 3. Vérifiez que **Site URL** (étape 6) est bien `<APP_URL>` : les liens en dépendent.
@@ -106,6 +109,7 @@ Deux familles de variables :
    ```
 
    À la fin, Cloudflare affiche l'adresse du site, par ex. `https://ufostreet.<votre-compte>.workers.dev`. C'est votre `<APP_URL>` (sans `/` final).
+
 2. Tant que les secrets ci-dessous (APP_URL, clé service, Resend) ne sont pas enregistrés, le site n'est pas utilisable (demandes d'accès et e-mails échouent). Enregistrez-les (chaque commande demande la valeur, qui ne s'affiche pas), puis relancez `pnpm run deploy` si le site ne les prend pas en compte :
 
    ```bash
@@ -120,7 +124,7 @@ Deux familles de variables :
 3. Dans Supabase, **Authentication > URL Configuration** :
    - **Site URL** : `<APP_URL>` ;
    - **Redirect URLs** : ajoutez exactement `<APP_URL>/auth/callback`. Pas de joker (`*`).
-   Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
+     Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
 4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
 
 Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT`, `STAFF_TOKEN_KEY` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
@@ -207,7 +211,7 @@ Module 3b (plan du site, pages publiques du planning, PDF) : migration `20261209
    `select has_function_privilege('anon', 'public.set_site_plan(uuid, text)', 'execute');` → `false` (idem pour `public.set_workshop_plan_position(uuid, numeric, numeric)` : réservées aux chargés connectés).
 3. Fusionner dans `main` (le déploiement est automatique) : l'onglet « Plan du site », les pages publiques `/t/<slug>/planning`, `/t/<slug>/equipe/<n°>`, `/t/<slug>/atelier/<id>`, la planche de QR et les PDF apparaissent.
 
-Les PDF et les QR se fabriquent dans le navigateur : rien à configurer côté serveur. Les pages publiques n'affichent aucune donnée de joueur·se ni prénom d'éducateur·rice, et seulement la dernière version publiée (« Planning pas encore publié » sinon). `APP_URL` doit être renseignée : elle sert à construire les adresses des QR.
+Les PDF et les QR (pages publiques et planche) se fabriquent dans le navigateur, hors du calcul du serveur : rien à configurer. Les pages publiques ne font côté serveur qu'une lecture et une mise en forme. Les pages publiques n'affichent aucune donnée de joueur·se ni prénom d'éducateur·rice, et seulement la dernière version publiée (« Planning pas encore publié » sinon). `APP_URL` doit être renseignée : elle sert à construire les adresses des QR.
 
 ## À ne pas faire
 

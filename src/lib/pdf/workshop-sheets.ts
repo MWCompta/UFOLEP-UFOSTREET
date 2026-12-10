@@ -42,6 +42,16 @@ const scoreBox = (): TableCell => ({ text: " ", margin: [0, 6, 0, 6] });
 
 function stepRows(st: Step): TableCell[][] {
   const when = timeRange(st.slot.start, st.slot.end);
+  if (st.matches.length === 0 && st.note) {
+    return [
+      [
+        { text: st.slot.title, bold: true },
+        { text: when, noWrap: true },
+        { text: st.note, colSpan: SPAN - 2, bold: true },
+        ...Array.from({ length: SPAN - 3 }, () => ({})),
+      ],
+    ];
+  }
   if (st.matches.length === 0) {
     if (st.slot.kind === "break") {
       return [

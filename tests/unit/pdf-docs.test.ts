@@ -335,4 +335,37 @@ describe("passages, trio, repos, pas de rencontre, plusieurs jours", () => {
       .body;
     expect(body[1][0].colSpan).toBe(7);
   });
+
+  it("atelier d'une rupture « toutes ensemble » (sans rencontre) : la fiche existe et liste le créneau", () => {
+    const together = publishedScheduleSchema.parse({
+      version: 1,
+      publishedAt: "2026-06-14T07:05:00Z",
+      snapshot: buildSnapshot(
+        {
+          ...draft2,
+          breaks: [{ ...draft2.breaks[0], ruptureFormat: "together" }],
+          matches: draft2.matches.slice(0, 2),
+        },
+        {
+          tournament: { id: "x", name: "Tournoi", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-21" },
+          teams: [team(1, "cA"), team(2, "cA"), team(3, "cA"), team(4, "cA")],
+          workshops: [workshop("w1"), workshop("w2"), workshop("wr", { inRotation: false, isRupture: true })],
+          categories: [{ id: "cA", label: "11-14 ans" }],
+          generatedAt: "2026-06-14T07:00:00.000Z",
+        },
+      ),
+    }).snapshot;
+    const doc = workshopSheetsDoc({
+      snapshot: workshopSubset(together, "wr"),
+      version: 1,
+      publishedAt: null,
+      tournament,
+      workshopIds: ["wr"],
+      urls: {},
+      qr: {},
+    });
+    expect(pages(doc)).toHaveLength(1);
+    const body = rows(doc, 0);
+    expect(body).toContainEqual(["Rupture : Talent", "09:10 – 09:30", "Toutes les équipes", "", "", "", ""]);
+  });
 });

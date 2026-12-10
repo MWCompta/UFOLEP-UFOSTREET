@@ -161,23 +161,47 @@ export function teamItinerary(
   return { team: { number: teamNumber, name: team.name, categoryLabel }, steps };
 }
 
+/** Rupture accueillie par l'atelier à ce créneau (aucune rencontre préparée : « toutes ensemble » ou libre). */
+const hostedRupture = (s: Snapshot, e: TimelineEntry, workshopId: string) =>
+  e.breakIndex === null
+    ? undefined
+    : s.breaks.find((b) => b.breakIndex === e.breakIndex && b.kind === "rupture" && b.workshopId === workshopId);
+
+const RUPTURE_NOTES: Partial<Record<RuptureFormat, string>> = {
+  together: "Toutes les équipes",
+  free: "Créneau libre",
+};
+
+/** Ateliers qui ont une fiche : au moins une rencontre ou une rupture accueillie. */
+export function workshopsWithSheet(s: Snapshot): Snapshot["workshops"] {
+  const used = new Set(s.matches.map((m) => m.workshopId));
+  for (const b of s.breaks) if (b.kind === "rupture" && b.workshopId) used.add(b.workshopId);
+  return s.workshops.filter((w) => used.has(w.id));
+}
+
 export function workshopSheet(
   s: Snapshot,
   workshopId: string,
 ): null | {
   workshop: { id: string; label: string; locationLabel: string };
-  steps: { slot: Slot; matches: { teams: string[]; plannedAt: (string | null)[] }[] }[];
+  steps: {
+    slot: Slot;
+    matches: { teams: string[]; plannedAt: (string | null)[] }[];
+    /** Rupture sans rencontre préparée accueillie par l'atelier (« Toutes les équipes », « Créneau libre »). */
+    note: string | null;
+  }[];
 } {
-  const workshop = s.workshops.find((w) => w.id === workshopId);
-  if (!workshop || !s.matches.some((m) => m.workshopId === workshopId)) return null;
+  const workshop = workshopsWithSheet(s).find((w) => w.id === workshopId);
+  if (!workshop) return null;
   return {
     workshop: { id: workshop.id, label: workshop.label, locationLabel: workshop.locationLabel },
-    steps: orderedTimeline(s).map((e) => ({
-      slot: slotOf(e),
-      matches: matchesOf(s, e)
+    steps: orderedTimeline(s).map((e) => {
+      const matches = matchesOf(s, e)
         .filter((m) => m.workshopId === workshopId)
-        .map((m) => ({ teams: sortedTeams(m).map(teamLabel), plannedAt: sortedTeams(m).map((t) => t.plannedAt) })),
-    })),
+        .map((m) => ({ teams: sortedTeams(m).map(teamLabel), plannedAt: sortedTeams(m).map((t) => t.plannedAt) }));
+      const brk = matches.length === 0 ? hostedRupture(s, e, workshopId) : undefined;
+      return { slot: slotOf(e), matches, note: (brk?.ruptureFormat && RUPTURE_NOTES[brk.ruptureFormat]) || null };
+    }),
   };
 }
 

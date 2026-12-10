@@ -3,7 +3,7 @@ import { QrBoard, type QrItem } from "@/components/schedule/QrBoard";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicTeamPath, publicWorkshopPath } from "@/lib/pdf/common";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
-import { versionLabel } from "@/lib/schedule/views";
+import { versionLabel, workshopsWithSheet } from "@/lib/schedule/views";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 
@@ -60,7 +60,6 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
   }
 
   const s = parsed.data.snapshot;
-  const used = new Set(s.matches.map((m) => m.workshopId));
   const items: QrItem[] = [
     ...s.teams
       .filter((t): t is typeof t & { number: number } => t.number !== null)
@@ -71,14 +70,12 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
         subtitle: s.categories.find((c) => c.id === t.categoryId)?.label ?? "",
         url: `${base}${publicTeamPath(tournament.slug, t.number)}`,
       })),
-    ...s.workshops
-      .filter((w) => used.has(w.id))
-      .map((w) => ({
-        key: `a${w.id}`,
-        title: `Atelier ${w.label}`,
-        subtitle: w.locationLabel,
-        url: `${base}${publicWorkshopPath(tournament.slug, w.id)}`,
-      })),
+    ...workshopsWithSheet(s).map((w) => ({
+      key: `a${w.id}`,
+      title: `Atelier ${w.label}`,
+      subtitle: w.locationLabel,
+      url: `${base}${publicWorkshopPath(tournament.slug, w.id)}`,
+    })),
   ];
 
   return (

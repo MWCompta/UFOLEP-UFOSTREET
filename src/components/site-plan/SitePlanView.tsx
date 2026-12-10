@@ -9,10 +9,13 @@ export function SitePlanView({
   imageUrl,
   markers,
   highlightId,
+  highlightSuffix = "cet atelier",
 }: {
   imageUrl: string;
   markers: (PlanMarker & { number?: number })[];
   highlightId?: string;
+  /** Texte entre parenthèses ajouté au repère surligné dans la légende. */
+  highlightSuffix?: string;
 }) {
   const numbered = markers.map((m, i) => ({ ...m, n: m.number ?? i + 1 }));
   return (
@@ -45,7 +48,7 @@ export function SitePlanView({
             {numbered.map((m) => (
               <li key={m.workshopId} className={m.workshopId === highlightId ? "font-semibold" : undefined}>
                 <span className="font-bold">{m.n}</span> {m.label}
-                {m.workshopId === highlightId ? " (cet atelier)" : ""}
+                {m.workshopId === highlightId ? ` (${highlightSuffix})` : ""}
               </li>
             ))}
           </ul>

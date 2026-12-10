@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
-import { globalGrid, nextStepIndex, teamItinerary, versionLabel, workshopSheet } from "@/lib/schedule/views";
+import {
+  globalGrid,
+  nextStepIndex,
+  teamItinerary,
+  versionLabel,
+  workshopSheet,
+  workshopsWithSheet,
+} from "@/lib/schedule/views";
 
 const team = (n: number, categoryId: string): TeamRef => ({
   id: `t${n}`,
@@ -167,6 +174,48 @@ describe("globalGrid", () => {
 });
 
 describe("workshopSheet", () => {
+  const togetherSnapshot = () =>
+    publishedScheduleSchema.parse({
+      version: 1,
+      publishedAt: "2026-06-14T07:05:00Z",
+      snapshot: buildSnapshot(
+        {
+          ...draft,
+          breaks: [{ ...draft.breaks[0], ruptureFormat: "together" }],
+          matches: draft.matches.filter((m) => m.phase === "rotation"),
+        },
+        {
+          tournament: { id: "x", name: "T", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-21" },
+          teams: [team(1, "cA"), team(2, "cA"), team(3, "cA"), team(4, "cB"), team(5, "cB"), team(6, "cB")],
+          workshops: [workshop("w1"), workshop("w2"), workshop("w3"), workshop("wr"), workshop("wz")],
+          categories: [
+            { id: "cA", label: "A" },
+            { id: "cB", label: "B" },
+          ],
+          generatedAt: "2026-06-14T07:00:00.000Z",
+        },
+      ),
+    }).snapshot;
+
+  it("atelier d'une rupture « toutes ensemble » : fiche avec le créneau, sans rencontre", () => {
+    const sn = togetherSnapshot();
+    const sheet = workshopSheet(sn, "wr")!;
+    expect(sheet.workshop.label).toBe("Atelier wr");
+    const brk = sheet.steps.find((x) => x.note)!;
+    expect(brk).toMatchObject({ note: "Toutes les équipes", matches: [] });
+    expect(brk.slot.title).toBe("Rupture : Duels");
+    expect(sheet.steps.filter((x) => x.matches.length > 0)).toEqual([]);
+    expect(workshopsWithSheet(sn).map((w) => w.id)).toEqual(["w1", "w2", "w3", "wr"]);
+  });
+
+  it("renvoie null pour un atelier sans rencontre ni rupture", () => {
+    expect(workshopSheet(togetherSnapshot(), "wz")).toBeNull();
+  });
+
+  it("une rupture de duels n'ajoute pas de note : les rencontres suffisent", () => {
+    expect(workshopSheet(s, "wr")!.steps.every((x) => x.note === null)).toBe(true);
+  });
+
   it("renvoie null pour un atelier inconnu", () => {
     expect(workshopSheet(s, "inconnu")).toBeNull();
   });

@@ -236,10 +236,8 @@ test("plan du site, planning publié, pages publiques sans compte, dépublicatio
     expect(b1.x).toBeGreaterThan(b0.x + b0.width - 1);
     expect(b2.x).toBeGreaterThan(b1.x + b1.width - 1);
     expect(b3.y).toBeGreaterThan(b0.y + b0.height - 1); // la quatrième vignette passe à la ligne
-    await page.screenshot({
-      path: path.join(process.cwd(), ".superpowers/sdd/2026-12-09-module-3b-pages-pdf/task-7-qr-print.png"),
-      fullPage: true,
-    });
+    if (process.env.PDF_SAMPLE_DIR)
+      await page.screenshot({ path: path.join(process.env.PDF_SAMPLE_DIR, "qr-print.png"), fullPage: true });
     await page.emulateMedia({ media: "screen" });
 
     // Téléchargement PDF côté chargé : toutes les feuilles d'équipe de la version publiée.
@@ -291,8 +289,9 @@ test("plan du site, planning publié, pages publiques sans compte, dépublicatio
         .first(),
     ).toBeVisible();
     await expect(pub.getByText(/^Prochaine station : /)).toBeVisible();
-    await expect(pub.getByText("(cet atelier)")).toBeVisible();
-    await expect(pub.getByText("(cet atelier)")).toContainText(first.workshopLabel);
+    await expect(pub.getByText("(prochaine station)")).toBeVisible();
+    await expect(pub.getByText("(prochaine station)")).toContainText(first.workshopLabel);
+    await expect(pub.getByText("(cet atelier)")).toHaveCount(0);
     html.push(await pub.content());
     await expect(pub.getByRole("button", { name: "Télécharger le PDF" })).toBeVisible();
 

@@ -18,14 +18,16 @@ export function WorkshopSheet({ steps }: { steps: Sheet["steps"] }) {
                 <li
                   key={i}
                   className={`flex gap-3 rounded border px-3 py-2 ${
-                    st.matches.length > 0 ? "border-text" : "border-muted bg-surface text-muted"
+                    st.matches.length > 0 || st.note ? "border-text" : "border-muted bg-surface text-muted"
                   }`}
                 >
                   <span className="font-heading text-lg whitespace-nowrap">{hhmm(st.slot.start)}</span>
                   <span>
                     <span className="block text-xs text-muted">{st.slot.title}</span>
                     {st.matches.length === 0 ? (
-                      <span>{st.slot.kind === "break" ? "" : "Pas de rencontre"}</span>
+                      <span className={st.note ? "block font-semibold" : undefined}>
+                        {st.note ?? (st.slot.kind === "break" ? "" : "Pas de rencontre")}
+                      </span>
                     ) : (
                       st.matches.map((m, j) => (
                         <span key={j} className="block font-semibold">

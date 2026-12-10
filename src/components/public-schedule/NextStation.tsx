@@ -60,6 +60,7 @@ export function NextStation({ steps, plan }: { steps: ItineraryStep[]; plan: Pla
             imageUrl={plan.imageUrl}
             markers={plan.markers}
             highlightId={station?.workshopId ?? undefined}
+            highlightSuffix="prochaine station"
           />
         </section>
       )}

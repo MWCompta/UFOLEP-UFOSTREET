@@ -7,6 +7,7 @@ import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import { pdfFileName, publicTeamPath, publicWorkshopPath, type Snapshot } from "@/lib/pdf/common";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
+import { workshopsWithSheet } from "@/lib/schedule/views";
 
 type Props = {
   tournament: { id: string; name: string; slug: string; startsOn: string; endsOn: string };
@@ -94,9 +95,8 @@ export function PlanningDocuments(props: Props) {
 
   async function workshopSheets(kind: "published" | "draft") {
     const [{ workshopSheetsDoc }, src] = await Promise.all([import("@/lib/pdf/workshop-sheets"), source(kind)]);
-    // Ateliers sans rencontre (rupture « toutes ensemble ») : pas de fiche.
-    const used = new Set(src.snapshot.matches.map((m) => m.workshopId));
-    const workshopIds = src.snapshot.workshops.map((w) => w.id).filter((id) => used.has(id));
+    // Ateliers sans rencontre ni rupture accueillie : pas de fiche.
+    const workshopIds = workshopsWithSheet(src.snapshot).map((w) => w.id);
     const base = src.data.appUrl;
     const urls: Record<string, string> = base
       ? Object.fromEntries(workshopIds.map((id) => [id, `${base}${publicWorkshopPath(tournament.slug, id)}`]))

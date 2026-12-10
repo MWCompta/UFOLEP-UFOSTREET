@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { z } from "zod";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { publishedScheduleSchema, type PublishedSchedule } from "./published";
@@ -38,11 +39,12 @@ export function planMarkers(markers: PublicPlanMarker[]) {
 }
 
 /**
+ * Mémorisée par requête (`cache`) : `generateMetadata` et la page partagent une seule lecture.
  * Lecture publique du planning publié et du plan du site (RPC `public_schedule` / `public_site_plan`).
  * `notFound()` si le tournoi est absent ou en brouillon ; `schedule = null` si rien n'est publié
  * ou si l'instantané est illisible (journalisé, jamais d'erreur 500).
  */
-export async function loadPublicSchedule(slug: string): Promise<{
+export const loadPublicSchedule = cache(async function loadPublicSchedule(slug: string): Promise<{
   /** Lieu et dates (AAAA-MM-JJ) pour l'en-tête des PDF de page. */
   tournament: { name: string; slug: string; location: string; startsOn: string; endsOn: string };
   schedule: PublishedSchedule | null;
@@ -86,4 +88,4 @@ export async function loadPublicSchedule(slug: string): Promise<{
     schedule,
     plan,
   };
-}
+});
