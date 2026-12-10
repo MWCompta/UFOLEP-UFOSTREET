@@ -99,7 +99,7 @@ Une équipe au repos sur un tour de rotation reçoit **les points d'une victoire
 ### 6.8 Cartes coachs [Décidé, § 14 spécification générale]
 
 Si `settings.coachCards` : chaque équipe a une carte de chaque type pour la journée, jouée au début d'une rencontre et notée à la saisie.
-- **Duel des coachs** : +1 au score de départ de l'équipe gagnante du duel (duels `versus` ; ailleurs, carte notée sans effet **[Proposition]**).
+- **Duel des coachs** **[Décidé]** : l'animateur·rice inclut lui-même le point de départ dans le score saisi (il est marqué au tableau de l'atelier). L'outil note la carte (équipe qui l'a jouée) et l'équipe gagnante du duel, pour la trace et l'affichage, **sans modifier le score**.
 - **Double point** : points de classement de la rencontre doublés **si l'équipe gagne** (sans effet sur nul ou défaite).
 - **CHEH −1** : carte notée, sans effet de calcul.
 Une carte déjà jouée n'est plus proposée ; la base refuse une deuxième utilisation. Annuler une carte = correction (dans le délai ou par la table avec motif).
@@ -115,6 +115,19 @@ Saisies comme la rotation selon leur format (module 3) : `duels` → score par �
 ### 6.11 Statut du tournoi
 
 Saisie possible quand le planning est publié et le tournoi `in_progress` **[Proposition]** ; un bouton du chargé « Démarrer le tournoi » le fait passer en `in_progress` (transition existante) ; `finished` → lecture seule.
+
+### 6.12 Précisions (choix du concepteur après relecture) [Proposition]
+
+1. **« Victoire »** (carte Double point, critère `wins`, V/N/D) : `versus` → score supérieur (ou égalité si `tieCountsAsWin`) ; `cooperation` → réussi ; `contract` → rempli ; `winners` → coché gagnant·e (égalité comptée si `tieCountsAsWin`) ; `ranking` → 1re place (ex æquo compris). Le nul n'existe qu'en `versus` (et `winners` sans `tieCountsAsWin` quand personne n'est coché n'est pas un nul : toutes « autres »).
+2. **Forfait dans une rencontre à plus de deux équipes ou hors duel** : l'équipe forfait reçoit `settings.forfeitPoints` ; les équipes présentes sont saisies normalement sur leur propre performance (`cooperation`, `contract` : chacune sa réussite ; `ranking`, `winners`, trio, `together`, `passages` : classées entre elles). Seul le duel `versus` à deux équipes donne la victoire automatique à l'adversaire. Double forfait : les deux reçoivent `forfeitPoints`, aucun score.
+3. **Score de forfait** : nouveau réglage du tournoi `forfeitScore` (défaut 3, 0..50), affiché dans l'onglet Format à côté de `forfeitPoints` ; le 3‑0 compte dans la différence et les marqués.
+4. **`classic_points`** : points obtenus dans les ateliers dont l'activité est de la famille « Classique », en rotation seulement. **`head_to_head`** : mini-classement des seules rencontres entre les équipes à égalité (tous barèmes, points de classement) ; ignoré si elles ne se sont pas toutes rencontrées.
+5. **Repos** : tour de rotation où une équipe confirmée/présente de la catégorie n'a aucune rencontre alors que sa catégorie joue ce jour-là et que la catégorie a au moins une rencontre à ce tour. Plusieurs équipes au repos au même tour : chacune reçoit les points. Une équipe ajoutée après publication (absente du planning) : aucun point de repos. Forfait de journée : les points de repos déjà acquis restent, plus aucun ensuite. La RPC publique expose les tours de repos (équipe, tour, heure de fin) pour que le navigateur les compte.
+6. **Délais de correction** : rotation → début du tour suivant du même jour ; dernier tour de chaque jour → fin du tour + 15 min ; rupture → fin du bloc + 15 min ; 11 Story → heure limite (§ 6.9). Les `scorer` saisissent les ruptures dont l'atelier figure dans leur liste ; le 11 Story est saisi par la table seule.
+7. **Forfait de journée** : l'action de la table « Déclarer forfait pour la journée » passe l'équipe en `forfeit` et marque forfait ses rencontres **non saisies dont l'heure de début n'est pas passée** ; les rencontres déjà saisies ou en cours restent à saisir par la table. Le marquage `forfeit` existant de l'accueil (`mark_forfeit`) déclenche le même traitement (fonction redéfinie dans la nouvelle migration).
+8. **11 Story** : stocké à part (résultat par équipe et par tournoi/jour), pas comme une rencontre ; compte dans les points, pas dans les rencontres jouées ni en V/N/D.
+9. **Saisies simultanées** : chaque enregistrement porte la version lue ; une saisie fondée sur une version dépassée est refusée (« Résultat modifié entre-temps ») et l'écran affiche le résultat actuel à vérifier.
+10. **Équipes au classement** : toutes les équipes confirmées ou présentes de la catégorie, plus les équipes forfait (mention « forfait », classées selon leurs points comme les autres) ; pas les équipes retirées ni en liste d'attente.
 
 ## 7. Données [Proposition, structure au constructeur]
 
