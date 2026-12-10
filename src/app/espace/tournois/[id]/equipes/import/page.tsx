@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ExcelImport, ExcelTemplateButton } from "@/components/registration/ExcelTools";
+import { RegistrationFormButton } from "@/components/pdf/RegistrationFormButton";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 
@@ -23,10 +25,23 @@ export default async function ImportTeamsPage({ params }: { params: Promise<{ id
       </Link>
       <h2 className="font-heading text-xl">Importer des équipes (Excel)</h2>
       <p className="text-sm text-muted">
-        1. Téléchargez le modèle vierge. 2. Remplissez-le (une ligne par joueur·se). 3. Chargez-le ici : le fichier est lu
-        dans votre navigateur, vérifié, puis les équipes sont créées d&apos;un seul bloc (confirmées) ou pas du tout.
+        1. Téléchargez le modèle vierge. 2. Remplissez-le (une ligne par joueur·se). 3. Chargez-le ici : le fichier est
+        lu dans votre navigateur, vérifié, puis les équipes sont créées d&apos;un seul bloc (confirmées) ou pas du tout.
         Importer deux fois le même fichier ne crée pas de doublon.
       </p>
+      {categories.length > 0 && t.settingsValid && (
+        <div className="flex flex-col gap-1">
+          <RegistrationFormButton
+            tournament={{ name: t.name, location: t.location ?? "", dates: publicPeriod(t.starts_on, t.ends_on) }}
+            categories={categories.map((c) => c.label)}
+            rules={t.settings.registration}
+          />
+          <p className="text-xs text-muted">
+            Fiche vierge à imprimer pour les inscriptions sur papier ({t.settings.registration.maxPlayers} lignes de
+            joueur·se, mêmes colonnes que le modèle Excel).
+          </p>
+        </div>
+      )}
       {categories.length === 0 || !t.settingsValid ? (
         <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
           Définissez d&apos;abord les catégories et les réglages d&apos;inscription du tournoi.

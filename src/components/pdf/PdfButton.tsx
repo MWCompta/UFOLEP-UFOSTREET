@@ -1,0 +1,52 @@
+"use client";
+
+import { useState } from "react";
+import type { TDocumentDefinitions } from "pdfmake/interfaces";
+import { Button } from "@/components/ui/Button";
+import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
+
+/**
+ * Génère un PDF dans le navigateur au clic (pdfmake chargé à ce moment-là,
+ * jamais côté serveur) et le télécharge.
+ */
+export function PdfButton({
+  build,
+  fileName,
+  label,
+  variant = "secondary",
+}: {
+  build: () => Promise<TDocumentDefinitions>;
+  fileName: string;
+  label: string;
+  variant?: "primary" | "secondary";
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function generate() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const [pdfMake, doc] = await Promise.all([loadPdfMake(), build()]);
+      await pdfMake.createPdf(doc).download(fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`);
+    } catch (e) {
+      console.error("PDF", e);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button type="button" variant={variant} onClick={generate} disabled={busy} aria-busy={busy} className="w-fit">
+        {busy ? "Préparation…" : label}
+      </Button>
+      {failed && (
+        <p role="alert" className="text-sm">
+          Le PDF n&apos;a pas pu être préparé. Réessayez ; si le problème persiste, rechargez la page.
+        </p>
+      )}
+    </div>
+  );
+}

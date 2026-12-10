@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
+import { NextStation } from "@/components/public-schedule/NextStation";
+import { QrBlock } from "@/components/public-schedule/QrBlock";
+import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
+import { appBaseUrl } from "@/lib/app-url";
+import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { teamItinerary, versionLabel } from "@/lib/schedule/views";
+
+type Props = { params: Promise<{ slug: string; numero: string }> };
+
+const parseNumber = (v: string) => (/^[1-9]\d{0,5}$/.test(v) ? Number(v) : null);
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug, numero } = await params;
+  const { tournament, schedule } = await loadPublicSchedule(slug);
+  const n = parseNumber(numero);
+  const team = n === null || !schedule ? null : schedule.snapshot.teams.find((t) => t.number === n);
+  return {
+    title: team ? `Équipe n° ${team.number} ${team.name} — ${tournament.name}` : `Équipe — ${tournament.name}`,
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function PublicTeamPage({ params }: Props) {
+  const { slug, numero } = await params;
+  const n = parseNumber(numero);
+  if (n === null) notFound();
+  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+  const back = (
+    <Link href={`/t/${tournament.slug}`} className="text-primary underline">
+      ← {tournament.name}
+    </Link>
+  );
+  if (!schedule) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+        {back}
+        <h1 className="text-4xl">Équipe n° {n}</h1>
+        <p role="status" className="rounded border border-muted bg-surface p-3">
+          Planning pas encore publié.
+        </p>
+      </main>
+    );
+  }
+  const it = teamItinerary(schedule.snapshot, n);
+  if (!it) notFound();
+  const path = publicTeamPath(tournament.slug, n);
+  const base = appBaseUrl(process.env);
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+      {back}
+      <h1 className="text-4xl break-words">
+        Équipe n° {it.team.number} {it.team.name}
+      </h1>
+      <p className="text-muted">{it.team.categoryLabel}</p>
+      <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
+      <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
+      <TeamItinerary steps={it.steps} />
+      <TeamSheetPdf
+        snapshot={teamSubset(schedule.snapshot, n)}
+        version={schedule.version}
+        publishedAt={schedule.publishedAt}
+        tournament={{
+          name: tournament.name,
+          location: tournament.location,
+          dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+        }}
+        url={base ? `${base}${path}` : null}
+        teamNumber={n}
+      />
+      <QrBlock path={path} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
+    </main>
+  );
+}

@@ -8,7 +8,7 @@ export function SiteHeader({ logoUrl, signedIn }: { logoUrl: string | null; sign
   const ctaClass =
     "rounded bg-secondary px-3 py-1.5 font-semibold text-on-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary";
   return (
-    <header className="bg-street-dark border-b-4 border-secondary text-on-primary">
+    <header className="bg-street-dark print:hidden border-b-4 border-secondary text-on-primary">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
         <Link href="/" className="flex items-center gap-3" aria-label="UFO Street League, accueil">
           {logoUrl && (

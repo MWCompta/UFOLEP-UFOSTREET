@@ -17,9 +17,10 @@ export default async function PublicTournamentPage({ params }: { params: Promise
   if (!row) notFound();
   const t = toTournamentRow(row as Record<string, unknown>);
 
-  const [{ data: categories }, { count }] = await Promise.all([
+  const [{ data: categories }, { count }, { data: published }] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", t.id).order("sort_order"),
     supabase.from("public_teams").select("id", { count: "exact", head: true }).eq("tournament_id", t.id),
+    supabase.rpc("public_schedule", { p_slug: t.slug }),
   ]);
   const open = isRegistrationOpen(t, new Date());
   const dates = publicPeriod(t.starts_on, t.ends_on);
@@ -62,6 +63,15 @@ export default async function PublicTournamentPage({ params }: { params: Promise
             équipe{teams > 1 ? "s" : ""} confirmée{teams > 1 ? "s" : ""}
           </span>
         </p>
+
+        {published != null && (
+          <Link
+            href={`/t/${t.slug}/planning`}
+            className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
+          >
+            Planning
+          </Link>
+        )}
 
         {open ? (
           <Link

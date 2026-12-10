@@ -73,6 +73,8 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_RESULTS_LOCKED: "Des résultats sont déjà saisis : le planning ne peut plus être remplacé.",
   SCHEDULE_TOURNAMENT_CLOSED: "Le tournoi est terminé ou archivé : le planning n'est plus modifiable.",
   SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
+  PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
+  SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:

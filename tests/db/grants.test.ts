@@ -299,4 +299,13 @@ describe("droits de table explicites", () => {
       },
     ]);
   });
+  it("plan du site : anon lit public_site_plan, pas les écritures", async () => {
+    const r = await db.query<{ read: boolean; pos: boolean; plan: boolean; auth_pos: boolean; auth_plan: boolean }>(`
+      select has_function_privilege('anon', 'public.public_site_plan(text)', 'execute') read,
+        has_function_privilege('anon', 'public.set_workshop_plan_position(uuid, numeric, numeric)', 'execute') pos,
+        has_function_privilege('anon', 'public.set_site_plan(uuid, text)', 'execute') plan,
+        has_function_privilege('authenticated', 'public.set_workshop_plan_position(uuid, numeric, numeric)', 'execute') auth_pos,
+        has_function_privilege('authenticated', 'public.set_site_plan(uuid, text)', 'execute') auth_plan`);
+    expect(r).toEqual([{ read: true, pos: false, plan: false, auth_pos: true, auth_plan: true }]);
+  });
 });

@@ -18,6 +18,7 @@ import type { GenerateRequest } from "@/lib/schedule/generate";
 import { clearLocalDraft, readLocalDraft, sessionStore, writeLocalDraft } from "@/lib/schedule/local-draft";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import type { WorkerResponse } from "./generate.worker";
+import { PlanningDocuments } from "./PlanningDocuments";
 import { QualityPanel } from "./QualityPanel";
 import { RotationGrid } from "./RotationGrid";
 import { ScheduleWizard, type WizardTournament } from "./ScheduleWizard";
@@ -159,7 +160,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       setGenerating(false);
       const response = event.data;
       if (!response.ok) {
-        setGenerationError(tournamentErrorMessage(response.code === "NO_ROTATION_WORKSHOP" ? response.code : "GENERATION_FAILED"));
+        setGenerationError(
+          tournamentErrorMessage(response.code === "NO_ROTATION_WORKSHOP" ? response.code : "GENERATION_FAILED"),
+        );
         return;
       }
       replace({ ...answers, matches: response.result.matches });
@@ -187,7 +190,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   }
 
   const conflicts = useMemo(
-    () => (draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : []),
+    () =>
+      draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : [],
     [draft, props.teams, workshops, categories, previouslyScheduledTeamIds],
   );
   const blocking = conflicts.filter((c) => c.level === "blocking");
@@ -270,7 +274,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
 
   async function onUnpublish() {
     if (!publication) return;
-    if (!window.confirm("Dépublier ? Le public et le staff ne verront plus de planning jusqu'à la prochaine publication.")) return;
+    if (
+      !window.confirm("Dépublier ? Le public et le staff ne verront plus de planning jusqu'à la prochaine publication.")
+    )
+      return;
     setPublish({ kind: "busy" });
     let result: Awaited<ReturnType<typeof unpublishSchedule>>;
     try {
@@ -309,9 +316,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
               ? "La version en ligne est à jour."
               : null;
 
-  const restoreBanner = restorable && (
-    <RestoreBanner onRestore={restoreLocalDraft} onDiscard={discardLocalDraft} />
-  );
+  const restoreBanner = restorable && <RestoreBanner onRestore={restoreLocalDraft} onDiscard={discardLocalDraft} />;
 
   if (mode === "wizard" || !draft) {
     return (
@@ -335,7 +340,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   return (
     <div className="flex flex-col gap-6">
       {restoreBanner}
-      <section aria-labelledby="planning-etat" className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
+      <section
+        aria-labelledby="planning-etat"
+        className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
+      >
         <h2 id="planning-etat" className="font-heading text-xl">
           Planning
         </h2>
@@ -351,7 +359,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             variant="secondary"
             disabled={generating}
             onClick={() => {
-              if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?")) setMode("wizard");
+              if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?"))
+                setMode("wizard");
             }}
           >
             Modifier les réponses et régénérer
@@ -365,7 +374,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
                 <li key={i}>{c.message}</li>
               ))}
             </ul>
-            {blocking.length > 5 && <p>… et {blocking.length - 5} autre(s) : voir la liste des conflits sous la grille.</p>}
+            {blocking.length > 5 && (
+              <p>… et {blocking.length - 5} autre(s) : voir la liste des conflits sous la grille.</p>
+            )}
           </div>
         )}
         {save.kind === "error" && (
@@ -399,7 +410,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         )}
       </section>
 
-      <section aria-labelledby="publication-titre" className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
+      <section
+        aria-labelledby="publication-titre"
+        className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
+      >
         <h2 id="publication-titre" className="font-heading text-xl">
           Publication
         </h2>
@@ -432,6 +446,15 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           </p>
         )}
       </section>
+
+      <PlanningDocuments
+        tournament={tournament}
+        draft={draft}
+        teams={props.teams}
+        workshops={workshops}
+        categories={categories}
+        publishedVersion={publication?.version ?? null}
+      />
 
       {outOfSync.length > 0 && (
         <section
@@ -552,7 +575,10 @@ function GenerationStatus({
   return (
     <div aria-live="polite">
       {generating && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded border border-primary bg-surface p-3 text-sm">
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded border border-primary bg-surface p-3 text-sm"
+        >
           <span>Génération… (quelques secondes)</span>
           <Button type="button" variant="danger" onClick={onCancel}>
             Annuler
