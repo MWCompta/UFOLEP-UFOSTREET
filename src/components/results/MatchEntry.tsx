@@ -73,6 +73,11 @@ function fromCurrent(
   );
 }
 
+/** Carte jouée par chaque équipe (hors forfait). */
+function cardsOf(teams: { teamId: string; card?: CoachCard | null; forfeit?: boolean }[]): Map<string, CoachCard> {
+  return new Map(teams.flatMap((t) => (t.card && !t.forfeit ? [[t.teamId, t.card] as const] : [])));
+}
+
 function isCurrent(v: unknown): v is EntryCurrent {
   return typeof v === "object" && v !== null && Array.isArray((v as EntryCurrent).teams);
 }
@@ -120,8 +125,9 @@ export function MatchEntry(props: MatchEntryProps) {
   const [reasonAsked, setReasonAsked] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, startTransition] = useTransition();
-  // Cartes jouées par cette rencontre telles qu'enregistrées : toujours proposées (re-saisie).
-  const [ownCards] = useState(() => new Map((props.current?.teams ?? []).map((t) => [t.teamId, t.card])));
+  // Cartes enregistrées sur cette rencontre : toujours proposées (re-saisie, retrait de la carte),
+  // même si elles ne figurent plus dans les cartes restantes de l'équipe.
+  const [savedCards, setSavedCards] = useState(() => cardsOf(props.current?.teams ?? []));
 
   const ordered = teams.map((t) => entries[t.teamId] ?? { teamId: t.teamId });
   const invalid = validateEntries(rule, ordered);
@@ -138,9 +144,8 @@ export function MatchEntry(props: MatchEntryProps) {
 
   const available: Record<string, CoachCard[]> = Object.fromEntries(
     teams.map((t) => {
-      const own = ownCards.get(t.teamId);
       const cards = new Set<CoachCard>(t.cardsLeft);
-      if (own) cards.add(own);
+      for (const c of [savedCards.get(t.teamId), entries[t.teamId]?.card]) if (c) cards.add(c);
       return [t.teamId, (["cheh", "coach_duel", "double_point"] as const).filter((c) => cards.has(c))];
     }),
   );
@@ -161,6 +166,7 @@ export function MatchEntry(props: MatchEntryProps) {
       });
       if (r.ok) {
         setVersion(r.version);
+        setSavedCards(cardsOf(ordered));
         setDirty(false);
         setReason("");
         setReasonAsked(false);
@@ -179,6 +185,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const resume = (current: EntryCurrent) => {
     setVersion(current.version);
     setEntries(fromCurrent(teams, current, []));
+    setSavedCards(cardsOf(current.teams));
     setDirty(false);
     setFeedback(null);
   };

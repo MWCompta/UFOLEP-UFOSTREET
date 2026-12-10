@@ -193,15 +193,15 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
         {current.length > 0 ? current.map(entry) : <Notice>Aucune rencontre en cours sur cet atelier.</Notice>}
       </section>
       {previous.length > 0 && (
-        <details className="rounded border border-muted p-3">
-          <summary className="min-h-11 cursor-pointer font-semibold">Tours précédents ({previous.length})</summary>
-          <div className="mt-3 flex flex-col gap-3">{previous.map(entry)}</div>
+        <details className="rounded border border-muted px-3 py-1">
+          <summary className="cursor-pointer py-2 font-semibold">Tours précédents ({previous.length})</summary>
+          <div className="mb-2 mt-1 flex flex-col gap-3">{previous.map(entry)}</div>
         </details>
       )}
       {upcoming.length > 0 && (
-        <details className="rounded border border-muted p-3">
-          <summary className="min-h-11 cursor-pointer font-semibold">À venir ({upcoming.length})</summary>
-          <div className="mt-3 flex flex-col gap-3">{upcoming.map(entry)}</div>
+        <details className="rounded border border-muted px-3 py-1">
+          <summary className="cursor-pointer py-2 font-semibold">À venir ({upcoming.length})</summary>
+          <div className="mb-2 mt-1 flex flex-col gap-3">{upcoming.map(entry)}</div>
         </details>
       )}
     </Shell>
