@@ -16,6 +16,8 @@ type ResultTeam = {
   card: CoachCard | null;
   coachDuelWon: boolean | null;
   points: number;
+  goalsFor?: number | null;
+  goalsAgainst?: number | null;
 };
 export type EntryCurrent = { version: number; enteredBy: string | null; updatedAt: string; teams: ResultTeam[] };
 
@@ -73,9 +75,16 @@ function fromCurrent(
   );
 }
 
-/** Carte jouée par chaque équipe (hors forfait). */
-function cardsOf(teams: { teamId: string; card?: CoachCard | null; forfeit?: boolean }[]): Map<string, CoachCard> {
-  return new Map(teams.flatMap((t) => (t.card && !t.forfeit ? [[t.teamId, t.card] as const] : [])));
+/** Ajoute aux cartes connues de chaque équipe celles jouées dans `teams` (hors forfait). */
+function mergeCards(
+  known: Map<string, CoachCard[]>,
+  teams: { teamId: string; card?: CoachCard | null; forfeit?: boolean }[],
+): Map<string, CoachCard[]> {
+  const next = new Map(known);
+  for (const t of teams)
+    if (t.card && !t.forfeit && !(next.get(t.teamId) ?? []).includes(t.card))
+      next.set(t.teamId, [...(next.get(t.teamId) ?? []), t.card]);
+  return next;
 }
 
 function isCurrent(v: unknown): v is EntryCurrent {
@@ -90,7 +99,9 @@ function summary(rule: ScoringRule, teams: FormTeam[], current: EntryCurrent): s
       const detail = t.forfeit
         ? "forfait"
         : rule.type === "versus"
-          ? `score ${t.score ?? "—"}`
+          ? t.goalsFor != null && t.goalsAgainst != null
+            ? `score ${t.goalsFor}–${t.goalsAgainst}`
+            : `score ${t.score ?? "—"}`
           : rule.type === "ranking"
             ? `${t.place === 1 ? "1re" : `${t.place}e`} place`
             : rule.type === "winners"
@@ -125,9 +136,9 @@ export function MatchEntry(props: MatchEntryProps) {
   const [reasonAsked, setReasonAsked] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, startTransition] = useTransition();
-  // Cartes enregistrées sur cette rencontre : toujours proposées (re-saisie, retrait de la carte),
-  // même si elles ne figurent plus dans les cartes restantes de l'équipe.
-  const [savedCards, setSavedCards] = useState(() => cardsOf(props.current?.teams ?? []));
+  // Cartes enregistrées sur cette rencontre (à un moment de la session) : toujours proposées
+  // (re-saisie, retrait ou échange de carte), même absentes des cartes restantes lues au chargement.
+  const [savedCards, setSavedCards] = useState(() => mergeCards(new Map(), props.current?.teams ?? []));
 
   const ordered = teams.map((t) => entries[t.teamId] ?? { teamId: t.teamId });
   const invalid = validateEntries(rule, ordered);
@@ -145,7 +156,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const available: Record<string, CoachCard[]> = Object.fromEntries(
     teams.map((t) => {
       const cards = new Set<CoachCard>(t.cardsLeft);
-      for (const c of [savedCards.get(t.teamId), entries[t.teamId]?.card]) if (c) cards.add(c);
+      for (const c of [...(savedCards.get(t.teamId) ?? []), entries[t.teamId]?.card]) if (c) cards.add(c);
       return [t.teamId, (["cheh", "coach_duel", "double_point"] as const).filter((c) => cards.has(c))];
     }),
   );
@@ -166,7 +177,7 @@ export function MatchEntry(props: MatchEntryProps) {
       });
       if (r.ok) {
         setVersion(r.version);
-        setSavedCards(cardsOf(ordered));
+        setSavedCards((prev) => mergeCards(prev, ordered));
         setDirty(false);
         setReason("");
         setReasonAsked(false);
@@ -185,7 +196,9 @@ export function MatchEntry(props: MatchEntryProps) {
   const resume = (current: EntryCurrent) => {
     setVersion(current.version);
     setEntries(fromCurrent(teams, current, []));
-    setSavedCards(cardsOf(current.teams));
+    setSavedCards((prev) => mergeCards(prev, current.teams));
+    setShowForfeit(current.teams.some((t) => t.forfeit));
+    setShowCards(current.teams.some((t) => t.card));
     setDirty(false);
     setFeedback(null);
   };
@@ -201,9 +214,11 @@ export function MatchEntry(props: MatchEntryProps) {
         ? "Délai de saisie passé : la table de marque saisit ce résultat."
         : version > 0
           ? "Modification non enregistrée"
-          : props.deadline
-            ? `À saisir avant ${at(props.deadline)}`
-            : "À saisir";
+          : late
+            ? "Saisie tardive : délai de l'animateur·rice passé"
+            : props.deadline
+              ? `À saisir avant ${at(props.deadline)}`
+              : "À saisir";
 
   const label = new Map(teams.map((t) => [t.teamId, t.label]));
 

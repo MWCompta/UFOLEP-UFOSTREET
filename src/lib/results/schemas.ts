@@ -92,6 +92,37 @@ export const staffResultsSchema = publicResultsSchema.extend({
 });
 export type StaffResults = z.infer<typeof staffResultsSchema>;
 
+/**
+ * staff_results réduit au chemin d'écriture (limite de calcul des Workers) : seuls les
+ * forfaits sont contrôlés ici ; une rencontre ou un résultat est contrôlé à la demande,
+ * par identifiant (`staffMatchOf`, `staffResultOf`), pas les centaines d'éléments.
+ */
+export const staffSaveSchema = z.object({
+  matches: z.array(z.unknown()),
+  forfeits: z.array(z.object({ matchId: z.string(), teamId: z.string() })),
+  results: z.array(z.unknown()),
+});
+export type StaffSave = z.infer<typeof staffSaveSchema>;
+
+const idOf = (x: unknown) => (typeof x === "object" && x !== null ? (x as { matchId?: unknown }).matchId : undefined);
+
+/** Rencontre `matchId` de staff_results, contrôlée ; null si absente ou illisible. */
+export function staffMatchOf(staff: StaffSave, matchId: string): StaffMatch | null {
+  const r = staffMatchSchema.safeParse(staff.matches.find((m) => idOf(m) === matchId));
+  return r.success ? r.data : null;
+}
+
+/** Résultat enregistré de `matchId`, contrôlé ; null si absent ou illisible. */
+export function staffResultOf(staff: StaffSave, matchId: string): StaffResult | null {
+  const r = staffResultSchema.safeParse(staff.results.find((m) => idOf(m) === matchId));
+  return r.success ? r.data : null;
+}
+
+/** Identifiants des rencontres déjà saisies. */
+export function staffResultIds(staff: StaffSave): Set<unknown> {
+  return new Set(staff.results.map(idOf));
+}
+
 // ---------------------------------------------------------------------------
 // Instantané publié complet (staff_schedule / public_schedule → snapshot)
 // ---------------------------------------------------------------------------

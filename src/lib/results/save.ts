@@ -9,11 +9,20 @@ import {
   type TeamPoints,
 } from "@/domain/scoring/match-points";
 import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
-import { defaultSettings, tournamentSettingsSchema, type EventType } from "@/domain/tournament/settings";
+import { tournamentSettingsSchema } from "@/domain/tournament/settings";
 import type { TournamentStatus } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
-import { COACH_CARD_VALUES, staffResultsSchema, type StaffResult, type StaffResults } from "./schemas";
+import {
+  COACH_CARD_VALUES,
+  staffMatchOf,
+  staffResultIds,
+  staffResultOf,
+  staffResultsSchema,
+  staffSaveSchema,
+  type StaffResult,
+  type StaffSave,
+} from "./schemas";
 
 /** Saisie d'une équipe : `TeamEntry` + issue du duel des coachs (trace, sans effet de calcul). */
 export type EntryInput = TeamEntry & { coachDuelWon?: boolean | null };
@@ -123,8 +132,9 @@ export function buildResultPayload(
 // Lecture du contexte de saisie (droits : la base fait foi)
 // ---------------------------------------------------------------------------
 
-export type ResultsContext = {
-  staff: StaffResults;
+/** Contexte de saisie : `staff` réduit (écriture) ou complet (écran, `loadFullResultsContext`). */
+export type ResultsContext<S extends StaffSave = StaffSave> = {
+  staff: S;
   status: TournamentStatus;
   scoringBy: "table" | "scorers";
   settings: ScoringSettings;
@@ -132,27 +142,44 @@ export type ResultsContext = {
   rules: Map<string, ScoringRule | null>;
 };
 
-/** staff_results (contrôlé), réglages du tournoi (défauts zod) et barèmes des ateliers. */
-export async function loadResultsContext(
+/**
+ * Écriture : staff_results contrôlé seulement pour ce qu'il faut (rencontres, forfaits,
+ * identifiants des résultats ; le résultat actuel est contrôlé à la demande), réglages du
+ * tournoi (défauts zod) et barèmes des ateliers. Limite de calcul des Workers : un contrôle
+ * complet d'un gros tournoi coûte plus de 10 ms sur un isolat froid.
+ */
+export function loadResultsContext(supabase: SupabaseClient, tournamentId: string) {
+  return loadContext(supabase, tournamentId, staffSaveSchema);
+}
+
+/** Écran de saisie : staff_results contrôlé en entier (résultats, cartes restantes…). */
+export function loadFullResultsContext(supabase: SupabaseClient, tournamentId: string) {
+  return loadContext(supabase, tournamentId, staffResultsSchema);
+}
+
+async function loadContext<S extends StaffSave>(
   supabase: SupabaseClient,
   tournamentId: string,
-): Promise<{ ok: true; ctx: ResultsContext } | ActionFailure> {
+  schema: z.ZodType<S>,
+): Promise<{ ok: true; ctx: ResultsContext<S> } | ActionFailure> {
   const [staffRes, tournamentRes, workshopsRes] = await Promise.all([
     supabase.rpc("staff_results", { p_tournament_id: tournamentId }),
-    supabase.from("tournaments").select("status, event_type, settings").eq("id", tournamentId).maybeSingle(),
+    supabase.from("tournaments").select("status, settings").eq("id", tournamentId).maybeSingle(),
     supabase.from("workshops").select("id, rule").eq("tournament_id", tournamentId),
   ]);
   if (staffRes.error) return rpcFailure(staffRes.error);
   // Brouillon ou planning jamais publié : rien à saisir.
   if (staffRes.data == null) return failure("RESULTS_CLOSED");
-  const staff = staffResultsSchema.safeParse(staffRes.data);
+  const staff = schema.safeParse(staffRes.data);
   if (!staff.success) return failure("");
   if (tournamentRes.error || !tournamentRes.data) return failure("FORBIDDEN");
   if (workshopsRes.error) return rpcFailure(workshopsRes.error);
 
-  const row = tournamentRes.data as { status: TournamentStatus; event_type: EventType; settings: unknown };
+  const row = tournamentRes.data as { status: TournamentStatus; settings: unknown };
+  // Chemin d'écriture : jamais de points calculés avec des réglages de repli.
   const parsed = tournamentSettingsSchema.safeParse(row.settings);
-  const s = parsed.success ? parsed.data : defaultSettings(row.event_type);
+  if (!parsed.success) return failure("INVALID_SETTINGS");
+  const s = parsed.data;
   const rules = new Map<string, ScoringRule | null>();
   for (const w of (workshopsRes.data ?? []) as { id: string; rule: unknown }[]) {
     const rule = scoringRuleSchema.safeParse(w.rule);
@@ -170,9 +197,10 @@ export async function loadResultsContext(
   };
 }
 
-function currentOf(staff: StaffResults, matchId: string): CurrentResult | null {
-  const r = staff.results.find((x) => x.matchId === matchId);
-  return r ? { version: r.version, enteredBy: r.enteredBy, updatedAt: r.updatedAt, teams: r.teams } : null;
+function currentOf(staff: StaffSave, matchId: string): CurrentResult | null {
+  const r = staffResultOf(staff, matchId);
+  if (!r) return null;
+  return { version: r.version, enteredBy: r.enteredBy, updatedAt: r.updatedAt, teams: r.teams };
 }
 
 async function saveWithContext(
@@ -181,7 +209,7 @@ async function saveWithContext(
   input: z.infer<typeof saveInputSchema>,
 ): Promise<SaveResult> {
   // Rencontre inconnue : même code que la base.
-  const match = ctx.staff.matches.find((m) => m.matchId === input.matchId);
+  const match = staffMatchOf(ctx.staff, input.matchId);
   if (!match) return failure("FORBIDDEN");
   const rule = ctx.rules.get(match.workshopId);
   if (!rule) return failure("RESULT_INVALID");
@@ -221,6 +249,8 @@ export async function saveResult(supabase: SupabaseClient, input: unknown): Prom
  * pour la saisie des équipes présentes. Un refus (droits de l'accueil seul) est
  * compté, sans erreur.
  */
+const SETTLE_STOP_CODES = new Set(["FORBIDDEN", "RESULTS_CLOSED", "INVALID_SETTINGS", "inconnue", ""]);
+
 export async function settleForfeitDuels(
   supabase: SupabaseClient,
   tournamentId: string,
@@ -232,11 +262,11 @@ export async function settleForfeitDuels(
   const { ctx } = loaded;
   const ids = matchIds ?? ctx.staff.forfeits.filter((f) => f.teamId === teamId).map((f) => f.matchId);
   const forfeited = new Set(ctx.staff.forfeits.map((f) => `${f.matchId}:${f.teamId}`));
-  const done = new Set(ctx.staff.results.map((r) => r.matchId));
+  const done = staffResultIds(ctx.staff);
   let saved = 0;
   let failed = 0;
   for (const matchId of ids) {
-    const m = ctx.staff.matches.find((x) => x.matchId === matchId);
+    const m = staffMatchOf(ctx.staff, matchId);
     if (!m || done.has(matchId) || m.teamIds.length !== 2 || !m.teamIds.includes(teamId)) continue;
     if (ctx.rules.get(m.workshopId)?.type !== "versus") continue;
     const r = await saveWithContext(supabase, ctx, {
@@ -248,8 +278,8 @@ export async function settleForfeitDuels(
     if (r.ok) saved++;
     else {
       failed++;
-      // Pas le droit de saisir (accueil seul) : inutile d'essayer les autres duels.
-      if (r.code === "FORBIDDEN") break;
+      // Refus qui vaudrait pour tous les duels (accueil seul, saisie fermée, base injoignable) : arrêt.
+      if (SETTLE_STOP_CODES.has(r.code)) break;
     }
   }
   return { saved, failed };

@@ -163,7 +163,10 @@ export async function unpublishSchedule(tournamentId: string): Promise<{ ok: tru
  * résultats), seulement quand le planning publié est à jour.
  */
 export async function startTournament(formData: FormData) {
-  const { tournament } = await requireTournamentManager(String(formData.get("id") ?? ""));
+  const id = String(formData.get("id") ?? "");
+  const expired = await sessionExpired();
+  if (expired) redirect(`/espace/tournois/${encodeURIComponent(id)}/planning?erreur=${expired.code}`);
+  const { tournament } = await requireTournamentManager(id);
   const back = `/espace/tournois/${tournament.id}/planning`;
   if (!canTransition(tournament.status, "in_progress")) redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
   const supabase = await createServerSupabase();

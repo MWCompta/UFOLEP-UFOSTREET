@@ -252,6 +252,35 @@ describe("saveMatchResult", () => {
     ]);
   });
 
+  it("rencontre absente du tournoi indiqué : FORBIDDEN sans appel à save_match_result", async () => {
+    const r = await saveMatchResult({
+      tournamentId: T,
+      matchId: "00000000-0000-4000-8000-0000000000ff",
+      expectedVersion: 0,
+      entries: [
+        { teamId: A, score: 7 },
+        { teamId: B, score: 5 },
+      ],
+    });
+    expect(r).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it("réglages du tournoi illisibles : INVALID_SETTINGS sans appel (aucun réglage de repli)", async () => {
+    tables.tournaments = { status: "in_progress", settings: { forfeitPoints: "x" } };
+    const r = await saveMatchResult({
+      tournamentId: T,
+      matchId: M1,
+      expectedVersion: 0,
+      entries: [
+        { teamId: A, score: 7 },
+        { teamId: B, score: 5 },
+      ],
+    });
+    expect(r).toMatchObject({ ok: false, code: "INVALID_SETTINGS" });
+    expect(saveCalls()).toHaveLength(0);
+  });
+
   it("classement (passages) : places converties en points", async () => {
     await saveMatchResult({
       tournamentId: T,
@@ -328,6 +357,13 @@ describe("declareDayForfeit", () => {
       { teamId: A, forfeit: true, points: 0, goalsFor: null },
       { teamId: B, forfeit: true, points: 0, goalsFor: null },
     ]);
+  });
+
+  it("saisie fermée : arrêt au premier refus qui vaudrait pour tous les duels", async () => {
+    handlers.declare_day_forfeit = () => ({ data: [M1, M3], error: null });
+    handlers.save_match_result = () => ({ data: null, error: { code: "P0001", message: "RESULTS_CLOSED" } });
+    expect(await declareDayForfeit(T, A)).toMatchObject({ ok: true, saved: 0, failed: 1 });
+    expect(saveCalls()).toHaveLength(1);
   });
 
   it("refus de la base : code traduit, aucune saisie", async () => {

@@ -5,8 +5,8 @@ import type { CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import type { TournamentStatus } from "@/domain/tournament/status";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { failure, loadResultsContext, type ActionFailure, type CurrentResult, type ResultsContext } from "./save";
-import { fullPublishedScheduleSchema } from "./schemas";
+import { failure, loadFullResultsContext, type ActionFailure, type CurrentResult, type ResultsContext } from "./save";
+import { fullPublishedScheduleSchema, type StaffResults } from "./schemas";
 
 export type EntryTeam = { teamId: string; label: string; cardsLeft: CoachCard[] };
 
@@ -37,7 +37,7 @@ const teamLabel = (t: { number: number | null; name: string }) =>
   t.number !== null ? `n° ${t.number} ${t.name}` : t.name;
 
 /** Relie les rencontres en base (identifiants) à l'instantané publié (horaires, libellés). */
-export function buildEntryMatches(snapshot: PublishedSnapshot, ctx: ResultsContext): EntryMatch[] {
+export function buildEntryMatches(snapshot: PublishedSnapshot, ctx: ResultsContext<StaffResults>): EntryMatch[] {
   const teams = new Map(snapshot.teams.map((t) => [t.teamId, t]));
   const workshops = new Map(snapshot.workshops.map((w) => [w.id, w]));
   const categories = new Map(snapshot.categories.map((c) => [c.id, c.label]));
@@ -128,7 +128,7 @@ export type EntryPage = {
 export async function loadEntryPage(tournamentId: string): Promise<{ ok: true; page: EntryPage } | ActionFailure> {
   const supabase = await createServerSupabase();
   const [loaded, schedule] = await Promise.all([
-    loadResultsContext(supabase, tournamentId),
+    loadFullResultsContext(supabase, tournamentId),
     supabase.rpc("staff_schedule", { p_tournament_id: tournamentId }),
   ]);
   if (!loaded.ok) return loaded;
