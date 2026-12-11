@@ -43,6 +43,7 @@ export async function declareDayForfeit(
   const matchIds = z.array(z.string()).safeParse(data ?? []);
   const ids = matchIds.success ? matchIds.data : [];
   const { saved, failed } = await settleForfeitDuels(supabase, tournamentId, teamId, ids);
-  revalidatePath("/staff", "layout");
+  // Pas de revalidatePath : la table relit staff_results dans le navigateur après l'action,
+  // et les pages staff (dynamiques) relisent la base à chaque affichage.
   return { ok: true, matchIds: ids, saved, failed };
 }

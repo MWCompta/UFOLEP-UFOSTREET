@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { mergeDraw, storyRule, tableCells, tableColumns, tiedGroups, type TableResults } from "@/lib/results/table";
+import { createRequestGate } from "@/lib/results/polling";
+import {
+  mergeDraw,
+  settledCategories,
+  storyRule,
+  tableCells,
+  tableColumns,
+  tiedGroups,
+  type TableCell,
+  type TableResults,
+} from "@/lib/results/table";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { snapshot } from "../fixtures/ranking-snapshot";
 
@@ -64,7 +74,7 @@ const at = (iso: string) => new Date(iso);
 const cell = (cells: ReturnType<typeof tableCells>, id: string) => cells.find((c) => c.matchId === id);
 
 describe("tableCells", () => {
-  it("rencontre sans résultat terminée → missing ; pas encore terminée → upcoming", () => {
+  it("rencontre sans résultat terminée → missing ; en cours → ongoing ; pas commencée → upcoming", () => {
     const cells = tableCells(snapshot, data(), at("2026-06-20T07:15:00Z"));
     expect(cell(cells, "m1")).toMatchObject({
       dayIndex: 1,
@@ -73,7 +83,7 @@ describe("tableCells", () => {
       workshopId: "w1",
       state: "missing",
     });
-    expect(cell(cells, "m3")).toMatchObject({ dayIndex: 1, round: 2, state: "upcoming" });
+    expect(cell(cells, "m3")).toMatchObject({ dayIndex: 1, round: 2, state: "ongoing" });
     expect(cell(cells, "m4")).toMatchObject({ dayIndex: 2, round: 4, state: "upcoming" });
     expect(cell(cells, "mr")).toMatchObject({ dayIndex: 1, round: null, breakIndex: 0, workshopId: "wr" });
   });
@@ -130,6 +140,31 @@ describe("tableCells", () => {
     // m3 (tour 2, 07:10) : t1 gagne par forfait alors que t1 est forfait depuis 07:05.
     expect(cell(cells, "m3")?.check).toBe(true);
     expect(cell(cells, "m1")?.check).toBe(false);
+  });
+
+  it("équipe déclarée forfait pendant le créneau, rencontre non saisie → à vérifier", () => {
+    const cells = tableCells(
+      snapshot,
+      data({
+        teamStatus: { t3: "forfeit", t4: "forfeit" },
+        // Déclarés à 07:12 : pendant le tour 2 (07:10-07:20), après le tour 1 (07:00-07:10).
+        forfeitSince: { t3: "2026-06-20T07:12:00Z", t4: "2026-06-20T07:12:00Z" },
+      }),
+      at("2026-06-20T07:15:00Z"),
+    );
+    expect(cell(cells, "m3")?.check).toBe(true);
+    // m2 (tour 1, terminé à 07:10) : forfait déclaré après la rencontre, rien à signaler.
+    expect(cell(cells, "m2")?.check).toBe(false);
+    const saved = tableCells(
+      snapshot,
+      data({
+        results: [result("m3", [team("t3", 1, false, "loss"), team("t1", 4)])],
+        teamStatus: { t3: "forfeit" },
+        forfeitSince: { t3: "2026-06-20T07:12:00Z" },
+      }),
+      at("2026-06-20T07:15:00Z"),
+    );
+    expect(cell(saved, "m3")?.check).toBe(false);
   });
 
   it("rencontre hors instantané ignorée", () => {
@@ -202,5 +237,48 @@ describe("storyRule", () => {
       failed: 1,
     });
     expect(storyRule([{ id: "w1", label: "Foot" }], rules)).toEqual({ type: "contract", fulfilled: 6, failed: 0 });
+  });
+});
+
+describe("settledCategories", () => {
+  it("catégorie dont toutes les rencontres sont saisies seulement", () => {
+    const base = { dayIndex: 1, phase: "rotation" as const, round: 1, breakIndex: null, workshopId: "w1" };
+    const c = (matchId: string, categoryId: string, state: TableCell["state"]): TableCell => ({
+      ...base,
+      matchId,
+      categoryId,
+      state,
+      start: "",
+      end: "",
+      forfeitTeamIds: [],
+      check: false,
+    });
+    const settled = settledCategories([
+      c("a", "cA", "saved"),
+      c("b", "cA", "corrected"),
+      c("c", "cA", "forfeit"),
+      c("d", "cB", "saved"),
+      c("e", "cB", "upcoming"),
+      c("f", "cC", "ongoing"),
+      c("g", "cD", "missing"),
+    ]);
+    expect([...settled]).toEqual(["cA"]);
+  });
+});
+
+describe("createRequestGate", () => {
+  it("seule la dernière lecture lancée est appliquée ; occupée tant qu'une lecture est en cours", () => {
+    const gate = createRequestGate();
+    expect(gate.busy()).toBe(false);
+    const poll = gate.start();
+    const afterSave = gate.start();
+    expect(gate.busy()).toBe(true);
+    // La lecture d'après l'enregistrement répond d'abord : appliquée.
+    expect(gate.finish(afterSave)).toBe(true);
+    expect(gate.busy()).toBe(true);
+    // La lecture périodique plus ancienne répond ensuite : ignorée.
+    expect(gate.finish(poll)).toBe(false);
+    expect(gate.busy()).toBe(false);
+    expect(gate.finish(gate.start())).toBe(true);
   });
 });

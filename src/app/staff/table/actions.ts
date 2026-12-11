@@ -1,7 +1,9 @@
 "use server";
 
 import { z } from "zod";
+import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
 import { failure, rpcFailure, type ActionFailure } from "@/lib/results/save";
+import { storyRule } from "@/lib/results/table";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const uuid = z.string().uuid();
@@ -29,26 +31,40 @@ export async function createFreeMatch(input: {
     p_team_ids: parsed.data.teamIds,
   });
   if (error) return rpcFailure(error);
-  return { ok: true, matchId: data as string };
+  const matchId = uuid.safeParse(data);
+  return matchId.success ? { ok: true, matchId: matchId.data } : failure("");
 }
 
-/** 11 Story : contrat rempli ou non pour une équipe, points du barème `contract` (table seule). */
+/**
+ * 11 Story : contrat rempli ou non pour une équipe (table seule). Les points sont
+ * calculés ici, jamais reçus du navigateur : barème `contract` de l'atelier
+ * 11 Story s'il existe, sinon le barème par défaut (spec § 6.9).
+ */
 export async function saveStoryResult(input: {
   tournamentId: string;
   teamId: string;
   fulfilled: boolean;
-  points: number;
 }): Promise<{ ok: true } | ActionFailure> {
-  const parsed = z
-    .object({ tournamentId: uuid, teamId: uuid, fulfilled: z.boolean(), points: z.number().int().min(0).max(1000) })
-    .safeParse(input);
+  const parsed = z.object({ tournamentId: uuid, teamId: uuid, fulfilled: z.boolean() }).safeParse(input);
   if (!parsed.success) return failure("RESULT_INVALID");
   const supabase = await createServerSupabase();
+  const workshops = await supabase
+    .from("workshops")
+    .select("id, label, rule")
+    .eq("tournament_id", parsed.data.tournamentId);
+  if (workshops.error) return rpcFailure(workshops.error);
+  const rows = (workshops.data ?? []) as { id: string; label: string; rule: unknown }[];
+  const rules = new Map<string, ScoringRule | null>();
+  for (const w of rows) {
+    const rule = scoringRuleSchema.safeParse(w.rule);
+    rules.set(w.id, rule.success ? rule.data : null);
+  }
+  const rule = storyRule(rows, rules);
   const { error } = await supabase.rpc("save_story_result", {
     p_tournament_id: parsed.data.tournamentId,
     p_team_id: parsed.data.teamId,
     p_fulfilled: parsed.data.fulfilled,
-    p_points: parsed.data.points,
+    p_points: parsed.data.fulfilled ? rule.fulfilled : rule.failed,
   });
   return error ? rpcFailure(error) : { ok: true };
 }

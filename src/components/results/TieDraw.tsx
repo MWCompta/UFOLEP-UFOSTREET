@@ -132,3 +132,68 @@ export function TieDraw(props: TieDrawProps) {
     </article>
   );
 }
+
+export type ClearDrawProps = {
+  tournamentId: string;
+  categoryId: string;
+  categoryLabel: string;
+  teamLabels: string[];
+  setTieDraw: TieDrawProps["setTieDraw"];
+  onSaved: () => void;
+};
+
+/** Tirage enregistré d'une catégorie, avec « Effacer le tirage » (confirmation en deux temps). */
+export function ClearDraw(props: ClearDrawProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const clear = () =>
+    startTransition(async () => {
+      const r = await props.setTieDraw({ tournamentId: props.tournamentId, categoryId: props.categoryId, teamIds: [] });
+      setConfirming(false);
+      if (r.ok) props.onSaved();
+      else setMessage(r.message);
+    });
+
+  return (
+    <li className="flex flex-wrap items-center gap-2 rounded border border-muted px-2 py-1 text-sm">
+      <span className="min-w-40 flex-1">
+        <span className="font-semibold">{props.categoryLabel}</span> : {props.teamLabels.join(", ")}
+      </span>
+      {confirming ? (
+        <>
+          <button
+            type="button"
+            onClick={clear}
+            disabled={pending}
+            className="min-h-11 rounded bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
+          >
+            {pending ? "Effacement…" : "Confirmer l'effacement"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={pending}
+            className="min-h-11 rounded border border-primary px-3 text-primary"
+          >
+            Annuler
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          className="min-h-11 rounded border border-primary px-3 text-primary"
+        >
+          Effacer le tirage
+        </button>
+      )}
+      {message && (
+        <span role="alert" className="w-full">
+          {message}
+        </span>
+      )}
+    </li>
+  );
+}

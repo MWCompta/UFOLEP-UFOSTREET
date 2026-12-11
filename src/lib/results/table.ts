@@ -8,7 +8,7 @@ import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import { UFOSTREET_DEFAULT_RULES, type ScoringRule } from "@/domain/scoring/rules";
 import type { StaffResults } from "./schemas";
 
-export type CellState = "missing" | "upcoming" | "saved" | "forfeit" | "corrected";
+export type CellState = "missing" | "ongoing" | "upcoming" | "saved" | "forfeit" | "corrected";
 
 /** Partie de staff_results lue par la grille. */
 export type TableResults = Pick<StaffResults, "matches" | "results" | "corrections" | "teamStatus" | "forfeitSince">;
@@ -27,8 +27,10 @@ export type TableCell = {
   /** Équipes forfait dans le résultat enregistré. */
   forfeitTeamIds: string[];
   /**
-   * Victoire par forfait d'une équipe elle-même déclarée forfait avant le début de
-   * la rencontre (double forfait déclaré en deux fois) : la table doit corriger.
+   * À vérifier par la table : victoire par forfait d'une équipe elle-même déclarée
+   * forfait avant le début de la rencontre (double forfait déclaré en deux fois), ou
+   * rencontre non saisie d'une équipe déclarée forfait pendant son créneau (rencontre
+   * commencée : non marquée forfait automatiquement, spec § 6.12.7).
    */
   check: boolean;
 };
@@ -36,7 +38,8 @@ export type TableCell = {
 /**
  * État de chaque rencontre placée dans le planning publié : `corrected` (au moins
  * une correction tracée), sinon `forfeit` (une équipe forfait au résultat), sinon
- * `saved` ; sans résultat, `missing` une fois le créneau terminé, `upcoming` avant.
+ * `saved` ; sans résultat, `missing` une fois le créneau terminé, `ongoing` pendant,
+ * `upcoming` avant.
  * Les rencontres dont le tour ou le bloc est absent de l'instantané sont ignorées.
  */
 export function tableCells(snapshot: PublishedSnapshot, results: TableResults, now: Date): TableCell[] {
@@ -53,22 +56,35 @@ export function tableCells(snapshot: PublishedSnapshot, results: TableResults, n
     const r = byMatch.get(m.matchId);
     const forfeitTeamIds = r ? r.teams.filter((x) => x.forfeit).map((x) => x.teamId) : [];
     const start = Date.parse(slot.start);
-    const check =
+    const end = Date.parse(slot.end);
+    const forfeitAt = (teamId: string) => {
+      const since = results.forfeitSince[teamId];
+      return results.teamStatus[teamId] === "forfeit" && since !== undefined ? Date.parse(since) : null;
+    };
+    const winnerForfeited =
       forfeitTeamIds.length > 0 &&
       (r?.teams ?? []).some((x) => {
-        if (x.forfeit || results.teamStatus[x.teamId] !== "forfeit") return false;
-        const since = results.forfeitSince[x.teamId];
-        return since !== undefined && Date.parse(since) <= start;
+        const at = x.forfeit ? null : forfeitAt(x.teamId);
+        return at !== null && at <= start;
       });
+    const forfeitedDuring =
+      !r &&
+      m.teamIds.some((id) => {
+        const at = forfeitAt(id);
+        return at !== null && start <= at && at < end;
+      });
+    const check = winnerForfeited || forfeitedDuring;
     const state: CellState = r
       ? corrected.has(m.matchId)
         ? "corrected"
         : forfeitTeamIds.length > 0
           ? "forfeit"
           : "saved"
-      : Date.parse(slot.end) <= t
+      : end <= t
         ? "missing"
-        : "upcoming";
+        : start <= t
+          ? "ongoing"
+          : "upcoming";
     cells.push({
       matchId: m.matchId,
       dayIndex: slot.dayIndex,
@@ -154,4 +170,19 @@ export function storyRule(
     if (/11\s*story/i.test(w.label) && rule?.type === "contract") return rule;
   }
   return UFOSTREET_DEFAULT_RULES.contract as ContractRule;
+}
+
+/**
+ * Catégories dont toutes les rencontres du planning ont un résultat (aucune
+ * `missing`, `ongoing` ni `upcoming`) : leurs égalités ne bougeront plus, le
+ * tirage au sort peut être fait. Une catégorie sans rencontre n'y figure pas.
+ */
+export function settledCategories(cells: TableCell[]): Set<string> {
+  const open = new Set<string>();
+  const all = new Set<string>();
+  for (const c of cells) {
+    all.add(c.categoryId);
+    if (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") open.add(c.categoryId);
+  }
+  return new Set([...all].filter((id) => !open.has(id)));
 }

@@ -8,6 +8,7 @@ export type StoryPanelProps = {
   teams: { teamId: string; label: string; categoryLabel: string }[];
   /** État enregistré par équipe (absente : pas encore cochée). */
   story: Record<string, boolean>;
+  /** Barème affiché ; les points enregistrés sont calculés par le serveur avec le même barème. */
   rule: Extract<ScoringRule, { type: "contract" }>;
   /** Heure limite affichée (ISO), null si inconnue. */
   deadline: string | null;
@@ -16,7 +17,6 @@ export type StoryPanelProps = {
     tournamentId: string;
     teamId: string;
     fulfilled: boolean;
-    points: number;
   }) => Promise<{ ok: true } | { ok: false; message: string }>;
   onSaved: () => void;
 };
@@ -37,7 +37,6 @@ export function StoryPanel(props: StoryPanelProps) {
         tournamentId: props.tournamentId,
         teamId,
         fulfilled,
-        points: fulfilled ? props.rule.fulfilled : props.rule.failed,
       });
       setPendingTeam(null);
       if (r.ok) props.onSaved();
