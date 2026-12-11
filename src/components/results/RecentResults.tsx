@@ -96,12 +96,13 @@ export function RecentResults({
                           {teamName(t.teamId)}
                           {t.forfeit && <span className="ml-1 text-xs uppercase text-muted">forfait</span>}
                         </span>
-                        {t.score !== null && (
-                          <span className="font-heading text-lg tabular-nums" aria-label={`score ${t.score}`}>
-                            {t.score}
-                          </span>
+                        {(t.score ?? t.goalsFor) !== null && (
+                          // Duel par forfait : pas de score saisi, le score de forfait (goalsFor) est affiché.
+                          <span className="font-heading text-lg tabular-nums">{t.score ?? t.goalsFor}</span>
                         )}
-                        <span className="w-14 text-right text-sm text-muted tabular-nums">{t.points} pts</span>
+                        <span className="w-14 text-right text-sm text-muted tabular-nums">
+                          {t.points} pt{t.points > 1 ? "s" : ""}
+                        </span>
                       </li>
                     ))}
                   </ul>

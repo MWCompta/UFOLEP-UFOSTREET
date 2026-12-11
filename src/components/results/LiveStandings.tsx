@@ -107,8 +107,10 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
 
 function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: string }) {
   if (rows.length === 0) return <p className="text-muted">Aucune équipe classée dans cette catégorie.</p>;
-  const th = "px-1.5 py-2 text-right font-semibold whitespace-nowrap";
-  const td = "px-1.5 py-2 text-right tabular-nums whitespace-nowrap";
+  const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
+  const num = `${th} text-right`;
+  const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
+  const tdNum = `${td} text-right`;
   return (
     <table className="w-full border-collapse text-sm sm:text-base">
       <caption className="sr-only">Classement {caption}</caption>
@@ -120,16 +122,16 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
           <th scope="col" className={`${th} w-full text-left`}>
             Équipe
           </th>
-          <th scope="col" className={th}>
+          <th scope="col" className={num}>
             <abbr title="Points">Pts</abbr>
           </th>
-          <th scope="col" className={th}>
+          <th scope="col" className={num}>
             <abbr title="Rencontres jouées">J</abbr>
           </th>
-          <th scope="col" className={th}>
+          <th scope="col" className={num}>
             <abbr title="Victoires, nuls, défaites">V-N-D</abbr>
           </th>
-          <th scope="col" className={th}>
+          <th scope="col" className={num}>
             <abbr title="Différence de buts">Diff</abbr>
           </th>
         </tr>
@@ -145,12 +147,12 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
                 <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
               )}
             </td>
-            <td className={`${td} font-heading text-lg`}>{r.points}</td>
-            <td className={td}>{r.played}</td>
-            <td className={td}>
+            <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
+            <td className={tdNum}>{r.played}</td>
+            <td className={tdNum}>
               {r.wins}-{r.draws}-{r.losses}
             </td>
-            <td className={td}>{signed(r.goalDiff)}</td>
+            <td className={tdNum}>{signed(r.goalDiff)}</td>
           </tr>
         ))}
       </tbody>
