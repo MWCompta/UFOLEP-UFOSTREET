@@ -1,0 +1,150 @@
+/**
+ * Table de marque : calculs purs de la grille ateliers × tours (états des
+ * rencontres), des égalités à départager et du barème 11 Story. Sans accès à la
+ * base, utilisables dans le navigateur (rafraîchissement toutes les 10 s).
+ */
+import type { StandingRow, TieBreaker } from "@/domain/ranking/standings";
+import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
+import { UFOSTREET_DEFAULT_RULES, type ScoringRule } from "@/domain/scoring/rules";
+import type { StaffResults } from "./schemas";
+
+export type CellState = "missing" | "upcoming" | "saved" | "forfeit" | "corrected";
+
+/** Partie de staff_results lue par la grille. */
+export type TableResults = Pick<StaffResults, "matches" | "results" | "corrections" | "teamStatus" | "forfeitSince">;
+
+export type TableCell = {
+  matchId: string;
+  dayIndex: number;
+  phase: "rotation" | "rupture";
+  round: number | null;
+  breakIndex: number | null;
+  workshopId: string;
+  categoryId: string;
+  start: string;
+  end: string;
+  state: CellState;
+  /** Équipes forfait dans le résultat enregistré. */
+  forfeitTeamIds: string[];
+  /**
+   * Victoire par forfait d'une équipe elle-même déclarée forfait avant le début de
+   * la rencontre (double forfait déclaré en deux fois) : la table doit corriger.
+   */
+  check: boolean;
+};
+
+/**
+ * État de chaque rencontre placée dans le planning publié : `corrected` (au moins
+ * une correction tracée), sinon `forfeit` (une équipe forfait au résultat), sinon
+ * `saved` ; sans résultat, `missing` une fois le créneau terminé, `upcoming` avant.
+ * Les rencontres dont le tour ou le bloc est absent de l'instantané sont ignorées.
+ */
+export function tableCells(snapshot: PublishedSnapshot, results: TableResults, now: Date): TableCell[] {
+  const byMatch = new Map(results.results.map((r) => [r.matchId, r]));
+  const corrected = new Set(results.corrections.map((c) => c.matchId));
+  const t = now.getTime();
+  const cells: TableCell[] = [];
+  for (const m of results.matches) {
+    const slot =
+      m.phase === "rotation"
+        ? snapshot.timeline.find((e) => e.kind === "round" && e.round === m.round)
+        : snapshot.timeline.find((e) => e.kind !== "round" && e.breakIndex === m.breakIndex);
+    if (!slot) continue;
+    const r = byMatch.get(m.matchId);
+    const forfeitTeamIds = r ? r.teams.filter((x) => x.forfeit).map((x) => x.teamId) : [];
+    const start = Date.parse(slot.start);
+    const check =
+      forfeitTeamIds.length > 0 &&
+      (r?.teams ?? []).some((x) => {
+        if (x.forfeit || results.teamStatus[x.teamId] !== "forfeit") return false;
+        const since = results.forfeitSince[x.teamId];
+        return since !== undefined && Date.parse(since) <= start;
+      });
+    const state: CellState = r
+      ? corrected.has(m.matchId)
+        ? "corrected"
+        : forfeitTeamIds.length > 0
+          ? "forfeit"
+          : "saved"
+      : Date.parse(slot.end) <= t
+        ? "missing"
+        : "upcoming";
+    cells.push({
+      matchId: m.matchId,
+      dayIndex: slot.dayIndex,
+      phase: m.phase,
+      round: m.round,
+      breakIndex: m.breakIndex,
+      workshopId: m.workshopId,
+      categoryId: m.categoryId,
+      start: slot.start,
+      end: slot.end,
+      state,
+      forfeitTeamIds,
+      check,
+    });
+  }
+  return cells;
+}
+
+export type TableColumn = {
+  /** `r<tour>` ou `b<bloc>`. */
+  key: string;
+  label: string;
+  round: number | null;
+  breakIndex: number | null;
+  start: string;
+  end: string;
+};
+
+/** Colonnes d'un jour : tours de rotation et blocs rupture, dans l'ordre du déroulé. */
+export function tableColumns(snapshot: PublishedSnapshot, dayIndex: number): TableColumn[] {
+  return snapshot.timeline
+    .filter((e) => e.dayIndex === dayIndex && (e.kind === "round" || e.kind === "rupture"))
+    .map((e) =>
+      e.kind === "round"
+        ? { key: `r${e.round}`, label: `Tour ${e.round}`, round: e.round, breakIndex: null, start: e.start, end: e.end }
+        : { key: `b${e.breakIndex}`, label: e.label, round: null, breakIndex: e.breakIndex, start: e.start, end: e.end },
+    );
+}
+
+export type TiedGroup = { categoryId: string; rank: number; teamIds: string[] };
+
+/**
+ * Égalités non départagées (même rang) à trancher par tirage au sort : seulement
+ * si le tirage figure dans les critères du tournoi.
+ */
+export function tiedGroups(standings: Record<string, StandingRow[]>, tieBreakers: TieBreaker[]): TiedGroup[] {
+  if (!tieBreakers.includes("draw")) return [];
+  const groups: TiedGroup[] = [];
+  for (const [categoryId, rows] of Object.entries(standings)) {
+    const byRank = new Map<number, string[]>();
+    for (const r of rows) byRank.set(r.rank, [...(byRank.get(r.rank) ?? []), r.teamId]);
+    for (const [rank, teamIds] of byRank) if (teamIds.length > 1) groups.push({ categoryId, rank, teamIds });
+  }
+  return groups;
+}
+
+/**
+ * Tirage enregistré d'une catégorie après le tirage d'un groupe : les équipes du
+ * groupe sont retirées puis ajoutées dans l'ordre tiré. Seul l'ordre relatif des
+ * équipes d'un même groupe à égalité compte au classement.
+ */
+export function mergeDraw(existing: string[], groupOrder: string[]): string[] {
+  const group = new Set(groupOrder);
+  return [...existing.filter((id) => !group.has(id)), ...groupOrder];
+}
+
+type ContractRule = Extract<ScoringRule, { type: "contract" }>;
+
+/** Barème 11 Story : `contract` de l'atelier « 11 Story » s'il existe, sinon le barème par défaut. */
+export function storyRule(
+  workshops: { id: string; label: string }[],
+  rules: Map<string, ScoringRule | null>,
+): ContractRule {
+  for (const w of workshops) {
+    const rule = rules.get(w.id);
+    if (/11\s*story/i.test(w.label) && rule?.type === "contract") return rule;
+  }
+  return UFOSTREET_DEFAULT_RULES.contract as ContractRule;
+}
