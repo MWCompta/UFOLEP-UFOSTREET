@@ -155,9 +155,9 @@ export function ScoreTable(props: ScoreTableProps) {
   const columns = tableColumns(snapshot, day);
   const t = now.getTime();
   const cur = currentRound(snapshot, now);
-  const currentKey =
-    columns.find((c) => Date.parse(c.start) <= t && t < Date.parse(c.end))?.key ??
-    (cur && cur.dayIndex === day ? `r${cur.round}` : null);
+  // Créneau en cours ; sinon (pause, avant le début) le prochain tour du jour affiché.
+  const liveKey = columns.find((c) => Date.parse(c.start) <= t && t < Date.parse(c.end))?.key ?? null;
+  const currentKey = liveKey ?? (cur && cur.dayIndex === day ? `r${cur.round}` : null);
   const freeBreaks = snapshot.breaks.filter(
     (b) => b.dayIndex === day && b.kind === "rupture" && b.ruptureFormat === "free" && b.workshopId,
   );
@@ -305,7 +305,7 @@ export function ScoreTable(props: ScoreTableProps) {
                       {col.label}
                       <span className="block text-xs font-normal">
                         {hhmm.format(new Date(col.start))}
-                        {col.key === currentKey ? " · en cours" : ""}
+                        {col.key === currentKey ? (liveKey ? " · en cours" : " · prochain") : ""}
                       </span>
                     </th>
                   ))}

@@ -349,6 +349,7 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   await expect(staff.getByText("Staff complet")).toBeVisible();
   await expect(staff.getByRole("listitem").filter({ hasText: "Les Solitaires" })).toBeVisible();
   await expect(staff.getByRole("link", { name: "Saisir les résultats" })).toBeVisible();
+  await expect(staff.getByRole("link", { name: "Table de marque" })).toBeVisible();
   await staffCtx.close();
 
   // Réaffichage : le lien relu (déchiffré côté serveur) est identique, puis oublié à la fermeture.
