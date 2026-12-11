@@ -78,6 +78,8 @@ export const staffResultsSchema = publicResultsSchema.extend({
   results: z.array(staffResultSchema),
   story: z.array(z.object({ teamId: z.string(), points: count, fulfilled: z.boolean() })),
   matches: z.array(staffMatchSchema),
+  /** Identifiant de chaque bloc du déroulé (rencontres libres : `create_free_match`). */
+  breaks: z.array(z.object({ breakId: z.string(), breakIndex: z.number().int() })),
   corrections: z.array(
     z.object({
       matchId: z.string(),

@@ -1000,8 +1000,15 @@ describe("lecture des résultats", () => {
       }[];
       cardsLeft: Record<string, string[]>;
       matches: { matchId: string; teamIds: string[] }[];
+      breaks: { breakId: string; breakIndex: number }[];
     };
     const r = (await callAs<{ r: Staff }>(await staff(s, "reception"), SR, [s.id]))[0].r;
+    // Identifiants des blocs dans l'ordre de l'instantané (create_free_match).
+    const brkRows = await db.query<{ id: string }>(
+      "select id from schedule_breaks where tournament_id = $1 order by day_index, after_round, sort_order, id",
+      [s.id],
+    );
+    expect(r.breaks).toEqual(brkRows.map((b, i) => ({ breakId: b.id, breakIndex: i })));
     const rot = r.results.find((x) => x.matchId === s.m.r1w1)!;
     expect(rot.version).toBe(2);
     expect(rot.enteredBy).toBe("Léa");

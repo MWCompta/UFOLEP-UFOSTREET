@@ -1062,6 +1062,11 @@ as $$
       left join brk b on b.id = m.break_id
       where m.tournament_id = p_tournament_id
     ), '[]'::jsonb),
+    -- Identifiants des blocs (create_free_match) : le staff ne lit pas schedule_breaks.
+    'breaks', coalesce((
+      select jsonb_agg(jsonb_build_object('breakId', b.id, 'breakIndex', b.idx) order by b.idx)
+      from brk b
+    ), '[]'::jsonb),
     'corrections', coalesce((
       select jsonb_agg(jsonb_build_object(
           'matchId', c.match_id,

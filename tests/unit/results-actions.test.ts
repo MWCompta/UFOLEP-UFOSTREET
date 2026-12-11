@@ -66,6 +66,7 @@ function staffPayload(results: unknown[] = []) {
     classicWorkshopIds: [],
     tieBreakers: ["points"],
     matches: [match(M1, W_DUEL, [A, B], 2), match(M2, W_RANK, [A, B, C], 3), match(M3, W_DUEL, [C, A], 4)],
+    breaks: [],
     corrections: [],
     cardsLeft: {},
   };
