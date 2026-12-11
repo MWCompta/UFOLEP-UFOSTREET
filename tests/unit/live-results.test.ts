@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startLiveResults, type LiveResultsState, type LiveResultsDocument } from "@/lib/results/live";
-import { parseStandingsSnapshot } from "@/lib/results/public-standings";
+import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
+import { standingsSnapshot } from "@/lib/results/public-standings";
+import { publishedScheduleSchema } from "@/lib/schedule/published";
 import { snapshot as fixtureSnapshot } from "../fixtures/ranking-snapshot";
 
 const payload = (points: number) => ({
@@ -122,10 +124,23 @@ describe("startLiveResults (useLiveResults)", () => {
     t.stop();
   });
 
-  it("réponse invalide ou vide : ignorée (données et heure inchangées)", async () => {
+  it("réponse invalide (zod) : ignorée, données et heure inchangées, indicateur levé", async () => {
     const t = setup([
       { data: payload(4), error: null },
       { data: { results: "nope" }, error: null },
+    ]);
+    await flush();
+    const first = t.last();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.last().results).toBe(first.results);
+    expect(t.last().refreshedAt).toEqual(first.refreshedAt);
+    expect(t.last().stale).toBe(true);
+    t.stop();
+  });
+
+  it("réponse vide (null : planning dépublié) : ignorée, données et heure inchangées, indicateur levé", async () => {
+    const t = setup([
+      { data: payload(4), error: null },
       { data: null, error: null },
     ]);
     await flush();
@@ -134,8 +149,6 @@ describe("startLiveResults (useLiveResults)", () => {
     expect(t.last().results).toBe(first.results);
     expect(t.last().refreshedAt).toEqual(first.refreshedAt);
     expect(t.last().stale).toBe(true);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(t.last().results).toBe(first.results);
     t.stop();
   });
 
@@ -190,20 +203,48 @@ describe("startLiveResults (useLiveResults)", () => {
   });
 });
 
-describe("parseStandingsSnapshot", () => {
+describe("standingsSnapshot", () => {
+  // Instantané tel que `loadPublicSchedule` le contrôle (publishedScheduleSchema).
+  const parsed = publishedScheduleSchema.parse({ version: 1, publishedAt: "x", snapshot: fixtureSnapshot }).snapshot;
+
+  it("le schéma public garde les horaires des tours (fin seulement)", () => {
+    expect(parsed.rounds?.[0]).toEqual({ round: 1, dayIndex: 1, end: "2026-06-20T09:10:00+02:00" });
+  });
+
   it("ne garde que ce que le classement lit (rotation, tours, équipes, catégories)", () => {
-    const s = parseStandingsSnapshot(fixtureSnapshot)!;
+    const s = standingsSnapshot(parsed);
     expect(Object.keys(s).sort()).toEqual(["categories", "days", "matches", "rounds", "teams"]);
-    expect(s.matches.every((m) => m.phase === "rotation")).toBe(true);
     expect(fixtureSnapshot.matches.some((m) => m.phase === "rupture")).toBe(true);
+    expect(s.matches.every((m) => m.phase === "rotation")).toBe(true);
     expect(s.matches[0]).toEqual({
       phase: "rotation",
       round: 1,
       categoryId: "cA",
       teams: [{ teamId: "t1" }, { teamId: "t2" }],
     });
-    expect(s.rounds[0]).toEqual({ round: expect.any(Number), dayIndex: expect.any(Number), end: expect.any(String) });
-    expect(parseStandingsSnapshot({ teams: "x" })).toBeNull();
-    expect(s.days[0]).toEqual({ dayIndex: expect.any(Number), categoryIds: s.days[0].categoryIds });
+    expect(s.rounds[0]).toEqual({ round: 1, dayIndex: 1, end: "2026-06-20T09:10:00+02:00" });
+    expect(s.days[0]).toEqual({ dayIndex: 1, categoryIds: null });
+    expect(s.teams[0]).toEqual({ teamId: "t1", number: 1, name: "Équipe 1", categoryId: "cA" });
+  });
+
+  it("donne le même classement que l'instantané complet (repos compris)", () => {
+    const base = {
+      results: [],
+      story: [],
+      teamStatus: Object.fromEntries(fixtureSnapshot.teams.map((t) => [t.teamId, "present" as const])),
+      forfeitSince: {},
+      draws: {},
+      classicWorkshopIds: [],
+      tieBreakers: ["points" as const],
+      restPoints: REST_POINTS,
+      now: new Date("2026-06-22T00:00:00+02:00"),
+    };
+    expect(computeStandings({ ...base, snapshot: standingsSnapshot(parsed) })).toEqual(
+      computeStandings({ ...base, snapshot: fixtureSnapshot }),
+    );
+  });
+
+  it("instantané publié sans horaires de tours : aucun repos, pas d'erreur", () => {
+    expect(standingsSnapshot({ ...parsed, rounds: undefined }).rounds).toEqual([]);
   });
 });

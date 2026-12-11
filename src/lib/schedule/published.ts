@@ -47,6 +47,8 @@ const snapshotSchema = z.object({
     z.object({ teamId: z.string(), number: z.number().nullable(), name: z.string(), categoryId: z.string() }),
   ),
   categories: z.array(z.object({ id: z.string(), label: z.string() })),
+  /** Horaires des tours (classement public : repos acquis à la fin du tour). */
+  rounds: z.array(z.object({ round: z.number(), dayIndex: z.number(), end: iso })).optional(),
   breaks: z.array(
     z.object({
       breakIndex: z.number(),

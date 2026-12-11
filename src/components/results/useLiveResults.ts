@@ -10,16 +10,21 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
  * retour sur l'onglet. Les dernières données valides restent affichées en cas
  * d'échec (`stale`). Aucun calcul côté serveur.
  */
+const EMPTY: LiveResultsState = { results: null, stale: false, refreshedAt: null };
+
 export function useLiveResults(slug: string, intervalMs = 10_000): LiveResultsState {
-  const [state, setState] = useState<LiveResultsState>({ results: null, stale: false, refreshedAt: null });
+  // État lié au tournoi lu : un autre slug repart de zéro (pas de données d'un autre tournoi).
+  const [state, setState] = useState<LiveResultsState & { slug: string }>({ ...EMPTY, slug });
   useEffect(() => {
     const supabase = createBrowserSupabase();
     return startLiveResults({
       fetch: () => supabase.rpc("public_results", { p_slug: slug }),
-      onState: setState,
+      onState: (s) => setState({ ...s, slug }),
       intervalMs,
       document,
     });
   }, [slug, intervalMs]);
-  return state;
+  if (state.slug !== slug) return EMPTY;
+  const { results, stale, refreshedAt } = state;
+  return { results, stale, refreshedAt };
 }

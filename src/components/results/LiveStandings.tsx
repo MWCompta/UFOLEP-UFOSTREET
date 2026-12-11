@@ -47,9 +47,15 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p role="status" className="text-sm text-muted">
-        {refreshedAt ? `Mis à jour à ${hms.format(refreshedAt)} · toutes les 10 s` : stale ? "" : "Chargement…"}
-      </p>
+      {refreshedAt ? (
+        <p className="text-sm text-muted">Mis à jour à {hms.format(refreshedAt)} · toutes les 10 s</p>
+      ) : (
+        !stale && (
+          <p role="status" className="text-sm text-muted">
+            Chargement…
+          </p>
+        )
+      )}
       {stale && (
         <p role="alert" className="rounded border border-primary p-2 text-sm">
           {results

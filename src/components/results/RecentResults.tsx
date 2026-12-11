@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import type { RecentResultsLabels } from "@/lib/results/recent-labels";
 import type { PublicResults } from "@/lib/results/schemas";
 import { useLiveResults } from "./useLiveResults";
@@ -35,6 +36,7 @@ export function RecentResults({
   limit?: number;
 }) {
   const { results, stale, refreshedAt } = useLiveResults(slug);
+  const headingId = useId();
   const teams = new Map(labels.teams.map((t) => [t.teamId, t]));
   const workshops = new Map(labels.workshops.map((w) => [w.id, w.label]));
   const teamName = (id: string) => {
@@ -51,19 +53,23 @@ export function RecentResults({
     .slice(0, limit);
 
   return (
-    <section aria-labelledby="derniers-resultats" className="flex flex-col gap-2">
-      <h2 id="derniers-resultats" className="text-2xl">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h2 id={headingId} className="text-2xl">
         Derniers résultats
       </h2>
-      <p role="status" className="text-sm text-muted">
-        {stale
-          ? results
+      {stale ? (
+        <p role="status" className="text-sm text-muted">
+          {results
             ? "Connexion interrompue : dernières données affichées, nouvel essai dans 10 s."
-            : "Résultats indisponibles pour le moment : nouvel essai dans 10 s."
-          : refreshedAt
-            ? `Mis à jour à ${hms.format(refreshedAt)}`
-            : "Chargement…"}
-      </p>
+            : "Résultats indisponibles pour le moment : nouvel essai dans 10 s."}
+        </p>
+      ) : refreshedAt ? (
+        <p className="text-sm text-muted">Mis à jour à {hms.format(refreshedAt)}</p>
+      ) : (
+        <p role="status" className="text-sm text-muted">
+          Chargement…
+        </p>
+      )}
       {results &&
         (list.length === 0 ? (
           <p className="text-muted">Aucun résultat saisi pour le moment.</p>
