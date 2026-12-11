@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
+import { CardUsageProvider } from "@/components/results/CardUsage";
 import { MatchEntry } from "@/components/results/MatchEntry";
 import { arrangeMatches, loadEntryPage, type EntryMatch } from "@/lib/results/load";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -189,21 +190,24 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
           ))}
         </nav>
       )}
-      <section aria-label="En cours" className="flex flex-col gap-3">
-        {current.length > 0 ? current.map(entry) : <Notice>Aucune rencontre en cours sur cet atelier.</Notice>}
-      </section>
-      {previous.length > 0 && (
-        <details className="rounded border border-muted px-3 py-1">
-          <summary className="cursor-pointer py-2 font-semibold">Tours précédents ({previous.length})</summary>
-          <div className="mb-2 mt-1 flex flex-col gap-3">{previous.map(entry)}</div>
-        </details>
-      )}
-      {upcoming.length > 0 && (
-        <details className="rounded border border-muted px-3 py-1">
-          <summary className="cursor-pointer py-2 font-semibold">À venir ({upcoming.length})</summary>
-          <div className="mb-2 mt-1 flex flex-col gap-3">{upcoming.map(entry)}</div>
-        </details>
-      )}
+      {/* Recréé à chaque rendu serveur : les cartes restantes lues en base repartent à jour. */}
+      <CardUsageProvider key={now.toISOString()}>
+        <section aria-label="En cours" className="flex flex-col gap-3">
+          {current.length > 0 ? current.map(entry) : <Notice>Aucune rencontre en cours sur cet atelier.</Notice>}
+        </section>
+        {previous.length > 0 && (
+          <details className="rounded border border-muted px-3 py-1">
+            <summary className="cursor-pointer py-2 font-semibold">Tours précédents ({previous.length})</summary>
+            <div className="mb-2 mt-1 flex flex-col gap-3">{previous.map(entry)}</div>
+          </details>
+        )}
+        {upcoming.length > 0 && (
+          <details className="rounded border border-muted px-3 py-1">
+            <summary className="cursor-pointer py-2 font-semibold">À venir ({upcoming.length})</summary>
+            <div className="mb-2 mt-1 flex flex-col gap-3">{upcoming.map(entry)}</div>
+          </details>
+        )}
+      </CardUsageProvider>
     </Shell>
   );
 }

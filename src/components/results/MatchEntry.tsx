@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
+import { availableCards, matchCards } from "@/lib/results/card-usage";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import { useCardUsage } from "./CardUsage";
 import { CardFields, ForfeitFields, TeamFields, type FormEntry, type FormTeam } from "./EntryForms";
 
 export type ResultTeam = {
@@ -75,18 +77,6 @@ function fromCurrent(
   );
 }
 
-/** Ajoute aux cartes connues de chaque équipe celles jouées dans `teams` (hors forfait). */
-function mergeCards(
-  known: Map<string, CoachCard[]>,
-  teams: { teamId: string; card?: CoachCard | null; forfeit?: boolean }[],
-): Map<string, CoachCard[]> {
-  const next = new Map(known);
-  for (const t of teams)
-    if (t.card && !t.forfeit && !(next.get(t.teamId) ?? []).includes(t.card))
-      next.set(t.teamId, [...(next.get(t.teamId) ?? []), t.card]);
-  return next;
-}
-
 function isCurrent(v: unknown): v is EntryCurrent {
   return typeof v === "object" && v !== null && Array.isArray((v as EntryCurrent).teams);
 }
@@ -136,9 +126,17 @@ export function MatchEntry(props: MatchEntryProps) {
   const [reasonAsked, setReasonAsked] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, startTransition] = useTransition();
-  // Cartes enregistrées sur cette rencontre (à un moment de la session) : toujours proposées
-  // (re-saisie, retrait ou échange de carte), même absentes des cartes restantes lues au chargement.
-  const [savedCards, setSavedCards] = useState(() => mergeCards(new Map(), props.current?.teams ?? []));
+  // Cartes de cette rencontre au chargement (absentes des cartes restantes lues alors) et en
+  // base depuis le dernier enregistrement : toujours proposées (re-saisie, retrait, échange).
+  // Les enregistrements sont partagés avec les autres rencontres de l'écran (`CardUsageProvider`).
+  const usage = useCardUsage();
+  const [loadedCards] = useState(() => matchCards(props.current?.teams ?? []));
+  const [storedCards, setStoredCards] = useState(loadedCards);
+  const share = (teamsNow: { teamId: string; card?: CoachCard | null; forfeit?: boolean }[]) => {
+    const now = matchCards(teamsNow);
+    usage?.report(props.matchId, storedCards, now);
+    setStoredCards(now);
+  };
 
   const ordered = teams.map((t) => entries[t.teamId] ?? { teamId: t.teamId });
   const invalid = validateEntries(rule, ordered);
@@ -155,8 +153,10 @@ export function MatchEntry(props: MatchEntryProps) {
 
   const available: Record<string, CoachCard[]> = Object.fromEntries(
     teams.map((t) => {
-      const cards = new Set<CoachCard>(t.cardsLeft);
-      for (const c of [...(savedCards.get(t.teamId) ?? []), entries[t.teamId]?.card]) if (c) cards.add(c);
+      const own = [loadedCards[t.teamId], storedCards[t.teamId]].filter((c): c is CoachCard => !!c);
+      const base = [...t.cardsLeft, ...own];
+      const cards = new Set<CoachCard>(usage ? availableCards(t.teamId, props.matchId, base, usage.changes) : base);
+      for (const c of [storedCards[t.teamId], entries[t.teamId]?.card]) if (c) cards.add(c);
       return [t.teamId, (["cheh", "coach_duel", "double_point"] as const).filter((c) => cards.has(c))];
     }),
   );
@@ -177,7 +177,7 @@ export function MatchEntry(props: MatchEntryProps) {
       });
       if (r.ok) {
         setVersion(r.version);
-        setSavedCards((prev) => mergeCards(prev, ordered));
+        share(ordered);
         setDirty(false);
         setReason("");
         setReasonAsked(false);
@@ -196,7 +196,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const resume = (current: EntryCurrent) => {
     setVersion(current.version);
     setEntries(fromCurrent(teams, current, []));
-    setSavedCards((prev) => mergeCards(prev, current.teams));
+    share(current.teams);
     setShowForfeit(current.teams.some((t) => t.forfeit));
     setShowCards(current.teams.some((t) => t.card));
     setDirty(false);

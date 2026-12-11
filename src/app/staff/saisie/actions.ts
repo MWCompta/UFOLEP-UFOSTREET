@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   failure,
@@ -20,12 +19,15 @@ const uuid = z.string().uuid();
  * base, saisie validée, points calculés ici, puis `save_match_result` (droits,
  * délai, version, cartes : la base fait foi). En conflit de version, renvoie le
  * résultat actuel. Un double envoi identique renvoie la version enregistrée.
+ *
+ * Pas de revalidatePath : il re-rendrait tout l'écran de saisie (staff_results contrôlé
+ * en entier, instantané, rencontres) dans la même requête, au-delà des 10 ms de calcul
+ * des Workers. L'écran garde la version dans chaque rencontre et partage les cartes
+ * coachs jouées (`CardUsageProvider`) ; la table relit staff_results elle-même.
  */
 export async function saveMatchResult(input: SaveInput): Promise<SaveResult> {
   const supabase = await createServerSupabase();
-  const result = await saveResult(supabase, input);
-  if (result.ok) revalidatePath("/staff/saisie");
-  return result;
+  return saveResult(supabase, input);
 }
 
 /**

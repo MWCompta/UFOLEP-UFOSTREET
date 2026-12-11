@@ -31,6 +31,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
 const { saveMatchResult, declareDayForfeit } = await import("@/app/staff/saisie/actions");
+const { revalidatePath } = await import("next/cache");
 const { buildEntryMatches, arrangeMatches } = await import("@/lib/results/load");
 const { snapshot } = await import("../fixtures/ranking-snapshot");
 
@@ -298,6 +299,20 @@ describe("saveMatchResult", () => {
       { teamId: B, place: 1, points: 6, outcome: "win" },
       { teamId: C, place: 2, points: 4, outcome: "none" },
     ]);
+  });
+
+  it("aucun re-rendu de l'écran dans la requête d'enregistrement (pas de revalidatePath)", async () => {
+    const r = await saveMatchResult({
+      tournamentId: T,
+      matchId: M1,
+      expectedVersion: 0,
+      entries: [
+        { teamId: A, score: 1, card: "cheh" },
+        { teamId: B, score: 0 },
+      ],
+    });
+    expect(r).toEqual({ ok: true, version: 1 });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("erreur de la base traduite ; entrée mal formée refusée sans appel", async () => {
