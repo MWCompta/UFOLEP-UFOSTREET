@@ -36,9 +36,10 @@ export async function createFreeMatch(input: {
 }
 
 /**
- * 11 Story : contrat rempli ou non pour une équipe (table seule). Les points sont
- * calculés ici, jamais reçus du navigateur : barème `contract` de l'atelier
- * 11 Story s'il existe, sinon le barème par défaut (spec § 6.9).
+ * 11 Story : contrat rempli ou non pour une équipe (table seule, défi activé dans
+ * les réglages, sinon STORY_DISABLED). Les points sont calculés ici, jamais reçus
+ * du navigateur : barème `contract` de l'atelier 11 Story s'il existe, sinon le
+ * barème par défaut (spec § 6.9).
  */
 export async function saveStoryResult(input: {
   tournamentId: string;
@@ -48,10 +49,14 @@ export async function saveStoryResult(input: {
   const parsed = z.object({ tournamentId: uuid, teamId: uuid, fulfilled: z.boolean() }).safeParse(input);
   if (!parsed.success) return failure("RESULT_INVALID");
   const supabase = await createServerSupabase();
-  const workshops = await supabase
-    .from("workshops")
-    .select("id, label, rule")
-    .eq("tournament_id", parsed.data.tournamentId);
+  const [tournament, workshops] = await Promise.all([
+    supabase.from("tournaments").select("settings").eq("id", parsed.data.tournamentId).maybeSingle(),
+    supabase.from("workshops").select("id, label, rule").eq("tournament_id", parsed.data.tournamentId),
+  ]);
+  if (tournament.error || !tournament.data) return failure("FORBIDDEN");
+  // Même règle que save_story_result : défi actif sauf réglage explicitement à false.
+  if ((tournament.data as { settings?: { storyChallenge?: unknown } }).settings?.storyChallenge === false)
+    return failure("STORY_DISABLED");
   if (workshops.error) return rpcFailure(workshops.error);
   const rows = (workshops.data ?? []) as { id: string; label: string; rule: unknown }[];
   const rules = new Map<string, ScoringRule | null>();

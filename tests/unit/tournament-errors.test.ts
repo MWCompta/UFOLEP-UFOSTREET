@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TOURNAMENT_GENERIC_ERROR, tournamentErrorMessage } from "@/lib/tournaments/errors";
 
@@ -80,7 +82,16 @@ describe("tournamentErrorMessage", () => {
     "RESULT_TEAMS_MISMATCH",
     "RESULT_INVALID",
     "FREE_MATCH_INVALID",
+    "RESULT_INCOMPLETE",
+    "STORY_DISABLED",
   ])("%s a un message dédié", (code) => {
     expect(tournamentErrorMessage(code)).not.toBe(TOURNAMENT_GENERIC_ERROR);
+  });
+
+  it("module 4a : chaque code levé par la migration des résultats a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261210001000_results.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes.length).toBeGreaterThan(5);
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });
 });

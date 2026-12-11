@@ -88,6 +88,8 @@ const MESSAGES: Record<string, string> = {
   COACH_CARD_USED: "Cette carte coach a déjà été jouée par cette équipe.",
   RESULT_TEAMS_MISMATCH: "Les équipes saisies ne correspondent pas à celles de la rencontre. Rechargez la page.",
   RESULT_INVALID: "Le résultat saisi est invalide : vérifiez les scores, les points et les cartes.",
+  RESULT_INCOMPLETE: "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
+  STORY_DISABLED: "Le défi 11 Story n'est pas activé pour ce tournoi.",
   FREE_MATCH_INVALID:
     "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
   // Actions du planning (pas de code de la base)

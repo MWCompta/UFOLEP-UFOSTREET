@@ -14,6 +14,7 @@ const supabase = {
     const chain = {
       select: () => chain,
       eq: () => chain,
+      maybeSingle: async () => tables[table] ?? { data: null, error: null },
       then: (resolve: (r: Reply) => unknown) => resolve(tables[table] ?? { data: [], error: null }),
     };
     return chain;
@@ -46,6 +47,19 @@ beforeEach(() => {
 describe("saveStoryResult", () => {
   beforeEach(() => {
     handlers.save_story_result = () => ({ data: null, error: null });
+    tables.tournaments = { data: { settings: { storyChallenge: true } }, error: null };
+  });
+
+  it("défi 11 Story désactivé → STORY_DISABLED sans appel ; tournoi illisible → FORBIDDEN", async () => {
+    tables.tournaments = { data: { settings: { storyChallenge: false } }, error: null };
+    const off = await saveStoryResult({ tournamentId: T, teamId: TEAM, fulfilled: true });
+    expect(off).toMatchObject({ ok: false, code: "STORY_DISABLED" });
+    expect((off as { message: string }).message).toContain("11 Story");
+    tables.tournaments = { data: null, error: null };
+    expect(await saveStoryResult({ tournamentId: T, teamId: TEAM, fulfilled: true })).toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it("points du barème de l'atelier 11 Story, quoi que le navigateur envoie", async () => {

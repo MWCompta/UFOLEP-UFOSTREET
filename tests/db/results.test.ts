@@ -714,6 +714,37 @@ describe("forfaits", () => {
     expect(await one("select version from match_results where match_id = $1", [s.m.r4w1])).toEqual({ version: 1 });
   });
 
+  it("double forfait déclaré en deux fois : duel à venir réglé par le premier forfait renvoyé pour être réenregistré", async () => {
+    const s = await mixed();
+    const table = await staff(s, "scorekeeper");
+    // r4w1 (à venir) : t1–t2. t1 déclarée forfait, duel réglé (t2 vainqueur 3–0).
+    await callAs(table, "select public.declare_day_forfeit($1)", [s.t[1]]);
+    const won = duel(s.t[1], s.t[2], 0, 3, {
+      a: { forfeit: true, points: 0, score: null },
+      b: { score: null },
+    });
+    expect(await saveAs(table, s.m.r4w1, 0, won)).toBe(1);
+    // Saisi par un premier forfait mais où t2 joue réellement (passé) : jamais renvoyé.
+    await saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 0, 3, { a: { forfeit: true, points: 0, score: null } }));
+    // t2 forfait à son tour : r4w1 renvoyé (avec ses autres rencontres à venir), pas marqué d'avance.
+    const ids = (await callAs<{ ids: string[] }>(table, "select public.declare_day_forfeit($1) ids", [s.t[2]]))[0].ids;
+    expect(ids).toEqual([s.m.r4w1, s.m.r5w2]);
+    expect(await db.query("select match_id from match_forfeits where team_id = $1", [s.t[2]])).toEqual([
+      { match_id: s.m.r5w2 },
+    ]);
+    // Réenregistré en double forfait sur la version lue, sans motif (rencontre pas commencée).
+    const both = [
+      { teamId: s.t[1], forfeit: true, points: 0, outcome: "loss" },
+      { teamId: s.t[2], forfeit: true, points: 0, outcome: "loss" },
+    ];
+    expect(await saveAs(table, s.m.r4w1, 1, both)).toBe(2);
+    expect(await corrections(s.m.r4w1)).toMatchObject([{ reason: null }]);
+    // Plus rien à régler : seule la rencontre non saisie reste renvoyée.
+    expect(
+      (await callAs<{ ids: string[] }>(f.manager54, "select public.mark_forfeit($1) ids", [s.t[2]]))[0].ids,
+    ).toEqual([s.m.r5w2]);
+  });
+
   it("declare_day_forfeit : accueil, scorer et anonyme refusés", async () => {
     const s = await mixed();
     await expectRaise(
@@ -824,6 +855,10 @@ describe("rencontres libres, 11 Story, tirage au sort", () => {
     await expectRaise(callAs(await staff(s, "scorer", [s.w1]), STORY, [s.id, s.t[1], true, 3]), "FORBIDDEN");
     const other = await seed();
     await expectRaise(callAs(table, STORY, [s.id, other.t[1], true, 3]), "INVALID_TEAM");
+    // Défi 11 Story désactivé : refusé.
+    const off = await seed({ settings: { storyChallenge: false } });
+    await expectRaise(callAs(await staff(off, "scorekeeper"), STORY, [off.id, off.t[1], true, 3]), "STORY_DISABLED");
+    expect(await db.query("select 1 from story_results where tournament_id = $1", [off.id])).toEqual([]);
 
     const DRAW = "select public.set_tie_draw($1, $2, $3)";
     await callAs(table, DRAW, [s.id, s.catA, [s.t[2], s.t[1]]]);

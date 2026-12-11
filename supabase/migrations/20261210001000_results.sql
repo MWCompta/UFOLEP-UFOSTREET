@@ -1,7 +1,7 @@
 -- Module 4a : saisie des résultats, corrections, cartes coachs, 11 Story, forfaits,
 -- tirage au sort de départage, lecture publique et staff des résultats.
 -- Les migrations jusqu'à 20261209000950 sont en production : rien n'y est modifié,
--- tout passe par ALTER / CREATE OR REPLACE.
+-- tout passe par ALTER / CREATE OR REPLACE (mark_forfeit : DROP puis CREATE, type de retour changé).
 --
 -- Cette migration est la frontière de sécurité : le staff peut appeler les RPC
 -- directement, donc droits, fermeture de la saisie, délai de correction, version
@@ -459,9 +459,11 @@ as $$
 $$;
 
 -- Forfait de journée : marque forfait l'équipe sur ses rencontres sans résultat dont
--- l'heure de début (instantané publié) n'est pas passée ; renvoie leurs identifiants
--- (déjà marquées comprises), par heure de début. Les rencontres saisies ou commencées
--- ne sont pas touchées.
+-- l'heure de début (instantané publié) n'est pas passée. Renvoie leurs identifiants
+-- (déjà marquées comprises) et ceux des rencontres à deux équipes à venir déjà saisies
+-- comme gagnées par cette équipe sur forfait de l'adversaire (premier forfait d'un
+-- double forfait, spec § 6.12.2 : le serveur les réenregistre en double forfait), par
+-- heure de début. Les autres rencontres saisies ou commencées ne sont pas touchées.
 create function public._forfeit_team_matches(p_team_id uuid) returns uuid[]
 language plpgsql
 security definer
@@ -469,6 +471,7 @@ set search_path = ''
 as $$
 declare
   v_ids uuid[];
+  v_won uuid[];
   v_inserted uuid[];
   v_tournament_id uuid;
 begin
@@ -499,7 +502,22 @@ begin
       jsonb_build_object('tournament_id', v_tournament_id, 'match_ids', to_jsonb(v_inserted))
     );
   end if;
-  return v_ids;
+
+  select coalesce(array_agg(mine.match_id), '{}') into v_won
+  from public.match_result_teams mine
+  where mine.team_id = p_team_id
+    and not mine.forfeit
+    and (select count(*) from public.match_teams mt where mt.match_id = mine.match_id) = 2
+    and exists (
+      select 1 from public.match_result_teams o
+      where o.match_id = mine.match_id and o.team_id <> p_team_id and o.forfeit
+    )
+    and public._match_start(mine.match_id) > now();
+
+  return (
+    select coalesce(array_agg(u.id order by public._match_start(u.id), u.id), '{}')
+    from unnest(v_ids || v_won) as u(id)
+  );
 end;
 $$;
 
@@ -806,6 +824,12 @@ begin
   ) then
     raise exception 'INVALID_TEAM' using errcode = 'P0001';
   end if;
+  if not exists (
+    select 1 from public.tournaments t
+    where t.id = p_tournament_id and coalesce((t.settings ->> 'storyChallenge')::boolean, true)
+  ) then
+    raise exception 'STORY_DISABLED' using errcode = 'P0001';
+  end if;
   if p_fulfilled is null or p_points is null or p_points not between 0 and 1000 then
     raise exception 'RESULT_INVALID' using errcode = 'P0001';
   end if;
@@ -895,7 +919,8 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Table de marque : équipe forfait (forfeit_at posé par le déclencheur), rencontres à
--- venir non saisies marquées forfait ; renvoie leurs identifiants.
+-- venir non saisies marquées forfait ; renvoie leurs identifiants et ceux des duels à
+-- venir à réenregistrer en double forfait (_forfeit_team_matches).
 create function public.declare_day_forfeit(p_team_id uuid) returns uuid[]
 language plpgsql
 security definer
@@ -916,9 +941,10 @@ begin
 end;
 $$;
 
--- Accueil : même effet que declare_day_forfeit (redéfinie depuis 20261203000720,
--- signature et droits inchangés).
-create or replace function public.mark_forfeit(p_team_id uuid) returns void
+-- Accueil : même effet que declare_day_forfeit, même retour (redéfinie depuis
+-- 20261203000720 : arguments et droits inchangés, renvoie désormais les rencontres).
+drop function public.mark_forfeit(uuid);
+create function public.mark_forfeit(p_team_id uuid) returns uuid[]
 language plpgsql
 security definer
 set search_path = ''
@@ -934,7 +960,7 @@ begin
     p_team_id, 'forfeit', array['pending', 'confirmed', 'waitlisted', 'present'],
     jsonb_strip_nulls(jsonb_build_object('staff_name', public._staff_display_name(v_tournament_id)))
   );
-  perform public._forfeit_team_matches(p_team_id);
+  return public._forfeit_team_matches(p_team_id);
 end;
 $$;
 
@@ -1153,6 +1179,7 @@ revoke all on function public.create_free_match(uuid, uuid, uuid, uuid[]) from p
 revoke all on function public.save_story_result(uuid, uuid, boolean, int) from public, anon, authenticated, service_role;
 revoke all on function public.set_tie_draw(uuid, uuid, uuid[]) from public, anon, authenticated, service_role;
 revoke all on function public.declare_day_forfeit(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.mark_forfeit(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.public_results(text) from public, anon, authenticated, service_role;
 revoke all on function public.staff_results(uuid) from public, anon, authenticated, service_role;
 
@@ -1161,5 +1188,6 @@ grant execute on function public.create_free_match(uuid, uuid, uuid, uuid[]) to 
 grant execute on function public.save_story_result(uuid, uuid, boolean, int) to authenticated;
 grant execute on function public.set_tie_draw(uuid, uuid, uuid[]) to authenticated;
 grant execute on function public.declare_day_forfeit(uuid) to authenticated;
+grant execute on function public.mark_forfeit(uuid) to authenticated;
 grant execute on function public.public_results(text) to anon, authenticated;
 grant execute on function public.staff_results(uuid) to authenticated;
