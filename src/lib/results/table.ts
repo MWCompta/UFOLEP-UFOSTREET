@@ -104,7 +104,14 @@ export function tableColumns(snapshot: PublishedSnapshot, dayIndex: number): Tab
     .map((e) =>
       e.kind === "round"
         ? { key: `r${e.round}`, label: `Tour ${e.round}`, round: e.round, breakIndex: null, start: e.start, end: e.end }
-        : { key: `b${e.breakIndex}`, label: e.label, round: null, breakIndex: e.breakIndex, start: e.start, end: e.end },
+        : {
+            key: `b${e.breakIndex}`,
+            label: e.label,
+            round: null,
+            breakIndex: e.breakIndex,
+            start: e.start,
+            end: e.end,
+          },
     );
 }
 

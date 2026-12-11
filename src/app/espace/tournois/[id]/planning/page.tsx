@@ -42,6 +42,15 @@ export default async function PlanningPage({
           <Button className="self-start">Démarrer le tournoi</Button>
         </form>
       )}
+      {ctx.publishedAt !== null &&
+        (ctx.tournament.status === "in_progress" || ctx.tournament.status === "finished") && (
+          <Link
+            href={`/staff/table?t=${id}`}
+            className="self-start rounded border border-primary px-4 py-2 font-semibold text-primary"
+          >
+            Ouvrir la table de marque
+          </Link>
+        )}
       <p className="text-sm">
         Le planning se calcule dans votre navigateur : la génération peut prendre quelques secondes. Seules les équipes
         confirmées ou présentes sont planifiées ({schedulable} équipe{schedulable > 1 ? "s" : ""}) ; une équipe passée

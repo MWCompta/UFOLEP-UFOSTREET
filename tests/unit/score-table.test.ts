@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  mergeDraw,
-  storyRule,
-  tableCells,
-  tableColumns,
-  tiedGroups,
-  type TableResults,
-} from "@/lib/results/table";
+import { mergeDraw, storyRule, tableCells, tableColumns, tiedGroups, type TableResults } from "@/lib/results/table";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { snapshot } from "../fixtures/ranking-snapshot";
 
@@ -73,7 +66,13 @@ const cell = (cells: ReturnType<typeof tableCells>, id: string) => cells.find((c
 describe("tableCells", () => {
   it("rencontre sans résultat terminée → missing ; pas encore terminée → upcoming", () => {
     const cells = tableCells(snapshot, data(), at("2026-06-20T07:15:00Z"));
-    expect(cell(cells, "m1")).toMatchObject({ dayIndex: 1, round: 1, breakIndex: null, workshopId: "w1", state: "missing" });
+    expect(cell(cells, "m1")).toMatchObject({
+      dayIndex: 1,
+      round: 1,
+      breakIndex: null,
+      workshopId: "w1",
+      state: "missing",
+    });
     expect(cell(cells, "m3")).toMatchObject({ dayIndex: 1, round: 2, state: "upcoming" });
     expect(cell(cells, "m4")).toMatchObject({ dayIndex: 2, round: 4, state: "upcoming" });
     expect(cell(cells, "mr")).toMatchObject({ dayIndex: 1, round: null, breakIndex: 0, workshopId: "wr" });
@@ -83,8 +82,13 @@ describe("tableCells", () => {
     const cells = tableCells(
       snapshot,
       data({
-        results: [result("m1", [team("t1", 4), team("t2", 2, false, "loss")]), result("m2", [team("t3", 4), team("t4", 2)])],
-        corrections: [{ matchId: "m2", at: "2026-06-20T07:40:00Z", author: "Table", reason: "Erreur", before: {}, after: {} }],
+        results: [
+          result("m1", [team("t1", 4), team("t2", 2, false, "loss")]),
+          result("m2", [team("t3", 4), team("t4", 2)]),
+        ],
+        corrections: [
+          { matchId: "m2", at: "2026-06-20T07:40:00Z", author: "Table", reason: "Erreur", before: {}, after: {} },
+        ],
       }),
       at("2026-06-20T08:00:00Z"),
     );
@@ -114,7 +118,10 @@ describe("tableCells", () => {
     const cells = tableCells(
       snapshot,
       data({
-        results: [result("m3", [team("t3", 0, true), team("t1", 4)]), result("m1", [team("t1", 0, true), team("t2", 4)])],
+        results: [
+          result("m3", [team("t3", 0, true), team("t1", 4)]),
+          result("m1", [team("t1", 0, true), team("t2", 4)]),
+        ],
         teamStatus: { t1: "forfeit", t3: "forfeit" },
         forfeitSince: { t1: "2026-06-20T07:05:00Z", t3: "2026-06-20T07:00:00Z" },
       }),
@@ -126,7 +133,11 @@ describe("tableCells", () => {
   });
 
   it("rencontre hors instantané ignorée", () => {
-    const cells = tableCells(snapshot, data({ matches: [sm("mx", 9, "w1", "cA", ["t1", "t2"])] }), at("2026-06-20T08:00:00Z"));
+    const cells = tableCells(
+      snapshot,
+      data({ matches: [sm("mx", 9, "w1", "cA", ["t1", "t2"])] }),
+      at("2026-06-20T08:00:00Z"),
+    );
     expect(cells).toEqual([]);
   });
 });
@@ -177,7 +188,15 @@ describe("storyRule", () => {
       ["ws", { type: "contract" as const, fulfilled: 8, failed: 1 }],
       ["w1", { type: "versus" as const, win: 4, draw: 2, loss: 1 }],
     ]);
-    expect(storyRule([{ id: "w1", label: "Foot" }, { id: "ws", label: "11 Story Insta" }], rules)).toEqual({
+    expect(
+      storyRule(
+        [
+          { id: "w1", label: "Foot" },
+          { id: "ws", label: "11 Story Insta" },
+        ],
+        rules,
+      ),
+    ).toEqual({
       type: "contract",
       fulfilled: 8,
       failed: 1,

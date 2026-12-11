@@ -94,6 +94,18 @@ function ScoresLink({ tournamentId }: { tournamentId: string }) {
   );
 }
 
+/** Lien vers la table de marque (table de marque, staff complet). */
+function TableLink({ tournamentId }: { tournamentId: string }) {
+  return (
+    <Link
+      href={`/staff/table?t=${tournamentId}`}
+      className="flex min-h-12 items-center justify-center rounded border border-primary px-4 text-lg font-semibold text-primary"
+    >
+      Table de marque
+    </Link>
+  );
+}
+
 /** Planning publié du tournoi (dernière version en ligne), en lecture seule. */
 async function Planning({ tournamentId, open }: { tournamentId: string; open: boolean }) {
   const supabase = await createServerSupabase();
@@ -312,6 +324,13 @@ export default async function StaffPage({
     scoresShown.add(a.tournament_id);
     return true;
   };
+  // Un seul lien de table de marque par tournoi (scorekeeper ou staff complet).
+  const tableShown = new Set<string>();
+  const showsTable = (a: Access) => {
+    if ((a.staff_role !== "scorekeeper" && a.staff_role !== "full") || tableShown.has(a.tournament_id)) return false;
+    tableShown.add(a.tournament_id);
+    return true;
+  };
   // Un seul planning par tournoi, quel que soit le nombre de rôles.
   const planningShown = new Set<string>();
   const showsPlanning = (a: Access) => {
@@ -345,6 +364,7 @@ export default async function StaffPage({
           {a.staff_role !== "reception" && showsScores(a) && (
             <ScoresLink tournamentId={a.tournament_id} />
           )}
+          {showsTable(a) && <TableLink tournamentId={a.tournament_id} />}
           {showsPlanning(a) && (
             <Planning tournamentId={a.tournament_id} open={a.staff_role !== "reception"} />
           )}

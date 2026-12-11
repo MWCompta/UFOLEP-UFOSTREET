@@ -1,0 +1,71 @@
+"use server";
+
+import { z } from "zod";
+import { failure, rpcFailure, type ActionFailure } from "@/lib/results/save";
+import { createServerSupabase } from "@/lib/supabase/server";
+
+const uuid = z.string().uuid();
+
+/**
+ * Rupture libre : rencontre créée à la volée par la table (`create_free_match` :
+ * droits, bloc libre, équipes d'une même catégorie, la base fait foi). Renvoie
+ * l'identifiant de la rencontre, saisie ensuite comme les autres.
+ */
+export async function createFreeMatch(input: {
+  tournamentId: string;
+  breakId: string;
+  workshopId: string;
+  teamIds: string[];
+}): Promise<{ ok: true; matchId: string } | ActionFailure> {
+  const parsed = z
+    .object({ tournamentId: uuid, breakId: uuid, workshopId: uuid, teamIds: z.array(uuid).min(1).max(64) })
+    .safeParse(input);
+  if (!parsed.success) return failure("FREE_MATCH_INVALID");
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("create_free_match", {
+    p_tournament_id: parsed.data.tournamentId,
+    p_break_id: parsed.data.breakId,
+    p_workshop_id: parsed.data.workshopId,
+    p_team_ids: parsed.data.teamIds,
+  });
+  if (error) return rpcFailure(error);
+  return { ok: true, matchId: data as string };
+}
+
+/** 11 Story : contrat rempli ou non pour une équipe, points du barème `contract` (table seule). */
+export async function saveStoryResult(input: {
+  tournamentId: string;
+  teamId: string;
+  fulfilled: boolean;
+  points: number;
+}): Promise<{ ok: true } | ActionFailure> {
+  const parsed = z
+    .object({ tournamentId: uuid, teamId: uuid, fulfilled: z.boolean(), points: z.number().int().min(0).max(1000) })
+    .safeParse(input);
+  if (!parsed.success) return failure("RESULT_INVALID");
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("save_story_result", {
+    p_tournament_id: parsed.data.tournamentId,
+    p_team_id: parsed.data.teamId,
+    p_fulfilled: parsed.data.fulfilled,
+    p_points: parsed.data.points,
+  });
+  return error ? rpcFailure(error) : { ok: true };
+}
+
+/** Tirage au sort d'une catégorie : ordre complet enregistré (liste vide : tirage effacé). */
+export async function setTieDraw(input: {
+  tournamentId: string;
+  categoryId: string;
+  teamIds: string[];
+}): Promise<{ ok: true } | ActionFailure> {
+  const parsed = z.object({ tournamentId: uuid, categoryId: uuid, teamIds: z.array(uuid).max(200) }).safeParse(input);
+  if (!parsed.success) return failure("INVALID_TEAM");
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("set_tie_draw", {
+    p_tournament_id: parsed.data.tournamentId,
+    p_category_id: parsed.data.categoryId,
+    p_team_ids: parsed.data.teamIds,
+  });
+  return error ? rpcFailure(error) : { ok: true };
+}

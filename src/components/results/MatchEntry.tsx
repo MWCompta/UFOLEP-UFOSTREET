@@ -6,7 +6,7 @@ import type { ScoringRule } from "@/domain/scoring/rules";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { CardFields, ForfeitFields, TeamFields, type FormEntry, type FormTeam } from "./EntryForms";
 
-type ResultTeam = {
+export type ResultTeam = {
   teamId: string;
   score: number | null;
   success: boolean | null;
@@ -91,10 +91,10 @@ function isCurrent(v: unknown): v is EntryCurrent {
   return typeof v === "object" && v !== null && Array.isArray((v as EntryCurrent).teams);
 }
 
-/** Résumé lisible d'un résultat enregistré (affiché en cas de conflit). */
-function summary(rule: ScoringRule, teams: FormTeam[], current: EntryCurrent): string {
+/** Résumé lisible d'un résultat enregistré (conflit, historique des corrections). */
+export function resultSummary(rule: ScoringRule, teams: FormTeam[], result: ResultTeam[]): string {
   const label = new Map(teams.map((t) => [t.teamId, t.label]));
-  return current.teams
+  return result
     .map((t) => {
       const detail = t.forfeit
         ? "forfait"
@@ -321,7 +321,7 @@ export function MatchEntry(props: MatchEntryProps) {
                 Résultat actuel
                 {feedback.current.enteredBy ? ` (saisi par ${feedback.current.enteredBy}` : " ("}
                 {feedback.current.enteredBy ? ", " : ""}à {at(feedback.current.updatedAt)}) :{" "}
-                {summary(rule, teams, feedback.current)}
+                {resultSummary(rule, teams, feedback.current.teams)}
               </p>
               <button
                 type="button"

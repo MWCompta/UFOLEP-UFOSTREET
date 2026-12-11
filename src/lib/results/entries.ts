@@ -120,4 +120,3 @@ export function arrangeMatches(
     upcoming: rest.filter((m) => startOf(m) > t).sort(byStart),
   };
 }
-
