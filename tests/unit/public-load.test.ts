@@ -15,7 +15,7 @@ const supabase = {
 };
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
-const { loadPublicSchedule } = await import("@/lib/schedule/public-load");
+const { loadPublicSchedule, loadPublicStandingsSnapshot } = await import("@/lib/schedule/public-load");
 
 /** Lieu et dates fournis par public_site_plan (en-tête des PDF de page). */
 const HEAD = { location: "Gymnase de Lunéville", startsOn: "2026-12-19", endsOn: "2026-12-20" };
@@ -96,5 +96,65 @@ describe("loadPublicSchedule", () => {
     rpcResults.public_site_plan = { ...HEAD, name: "T", imagePath: null, markers: [] };
     expect((await loadPublicSchedule("t")).plan.imageUrl).toBeNull();
     expect(getPublicUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadPublicStandingsSnapshot", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rpcResults = {};
+  });
+
+  it("rien de publié : null", async () => {
+    expect(await loadPublicStandingsSnapshot("t")).toBeNull();
+  });
+
+  it("instantané réduit au classement : rencontres de rotation seules, sans libellés ni horaires", async () => {
+    rpcResults.public_schedule = {
+      version: 1,
+      publishedAt: "2026-12-01T10:00:00Z",
+      snapshot: {
+        ...snapshot,
+        days: [{ dayIndex: 1, date: "2026-12-19", categoryIds: null, startTime: "09:00" }],
+        rounds: [{ round: 1, dayIndex: 1, start: "2026-12-19T09:00:00+01:00", end: "2026-12-19T09:10:00+01:00" }],
+        matches: [
+          {
+            phase: "rotation",
+            round: 1,
+            breakIndex: null,
+            workshopId: "w1",
+            workshopLabel: "Foot",
+            categoryId: "c1",
+            teams: [{ teamId: "a", position: 1, number: 1, name: "A", plannedAt: null }],
+          },
+          {
+            phase: "rupture",
+            round: null,
+            breakIndex: 0,
+            workshopId: "w2",
+            workshopLabel: "Roller",
+            categoryId: "c1",
+            teams: [{ teamId: "a", position: 1, number: 1, name: "A", plannedAt: null }],
+          },
+        ],
+        teams: [{ teamId: "a", number: 1, name: "A", categoryId: "c1" }],
+        categories: [{ id: "c1", label: "U13" }],
+      },
+    };
+    expect(await loadPublicStandingsSnapshot("t")).toEqual({
+      days: [{ dayIndex: 1, categoryIds: null }],
+      rounds: [{ round: 1, dayIndex: 1, end: "2026-12-19T09:10:00+01:00" }],
+      matches: [{ phase: "rotation", round: 1, categoryId: "c1", teams: [{ teamId: "a" }] }],
+      teams: [{ teamId: "a", number: 1, name: "A", categoryId: "c1" }],
+      categories: [{ id: "c1", label: "U13" }],
+    });
+  });
+
+  it("instantané illisible : null, journalisé", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcResults.public_schedule = { version: 1, publishedAt: "x", snapshot: { teams: 3 } };
+    expect(await loadPublicStandingsSnapshot("t")).toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });

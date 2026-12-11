@@ -18,8 +18,24 @@ export type ResultRow = {
   teams: TeamPoints[];
 };
 
+type Snap = PublishedSnapshot;
+
+/**
+ * Ce que le classement lit de l'instantané publié : `PublishedSnapshot` le
+ * satisfait ; les pages publiques n'envoient au navigateur que ce sous-ensemble.
+ */
+export type StandingsSnapshot = {
+  days: Pick<Snap["days"][number], "dayIndex" | "categoryIds">[];
+  rounds: Pick<Snap["rounds"][number], "round" | "dayIndex" | "end">[];
+  matches: (Pick<Snap["matches"][number], "phase" | "round" | "categoryId"> & {
+    teams: Pick<Snap["matches"][number]["teams"][number], "teamId">[];
+  })[];
+  teams: Snap["teams"];
+  categories: Snap["categories"];
+};
+
 export type StandingInput = {
-  snapshot: PublishedSnapshot;
+  snapshot: StandingsSnapshot;
   results: ResultRow[];
   /** 11 Story : points par équipe (compte dans les points, pas dans les rencontres ni en V/N/D). */
   story: { teamId: string; points: number }[];
@@ -61,7 +77,7 @@ export type RestSlot = { teamId: string; round: number; dayIndex: number; end: s
  * repos. Le statut des équipes (forfait…) est appliqué par `computeStandings`.
  * Tri : tour, puis ordre des équipes du planning.
  */
-export function restSlots(snapshot: PublishedSnapshot): RestSlot[] {
+export function restSlots(snapshot: StandingsSnapshot): RestSlot[] {
   const dayCategories = new Map(snapshot.days.map((d) => [d.dayIndex, d.categoryIds]));
   const slots: RestSlot[] = [];
   for (const r of [...snapshot.rounds].sort((a, b) => a.round - b.round)) {

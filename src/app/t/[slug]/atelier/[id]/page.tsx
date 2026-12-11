@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WorkshopSheetPdf } from "@/components/pdf/PublicSheetPdf";
+import { RecentResults } from "@/components/results/RecentResults";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
+import { recentResultsLabels } from "@/lib/results/recent-labels";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { versionLabel, workshopSheet } from "@/lib/schedule/views";
@@ -57,6 +59,11 @@ export default async function PublicWorkshopPage({ params }: Props) {
       {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
       <WorkshopSheet steps={sheet.steps} />
+      <RecentResults
+        slug={tournament.slug}
+        focus={{ workshopId: id }}
+        labels={recentResultsLabels(schedule.snapshot)}
+      />
       <WorkshopSheetPdf
         snapshot={workshopSubset(schedule.snapshot, id)}
         version={schedule.version}

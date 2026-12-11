@@ -2,6 +2,8 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import type { StandingsSnapshot } from "@/domain/ranking/standings";
+import { parseStandingsSnapshot } from "@/lib/results/public-standings";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { publishedScheduleSchema, type PublishedSchedule } from "./published";
 
@@ -38,6 +40,26 @@ export function planMarkers(markers: PublicPlanMarker[]) {
   }));
 }
 
+/** `public_schedule` brut, lu une fois par requête (planning et classement le partagent). */
+const fetchPublicSchedule = cache(async (slug: string) => {
+  const supabase = await createServerSupabase();
+  return supabase.rpc("public_schedule", { p_slug: slug });
+});
+
+/**
+ * Instantané réduit au classement (`/t/<slug>/classement`), lu dans la même réponse
+ * `public_schedule` que `loadPublicSchedule` ; null si rien n'est publié ou illisible.
+ */
+export const loadPublicStandingsSnapshot = cache(async function loadPublicStandingsSnapshot(
+  slug: string,
+): Promise<StandingsSnapshot | null> {
+  const res = await fetchPublicSchedule(slug);
+  if (res.error || res.data == null) return null;
+  const snapshot = parseStandingsSnapshot((res.data as { snapshot?: unknown }).snapshot);
+  if (!snapshot) console.error("public_schedule : instantané illisible pour le classement");
+  return snapshot;
+});
+
 /**
  * Mémorisée par requête (`cache`) : `generateMetadata` et la page partagent une seule lecture.
  * Lecture publique du planning publié et du plan du site (RPC `public_schedule` / `public_site_plan`).
@@ -52,7 +74,7 @@ export const loadPublicSchedule = cache(async function loadPublicSchedule(slug: 
 }> {
   const supabase = await createServerSupabase();
   const [scheduleRes, planRes] = await Promise.all([
-    supabase.rpc("public_schedule", { p_slug: slug }),
+    fetchPublicSchedule(slug),
     supabase.rpc("public_site_plan", { p_slug: slug }),
   ]);
 
