@@ -213,6 +213,18 @@ Module 3b (plan du site, pages publiques du planning, PDF) : migration `20261209
 
 Les PDF et les QR (pages publiques et planche) se fabriquent dans le navigateur, hors du calcul du serveur : rien à configurer. Les pages publiques ne font côté serveur qu'une lecture et une mise en forme. Les pages publiques n'affichent aucune donnée de joueur·se ni prénom d'éducateur·rice, et seulement la dernière version publiée (« Planning pas encore publié » sinon). `APP_URL` doit être renseignée : elle sert à construire les adresses des QR.
 
+Module 4a (saisie des résultats, table de marque, classement en direct) : migration `20261210001000` (résultats des rencontres, journal des corrections, cartes coachs, 11 Story, forfaits de journée, tirages au sort, heure de forfait des équipes, lecture publique et staff des résultats). **Ordre impératif** :
+
+1. Appliquer la migration `20261210001000` (tables, une colonne nullable `teams.forfeit_at`, fonctions, `mark_forfeit` redéfinie avec la même signature : la version en ligne continue de fonctionner).
+2. Vérifier les droits :
+   `select has_function_privilege('anon', 'public.public_results(text)', 'execute');` → `true` ;
+   `select has_function_privilege('anon', 'public.save_match_result(uuid, int, jsonb, text)', 'execute');` → `false`, idem pour `public.create_free_match(uuid, uuid, uuid, uuid[])`, `public.save_story_result(uuid, uuid, boolean, int)`, `public.set_tie_draw(uuid, uuid, uuid[])`, `public.declare_day_forfeit(uuid)` et `public.staff_results(uuid)` (réservées au staff et aux chargés connectés) ;
+   `select has_table_privilege('anon', 'public.match_results', 'select');` → `false` (idem pour `public.result_corrections` : les motifs et auteurs ne sont jamais publics) ;
+   `select count(*) from public.teams where status = 'forfeit' and forfeit_at is null;` → `0` (heure de forfait reprise pour les équipes déjà forfait).
+3. Fusionner dans `main` (le déploiement est automatique) : le bouton « Démarrer le tournoi » (onglet Planning), la saisie `/staff/saisie`, la table de marque `/staff/table`, le classement public `/t/<slug>/classement` et les derniers résultats des pages équipe et atelier apparaissent. Deux réglages s'ajoutent à l'onglet Format (« Score d'un forfait (duel) », « Qui saisit les résultats ») ; les tournois existants prennent leurs valeurs par défaut (3, « Animateur·rices et table de marque »).
+
+La saisie n'est possible que pour un tournoi « En cours » dont le planning publié est à jour. Le classement et les derniers résultats sont lus et calculés dans le navigateur du visiteur (toutes les 10 s), hors du calcul du serveur : rien à configurer. Le public ne voit ni joueur·se, ni auteur de saisie, ni motif de correction.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
