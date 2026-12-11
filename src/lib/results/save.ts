@@ -243,11 +243,14 @@ export async function saveResult(supabase: SupabaseClient, input: unknown): Prom
 
 /**
  * Forfait de journée : pour chaque duel `versus` à deux équipes parmi `matchIds`
- * (rencontres marquées forfait), enregistre le résultat complet (forfait,
- * adversaire vainqueur forfeitScore–0, ou double forfait si l'adversaire est
- * aussi déclaré forfait). Les autres rencontres gardent le forfait pré-coché
- * pour la saisie des équipes présentes. Un refus (droits de l'accueil seul) est
- * compté, sans erreur.
+ * (renvoyés par declare_day_forfeit / mark_forfeit), enregistre le résultat complet :
+ * - rencontre sans résultat : forfait, adversaire vainqueur forfeitScore–0, ou double
+ *   forfait si l'adversaire est aussi déclaré forfait ;
+ * - rencontre à venir déjà gagnée par cette équipe sur forfait de l'adversaire (double
+ *   forfait déclaré en deux fois, spec § 6.12.2) : réenregistrée en double forfait sur la
+ *   version lue (rencontre pas commencée : dans le délai, sans motif ; correction tracée).
+ * Les autres rencontres gardent le forfait pré-coché pour la saisie des équipes
+ * présentes. Un refus (droits de l'accueil seul) est compté, sans erreur.
  */
 const SETTLE_STOP_CODES = new Set(["FORBIDDEN", "RESULTS_CLOSED", "INVALID_SETTINGS", "inconnue", ""]);
 
@@ -255,26 +258,33 @@ export async function settleForfeitDuels(
   supabase: SupabaseClient,
   tournamentId: string,
   teamId: string,
-  matchIds: string[] | null,
+  matchIds: string[],
 ): Promise<{ saved: number; failed: number }> {
   const loaded = await loadResultsContext(supabase, tournamentId);
-  if (!loaded.ok) return { saved: 0, failed: matchIds?.length ?? 0 };
+  if (!loaded.ok) return { saved: 0, failed: matchIds.length };
   const { ctx } = loaded;
-  const ids = matchIds ?? ctx.staff.forfeits.filter((f) => f.teamId === teamId).map((f) => f.matchId);
   const forfeited = new Set(ctx.staff.forfeits.map((f) => `${f.matchId}:${f.teamId}`));
   const done = staffResultIds(ctx.staff);
   let saved = 0;
   let failed = 0;
-  for (const matchId of ids) {
+  for (const matchId of matchIds) {
     const m = staffMatchOf(ctx.staff, matchId);
-    if (!m || done.has(matchId) || m.teamIds.length !== 2 || !m.teamIds.includes(teamId)) continue;
+    if (!m || m.teamIds.length !== 2 || !m.teamIds.includes(teamId)) continue;
     if (ctx.rules.get(m.workshopId)?.type !== "versus") continue;
-    const r = await saveWithContext(supabase, ctx, {
-      tournamentId,
-      matchId,
-      expectedVersion: 0,
-      entries: m.teamIds.map((id) => ({ teamId: id, forfeit: id === teamId || forfeited.has(`${matchId}:${id}`) })),
-    });
+    let expectedVersion = 0;
+    let entries: EntryInput[];
+    if (done.has(matchId)) {
+      // Seul cas repris : cette équipe vainqueur sur forfait de l'adversaire.
+      const stored = staffResultOf(ctx.staff, matchId);
+      const mine = stored?.teams.find((t) => t.teamId === teamId);
+      const other = stored?.teams.find((t) => t.teamId !== teamId);
+      if (!stored || !mine || mine.forfeit || !other?.forfeit) continue;
+      expectedVersion = stored.version;
+      entries = m.teamIds.map((id) => ({ teamId: id, forfeit: true }));
+    } else {
+      entries = m.teamIds.map((id) => ({ teamId: id, forfeit: id === teamId || forfeited.has(`${matchId}:${id}`) }));
+    }
+    const r = await saveWithContext(supabase, ctx, { tournamentId, matchId, expectedVersion, entries });
     if (r.ok) saved++;
     else {
       failed++;

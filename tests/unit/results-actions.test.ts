@@ -360,6 +360,55 @@ describe("declareDayForfeit", () => {
     ]);
   });
 
+  it("duel déjà gagné sur forfait de l'adversaire : réenregistré en double forfait sur la version lue", async () => {
+    // M1 (A–B) : B déjà forfait, A vainqueur 3–0 (version 2). A déclarée forfait à son tour.
+    const stored = (teamId: string, forfeit: boolean) => ({
+      teamId,
+      score: null,
+      points: forfeit ? 0 : 4,
+      outcome: forfeit ? "loss" : "win",
+      goalsFor: forfeit ? 0 : 3,
+      goalsAgainst: forfeit ? 3 : 0,
+      forfeit,
+      ...nulls,
+    });
+    const result = (matchId: string, teams: unknown[], version: number) => ({
+      matchId,
+      phase: "rotation",
+      round: 2,
+      breakIndex: null,
+      workshopId: W_DUEL,
+      categoryId: CAT,
+      updatedAt: "2030-06-20T07:05:00+00:00",
+      version,
+      enteredBy: "Léa",
+      enteredAt: "2030-06-20T07:04:00+00:00",
+      teams,
+    });
+    handlers.staff_results = () => ({
+      data: staffPayload([
+        result(M1, [stored(A, false), stored(B, true)], 2),
+        // M3 (C–A) saisi normalement (aucun forfait) : jamais touché, même renvoyé.
+        result(M3, [stored(C, false), { ...stored(A, false), points: 2, outcome: "loss" }], 1),
+      ]),
+      error: null,
+    });
+    handlers.declare_day_forfeit = () => ({ data: [M1, M3], error: null });
+    handlers.save_match_result = () => ({ data: 3, error: null });
+    expect(await declareDayForfeit(T, A)).toMatchObject({ ok: true, saved: 1, failed: 0 });
+    const calls = saveCalls().map(([, args]) => args);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      p_match_id: M1,
+      p_expected_version: 2,
+      p_reason: null,
+      p_teams: [
+        { teamId: A, forfeit: true, points: 0, goalsFor: null, goalsAgainst: null },
+        { teamId: B, forfeit: true, points: 0, goalsFor: null, goalsAgainst: null },
+      ],
+    });
+  });
+
   it("saisie fermée : arrêt au premier refus qui vaudrait pour tous les duels", async () => {
     handlers.declare_day_forfeit = () => ({ data: [M1, M3], error: null });
     handlers.save_match_result = () => ({ data: null, error: { code: "P0001", message: "RESULTS_CLOSED" } });

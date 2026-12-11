@@ -140,6 +140,18 @@ describe("tableCells", () => {
     // m3 (tour 2, 07:10) : t1 gagne par forfait alors que t1 est forfait depuis 07:05.
     expect(cell(cells, "m3")?.check).toBe(true);
     expect(cell(cells, "m1")?.check).toBe(false);
+    // Réenregistré en double forfait (settleForfeitDuels) : plus rien à vérifier.
+    const settled = tableCells(
+      snapshot,
+      data({
+        results: [result("m3", [team("t3", 0, true), team("t1", 0, true)])],
+        corrections: [{ matchId: "m3", at: "2026-06-20T07:06:00Z", author: null, reason: null, before: {}, after: {} }],
+        teamStatus: { t1: "forfeit", t3: "forfeit" },
+        forfeitSince: { t1: "2026-06-20T07:05:00Z", t3: "2026-06-20T07:00:00Z" },
+      }),
+      at("2026-06-20T07:06:00Z"),
+    );
+    expect(cell(settled, "m3")).toMatchObject({ check: false, forfeitTeamIds: ["t3", "t1"] });
   });
 
   it("équipe déclarée forfait pendant le créneau, rencontre non saisie → à vérifier", () => {

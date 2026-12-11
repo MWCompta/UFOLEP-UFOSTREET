@@ -40,8 +40,9 @@ export async function forfeitTeam(formData: FormData) {
   const tournamentId = uuid.safeParse(String(formData.get("tournamentId") ?? ""));
   if (!teamId.success || !tournamentId.success) redirect("/staff?erreur=FORBIDDEN");
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("mark_forfeit", { p_team_id: teamId.data });
-  if (!error) await settleForfeitDuels(supabase, tournamentId.data, teamId.data, null);
+  const { data, error } = await supabase.rpc("mark_forfeit", { p_team_id: teamId.data });
+  const matchIds = z.array(z.string()).safeParse(data ?? []);
+  if (!error) await settleForfeitDuels(supabase, tournamentId.data, teamId.data, matchIds.success ? matchIds.data : []);
   revalidatePath("/staff", "layout");
   redirect(error ? `/staff?erreur=${encodeURIComponent(errorCode(error))}` : "/staff?ok=1");
 }

@@ -47,7 +47,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
         text:
           `${team.label} : forfait pour la journée, ${n} rencontre${n > 1 ? "s" : ""} à venir marquée${n > 1 ? "s" : ""} forfait` +
           (r.saved > 0
-            ? `, ${r.saved} duel${r.saved > 1 ? "s" : ""} gagné${r.saved > 1 ? "s" : ""} par l'adversaire`
+            ? `, ${r.saved} duel${r.saved > 1 ? "s" : ""} enregistré${r.saved > 1 ? "s" : ""} (victoire de l'adversaire ou double forfait)`
             : "") +
           (r.failed > 0 ? ` ; ${r.failed} enregistrement${r.failed > 1 ? "s" : ""} en échec, à saisir` : "") +
           ".",
