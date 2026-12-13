@@ -5,6 +5,7 @@
  * visible (tour sauté si une lecture est en cours), et au retour sur l'onglet.
  * Seule la réponse de la dernière lecture lancée est appliquée ; une erreur ou
  * une réponse illisible garde les dernières données lues et lève `stale`.
+ * `refresh()` (sur la fonction d'arrêt renvoyée) relit tout de suite (signal temps réel).
  */
 import { createRequestGate } from "./polling";
 import { publicResultsSchema, type PublicResults } from "./schemas";
@@ -29,7 +30,7 @@ export function startLiveResults(opts: {
   onState: (state: LiveResultsState) => void;
   intervalMs: number;
   document: LiveResultsDocument;
-}): () => void {
+}): (() => void) & { refresh: () => void } {
   const { fetch, onState, intervalMs, document: doc } = opts;
   const gate = createRequestGate();
   let state: LiveResultsState = { results: null, stale: false, refreshedAt: null };
@@ -62,9 +63,14 @@ export function startLiveResults(opts: {
   };
   doc.addEventListener("visibilitychange", onVisible);
 
-  return () => {
+  const stop = () => {
     stopped = true;
     clearInterval(tick);
     doc.removeEventListener("visibilitychange", onVisible);
   };
+  return Object.assign(stop, {
+    refresh: () => {
+      if (!stopped) void load(false);
+    },
+  });
 }

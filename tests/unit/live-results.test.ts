@@ -191,6 +191,22 @@ describe("startLiveResults (useLiveResults)", () => {
     t.stop();
   });
 
+  it("refresh() relit tout de suite (signal temps réel de l'écran géant) ; sans effet après l'arrêt", async () => {
+    const t = setup([
+      { data: payload(4), error: null },
+      { data: payload(6), error: null },
+    ]);
+    await flush();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(t.last().results?.results[0].teams[0].points).toBe(6);
+    t.stop();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("arrêt : plus de lecture, écouteur retiré, réponse tardive ignorée", async () => {
     let release!: (r: Reply) => void;
     const slow = new Promise<Reply>((resolve) => (release = resolve));

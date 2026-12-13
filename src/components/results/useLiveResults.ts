@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SIGNAL_DEBOUNCE_MS } from "@/lib/live/feed";
+import { subscribeLiveSignal } from "@/lib/live/signal";
 import { startLiveResults, type LiveResultsState } from "@/lib/results/live";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
@@ -9,21 +11,44 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
  * client anonyme : au montage, toutes les 10 s quand l'onglet est visible et au
  * retour sur l'onglet. Les dernières données valides restent affichées en cas
  * d'échec (`stale`). Aucun calcul côté serveur.
+ * Avec `signalOf` (identifiant du tournoi, écran géant) : relecture aussi à chaque
+ * signal temps réel du tournoi (canal partagé avec le déroulé, anti-rebond 1 s).
  */
 const EMPTY: LiveResultsState = { results: null, stale: false, refreshedAt: null };
 
-export function useLiveResults(slug: string, intervalMs = 10_000): LiveResultsState {
+export function useLiveResults(slug: string, intervalMs = 10_000, signalOf: string | null = null): LiveResultsState {
   // État lié au tournoi lu : un autre slug repart de zéro (pas de données d'un autre tournoi).
   const [state, setState] = useState<LiveResultsState & { slug: string }>({ ...EMPTY, slug });
+  const feed = useRef<{ refresh: () => void } | null>(null);
   useEffect(() => {
     const supabase = createBrowserSupabase();
-    return startLiveResults({
+    const stop = startLiveResults({
       fetch: () => supabase.rpc("public_results", { p_slug: slug }),
       onState: (s) => setState({ ...s, slug }),
       intervalMs,
       document,
     });
+    feed.current = stop;
+    return () => {
+      feed.current = null;
+      stop();
+    };
   }, [slug, intervalMs]);
+  useEffect(() => {
+    if (!signalOf) return;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeLiveSignal(createBrowserSupabase(), signalOf, () => {
+      if (pending !== null) return;
+      pending = setTimeout(() => {
+        pending = null;
+        if (!document.hidden) feed.current?.refresh();
+      }, SIGNAL_DEBOUNCE_MS);
+    });
+    return () => {
+      if (pending !== null) clearTimeout(pending);
+      unsubscribe();
+    };
+  }, [signalOf]);
   if (state.slug !== slug) return EMPTY;
   const { results, stale, refreshedAt } = state;
   return { results, stale, refreshedAt };
