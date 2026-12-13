@@ -103,6 +103,8 @@ export const formatFormSchema = z
   storyChallenge: yesNo,
   coachCards: yesNo,
   forfeitPoints: z.coerce.number().int().min(0).max(100),
+  forfeitScore: z.coerce.number().int().min(0).max(50),
+  scoringBy: z.enum(["table", "scorers"]),
   defaultDurationMinutes: z.coerce.number().int().min(1).max(240),
   /** Ordre de départage (champs cachés répétés) : sans doublon, au moins un critère. */
   tieBreakers: z
@@ -135,6 +137,8 @@ export function formatFormInput(formData: FormData) {
     storyChallenge: get("storyChallenge"),
     coachCards: get("coachCards"),
     forfeitPoints: get("forfeitPoints"),
+    forfeitScore: get("forfeitScore"),
+    scoringBy: get("scoringBy"),
     defaultDurationMinutes: get("defaultDurationMinutes"),
     tieBreakers: formData.getAll("tieBreakers").map(String),
   };

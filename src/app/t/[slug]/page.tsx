@@ -65,12 +65,20 @@ export default async function PublicTournamentPage({ params }: { params: Promise
         </p>
 
         {published != null && (
-          <Link
-            href={`/t/${t.slug}/planning`}
-            className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
-          >
-            Planning
-          </Link>
+          <nav aria-label="Planning et classement" className="grid gap-3 sm:grid-cols-2">
+            <Link
+              href={`/t/${t.slug}/planning`}
+              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
+            >
+              Planning
+            </Link>
+            <Link
+              href={`/t/${t.slug}/classement`}
+              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
+            >
+              Classement
+            </Link>
+          </nav>
         )}
 
         {open ? (

@@ -35,6 +35,8 @@ export async function saveFormat(formData: FormData) {
     storyChallenge: v.storyChallenge,
     coachCards: v.coachCards,
     forfeitPoints: v.forfeitPoints,
+    forfeitScore: v.forfeitScore,
+    scoringBy: v.scoringBy,
     tieBreakers: v.tieBreakers,
     configured: { ...tournament.settings.configured, format: true },
   });

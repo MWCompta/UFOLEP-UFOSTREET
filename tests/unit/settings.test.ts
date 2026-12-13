@@ -49,4 +49,15 @@ describe("settings", () => {
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.configured).toEqual({ format: false, registration: false });
   });
+  it("forfeitScore et scoringBy : défauts pour un objet ancien, bornes", () => {
+    const old: Record<string, unknown> = { ...defaultSettings("rdv") };
+    delete old.forfeitScore;
+    delete old.scoringBy;
+    const parsed = tournamentSettingsSchema.parse(old);
+    expect(parsed.forfeitScore).toBe(3);
+    expect(parsed.scoringBy).toBe("scorers");
+    expect(tournamentSettingsSchema.safeParse({ ...old, forfeitScore: 50 }).success).toBe(true);
+    expect(tournamentSettingsSchema.safeParse({ ...old, forfeitScore: 51 }).success).toBe(false);
+    expect(tournamentSettingsSchema.safeParse({ ...old, scoringBy: "nobody" }).success).toBe(false);
+  });
 });

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
+import { RecentResults } from "@/components/results/RecentResults";
 import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
+import { recentResultsLabels } from "@/lib/results/recent-labels";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { teamItinerary, versionLabel } from "@/lib/schedule/views";
@@ -48,7 +50,8 @@ export default async function PublicTeamPage({ params }: Props) {
     );
   }
   const it = teamItinerary(schedule.snapshot, n);
-  if (!it) notFound();
+  const teamId = schedule.snapshot.teams.find((t) => t.number === n)?.teamId;
+  if (!it || !teamId) notFound();
   const path = publicTeamPath(tournament.slug, n);
   const base = appBaseUrl(process.env);
 
@@ -61,6 +64,7 @@ export default async function PublicTeamPage({ params }: Props) {
       <p className="text-muted">{it.team.categoryLabel}</p>
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
       <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
+      <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
       <TeamItinerary steps={it.steps} />
       <TeamSheetPdf
         snapshot={teamSubset(schedule.snapshot, n)}

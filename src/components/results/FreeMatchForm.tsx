@@ -1,0 +1,122 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+
+export type FreeMatchFormProps = {
+  tournamentId: string;
+  breakId: string;
+  workshopId: string;
+  title: string;
+  /** Équipes confirmées ou présentes (catégorie filtrée ou toutes). */
+  teams: { teamId: string; label: string; categoryId: string; categoryLabel: string }[];
+  createFreeMatch: (input: {
+    tournamentId: string;
+    breakId: string;
+    workshopId: string;
+    teamIds: string[];
+  }) => Promise<{ ok: true; matchId: string } | { ok: false; message: string }>;
+  onCreated: (matchId: string) => void;
+  onClose: () => void;
+};
+
+/** Rupture libre : la table choisit les équipes (une catégorie), crée la rencontre puis la saisit. */
+export function FreeMatchForm(props: FreeMatchFormProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const categories = [...new Map(props.teams.map((t) => [t.categoryId, t.categoryLabel])).entries()];
+  const [categoryId, setCategoryId] = useState(categories[0]?.[0] ?? "");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
+
+  const create = () =>
+    startTransition(async () => {
+      const r = await props.createFreeMatch({
+        tournamentId: props.tournamentId,
+        breakId: props.breakId,
+        workshopId: props.workshopId,
+        teamIds: selected,
+      });
+      if (r.ok) props.onCreated(r.matchId);
+      else setMessage(r.message);
+    });
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={props.onClose}
+      aria-label={`Ajouter un résultat · ${props.title}`}
+      className="m-auto w-[calc(100%-1.5rem)] max-w-xl rounded border border-muted bg-surface p-0 text-current backdrop:bg-black/50"
+    >
+      <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold">Ajouter un résultat · {props.title}</h3>
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            className="min-h-11 rounded border border-primary px-3 text-primary"
+          >
+            Fermer
+          </button>
+        </div>
+        {categories.length > 1 && (
+          <label className="flex flex-col gap-1 text-sm">
+            Catégorie
+            <select
+              className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setSelected([]);
+              }}
+            >
+              {categories.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm">Équipes de la rencontre (dans l&apos;ordre de saisie)</legend>
+          {props.teams
+            .filter((t) => t.categoryId === categoryId)
+            .map((t) => (
+              <label key={t.teamId} className="flex min-h-11 items-center gap-2 rounded border border-muted px-2">
+                <input
+                  type="checkbox"
+                  className="size-5"
+                  checked={selected.includes(t.teamId)}
+                  onChange={(e) => toggle(t.teamId, e.target.checked)}
+                  disabled={pending}
+                />
+                {t.label}
+              </label>
+            ))}
+        </fieldset>
+        <button
+          type="button"
+          onClick={create}
+          disabled={pending || selected.length === 0}
+          className="min-h-12 rounded bg-primary px-4 text-lg font-semibold text-on-primary disabled:opacity-50"
+        >
+          {pending ? "Création…" : `Créer la rencontre (${selected.length} équipe${selected.length > 1 ? "s" : ""})`}
+        </button>
+        {message && (
+          <p role="alert" className="text-sm">
+            {message}
+          </p>
+        )}
+      </div>
+    </dialog>
+  );
+}

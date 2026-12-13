@@ -1,0 +1,405 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { declareDayForfeit, saveMatchResult } from "@/app/staff/saisie/actions";
+import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/staff/table/actions";
+import { currentRound } from "@/domain/ranking/deadlines";
+import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
+import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
+import type { ScoringRule } from "@/domain/scoring/rules";
+import { buildEntryMatches, type EntryMatch } from "@/lib/results/entries";
+import {
+  settledCategories,
+  storyRule,
+  tableCells,
+  tableColumns,
+  tiedGroups,
+  type CellState,
+  type TableCell,
+} from "@/lib/results/table";
+import { CorrectionDialog } from "./CorrectionDialog";
+import { FreeMatchForm } from "./FreeMatchForm";
+import { ScoreGrid, type FreeSlot } from "./ScoreGrid";
+import { StoryPanel } from "./StoryPanel";
+import { TeamsPanel } from "./TeamsPanel";
+import { ClearDraw, TieDraw } from "./TieDraw";
+import { useStaffResults } from "./useStaffResults";
+
+export type ScoreTableProps = {
+  tournamentId: string;
+  snapshot: PublishedSnapshot;
+  settings: { forfeitPoints: number; forfeitScore: number; coachCards: boolean; storyChallenge: boolean };
+  rules: Record<string, ScoringRule | null>;
+  /** Tournoi terminé : consultation et tirage au sort seulement. */
+  readOnly: boolean;
+};
+
+const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
+const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+const dayLabel = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+type Open = { kind: "match"; matchId: string } | ({ kind: "free" } & FreeSlot) | null;
+
+/** Jour affiché par défaut : le premier dont le déroulé n'est pas terminé, sinon le dernier. */
+function defaultDay(snapshot: PublishedSnapshot, now: Date): number {
+  const t = now.getTime();
+  const days = snapshot.days.map((d) => d.dayIndex);
+  const open = days.find((d) => snapshot.timeline.some((e) => e.dayIndex === d && Date.parse(e.end) > t));
+  return open ?? days[days.length - 1] ?? 0;
+}
+
+/**
+ * Table de marque : grille ateliers × tours du jour (états des rencontres), saisie
+ * et correction, forfaits de journée, 11 Story, cartes restantes et tirages au sort.
+ * Les résultats sont lus dans le navigateur (`useStaffResults`, toutes les 10 s) ;
+ * le classement (égalités à départager) est calculé ici.
+ */
+export function ScoreTable(props: ScoreTableProps) {
+  const { tournamentId, snapshot, settings, readOnly } = props;
+  const rules = useMemo(() => new Map(Object.entries(props.rules)), [props.rules]);
+  const { staff, error: loadError, now, refreshedAt, refresh } = useStaffResults(tournamentId);
+  const [category, setCategory] = useState("all");
+  // Jour choisi par la table ; sinon le jour en cours, qui suit l'heure.
+  const [pickedDay, setPickedDay] = useState<number | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const day = pickedDay ?? defaultDay(snapshot, now);
+  const today = snapshot.days.find((d) => d.date === parisDate.format(now))?.dayIndex ?? null;
+
+  const teams = useMemo(() => new Map(snapshot.teams.map((t) => [t.teamId, t])), [snapshot]);
+  const categoryLabel = useMemo(() => new Map(snapshot.categories.map((c) => [c.id, c.label])), [snapshot]);
+  const workshopLabel = useMemo(() => new Map(snapshot.workshops.map((w) => [w.id, w.label])), [snapshot]);
+  const teamLabel = (id: string) => {
+    const t = teams.get(id);
+    return t ? (t.number !== null ? `n° ${t.number} ${t.name}` : t.name) : "Équipe";
+  };
+  const inCategory = (categoryId: string) => category === "all" || category === categoryId;
+
+  const entries = useMemo(
+    () =>
+      new Map<string, EntryMatch>(
+        staff ? buildEntryMatches(snapshot, { staff, rules }).map((m) => [m.matchId, m]) : [],
+      ),
+    [snapshot, staff, rules],
+  );
+  const cells = useMemo(() => (staff ? tableCells(snapshot, staff, now) : []), [snapshot, staff, now]);
+  const ties = useMemo(() => {
+    if (!staff) return [];
+    const standings = computeStandings({
+      snapshot,
+      results: staff.results,
+      story: staff.story,
+      teamStatus: staff.teamStatus,
+      forfeitSince: staff.forfeitSince,
+      draws: staff.draws,
+      classicWorkshopIds: staff.classicWorkshopIds,
+      tieBreakers: staff.tieBreakers,
+      restPoints: REST_POINTS,
+      now,
+    });
+    return tiedGroups(standings, staff.tieBreakers);
+  }, [snapshot, staff, now]);
+  // Tirage seulement quand l'égalité ne peut plus bouger : catégorie entièrement saisie, ou tournoi terminé.
+  const settled = useMemo(() => settledCategories(cells), [cells]);
+  const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
+
+  const columns = tableColumns(snapshot, day);
+  const t = now.getTime();
+  const liveKey = columns.find((c) => Date.parse(c.start) <= t && t < Date.parse(c.end))?.key ?? null;
+  const cur = currentRound(snapshot, now);
+  // « prochain » : seulement le jour même (pause, avant le premier tour).
+  const highlight = liveKey
+    ? { key: liveKey, label: "en cours" }
+    : cur && cur.dayIndex === day && day === today
+      ? { key: `r${cur.round}`, label: "prochain" }
+      : null;
+  const freeSlots: FreeSlot[] = snapshot.breaks
+    .filter((b) => b.dayIndex === day && b.kind === "rupture" && b.ruptureFormat === "free" && b.workshopId)
+    .map((b) => ({ breakIndex: b.breakIndex, workshopId: b.workshopId as string }));
+  const dayCells = cells.filter((c) => c.dayIndex === day && inCategory(c.categoryId));
+  const rows = [...new Set([...dayCells.map((c) => c.workshopId), ...freeSlots.map((f) => f.workshopId)])]
+    .map((id) => ({ workshopId: id, label: workshopLabel.get(id) ?? "Atelier" }))
+    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+  const counts = dayCells.reduce<Record<CellState, number>>((acc, c) => ({ ...acc, [c.state]: acc[c.state] + 1 }), {
+    missing: 0,
+    ongoing: 0,
+    upcoming: 0,
+    saved: 0,
+    forfeit: 0,
+    corrected: 0,
+  });
+  const toCheck = cells.filter((c) => c.check && inCategory(c.categoryId));
+  const visibleTies = ties.filter((g) => inCategory(g.categoryId));
+  const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inCategory(id));
+
+  const listedTeams = snapshot.teams.filter((tm) => staff?.teamStatus[tm.teamId] && inCategory(tm.categoryId));
+  const storyDeadline = (() => {
+    const b = snapshot.breaks.find((x) => x.kind === "story");
+    if (!b) return null;
+    if (b.minutes > 0 && b.end) return b.end;
+    const ends = snapshot.timeline.filter((e) => e.dayIndex === b.dayIndex).map((e) => e.end);
+    return ends.length ? ends.reduce((a, c) => (Date.parse(c) > Date.parse(a) ? c : a)) : null;
+  })();
+
+  const after = () => void refresh();
+  const openMatch = open?.kind === "match" ? entries.get(open.matchId) : undefined;
+  const openFree = open?.kind === "free" ? snapshot.breaks.find((b) => b.breakIndex === open.breakIndex) : undefined;
+  const freeBreakId =
+    open?.kind === "free" ? staff?.breaks.find((b) => b.breakIndex === open.breakIndex)?.breakId : undefined;
+
+  const matchTeams = (c: TableCell) => entries.get(c.matchId)?.teams.map((x) => x.teamId) ?? [];
+  const shortLabel = (c: TableCell) =>
+    matchTeams(c)
+      .map((id) => {
+        const tm = teams.get(id);
+        return tm?.number != null ? String(tm.number) : (tm?.name ?? "?");
+      })
+      .join("–");
+  const longLabel = (c: TableCell) => matchTeams(c).map(teamLabel).join(" contre ");
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm">
+          Catégorie
+          <select
+            className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="all">Toutes</option>
+            {snapshot.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {snapshot.days.length > 1 && (
+          <nav aria-label="Jours" className="flex flex-wrap gap-2">
+            {snapshot.days.map((d) => (
+              <button
+                key={d.dayIndex}
+                type="button"
+                aria-pressed={d.dayIndex === day}
+                onClick={() => setPickedDay(d.dayIndex)}
+                className={`min-h-11 rounded border px-3 text-sm font-semibold ${
+                  d.dayIndex === day ? "border-primary bg-primary text-on-primary" : "border-primary text-primary"
+                }`}
+              >
+                {dayLabel.format(new Date(`${d.date}T00:00:00Z`))}
+              </button>
+            ))}
+          </nav>
+        )}
+        <p role="status" className="ml-auto text-sm text-muted">
+          {refreshedAt ? `Actualisé à ${hms.format(refreshedAt)} · toutes les 10 s` : "Chargement des résultats…"}
+        </p>
+      </div>
+
+      {loadError && (
+        <p role="alert" className="rounded border border-primary p-2 text-sm">
+          {loadError}
+        </p>
+      )}
+      {readOnly && (
+        <p role="status" className="rounded border border-muted p-2 text-sm">
+          Tournoi terminé : résultats en lecture seule ; le tirage au sort des égalités reste possible.
+        </p>
+      )}
+
+      {staff && (
+        <>
+          <p className="text-sm">
+            {counts.missing} manquant{counts.missing > 1 ? "s" : ""} · {counts.ongoing} en cours · {counts.saved} saisi
+            {counts.saved > 1 ? "s" : ""} · {counts.forfeit} forfait{counts.forfeit > 1 ? "s" : ""} · {counts.corrected}{" "}
+            corrigé{counts.corrected > 1 ? "s" : ""} · {counts.upcoming} à venir
+          </p>
+
+          {toCheck.length > 0 && (
+            <div role="alert" className="flex flex-col gap-2 rounded border-2 border-primary p-2 text-sm">
+              <p>
+                À vérifier : forfait à contrôler (victoire par forfait d&apos;une équipe elle-même forfait, ou équipe
+                déclarée forfait pendant la rencontre). Ouvrez la rencontre et cochez le forfait des équipes concernées
+                si besoin.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {toCheck.map((c) => (
+                  <button
+                    key={c.matchId}
+                    type="button"
+                    onClick={() => setOpen({ kind: "match", matchId: c.matchId })}
+                    className="min-h-11 rounded border border-primary px-3 text-primary"
+                  >
+                    {entries.get(c.matchId)?.slotLabel} · {workshopLabel.get(c.workshopId)} · {shortLabel(c)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <ScoreGrid
+            columns={columns}
+            rows={rows}
+            cells={dayCells}
+            highlight={highlight}
+            freeSlots={freeSlots}
+            readOnly={readOnly}
+            shortLabel={shortLabel}
+            longLabel={longLabel}
+            onOpen={(matchId) => setOpen({ kind: "match", matchId })}
+            onAddFree={(slot) => setOpen({ kind: "free", ...slot })}
+          />
+
+          {(visibleTies.length > 0 || draws.length > 0) && (
+            <section aria-label="Égalités" className="flex flex-col gap-2">
+              <h3 className="font-heading text-xl">Égalités et tirages au sort</h3>
+              <p className="text-sm text-muted">
+                Les équipes à égalité gardent le même rang tant que le tirage n&apos;est pas enregistré. Le tirage
+                s&apos;ouvre quand toutes les rencontres de la catégorie sont saisies (ou le tournoi terminé) : un ordre
+                enregistré départage aussi les égalités suivantes entre ces équipes.
+              </p>
+              {visibleTies.length > 0 && (
+                <div className="grid gap-2 md:grid-cols-2">
+                  {visibleTies.map((g) =>
+                    drawable(g.categoryId) ? (
+                      <TieDraw
+                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        tournamentId={tournamentId}
+                        categoryId={g.categoryId}
+                        categoryLabel={categoryLabel.get(g.categoryId) ?? ""}
+                        rank={g.rank}
+                        teams={g.teamIds.map((id) => ({ teamId: id, label: teamLabel(id) }))}
+                        existingDraw={staff.draws[g.categoryId] ?? []}
+                        setTieDraw={setTieDraw}
+                        onSaved={after}
+                      />
+                    ) : (
+                      <p
+                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        className="rounded border border-dashed border-muted p-3 text-sm"
+                      >
+                        {categoryLabel.get(g.categoryId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
+                        provisoire : {g.teamIds.map(teamLabel).join(", ")}. Tirage possible une fois la catégorie
+                        entièrement saisie.
+                      </p>
+                    ),
+                  )}
+                </div>
+              )}
+              {draws.length > 0 && (
+                <ul className="flex flex-col gap-1" aria-label="Tirages enregistrés">
+                  {draws.map(([categoryId, ids]) => (
+                    <ClearDraw
+                      key={`${categoryId}-${ids.join(",")}`}
+                      tournamentId={tournamentId}
+                      categoryId={categoryId}
+                      categoryLabel={`Tirage enregistré, ${categoryLabel.get(categoryId) ?? ""}`}
+                      teamLabels={ids.map(teamLabel)}
+                      setTieDraw={setTieDraw}
+                      onSaved={after}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {settings.storyChallenge && (
+            <StoryPanel
+              tournamentId={tournamentId}
+              teams={listedTeams.map((tm) => ({
+                teamId: tm.teamId,
+                label: teamLabel(tm.teamId),
+                categoryLabel: categoryLabel.get(tm.categoryId) ?? "",
+              }))}
+              story={Object.fromEntries(staff.story.map((s) => [s.teamId, s.fulfilled]))}
+              rule={storyRule(snapshot.workshops, rules)}
+              deadline={storyDeadline}
+              readOnly={readOnly}
+              saveStory={saveStoryResult}
+              onSaved={after}
+            />
+          )}
+
+          <TeamsPanel
+            tournamentId={tournamentId}
+            teams={listedTeams.map((tm) => ({
+              teamId: tm.teamId,
+              label: teamLabel(tm.teamId),
+              categoryLabel: categoryLabel.get(tm.categoryId) ?? "",
+              forfeit: staff.teamStatus[tm.teamId] === "forfeit",
+              cardsLeft: staff.cardsLeft[tm.teamId] ?? [],
+            }))}
+            coachCards={settings.coachCards}
+            readOnly={readOnly}
+            declareDayForfeit={declareDayForfeit}
+            onSaved={after}
+          />
+        </>
+      )}
+
+      {open?.kind === "match" && staff && !openMatch && (
+        <p role="alert" className="rounded border border-primary p-2 text-sm">
+          Rencontre introuvable dans les résultats lus
+          {loadError ? ` (${loadError})` : " : actualisation en cours"}.{" "}
+          <button type="button" onClick={after} className="text-primary underline">
+            Actualiser
+          </button>{" "}
+          <button type="button" onClick={() => setOpen(null)} className="text-primary underline">
+            Fermer
+          </button>
+        </p>
+      )}
+      {openMatch && staff && (
+        <CorrectionDialog
+          key={openMatch.matchId}
+          match={openMatch}
+          corrections={staff.corrections.filter((c) => c.matchId === openMatch.matchId)}
+          tournamentId={tournamentId}
+          settings={settings}
+          now={now}
+          readOnly={readOnly}
+          saveAction={async (input) => {
+            const r = await saveMatchResult(input);
+            if (r.ok) void refresh();
+            return r;
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === "free" &&
+        openFree &&
+        staff &&
+        (freeBreakId ? (
+          <FreeMatchForm
+            tournamentId={tournamentId}
+            breakId={freeBreakId}
+            workshopId={open.workshopId}
+            title={`${openFree.label} · ${workshopLabel.get(open.workshopId) ?? ""}`}
+            teams={snapshot.teams
+              .filter(
+                (tm) =>
+                  inCategory(tm.categoryId) &&
+                  (staff.teamStatus[tm.teamId] === "confirmed" || staff.teamStatus[tm.teamId] === "present"),
+              )
+              .map((tm) => ({
+                teamId: tm.teamId,
+                label: teamLabel(tm.teamId),
+                categoryId: tm.categoryId,
+                categoryLabel: categoryLabel.get(tm.categoryId) ?? "",
+              }))}
+            createFreeMatch={createFreeMatch}
+            onCreated={async (matchId) => {
+              await refresh();
+              setOpen({ kind: "match", matchId });
+            }}
+            onClose={() => setOpen((o) => (o?.kind === "free" ? null : o))}
+          />
+        ) : (
+          <p role="alert" className="text-sm">
+            Bloc introuvable : rechargez la page.
+          </p>
+        ))}
+    </div>
+  );
+}

@@ -59,6 +59,8 @@ const MESSAGES: Record<string, string> = {
     "Le planning a été modifié ailleurs depuis votre dernier chargement. Rechargez la page avant d'enregistrer.",
   SCHEDULE_INVALID: "Le planning est illisible ou incomplet : régénérez-le ou vérifiez les jours et les blocs.",
   SCHEDULE_EMPTY: "Le planning est vide : il n'y a rien à enregistrer ou à publier.",
+  SCHEDULE_NOT_PUBLISHED:
+    "Publiez d'abord la dernière version du planning : le tournoi ne démarre qu'avec un planning publié à jour.",
   SCHEDULE_TEAM_INVALID:
     "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
   SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
@@ -75,6 +77,21 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
   SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
+  // Résultats, table de marque
+  RESULTS_CLOSED:
+    "La saisie des résultats est fermée : le tournoi n'est pas en cours, ou le planning a été modifié sans être republié.",
+  RESULT_VERSION_CONFLICT:
+    "Résultat modifié entre-temps : vérifiez le résultat actuel affiché, puis reprenez votre saisie si besoin.",
+  RESULT_DEADLINE_PASSED:
+    "Le délai de saisie de cette rencontre est passé : demandez à la table de marque de saisir ou corriger le résultat.",
+  REASON_REQUIRED: "Le délai de correction est passé : indiquez le motif de la saisie ou de la correction.",
+  COACH_CARD_USED: "Cette carte coach a déjà été jouée par cette équipe.",
+  RESULT_TEAMS_MISMATCH: "Les équipes saisies ne correspondent pas à celles de la rencontre. Rechargez la page.",
+  RESULT_INVALID: "Le résultat saisi est invalide : vérifiez les scores, les points et les cartes.",
+  RESULT_INCOMPLETE: "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
+  STORY_DISABLED: "Le défi 11 Story n'est pas activé pour ce tournoi.",
+  FREE_MATCH_INVALID:
+    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:
