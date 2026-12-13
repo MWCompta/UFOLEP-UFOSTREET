@@ -132,6 +132,19 @@ describe("startLiveFeed", () => {
     t.stop();
   });
 
+  it("refresh() : relecture immédiate (action de la table) ; sans effet après l'arrêt", async () => {
+    const t = setup([ok(payload({ delaySeconds: 60 })), ok(payload({ delaySeconds: 300 }))]);
+    await flush();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(t.last().live?.delays[0].seconds).toBe(300);
+    t.stop();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("signal : une relecture 1 s après ; trois signaux rapprochés : une seule", async () => {
     const s = fakeSignal();
     const t = setup([ok()], { subscribe: s.subscribe });

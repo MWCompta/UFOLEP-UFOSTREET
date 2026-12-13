@@ -21,7 +21,8 @@ const STATE_CLASSES: Record<CellState, string> = {
   corrected: "border border-muted underline decoration-dotted",
 };
 
-export type GridRow = { workshopId: string; label: string };
+/** Ligne d'un atelier ; `closed` : atelier fermé (rencontres neutralisées, ligne barrée). */
+export type GridRow = { workshopId: string; label: string; closed?: boolean };
 export type FreeSlot = { breakIndex: number; workshopId: string };
 
 export type ScoreGridProps = {
@@ -79,9 +80,10 @@ export function ScoreGrid(props: ScoreGridProps) {
           </thead>
           <tbody>
             {props.rows.map((row) => (
-              <tr key={row.workshopId} className="border-t border-muted">
+              <tr key={row.workshopId} className={`border-t border-muted ${row.closed ? "bg-surface" : ""}`}>
                 <th scope="row" className="sticky left-0 bg-surface p-2 text-left font-semibold">
-                  {row.label}
+                  <span className={row.closed ? "line-through" : undefined}>{row.label}</span>
+                  {row.closed && <span className="block text-xs font-normal">Atelier fermé</span>}
                 </th>
                 {columns.map((col) => {
                   const free = props.freeSlots.find(
@@ -95,11 +97,12 @@ export function ScoreGrid(props: ScoreGridProps) {
                             key={c.matchId}
                             type="button"
                             onClick={() => props.onOpen(c.matchId)}
-                            aria-label={`${col.label} · ${row.label} · ${props.longLabel(c)} : ${c.check ? "à vérifier, " : ""}${STATE_LABELS[c.state]}`}
-                            className={`min-h-11 rounded px-2 py-1 text-left ${STATE_CLASSES[c.state]} ${c.check ? "outline outline-2 outline-primary" : ""}`}
+                            aria-label={`${col.label} · ${row.label} · ${props.longLabel(c)} : ${row.closed ? "atelier fermé, " : ""}${c.check ? "à vérifier, " : ""}${STATE_LABELS[c.state]}`}
+                            className={`min-h-11 rounded px-2 py-1 text-left ${row.closed ? "border border-dashed border-muted text-muted line-through" : STATE_CLASSES[c.state]} ${c.check ? "outline outline-2 outline-primary" : ""}`}
                           >
                             <span className="block">{props.shortLabel(c)}</span>
                             <span className="block text-xs">
+                              {row.closed ? "fermé · " : ""}
                               {c.check ? "⚠ à vérifier" : STATE_LABELS[c.state]}
                               {c.forfeitTeamIds.length > 1 ? " ×2" : ""}
                             </span>
@@ -125,7 +128,8 @@ export function ScoreGrid(props: ScoreGridProps) {
       </div>
       <p className="text-xs text-muted">
         Légende : manquant (créneau terminé, rien de saisi) · en cours · saisi ✓ · forfait (×2 : double forfait) ·
-        corrigé (au moins une correction) · à venir · ⚠ à vérifier (forfait à contrôler).
+        corrigé (au moins une correction) · à venir · ⚠ à vérifier (forfait à contrôler) · ligne barrée : atelier fermé
+        (ses rencontres ne comptent pas).
       </p>
     </>
   );

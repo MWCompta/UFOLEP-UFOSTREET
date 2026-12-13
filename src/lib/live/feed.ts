@@ -7,7 +7,8 @@
  * - chaque lecture mesure l'écart d'horloge avec le serveur (`offsetMs`) ;
  * - un signal temps réel (`subscribe`) provoque une relecture 1 s après le
  *   premier signal d'une rafale (plusieurs signaux rapprochés : une seule
- *   relecture). Sans signal (canal perdu), la relecture périodique continue.
+ *   relecture). Sans signal (canal perdu), la relecture périodique continue ;
+ * - `refresh()` (sur la fonction d'arrêt renvoyée) relit tout de suite.
  */
 import type { LiveResultsDocument } from "@/lib/results/live";
 import { createRequestGate } from "@/lib/results/polling";
@@ -34,7 +35,7 @@ export function startLiveFeed(opts: {
   intervalMs: number;
   document: LiveResultsDocument;
   subscribe?: (onSignal: () => void) => () => void;
-}): () => void {
+}): (() => void) & { refresh: () => void } {
   const { fetch, onState, intervalMs, document: doc, subscribe } = opts;
   const gate = createRequestGate();
   let state: LiveFeedState = { live: null, offsetMs: 0, stale: false, refreshedAt: null };
@@ -82,11 +83,17 @@ export function startLiveFeed(opts: {
   doc.addEventListener("visibilitychange", onVisible);
   const unsubscribe = subscribe?.(onSignal);
 
-  return () => {
+  const stop = () => {
     stopped = true;
     clearInterval(tick);
     if (pendingSignal !== null) clearTimeout(pendingSignal);
     doc.removeEventListener("visibilitychange", onVisible);
     unsubscribe?.();
   };
+  // Relecture immédiate (après une action de la table) ; la plus récente l'emporte.
+  return Object.assign(stop, {
+    refresh: () => {
+      if (!stopped) void load(false);
+    },
+  });
 }
