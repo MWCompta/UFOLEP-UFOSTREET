@@ -7,7 +7,7 @@ type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: bo
 
 const INTERNAL_TABLES = ["registration_attempts", "tournament_import_salts"];
 // Lecture authenticated colonne par colonne (une colonne réservée aux RPC) : vérifiées plus bas.
-const COLUMN_GRANTED_TABLES = ["staff_tokens"];
+const COLUMN_GRANTED_TABLES = ["staff_tokens", "workshops"];
 
 describe("droits de table explicites", () => {
   it("chaque table publique est lisible par les utilisateurs connectés et le rôle de service", async () => {
@@ -359,6 +359,81 @@ describe("droits de table explicites", () => {
       );
       expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
     }
+  });
+  it("déroulé en direct : deux tables sans droit anon ni écriture directe ; anon n'exécute que public_live", async () => {
+    const tables = ["day_delays", "live_state"];
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_sel: boolean; svc_write: boolean; rls: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_write,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        has_any_column_privilege('service_role', c.oid, 'insert, update')
+          or has_table_privilege('service_role', c.oid, 'delete') svc_write,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = any ($1) order by 1`, [tables]);
+    expect(rows.map((r) => r.relname)).toEqual(tables);
+    for (const r of rows) {
+      expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
+    }
+    const fns: [string, boolean][] = [
+      ["public.public_live(text)", true],
+      ["public.live_launch(uuid, int, text, int, int, int, int)", false],
+      ["public.live_pause(uuid)", false],
+      ["public.live_resume(uuid)", false],
+      ["public.live_stop(uuid)", false],
+      ["public.live_set_delay(uuid, int, int, timestamptz)", false],
+      ["public.set_workshop_closed(uuid, boolean, text)", false],
+      ["public.set_screen(uuid, text, text)", false],
+    ];
+    for (const [fn, anon] of fns) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon, auth: true, svc: false });
+    }
+    for (const fn of [
+      "public._shift(uuid, int, timestamptz)",
+      "public._notify_live(uuid)",
+      "public._live_signal_by_match()",
+      "public._live_signal_by_tournament()",
+      "public._live_signal_row()",
+      "public._workshop_closed_guard()",
+      "public._live_guard(uuid)",
+      "public._live_lock(uuid)",
+      "public._live_slot_entry(uuid, int, text, int, int)",
+    ]) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
+    }
+  });
+  it("workshops : motif de fermeture illisible pour anon et authenticated, lisible par le rôle de service", async () => {
+    const [r] = await db.query<Record<string, boolean>>(`
+      select has_column_privilege('anon', 'public.workshops', 'closed_reason', 'select') anon_reason,
+        has_column_privilege('authenticated', 'public.workshops', 'closed_reason', 'select') auth_reason,
+        has_column_privilege('service_role', 'public.workshops', 'closed_reason', 'select') svc_reason,
+        has_column_privilege('anon', 'public.workshops', 'closed_at', 'select') anon_closed,
+        has_column_privilege('authenticated', 'public.workshops', 'closed_at', 'select') auth_closed,
+        has_column_privilege('authenticated', 'public.workshops', 'educators', 'select') auth_educators`);
+    expect(r).toEqual({
+      anon_reason: false,
+      auth_reason: false,
+      svc_reason: true,
+      anon_closed: false,
+      auth_closed: true,
+      auth_educators: true,
+    });
   });
   it("plan du site : anon lit public_site_plan, pas les écritures", async () => {
     const r = await db.query<{ read: boolean; pos: boolean; plan: boolean; auth_pos: boolean; auth_plan: boolean }>(`

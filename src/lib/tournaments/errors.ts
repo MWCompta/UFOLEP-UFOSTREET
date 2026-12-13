@@ -20,7 +20,8 @@ const MESSAGES: Record<string, string> = {
   WORKSHOP_IN_SCHEDULE: "Cet atelier figure au planning : modifiez ou régénérez le planning avant de le supprimer.",
   WORKSHOP_NOT_FOUND: "Atelier introuvable pour ce tournoi.",
   INVALID_WORKSHOP: "Atelier invalide.",
-  CATEGORY_HAS_TEAMS: "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
+  CATEGORY_HAS_TEAMS:
+    "Impossible de supprimer une catégorie qui contient des équipes ou qui est utilisée dans le planning.",
   CATEGORY_NOT_FOUND: "Catégorie introuvable pour ce tournoi.",
   // Inscriptions
   REGISTRATION_CLOSED: "Les inscriptions sont fermées pour ce tournoi.",
@@ -69,7 +70,8 @@ const MESSAGES: Record<string, string> = {
     "Une rencontre mélange deux catégories, ou une catégorie est planifiée un jour où elle ne joue pas.",
   SCHEDULE_WORKSHOP_INVALID:
     "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
-  SCHEDULE_TRIO_NOT_ALLOWED: "Une rencontre à trois équipes n'est pas permise sur un atelier en duel (règle « versus »).",
+  SCHEDULE_TRIO_NOT_ALLOWED:
+    "Une rencontre à trois équipes n'est pas permise sur un atelier en duel (règle « versus »).",
   SCHEDULE_DAY_OUT_OF_RANGE: "Un jour du planning est en dehors de la période du tournoi.",
   SCHEDULE_ROUND_OUT_OF_RANGE: "Un tour ou un bloc du planning ne correspond à aucun tour de la rotation.",
   SCHEDULE_RESULTS_LOCKED: "Des résultats sont déjà saisis : le planning ne peut plus être remplacé.",
@@ -88,10 +90,20 @@ const MESSAGES: Record<string, string> = {
   COACH_CARD_USED: "Cette carte coach a déjà été jouée par cette équipe.",
   RESULT_TEAMS_MISMATCH: "Les équipes saisies ne correspondent pas à celles de la rencontre. Rechargez la page.",
   RESULT_INVALID: "Le résultat saisi est invalide : vérifiez les scores, les points et les cartes.",
-  RESULT_INCOMPLETE: "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
+  RESULT_INCOMPLETE:
+    "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
   STORY_DISABLED: "Le défi 11 Story n'est pas activé pour ce tournoi.",
   FREE_MATCH_INVALID:
     "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
+  // Déroulé en direct, ateliers fermés, écran géant
+  WORKSHOP_CLOSED:
+    "Cet atelier est fermé : ses rencontres ne se saisissent plus. Rouvrez-le depuis la table de marque.",
+  LIVE_INVALID_SLOT: "Ce créneau n'existe pas dans le planning publié de ce jour. Rechargez la page.",
+  LIVE_NOT_RUNNING: "Aucun créneau n'est en cours : lancez d'abord un tour ou un bloc.",
+  LIVE_NOT_PAUSED: "Le chronomètre n'est pas en pause.",
+  DELAY_INVALID:
+    "Retard invalide : 6 heures au plus, à partir du début d'un tour ou d'un bloc de ce jour. Rechargez la page.",
+  SCREEN_INVALID: "Affichage de l'écran invalide : une annonce doit contenir un texte de 280 caractères au plus.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:
