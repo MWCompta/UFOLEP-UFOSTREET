@@ -20,7 +20,17 @@ export const PLAY_ENDED_SECONDS = 10;
 const sameSlot = (a: SlotRef, b: SlotRef) =>
   a.dayIndex === b.dayIndex && a.kind === b.kind && a.round === b.round && a.breakIndex === b.breakIndex;
 
-function entryMatches(e: PublishedSnapshot["timeline"][number], slot: SlotRef): boolean {
+/** Ce que `slotDurations` lit de l'instantané publié. */
+export type SlotDurationsSnapshot = {
+  timeline: Pick<
+    PublishedSnapshot["timeline"][number],
+    "dayIndex" | "kind" | "round" | "breakIndex" | "start" | "end"
+  >[];
+  matches: Pick<PublishedSnapshot["matches"][number], "phase" | "round" | "breakIndex" | "workshopId">[];
+  workshops: Pick<PublishedSnapshot["workshops"][number], "id" | "durationMinutes">[];
+};
+
+function entryMatches(e: SlotDurationsSnapshot["timeline"][number], slot: SlotRef): boolean {
   if (e.dayIndex !== slot.dayIndex) return false;
   return slot.kind === "round"
     ? e.kind === "round" && e.round === slot.round
@@ -33,7 +43,7 @@ function entryMatches(e: PublishedSnapshot["timeline"][number], slot: SlotRef): 
  * autre bloc : tout le créneau est du jeu (pas de phase de changement).
  */
 export function slotDurations(
-  snapshot: PublishedSnapshot,
+  snapshot: SlotDurationsSnapshot,
   slot: SlotRef,
 ): { playSeconds: number; slotSeconds: number } {
   const entry = snapshot.timeline.find((e) => entryMatches(e, slot));
