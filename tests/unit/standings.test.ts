@@ -322,3 +322,55 @@ describe("computeStandings : départage", () => {
     expect(cA[0].teamId).toBe("t4");
   });
 });
+
+describe("computeStandings : ateliers fermés", () => {
+  const results = [duel("w1", "t1", 3, "t2", 0), duel("w2", "t3", 2, "t4", 1)];
+  const cA = (over: Partial<StandingInput> = {}) => computeStandings(input({ results, ...over })).cA;
+
+  it("ignore les résultats de l'atelier fermé (points, joués, V/N/D, buts)", () => {
+    const rows = cA({ closedWorkshopIds: ["w1"] });
+    expect(byId(rows, "t1")).toMatchObject({ points: 0, played: 0, wins: 0, losses: 0, goalsFor: 0, goalDiff: 0 });
+    expect(byId(rows, "t2")).toMatchObject({ points: 0, played: 0, losses: 0 });
+    expect(byId(rows, "t3").played).toBe(1);
+    expect(rows[0].teamId).toBe("t3");
+  });
+
+  it("retirer la fermeture rétablit le classement à l'identique", () => {
+    expect(cA({ closedWorkshopIds: [] })).toEqual(cA());
+    expect(cA({ closedWorkshopIds: undefined })).toEqual(cA());
+    expect(cA({ closedWorkshopIds: ["w1"] })).not.toEqual(cA());
+  });
+
+  it("une victoire Double point sur atelier fermé est ignorée", () => {
+    const dbl = row(
+      R.versus,
+      "w1",
+      [
+        { teamId: "t1", score: 3, card: "double_point" },
+        { teamId: "t2", score: 0 },
+      ],
+      { round: 1 },
+    );
+    const rows = computeStandings(input({ results: [dbl], closedWorkshopIds: ["w1"] })).cA;
+    expect(byId(rows, "t1").points).toBe(0);
+  });
+
+  it("le repos reste acquis (équipe prévue sur l'atelier fermé non au repos)", () => {
+    const rows = computeStandings(input({ closedWorkshopIds: ["w3"], now: new Date("2026-06-20T09:15:00+02:00") })).cB;
+    expect(byId(rows, "t9").points).toBe(4);
+  });
+
+  it("la rencontre de rupture d'un atelier fermé est aussi ignorée", () => {
+    const rup = row(
+      R.versus,
+      "wr",
+      [
+        { teamId: "t1", score: 1 },
+        { teamId: "t4", score: 0 },
+      ],
+      { phase: "rupture", round: null, breakIndex: 0 },
+    );
+    const rows = computeStandings(input({ results: [rup], closedWorkshopIds: ["wr"] })).cA;
+    expect(byId(rows, "t1").played).toBe(0);
+  });
+});
