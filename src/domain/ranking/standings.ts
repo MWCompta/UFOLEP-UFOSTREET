@@ -26,7 +26,8 @@ type Snap = PublishedSnapshot;
  */
 export type StandingsSnapshot = {
   days: Pick<Snap["days"][number], "dayIndex" | "categoryIds">[];
-  rounds: Pick<Snap["rounds"][number], "round" | "dayIndex" | "end">[];
+  /** `start` (début prévu) : sert à décaler la fin du tour du retard du jour (`shiftSnapshot`). */
+  rounds: (Pick<Snap["rounds"][number], "round" | "dayIndex" | "end"> & { start?: string })[];
   matches: (Pick<Snap["matches"][number], "phase" | "round" | "categoryId"> & {
     teams: Pick<Snap["matches"][number]["teams"][number], "teamId">[];
   })[];

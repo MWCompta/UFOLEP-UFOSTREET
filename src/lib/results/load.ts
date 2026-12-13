@@ -44,6 +44,8 @@ export async function loadEntryPage(tournamentId: string): Promise<{ ok: true; p
 
 export type TablePage = {
   status: TournamentStatus;
+  /** Adresse publique (lecture du déroulé en direct, `public_live`). */
+  slug: string;
   settings: ResultsContext["settings"] & { storyChallenge: boolean };
   snapshot: PublishedSnapshot;
   /** Barème de chaque atelier ; null si illisible. */
@@ -59,7 +61,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
   const supabase = await createServerSupabase();
   const [schedule, tournament, workshops] = await Promise.all([
     supabase.rpc("staff_schedule", { p_tournament_id: tournamentId }),
-    supabase.from("tournaments").select("status, settings").eq("id", tournamentId).maybeSingle(),
+    supabase.from("tournaments").select("status, settings, slug").eq("id", tournamentId).maybeSingle(),
     supabase.from("workshops").select("id, rule").eq("tournament_id", tournamentId),
   ]);
   if (tournament.error || !tournament.data) return failure("FORBIDDEN");
@@ -67,7 +69,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
   if (workshops.error) return failure("");
   const parsed = fullPublishedScheduleSchema.safeParse(schedule.data);
   if (!parsed.success) return failure("");
-  const row = tournament.data as { status: TournamentStatus; settings: unknown };
+  const row = tournament.data as { status: TournamentStatus; settings: unknown; slug: string };
   const settings = tournamentSettingsSchema.safeParse(row.settings);
   if (!settings.success) return failure("INVALID_SETTINGS");
   const s = settings.data;
@@ -80,6 +82,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
     ok: true,
     page: {
       status: row.status,
+      slug: row.slug,
       settings: {
         forfeitPoints: s.forfeitPoints,
         forfeitScore: s.forfeitScore,

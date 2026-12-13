@@ -276,6 +276,28 @@ describe("settledCategories", () => {
     ]);
     expect([...settled]).toEqual(["cA"]);
   });
+
+  it("atelier fermé : ses rencontres non saisies ne bloquent pas le tirage (elles ne comptent pas)", () => {
+    const c = (matchId: string, workshopId: string, state: TableCell["state"]): TableCell => ({
+      dayIndex: 1,
+      phase: "rotation",
+      round: 1,
+      breakIndex: null,
+      workshopId,
+      matchId,
+      categoryId: "cA",
+      state,
+      start: "",
+      end: "",
+      forfeitTeamIds: [],
+      check: false,
+    });
+    const cells = [c("a", "w1", "saved"), c("b", "w2", "missing"), c("c", "w2", "upcoming")];
+    expect([...settledCategories(cells)]).toEqual([]);
+    expect([...settledCategories(cells, ["w2"])]).toEqual(["cA"]);
+    // Catégorie dont toutes les rencontres sont sur un atelier fermé : rien à départager, absente.
+    expect([...settledCategories([c("d", "w2", "missing")], ["w2"])]).toEqual([]);
+  });
 });
 
 describe("createRequestGate", () => {
