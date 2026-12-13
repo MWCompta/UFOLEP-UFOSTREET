@@ -60,13 +60,24 @@ create table public.day_delays (
 alter table public.workshops add column closed_at timestamptz;
 alter table public.workshops add column closed_reason text check (char_length(closed_reason) <= 500);
 
--- Le motif n'est lisible que par les RPC et le rôle de service : authenticated lit
--- workshops colonne par colonne (toutes sauf closed_reason). Les droits d'écriture
--- (RLS : chargé) ne changent pas.
-revoke select on public.workshops from authenticated;
+-- Droits colonne par colonne pour authenticated (RLS inchangée : écriture par le chargé) :
+-- - lecture : tout sauf closed_reason (motif lisible seulement par les RPC et le rôle de
+--   service ; les sessions anonymes du staff sont aussi « authenticated ») ;
+-- - écriture : tout sauf closed_at / closed_reason (fermeture par set_workshop_closed
+--   seulement : motif exigé, journal).
+-- Une colonne ajoutée plus tard à workshops doit être ajoutée ici (tests/db/grants.test.ts).
+revoke select, insert, update on public.workshops from authenticated;
 grant select (
   id, tournament_id, activity_id, label, location_label, educators, rule, duration_minutes,
   sort_order, in_rotation, plan_x, plan_y, closed_at
+) on public.workshops to authenticated;
+grant insert (
+  id, tournament_id, activity_id, label, location_label, educators, rule, duration_minutes,
+  sort_order, in_rotation, plan_x, plan_y
+) on public.workshops to authenticated;
+grant update (
+  id, tournament_id, activity_id, label, location_label, educators, rule, duration_minutes,
+  sort_order, in_rotation, plan_x, plan_y
 ) on public.workshops to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -150,6 +161,20 @@ begin
     + (public._shift(v_m.tournament_id, v_day, v_start) - v_start)
     + interval '15 minutes';
 end;
+$$;
+
+-- Redéfinie depuis 20261210001000 : début décalé par le retard du jour (le début d'une
+-- entrée est décalé selon lui-même) ; sert au forfait de journée (rencontres à venir).
+create or replace function public._match_start(p_match_id uuid) returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public._shift(m.tournament_id, (e.entry ->> 'dayIndex')::int, (e.entry ->> 'start')::timestamptz)
+  from public.matches m
+  cross join lateral (select public._match_timeline_entry(m.id) as entry) e
+  where m.id = p_match_id;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -455,13 +480,17 @@ declare
 begin
   perform public._live_guard(p_tournament_id);
   v_entry := public._live_slot_entry(p_tournament_id, p_day_index, p_kind, p_round, p_break_index);
+  v_start := (v_entry ->> 'start')::timestamptz;
+  -- Durée du créneau = sa longueur prévue ; début prévu à 6 h au plus de maintenant (un
+  -- créneau d'un autre jour lancé par erreur n'enregistre pas un retard de ±24 h).
   if v_entry is null
      or p_play_seconds is null or p_slot_seconds is null
-     or p_slot_seconds not between 1 and 86400
-     or p_play_seconds not between 0 and p_slot_seconds then
+     or p_slot_seconds < 1
+     or p_slot_seconds <> round(extract(epoch from (v_entry ->> 'end')::timestamptz - v_start))
+     or p_play_seconds not between 0 and p_slot_seconds
+     or abs(extract(epoch from now() - v_start)) > 21600 then
     raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
   end if;
-  v_start := (v_entry ->> 'start')::timestamptz;
   v_slot := jsonb_build_object(
     'dayIndex', p_day_index, 'kind', p_kind, 'round', p_round, 'breakIndex', p_break_index
   );
@@ -614,7 +643,7 @@ begin
 end;
 $$;
 
--- Fermeture (motif exigé, ≤ 500 caractères) ou réouverture d'un atelier. Journal sans
+-- Fermeture (motif exigé : CLOSE_REASON_REQUIRED, ≤ 500 caractères) ou réouverture d'un atelier. Journal sans
 -- motif, seulement au changement d'état ; refermer un atelier fermé change son motif.
 create function public.set_workshop_closed(p_workshop_id uuid, p_closed boolean, p_reason text) returns void
 language plpgsql
@@ -634,7 +663,7 @@ begin
 
   if p_closed then
     if v_reason is null then
-      raise exception 'REASON_REQUIRED' using errcode = 'P0001';
+      raise exception 'CLOSE_REASON_REQUIRED' using errcode = 'P0001';
     end if;
     if char_length(v_reason) > 500 then
       raise exception 'INVALID_REASON' using errcode = 'P0001';

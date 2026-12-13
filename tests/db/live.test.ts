@@ -53,9 +53,34 @@ async function callAs<T>(userId: string | null, sql: string, params: unknown[] =
  * jour 1 : T1 09:00, T2 09:10, T3 09:20 (10 min), rupture « Duels » 09:30-09:50 (bloc 0) ;
  * jour 2 : T4 09:00, T5 09:10, rupture libre 09:20-09:40 (bloc 1).
  */
-async function seed(opts: { day1?: string; day2?: string; status?: string } = {}): Promise<Seeded> {
-  const day1 = opts.day1 ?? "2030-06-20";
-  const day2 = opts.day2 ?? "2030-06-21";
+/**
+ * Jour 1 commencé il y a 5 min (heure de Paris) : T1 en cours, la suite du jour 1 dans
+ * l'heure, le jour 2 le lendemain (lancement permis à 6 h au plus du début prévu).
+ */
+function liveDays(): { day1: string; day2: string; startTime: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Paris",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(Date.now() - 5 * 60_000))
+      .map((p) => [p.type, p.value]),
+  );
+  const day1 = `${parts.year}-${parts.month}-${parts.day}`;
+  const day2 = new Date(Date.parse(`${day1}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return { day1, day2, startTime: `${parts.hour}:${parts.minute}` };
+}
+
+async function seed(opts: { day1?: string; day2?: string; status?: string; live?: boolean } = {}): Promise<Seeded> {
+  const live = opts.live ? liveDays() : null;
+  const day1 = live?.day1 ?? opts.day1 ?? "2030-06-20";
+  const day2 = live?.day2 ?? opts.day2 ?? "2030-06-21";
+  const startTime = live?.startTime ?? "09:00";
   const settings = {
     registration: {
       online: true,
@@ -127,7 +152,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string } = {}
     settings: { scenario: "split_two_days", oddTeamMode: "bye", seed: 1 },
     roundMinutes: 10,
     days: [
-      { dayIndex: 1, date: day1, startTime: "09:00", targetEndTime: null, roundCount: 3, categoryIds: null },
+      { dayIndex: 1, date: day1, startTime, targetEndTime: null, roundCount: 3, categoryIds: null },
       { dayIndex: 2, date: day2, startTime: "09:00", targetEndTime: null, roundCount: 2, categoryIds: null },
     ],
     breaks: [
@@ -292,7 +317,7 @@ beforeAll(async () => {
 
 describe("droits du pilotage", () => {
   it("table (scorekeeper), staff complet et chargé acceptés ; scorer, accueil, autre comité, anonyme refusés", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     for (const ok of [await staff(s, "scorekeeper"), await staff(s, "full"), f.manager54]) {
       await launchRound(ok, s, 1, 1);
       await callAs(ok, "select public.live_pause($1)", [s.id]);
@@ -345,7 +370,7 @@ describe("droits du pilotage", () => {
 
 describe("live_launch", () => {
   it("lance le créneau : état running, durées figées, créneau lancé, retard = maintenant − début prévu", async () => {
-    const s = await seed({ day1: "2026-06-20", day2: "2026-06-21" });
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     await launchRound(table, s, 1, 2);
     const st = await state(s);
@@ -369,7 +394,7 @@ describe("live_launch", () => {
   });
 
   it("bloc (rupture) : lancé par son indice ; créneau inconnu ou durées invalides : LIVE_INVALID_SLOT", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     await callAs(f.manager54, LAUNCH, [s.id, 1, "break", null, 0, 600, 1200]);
     expect(await state(s)).toMatchObject({ slot_kind: "break", slot_round: null, slot_break_index: 0 });
     const bad: unknown[][] = [
@@ -383,12 +408,15 @@ describe("live_launch", () => {
       [s.id, 1, "round", 1, null, -1, 600],
       [s.id, 1, "round", 1, null, 0, 0],
       [s.id, 1, "round", 1, null, null, 600],
+      [s.id, 1, "round", 1, null, 480, 599], // durée différente de la longueur prévue (600 s)
+      [s.id, 1, "round", 1, null, 480, 1200],
+      [s.id, 2, "round", 4, null, 480, 600], // jour 2 : début prévu à plus de 6 h
     ];
     for (const p of bad) await expectRaise(callAs(f.manager54, LAUNCH, p), "LIVE_INVALID_SLOT");
   });
 
   it("double clic (moins de 5 s) : rien ne change ; relancé plus tard : nouveau départ", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     await launchRound(table, s, 1, 1);
     const first = await state(s);
@@ -408,7 +436,7 @@ describe("live_launch", () => {
   });
 
   it("lancer pendant une pause : le créneau précédent est remplacé, pause remise à zéro, retard non cumulé", async () => {
-    const s = await seed({ day1: "2026-06-20", day2: "2026-06-21" });
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     await launchRound(table, s, 1, 1);
     await callAs(table, "select public.live_pause($1)", [s.id]);
@@ -435,7 +463,7 @@ describe("live_launch", () => {
 
 describe("pause, reprise, arrêt", () => {
   it("la durée de la pause s'ajoute à la pause cumulée et au retard du jour", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     await launchRound(table, s, 1, 1);
     const before = (await delayRow(s, 1))!.seconds;
@@ -464,7 +492,7 @@ describe("pause, reprise, arrêt", () => {
   });
 
   it("arrêt : over (aussi depuis une pause) ; second arrêt sans effet ; pause impossible ensuite", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     await launchRound(f.manager54, s, 1, 1);
     await callAs(f.manager54, "select public.live_pause($1)", [s.id]);
     await callAs(f.manager54, "select public.live_stop($1)", [s.id]);
@@ -569,6 +597,27 @@ describe("_shift et _result_deadline : même règle que shiftInstant / shiftSnap
   });
 });
 
+describe("_match_start : début décalé (forfait de journée)", () => {
+  it("un tour prévu passé mais retardé dans le futur est marqué forfait ; le tour d'avant non", async () => {
+    const s = await seed({ day1: "2020-06-20", day2: "2030-06-21" });
+    const r2 = Date.parse(roundStart(s, 2));
+    // Retard du jour 1 à partir de T2 : T2 commence dans une heure.
+    const seconds = Math.ceil((Date.now() - r2) / 1000) + 3600;
+    await db.query("insert into day_delays (tournament_id, day_index, seconds, from_start) values ($1, 1, $2, $3)", [
+      s.id,
+      seconds,
+      roundStart(s, 2),
+    ]);
+    const start = async (matchId: string) =>
+      (await one<{ x: Date }>("select public._match_start($1) x", [matchId])).x.getTime();
+    expect(await start(s.m.r1w1)).toBe(Date.parse(roundStart(s, 1)));
+    expect(await start(s.m.r2w1)).toBe(r2 + seconds * 1000);
+    const table = await staff(s, "scorekeeper");
+    const ids = (await callAs<{ ids: string[] }>(table, "select public.declare_day_forfeit($1) ids", [s.t[1]]))[0].ids;
+    expect(ids).toEqual([s.m.r2w1, s.m.r3w1, s.m.rup, s.m.r4w1, s.m.r5w1]);
+  });
+});
+
 describe("live_set_delay", () => {
   it("retard manuel à partir d'un début d'entrée du jour ; ±6 h au plus ; remplace le précédent", async () => {
     const s = await seed();
@@ -600,8 +649,8 @@ describe("ateliers fermés", () => {
     const table = await staff(s, "scorekeeper");
     const CLOSE = "select public.set_workshop_closed($1, $2, $3)";
     await saveAs(table, s.m.r1w1, 0, duel(s.t[1], s.t[2], 3, 1));
-    await expectRaise(callAs(table, CLOSE, [s.w1, true, null]), "REASON_REQUIRED");
-    await expectRaise(callAs(table, CLOSE, [s.w1, true, "   "]), "REASON_REQUIRED");
+    await expectRaise(callAs(table, CLOSE, [s.w1, true, null]), "CLOSE_REASON_REQUIRED");
+    await expectRaise(callAs(table, CLOSE, [s.w1, true, "   "]), "CLOSE_REASON_REQUIRED");
     await expectRaise(callAs(table, CLOSE, [s.w1, true, "x".repeat(501)]), "INVALID_REASON");
     await callAs(table, CLOSE, [s.w1, true, "Terrain inondé"]);
     const w = await one<{ closed_at: Date; closed_reason: string }>(
@@ -648,6 +697,42 @@ describe("ateliers fermés", () => {
     const n = await db.query("select 1 from audit_log where entity = 'workshop' and entity_id = $1", [s.w2]);
     expect(n).toHaveLength(1);
     await expectRaise(callAs(f.manager54, CLOSE, [crypto.randomUUID(), true, "x"]), "FORBIDDEN");
+  });
+
+  it("fermeture par set_workshop_closed seulement : écriture directe de closed_at / closed_reason refusée", async () => {
+    const s = await seed();
+    await expectDenied(callAs(f.manager54, "update workshops set closed_at = now() where id = $1", [s.w1]));
+    await expectDenied(callAs(f.manager54, "update workshops set closed_reason = 'x' where id = $1", [s.w1]));
+    await expectDenied(
+      callAs(
+        f.manager54,
+        `insert into workshops (tournament_id, activity_id, label, rule, duration_minutes, closed_at)
+         values ($1, $2, 'Fermé', '{"type":"versus"}', 10, now())`,
+        [s.id, f.classicActivity],
+      ),
+    );
+    // Les écritures de la page Ateliers (ateliers/actions.ts) restent permises au chargé.
+    const updated = await callAs<{ id: string }>(
+      f.manager54,
+      `update workshops set label = 'Foot 2', location_label = 'Terrain 2', educators = 'Ana', duration_minutes = 12,
+         rule = '{"type":"versus"}', in_rotation = true, sort_order = 5
+       where id = $1 and tournament_id = $2 returning id`,
+      [s.w1, s.id],
+    );
+    expect(updated).toEqual([{ id: s.w1 }]);
+    await callAs(
+      f.manager54,
+      `insert into workshops (tournament_id, activity_id, label, rule, duration_minutes, in_rotation, sort_order)
+       values ($1, $2, 'Nouvel atelier', '{"type":"versus"}', 10, true, 9)`,
+      [s.id, f.classicActivity],
+    );
+    await callAs(f.manager54, "delete from workshops where tournament_id = $1 and label = 'Nouvel atelier'", [s.id]);
+    await callAs(f.manager54, "select public.set_workshop_plan_position($1, 0.5, 0.5)", [s.w1]);
+    expect(await one("select closed_at, closed_reason, plan_x from workshops where id = $1", [s.w1])).toEqual({
+      closed_at: null,
+      closed_reason: null,
+      plan_x: "0.5",
+    });
   });
 
   it("rencontre libre sur un atelier fermé : WORKSHOP_CLOSED", async () => {
@@ -750,7 +835,7 @@ describe("public_live", () => {
   });
 
   it("état, créneaux lancés, retards, ateliers fermés, écran ; ni motif, ni auteur", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper", [], "Léa");
     await launchRound(table, s, 1, 1);
     await callAs(table, "select public.live_pause($1)", [s.id]);
@@ -808,27 +893,45 @@ describe("public_live", () => {
 });
 
 describe("signal temps réel", () => {
-  // La base de test n'a pas Supabase Realtime : un faux realtime.send enregistre les appels.
+  // La base de test n'a pas Supabase Realtime : un faux realtime.send enregistre les appels
+  // dans un schéma propre au test. Fin : realtime.send d'origine rétabli (ou retiré s'il
+  // n'existait pas), schéma realtime retiré seulement s'il a été créé ici.
+  const FAKE_SEND = `
+    create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+    returns void language sql as $$
+      insert into ufolep_live_test.calls (payload, event, topic, private) values (payload, event, topic, private);
+    $$;`;
+  const SEND = "realtime.send(jsonb,text,text,boolean)";
+  let schemaExisted = false;
+  let originalSend: string | null = null;
   beforeAll(async () => {
+    schemaExisted = (await one<{ x: boolean }>("select to_regnamespace('realtime') is not null x")).x;
+    originalSend = (
+      await one<{ def: string | null }>(
+        "select case when to_regprocedure($1) is not null then pg_get_functiondef(to_regprocedure($1)) end def",
+        [SEND],
+      )
+    ).def;
     await db.query(`
       create schema if not exists realtime;
-      create table if not exists realtime.test_calls (id serial primary key, payload jsonb, event text, topic text, private boolean);
-      create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
-      returns void language sql as $$
-        insert into realtime.test_calls (payload, event, topic, private) values (payload, event, topic, private);
-      $$;`);
+      create schema ufolep_live_test;
+      create table ufolep_live_test.calls (id serial primary key, payload jsonb, event text, topic text, private boolean);`);
+    await db.query(FAKE_SEND);
   });
   afterAll(async () => {
-    await db.query("drop schema if exists realtime cascade");
+    if (originalSend) await db.query(originalSend);
+    else await db.query(`drop function if exists ${SEND}`);
+    if (!schemaExisted) await db.query("drop schema if exists realtime");
+    await db.query("drop schema if exists ufolep_live_test cascade");
   });
   const calls = async (s: Seeded) =>
     db.query<{ payload: { at: string }; event: string; private: boolean }>(
-      "select payload, event, private from realtime.test_calls where topic = $1 order by id",
+      "select payload, event, private from ufolep_live_test.calls where topic = $1 order by id",
       [`tournament:${s.id}`],
     );
 
   it("un signal sans contenu par écriture utile (un seul par transaction)", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     expect(await calls(s)).toHaveLength(0);
     await launchRound(table, s, 1, 1); // live_state + day_delays : un seul signal
@@ -861,7 +964,7 @@ describe("signal temps réel", () => {
   });
 
   it("realtime.send en erreur : l'écriture réussit quand même", async () => {
-    const s = await seed();
+    const s = await seed({ live: true });
     const table = await staff(s, "scorekeeper");
     await db.query(`
       create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
@@ -872,27 +975,19 @@ describe("signal temps réel", () => {
       await callAs(table, "select public.set_workshop_closed($1, true, 'x')", [s.w2]);
       expect((await state(s)).status).toBe("running");
     } finally {
-      await db.query(`
-        create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
-        returns void language sql as $$
-          insert into realtime.test_calls (payload, event, topic, private) values (payload, event, topic, private);
-        $$;`);
+      await db.query(FAKE_SEND);
     }
   });
 
   it("sans realtime.send (base sans Realtime) : _notify_live ne fait rien", async () => {
-    const s = await seed();
-    await db.query("drop function realtime.send(jsonb, text, text, boolean)");
+    const s = await seed({ live: true });
+    await db.query(`drop function ${SEND}`);
     try {
       await db.query("select public._notify_live($1)", [s.id]);
       await launchRound(f.manager54, s, 1, 1);
       expect((await state(s)).status).toBe("running");
     } finally {
-      await db.query(`
-        create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
-        returns void language sql as $$
-          insert into realtime.test_calls (payload, event, topic, private) values (payload, event, topic, private);
-        $$;`);
+      await db.query(FAKE_SEND);
     }
   });
 });

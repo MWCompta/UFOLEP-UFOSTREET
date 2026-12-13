@@ -49,8 +49,8 @@ describe("droits de table explicites", () => {
       "programs",
       "tournament_categories",
       "tournaments",
-      "workshops",
     ]);
+    // workshops : insert / update colonne par colonne (voir plus bas).
   });
 
   it("teams / players : aucun droit anon, aucun insert direct ; vue public_teams en lecture seule", async () => {
@@ -418,22 +418,35 @@ describe("droits de table explicites", () => {
       expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
     }
   });
-  it("workshops : motif de fermeture illisible pour anon et authenticated, lisible par le rôle de service", async () => {
-    const [r] = await db.query<Record<string, boolean>>(`
-      select has_column_privilege('anon', 'public.workshops', 'closed_reason', 'select') anon_reason,
-        has_column_privilege('authenticated', 'public.workshops', 'closed_reason', 'select') auth_reason,
-        has_column_privilege('service_role', 'public.workshops', 'closed_reason', 'select') svc_reason,
-        has_column_privilege('anon', 'public.workshops', 'closed_at', 'select') anon_closed,
-        has_column_privilege('authenticated', 'public.workshops', 'closed_at', 'select') auth_closed,
-        has_column_privilege('authenticated', 'public.workshops', 'educators', 'select') auth_educators`);
-    expect(r).toEqual({
-      anon_reason: false,
-      auth_reason: false,
-      svc_reason: true,
-      anon_closed: false,
-      auth_closed: true,
-      auth_educators: true,
-    });
+  it("workshops : droits authenticated colonne par colonne ; motif illisible, fermeture par RPC seulement", async () => {
+    // Toute colonne de workshops (y compris une colonne ajoutée plus tard) est lisible et
+    // modifiable par authenticated, sauf le motif (closed_reason, jamais lisible) et la
+    // fermeture (closed_at, closed_reason : set_workshop_closed seulement).
+    const rows = await db.query<{ attname: string; sel: boolean; ins: boolean; upd: boolean; anon: boolean; svc: boolean }>(`
+      select a.attname,
+        has_column_privilege('authenticated', 'public.workshops', a.attname, 'select') sel,
+        has_column_privilege('authenticated', 'public.workshops', a.attname, 'insert') ins,
+        has_column_privilege('authenticated', 'public.workshops', a.attname, 'update') upd,
+        has_column_privilege('anon', 'public.workshops', a.attname, 'select') anon,
+        has_column_privilege('service_role', 'public.workshops', a.attname, 'select') svc
+      from pg_attribute a
+      where a.attrelid = 'public.workshops'::regclass and a.attnum > 0 and not a.attisdropped
+      order by a.attnum`);
+    const all = rows.map((r) => r.attname);
+    expect(all).toContain("closed_at");
+    expect(all).toContain("closed_reason");
+    expect(rows.filter((r) => r.sel).map((r) => r.attname)).toEqual(all.filter((c) => c !== "closed_reason"));
+    const writable = all.filter((c) => c !== "closed_at" && c !== "closed_reason");
+    expect(rows.filter((r) => r.ins).map((r) => r.attname)).toEqual(writable);
+    expect(rows.filter((r) => r.upd).map((r) => r.attname)).toEqual(writable);
+    expect(rows.find((r) => r.attname === "closed_reason")).toMatchObject({ anon: false, svc: true });
+    expect(rows.find((r) => r.attname === "closed_at")).toMatchObject({ anon: false });
+    const [t] = await db.query<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }>(`
+      select has_table_privilege('authenticated', 'public.workshops', 'select') sel,
+        has_table_privilege('authenticated', 'public.workshops', 'insert') ins,
+        has_table_privilege('authenticated', 'public.workshops', 'update') upd,
+        has_table_privilege('authenticated', 'public.workshops', 'delete') del`);
+    expect(t).toEqual({ sel: false, ins: false, upd: false, del: true });
   });
   it("plan du site : anon lit public_site_plan, pas les écritures", async () => {
     const r = await db.query<{ read: boolean; pos: boolean; plan: boolean; auth_pos: boolean; auth_plan: boolean }>(`
