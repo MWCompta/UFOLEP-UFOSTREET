@@ -32,7 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supa
 
 const { saveMatchResult, declareDayForfeit } = await import("@/app/staff/saisie/actions");
 const { revalidatePath } = await import("next/cache");
-const { buildEntryMatches, arrangeMatches } = await import("@/lib/results/load");
+const { buildEntryMatches, arrangeMatches, applyLive } = await import("@/lib/results/load");
 const { snapshot } = await import("../fixtures/ranking-snapshot");
 
 const T = "00000000-0000-4000-8000-000000000001";
@@ -514,6 +514,39 @@ describe("écran de saisie : rencontres reliées à l'instantané et ordre", () 
     expect(r.current.map((m) => m.matchId)).toEqual(["m2"]);
     expect(r.previous.map((m) => m.matchId)).toEqual(["m1"]);
     expect(r.upcoming.map((m) => m.matchId)).toEqual(["m3", "mr"]);
+  });
+
+  it("retard du jour (Review Focus 3) : délais et tour en cours suivent le planning décalé ; ateliers fermés lus", () => {
+    // Retard de 10 min à partir du tour 2 (09:10) : le délai du tour 1 (début du tour 2) bouge aussi.
+    const live = {
+      tournamentId: "x",
+      serverNow: "2026-06-20T07:25:00Z",
+      state: {
+        status: "running",
+        slot: { dayIndex: 1, kind: "round", round: 2, breakIndex: null },
+        startedAt: "2026-06-20T07:20:00Z",
+        pausedAt: null,
+        pausedSeconds: 0,
+        playSeconds: 600,
+        slotSeconds: 600,
+      },
+      launched: [{ dayIndex: 1, kind: "round", round: 2, breakIndex: null }],
+      delays: [{ dayIndex: 1, seconds: 600, fromStart: "2026-06-20T09:10:00+02:00" }],
+      closedWorkshopIds: ["w1"],
+      screen: { mode: "rotation", announcement: null },
+    };
+    const applied = applyLive(snapshot, live);
+    expect(applied.closedWorkshopIds).toEqual(["w1"]);
+    const shifted = buildEntryMatches(applied.snapshot, ctx as never);
+    const at = (id: string) => shifted.find((m) => m.matchId === id)!;
+    expect(Date.parse(at("m1").deadline!)).toBe(Date.parse("2026-06-20T09:20:00+02:00"));
+    expect(Date.parse(at("m2").deadline!)).toBe(Date.parse("2026-06-20T09:30:00+02:00"));
+    expect(Date.parse(at("m2").start!)).toBe(Date.parse("2026-06-20T09:20:00+02:00"));
+    // 09:25 : le tour 2 décalé (09:20-09:30) est en cours, plus le tour 3 prévu.
+    const r = arrangeMatches(shifted, applied.snapshot, new Date("2026-06-20T09:25:00+02:00"));
+    expect(r.current.map((m) => m.matchId)).toEqual(["m2"]);
+    // Déroulé illisible : planning tel quel, aucun atelier fermé.
+    expect(applyLive(snapshot, null)).toEqual({ snapshot, closedWorkshopIds: [] });
   });
 
   it("pendant un bloc rupture : la rencontre du bloc est en tête", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
+import { LiveStrip } from "@/components/live/LiveStrip";
 import { CardUsageProvider } from "@/components/results/CardUsage";
 import { MatchEntry } from "@/components/results/MatchEntry";
 import { arrangeMatches, loadEntryPage, type EntryMatch } from "@/lib/results/load";
@@ -140,6 +141,8 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
       </Shell>
     );
   const workshopId = workshops.some(([id]) => id === atelier) ? (atelier as string) : workshops[0][0];
+  const closed = new Set(page.closedWorkshopIds);
+  // Horaires, délais et tour en cours : planning décalé du retard (loadEntryPage).
   const now = new Date();
   const { current, previous, upcoming } = arrangeMatches(
     visible.filter((m) => m.workshopId === workshopId),
@@ -147,13 +150,22 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
     now,
   );
 
+  const titleOf = (m: EntryMatch) =>
+    `${m.slotLabel}${m.start && m.end ? ` · ${hhmm.format(new Date(m.start))} – ${hhmm.format(new Date(m.end))}` : ""} · ${m.workshopLabel}`;
   const entry = (m: EntryMatch) =>
-    m.rule ? (
+    closed.has(m.workshopId) ? (
+      <article key={m.matchId} aria-label={titleOf(m)} className="rounded border border-dashed border-muted p-3">
+        <h2 className="font-semibold line-through">{titleOf(m)}</h2>
+        <p className="text-sm">
+          <strong>Atelier fermé</strong> : cette rencontre ne se saisit pas et ne compte pas au classement.
+        </p>
+      </article>
+    ) : m.rule ? (
       <MatchEntry
         key={m.matchId}
         tournamentId={tournamentId}
         matchId={m.matchId}
-        title={`${m.slotLabel}${m.start && m.end ? ` · ${hhmm.format(new Date(m.start))} – ${hhmm.format(new Date(m.end))}` : ""} · ${m.workshopLabel}`}
+        title={titleOf(m)}
         subtitle={[m.categoryLabel, m.locationLabel].filter(Boolean).join(" · ")}
         rule={m.rule}
         teams={m.teams}
@@ -174,6 +186,20 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
   return (
     <Shell>
       {header}
+      {page.slug && (
+        <LiveStrip
+          slug={page.slug}
+          snapshot={{
+            timeline: page.snapshot.timeline.map((e) => ({
+              dayIndex: e.dayIndex,
+              round: e.round,
+              breakIndex: e.breakIndex,
+              label: e.label,
+            })),
+            days: page.snapshot.days.map((d) => ({ dayIndex: d.dayIndex, date: d.date })),
+          }}
+        />
+      )}
       {workshops.length > 1 && (
         <nav aria-label="Ateliers" className="flex flex-wrap gap-2">
           {workshops.map(([id, label]) => (
@@ -186,9 +212,15 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
               }`}
             >
               {label}
+              {closed.has(id) ? " (fermé)" : ""}
             </Link>
           ))}
         </nav>
+      )}
+      {closed.has(workshopId) && (
+        <Notice alert>
+          Atelier fermé par la table de marque : ses rencontres ne se saisissent plus et ne comptent pas au classement.
+        </Notice>
       )}
       {/* Recréé à chaque rendu serveur : les cartes restantes lues en base repartent à jour. */}
       <CardUsageProvider key={now.toISOString()}>
