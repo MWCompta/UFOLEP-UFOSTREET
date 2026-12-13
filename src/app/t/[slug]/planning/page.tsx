@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { ScheduleGrid } from "@/components/public-schedule/ScheduleGrid";
+import { LiveHeader } from "@/components/live/LiveHeader";
+import { LiveProvider } from "@/components/live/LiveProvider";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { liveHeaderData } from "@/lib/live/header-data";
 import { versionLabel } from "@/lib/schedule/views";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ categorie?: string | string[] }> };
@@ -73,7 +76,10 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
         </nav>
       )}
 
-      <ScheduleGrid snapshot={snapshot} categoryId={categoryId} />
+      <LiveProvider slug={tournament.slug}>
+        <LiveHeader data={liveHeaderData(snapshot)} />
+        <ScheduleGrid snapshot={snapshot} categoryId={categoryId} />
+      </LiveProvider>
 
       {plan.imageUrl && (
         <section aria-labelledby="plan" className="flex max-w-2xl flex-col gap-2">

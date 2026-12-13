@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
+import { LiveHeader } from "@/components/live/LiveHeader";
+import { LiveProvider } from "@/components/live/LiveProvider";
 import { RecentResults } from "@/components/results/RecentResults";
 import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
 import { appBaseUrl } from "@/lib/app-url";
+import { liveHeaderData } from "@/lib/live/header-data";
 import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
 import { recentResultsLabels } from "@/lib/results/recent-labels";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
@@ -63,9 +66,12 @@ export default async function PublicTeamPage({ params }: Props) {
       </h1>
       <p className="text-muted">{it.team.categoryLabel}</p>
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
-      <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
-      <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
-      <TeamItinerary steps={it.steps} />
+      <LiveProvider slug={tournament.slug}>
+        <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+        <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
+        <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
+        <TeamItinerary steps={it.steps} />
+      </LiveProvider>
       <TeamSheetPdf
         snapshot={teamSubset(schedule.snapshot, n)}
         version={schedule.version}

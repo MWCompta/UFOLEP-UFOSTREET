@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LiveHeader } from "@/components/live/LiveHeader";
+import { LiveProvider } from "@/components/live/LiveProvider";
 import { LiveStandings } from "@/components/results/LiveStandings";
+import { liveHeaderData } from "@/lib/live/header-data";
 import { standingsSnapshot } from "@/lib/results/public-standings";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
 
@@ -27,7 +30,10 @@ export default async function PublicStandingsPage({ params }: Props) {
       </Link>
       <h1 className="text-4xl break-words">Classement</h1>
       {schedule ? (
-        <LiveStandings slug={tournament.slug} snapshot={standingsSnapshot(schedule.snapshot)} />
+        <LiveProvider slug={tournament.slug}>
+          <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+          <LiveStandings slug={tournament.slug} snapshot={standingsSnapshot(schedule.snapshot)} />
+        </LiveProvider>
       ) : (
         <p role="status" className="rounded border border-muted bg-surface p-3">
           Classement disponible après la publication du planning.

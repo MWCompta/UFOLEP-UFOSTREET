@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useLiveFeed } from "@/components/live/useLiveFeed";
+import { useLive } from "@/components/live/LiveProvider";
 import { computeStandings, REST_POINTS, type StandingRow, type StandingsSnapshot } from "@/domain/ranking/standings";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { useLiveResults } from "./useLiveResults";
@@ -13,13 +13,13 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 /**
  * Classement public en direct (spec § 6.5) : onglets par catégorie, calcul dans
  * le navigateur à chaque lecture de `public_results` et de `public_live` (toutes
- * les 10 s, sans temps réel) : fins de tours décalées du retard du jour (repos),
+ * les 10 s, sans temps réel ; le déroulé vient du `LiveProvider` de la page) : fins de tours décalées du retard du jour (repos),
  * ateliers fermés neutralisés, heure du serveur. Colonnes : rang, équipe, points,
  * jouées, V-N-D, différence ; aucune donnée de joueur·se.
  */
 export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
   const { results, stale: resultsStale, refreshedAt } = useLiveResults(slug);
-  const feed = useLiveFeed(slug, { intervalMs: 10_000, realtime: false });
+  const feed = useLive();
   const { live, offsetMs } = feed;
   // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
   const liveRead = live !== null || feed.stale;
