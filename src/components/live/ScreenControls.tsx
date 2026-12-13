@@ -43,8 +43,9 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
       : screen.mode === "podium"
         ? "podium"
         : "défilement automatique";
-  const button =
-    "min-h-11 rounded border border-primary px-3 font-semibold text-primary disabled:opacity-50 disabled:cursor-not-allowed";
+  const base =
+    "min-h-11 rounded border border-primary px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50";
+  const button = `${base} text-primary`;
 
   return (
     <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
@@ -81,7 +82,7 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            className={`${button} bg-primary text-on-primary`}
+            className={`${base} bg-primary text-on-primary`}
             disabled={pending || count === 0 || count > MAX}
           >
             Afficher l&apos;annonce

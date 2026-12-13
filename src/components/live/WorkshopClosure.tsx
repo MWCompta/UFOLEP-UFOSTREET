@@ -47,7 +47,8 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
       onDone();
     });
 
-  const button = "min-h-11 rounded border border-primary px-3 font-semibold text-primary disabled:opacity-50";
+  const base = "min-h-11 rounded border border-primary px-3 font-semibold disabled:opacity-50";
+  const button = `${base} text-primary`;
 
   return (
     <details className="rounded border border-muted px-2" open={closed.size > 0 || undefined}>
@@ -117,7 +118,7 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
-                      className={`${button} bg-primary text-on-primary`}
+                      className={`${base} bg-primary text-on-primary`}
                       disabled={pending || (!isClosed && reason.trim() === "")}
                     >
                       {isClosed ? "Confirmer la réouverture" : "Confirmer la fermeture"}

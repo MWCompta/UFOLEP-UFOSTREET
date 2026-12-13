@@ -69,7 +69,14 @@ export function LivePanel(props: LivePanelProps) {
     .map((e, i) => ({ entry: e, shiftedStart: shifted.timeline[i]?.start ?? e.start, slot: slotOf(e) }))
     .filter((x) => x.entry.dayIndex === today);
   const launched = live?.launched ?? [];
-  const proposed = today === null ? null : nextSlot(snapshot, today, launched);
+  // Proposé : le premier créneau du jour non lancé qui suit le dernier lancé (ordre du
+  // déroulé) ; sinon le premier non lancé du jour (nextSlot).
+  const lastLaunched = entries.reduce((last, x, i) => (launched.some((l) => sameSlot(l, x.slot)) ? i : last), -1);
+  const proposed =
+    today === null
+      ? null
+      : (entries.slice(lastLaunched + 1).find((x) => !launched.some((l) => sameSlot(l, x.slot)))?.slot ??
+        nextSlot(snapshot, today, launched));
   const selectedKey = picked ?? (proposed ? keyOf(proposed) : (entries[0] && keyOf(entries[0].slot)) || "");
   const selected = entries.find((x) => keyOf(x.slot) === selectedKey) ?? null;
 
