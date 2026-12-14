@@ -73,6 +73,10 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await forceTournamentSlug(tournamentId, SLUG);
   const base = `/espace/tournois/${tournamentId}`;
 
+  // Le tournoi se retrouve dans « Mes tournois » (régression : embarquement teams ambigu => liste vide).
+  await charge.goto("/espace/tournois");
+  await expect(charge.getByRole("link", { name: "E2E RDV Lunéville" })).toBeVisible();
+
   await charge.goto(`${base}/categories`);
   await charge.getByLabel("11-14 ans (possiblement mixte)").check();
   await charge.getByRole("button", { name: "Enregistrer la sélection" }).click();
