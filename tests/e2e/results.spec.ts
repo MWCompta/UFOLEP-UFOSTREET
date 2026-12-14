@@ -205,8 +205,18 @@ async function startRoundTwoNow(tournamentId: string) {
   }
 }
 
-/** Crée un accès staff depuis l'onglet Staff du chargé et renvoie son lien. */
-async function createStaffLink(page: Page, tournamentId: string, label: string, role: string, workshop?: string) {
+/**
+ * Crée un accès staff depuis l'onglet Staff du chargé et renvoie son lien. `previous` : lien créé juste
+ * avant, que la page peut encore afficher un instant (cookie d'affichage effacé après coup).
+ */
+async function createStaffLink(
+  page: Page,
+  tournamentId: string,
+  label: string,
+  role: string,
+  workshop?: string,
+  previous?: string,
+) {
   await page.goto(`/espace/tournois/${tournamentId}/staff`);
   await page.getByLabel(/^Libellé/).fill(label);
   await page.getByRole("combobox", { name: "Rôle" }).selectOption({ label: role });
@@ -215,8 +225,10 @@ async function createStaffLink(page: Page, tournamentId: string, label: string, 
   // peut déjà être passée quand le test tourne en soirée (date UTC).
   await page.getByLabel("Expiration (heure de Paris)").fill(`${isoDay(1)}T12:00`);
   await page.getByRole("button", { name: "Créer l'accès" }).click();
-  const reveal = page.getByRole("region", { name: "Nouvel accès" });
-  return (await reveal.getByTestId("staff-link").innerText()).trim();
+  const link = page.getByRole("region", { name: "Nouvel accès" }).getByTestId("staff-link");
+  await expect(link).toBeVisible();
+  if (previous) await expect(link).not.toHaveText(previous);
+  return (await link.innerText()).trim();
 }
 
 async function openStaffLink(browser: Browser, link: string, name: string) {
@@ -311,7 +323,7 @@ test("saisie, table de marque, conflit et classement public en direct", async ({
       "Saisie des scores",
       "Basket 3c3",
     );
-    const tableLink = await createStaffLink(charge, tournamentId, "Table", "Table de marque");
+    const tableLink = await createStaffLink(charge, tournamentId, "Table", "Table de marque", undefined, scorerLink);
 
     // Visiteur : classement public ouvert avant toute saisie (rafraîchi toutes les 10 s).
     const visitorCtx = await browser.newContext();
