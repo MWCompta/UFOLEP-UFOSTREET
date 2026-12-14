@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLive } from "@/components/live/LiveProvider";
 import { SitePlanView, type PlanMarker } from "@/components/site-plan/SitePlanView";
+import { shiftedIso } from "@/lib/live/shifted-label";
 import { nextStepIndex, type ItineraryStep } from "@/lib/schedule/views";
 import { stepText } from "./TeamItinerary";
 
@@ -11,14 +13,34 @@ type Plan = { imageUrl: string | null; markers: (PlanMarker & { number?: number 
  * Prochaine station de l'équipe, calculée après montage (le rendu serveur n'affiche rien de daté),
  * rafraîchie chaque minute. Le plan surligne l'atelier de cette station.
  */
-export function NextStation({ steps, plan }: { steps: ItineraryStep[]; plan: Plan }) {
-  const [now, setNow] = useState<Date | null>(null);
+export function NextStation({ steps: planned, plan }: { steps: ItineraryStep[]; plan: Plan }) {
+  const { live, offsetMs } = useLive();
+  const [localNow, setLocalNow] = useState<Date | null>(null);
   useEffect(() => {
-    const tick = () => setNow(new Date());
+    const tick = () => setLocalNow(new Date());
     tick();
     const id = setInterval(tick, 60_000);
     return () => clearInterval(id);
   }, []);
+
+  // Heure du serveur (horloge locale corrigée de l'écart) et horaires décalés du retard du jour.
+  const now = localNow && new Date(localNow.getTime() + offsetMs);
+  const steps = useMemo(() => {
+    const delays = live?.delays ?? [];
+    if (delays.length === 0) return planned;
+    return planned.map((st) => {
+      const day = st.slot.dayIndex;
+      return {
+        ...st,
+        slot: {
+          ...st.slot,
+          start: shiftedIso(st.slot.start, day, delays),
+          end: shiftedIso(st.slot.end, day, delays, st.slot.start),
+        },
+        passage: st.passage && { ...st.passage, at: st.passage.at && shiftedIso(st.passage.at, day, delays) },
+      };
+    });
+  }, [planned, live]);
 
   const idx = now ? nextStepIndex(steps, now) : null;
   // Prochaine rencontre à partir du pas en cours (pas de repos ni de pause).
@@ -48,7 +70,7 @@ export function NextStation({ steps, plan }: { steps: ItineraryStep[]; plan: Pla
         {now === null
           ? "Calcul de la prochaine station…"
           : station
-            ? `Prochaine station : ${when(station.slot.start)}, ${stepText(station)}`
+            ? `Prochaine station : ${when(station.slot.start)}, ${stepText(station, !!station.workshopId && !!live?.closedWorkshopIds.includes(station.workshopId))}`
             : "Plus de station prévue."}
       </p>
       {plan.imageUrl && (

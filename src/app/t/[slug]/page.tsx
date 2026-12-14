@@ -78,6 +78,12 @@ export default async function PublicTournamentPage({ params }: { params: Promise
             >
               Classement
             </Link>
+            <Link
+              href={`/t/${t.slug}/ecran`}
+              className="text-sm text-muted underline sm:col-span-2 sm:justify-self-end"
+            >
+              Écran géant
+            </Link>
           </nav>
         )}
 

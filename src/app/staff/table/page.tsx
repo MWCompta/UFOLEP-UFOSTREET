@@ -137,6 +137,7 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
       {header}
       <ScoreTable
         tournamentId={tournamentId}
+        slug={page.slug}
         snapshot={page.snapshot}
         settings={page.settings}
         rules={page.rules}

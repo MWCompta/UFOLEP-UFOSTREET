@@ -37,15 +37,15 @@ export async function saveMatchResult(input: SaveInput): Promise<SaveResult> {
 export async function declareDayForfeit(
   tournamentId: string,
   teamId: string,
-): Promise<{ ok: true; matchIds: string[]; saved: number; failed: number } | ActionFailure> {
+): Promise<{ ok: true; matchIds: string[]; saved: number; failed: number; closed: number } | ActionFailure> {
   if (!uuid.safeParse(tournamentId).success || !uuid.safeParse(teamId).success) return failure("FORBIDDEN");
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("declare_day_forfeit", { p_team_id: teamId });
   if (error) return rpcFailure(error);
   const matchIds = z.array(z.string()).safeParse(data ?? []);
   const ids = matchIds.success ? matchIds.data : [];
-  const { saved, failed } = await settleForfeitDuels(supabase, tournamentId, teamId, ids);
+  const { saved, failed, closed } = await settleForfeitDuels(supabase, tournamentId, teamId, ids);
   // Pas de revalidatePath : la table relit staff_results dans le navigateur après l'action,
   // et les pages staff (dynamiques) relisent la base à chaque affichage.
-  return { ok: true, matchIds: ids, saved, failed };
+  return { ok: true, matchIds: ids, saved, failed, closed };
 }

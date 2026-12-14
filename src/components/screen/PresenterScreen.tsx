@@ -1,0 +1,219 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LiveClock } from "@/components/live/LiveClock";
+import { useLiveFeed } from "@/components/live/useLiveFeed";
+import { useLiveResults } from "@/components/results/useLiveResults";
+import { clockAt } from "@/domain/live/clock";
+import { delayLabel } from "@/lib/live/display";
+import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
+import {
+  nextEvent,
+  podiumRows,
+  RECENT_LIMIT,
+  recentScreenResults,
+  ROTATION_MS,
+  SCREEN_ROWS_PER_PAGE,
+  screenViews,
+  type ScreenData,
+} from "@/lib/live/screen-views";
+import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
+import type { PublicResults } from "@/lib/results/schemas";
+import { ScreenAnnouncement } from "./ScreenAnnouncement";
+import { ScreenNext } from "./ScreenNext";
+import { ScreenPodium } from "./ScreenPodium";
+import { ScreenRecent } from "./ScreenRecent";
+import { ScreenStandings } from "./ScreenStandings";
+import { StationAlert, useStationSound } from "./StationAlert";
+
+const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+const longDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+type Result = PublicResults["results"][number];
+
+/**
+ * Écran géant public 16:9 (spec § 5.4) : bandeau (nom, chrono, retard du jour), vues
+ * tournantes toutes les 15 s (classement paginé par catégorie, derniers résultats,
+ * prochain évènement), annonce et podium pilotés par la table (`public_live.screen`),
+ * alerte « Changement de station » à la fin de la phase de jeu (son optionnel).
+ * Déroulé en temps réel (signal, relecture de secours toutes les 10 s) ; résultats
+ * relus à chaque signal et toutes les 10 s ; classement calculé dans le navigateur.
+ * Aucune donnée de joueur·se ni motif de fermeture.
+ */
+export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData }) {
+  const feed = useLiveFeed(slug, { intervalMs: 10_000, realtime: true });
+  const { live, offsetMs } = feed;
+  const res = useLiveResults(slug, 10_000, live?.tournamentId ?? null);
+  const { results, refreshedAt } = res;
+  const sound = useStationSound();
+
+  // Horloge locale (chaque seconde) corrigée de l'écart avec le serveur.
+  const [localNow, setLocalNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setLocalNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, []);
+  const now = new Date(localNow + offsetMs);
+
+  const liveRead = live !== null || feed.stale;
+  const standings = useMemo(() => {
+    if (!results || !refreshedAt || !liveRead) return null;
+    return computeStandings({
+      snapshot: live ? shiftStandingsSnapshot(data.standings, live.delays) : data.standings,
+      results: results.results,
+      story: results.story,
+      teamStatus: results.teamStatus,
+      forfeitSince: results.forfeitSince,
+      draws: results.draws,
+      classicWorkshopIds: results.classicWorkshopIds,
+      tieBreakers: results.tieBreakers,
+      closedWorkshopIds: live?.closedWorkshopIds,
+      restPoints: REST_POINTS,
+      now: new Date(refreshedAt.getTime() + offsetMs),
+    });
+  }, [data.standings, results, refreshedAt, live, liveRead, offsetMs]);
+
+  const categories = data.standings.categories;
+  const views = useMemo(
+    () => screenViews({ categories, standings: standings ?? {}, rowsPerPage: SCREEN_ROWS_PER_PAGE }),
+    [categories, standings],
+  );
+
+  // Défilement : une vue toutes les 15 s, en mode « rotation » seulement.
+  const mode = live?.screen.mode ?? "rotation";
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (mode !== "rotation") return;
+    const tick = setInterval(() => setStep((s) => s + 1), ROTATION_MS);
+    return () => clearInterval(tick);
+  }, [mode]);
+  const view = views[step % views.length];
+
+  // Alerte de fin de jeu : plein écran pendant `playJustEnded`, un bip par créneau lancé.
+  const playJustEnded = live ? clockAt(live.state, now).playJustEnded : false;
+  const alertKey = playJustEnded ? (live?.state.startedAt ?? null) : null;
+  const { beep } = sound;
+  const beeped = useRef<string | null>(null);
+  useEffect(() => {
+    if (alertKey === null || alertKey === beeped.current) return;
+    beeped.current = alertKey;
+    beep();
+  }, [alertKey, beep]);
+
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement !== null);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const today = live
+    ? data.days.find((d) => d.date === parisDate.format(new Date(live.serverNow)))?.dayIndex
+    : undefined;
+  const delay = live && today !== undefined ? delayLabel(live.delays, today) : null;
+  const closedIds = live?.closedWorkshopIds ?? [];
+  const workshops = new Map(data.workshops.map((w) => [w.id, w.label]));
+  const teams = new Map(data.standings.teams.map((t) => [t.teamId, t]));
+  const slots = new Map(
+    data.timeline.map((e) => [
+      e.round !== null ? `r${e.round}` : `b${e.breakIndex}`,
+      { label: e.label, start: e.start },
+    ]),
+  );
+  const slotOf = (r: Result) => slots.get(r.phase === "rotation" ? `r${r.round}` : `b${r.breakIndex}`);
+
+  let content: ReactNode;
+  if (live?.screen.mode === "announcement" && live.screen.announcement) {
+    content = <ScreenAnnouncement text={live.screen.announcement} />;
+  } else if (live?.screen.mode === "podium") {
+    content = <ScreenPodium categories={categories} podium={podiumRows(standings ?? {})} />;
+  } else if (view.kind === "standings") {
+    const rows = standings?.[view.categoryId] ?? [];
+    const start = (view.page - 1) * SCREEN_ROWS_PER_PAGE;
+    content = (
+      <ScreenStandings
+        label={categories.find((c) => c.id === view.categoryId)?.label ?? ""}
+        rows={rows.slice(start, start + SCREEN_ROWS_PER_PAGE)}
+        page={view.page}
+        pages={view.pages}
+      />
+    );
+  } else if (view.kind === "recent") {
+    content = (
+      <ScreenRecent
+        results={
+          results
+            ? recentScreenResults({
+                results: results.results,
+                closedWorkshopIds: closedIds,
+                slotStart: (r) => slotOf(r)?.start ?? "",
+                limit: RECENT_LIMIT,
+              })
+            : null
+        }
+        closed={data.workshops.filter((w) => closedIds.includes(w.id)).map((w) => w.label)}
+        teamName={(id) => {
+          const t = teams.get(id);
+          return t ? (t.number !== null ? `n° ${t.number} ${t.name}` : t.name) : "Équipe";
+        }}
+        workshopLabel={(id) => workshops.get(id) ?? "Atelier"}
+        slotLabel={(r) => slotOf(r)?.label ?? ""}
+      />
+    );
+  } else {
+    const next = live
+      ? nextEvent({ timeline: data.timeline, delays: live.delays, launched: live.launched, now })
+      : nextEvent({ timeline: data.timeline, delays: [], launched: [], now });
+    const day = next && next.dayIndex !== today ? data.days.find((d) => d.dayIndex === next.dayIndex) : undefined;
+    content = <ScreenNext next={next} dateLabel={day ? longDate.format(new Date(`${day.date}T12:00:00Z`)) : null} />;
+  }
+
+  const discreet = "rounded border border-muted px-3 py-1 text-base text-muted hover:text-text";
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-text">
+      <header className="bg-street-dark grid grid-cols-[1fr_auto_1fr] items-center gap-8 px-12 py-6 text-on-primary">
+        <h1 className="line-clamp-2 text-5xl break-words">{data.name}</h1>
+        <LiveClock live={live} offsetMs={offsetMs} snapshot={data} size="large" />
+        <div className="flex justify-end">
+          {delay && (
+            <p role="status" className="rounded bg-secondary px-5 py-2 font-heading text-4xl text-on-secondary">
+              {delay}
+            </p>
+          )}
+        </div>
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col px-16 py-8">
+        {live || feed.stale ? content : <p className="m-auto text-5xl text-muted">Chargement…</p>}
+      </main>
+
+      <footer className="flex items-center justify-end gap-3 px-6 pb-3">
+        {(feed.stale || res.stale) && (
+          <p role="status" className="mr-auto text-base text-muted">
+            Connexion perdue : nouvel essai en cours…
+          </p>
+        )}
+        <button
+          type="button"
+          className={discreet}
+          aria-pressed={sound.on}
+          onClick={sound.on ? sound.disable : sound.enable}
+        >
+          {sound.on ? "Couper le son" : "Activer le son"}
+        </button>
+        {!fullscreen && (
+          <button
+            type="button"
+            className={discreet}
+            onClick={() => void document.documentElement.requestFullscreen?.().catch(() => {})}
+          >
+            Plein écran
+          </button>
+        )}
+      </footer>
+
+      {playJustEnded && <StationAlert />}
+    </div>
+  );
+}

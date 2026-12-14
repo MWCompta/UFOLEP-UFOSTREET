@@ -20,7 +20,9 @@ export type TeamsPanelProps = {
   declareDayForfeit: (
     tournamentId: string,
     teamId: string,
-  ) => Promise<{ ok: true; matchIds: string[]; saved: number; failed: number } | { ok: false; message: string }>;
+  ) => Promise<
+    { ok: true; matchIds: string[]; saved: number; failed: number; closed: number } | { ok: false; message: string }
+  >;
   onSaved: () => void;
 };
 
@@ -48,6 +50,9 @@ export function TeamsPanel(props: TeamsPanelProps) {
           `${team.label} : forfait pour la journée, ${n} rencontre${n > 1 ? "s" : ""} à venir marquée${n > 1 ? "s" : ""} forfait` +
           (r.saved > 0
             ? `, ${r.saved} duel${r.saved > 1 ? "s" : ""} enregistré${r.saved > 1 ? "s" : ""} (victoire de l'adversaire ou double forfait)`
+            : "") +
+          (r.closed > 0
+            ? ` ; ${r.closed} duel${r.closed > 1 ? "s" : ""} non enregistré${r.closed > 1 ? "s" : ""} : atelier fermé`
             : "") +
           (r.failed > 0 ? ` ; ${r.failed} enregistrement${r.failed > 1 ? "s" : ""} en échec, à saisir` : "") +
           ".",

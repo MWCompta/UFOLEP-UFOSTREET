@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 import { declareDayForfeit, saveMatchResult } from "@/app/staff/saisie/actions";
 import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/staff/table/actions";
+import { LivePanel } from "@/components/live/LivePanel";
+import { useLiveFeed } from "@/components/live/useLiveFeed";
+import { shiftSnapshot } from "@/domain/live/shift";
 import { currentRound } from "@/domain/ranking/deadlines";
 import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
@@ -23,10 +26,12 @@ import { ScoreGrid, type FreeSlot } from "./ScoreGrid";
 import { StoryPanel } from "./StoryPanel";
 import { TeamsPanel } from "./TeamsPanel";
 import { ClearDraw, TieDraw } from "./TieDraw";
-import { useStaffResults } from "./useStaffResults";
+import { REFRESH_MS, useStaffResults } from "./useStaffResults";
 
 export type ScoreTableProps = {
   tournamentId: string;
+  /** Adresse publique du tournoi (lecture de `public_live`). */
+  slug: string;
   snapshot: PublishedSnapshot;
   settings: { forfeitPoints: number; forfeitScore: number; coachCards: boolean; storyChallenge: boolean };
   rules: Record<string, ScoringRule | null>;
@@ -51,13 +56,25 @@ function defaultDay(snapshot: PublishedSnapshot, now: Date): number {
 /**
  * Table de marque : grille ateliers × tours du jour (états des rencontres), saisie
  * et correction, forfaits de journée, 11 Story, cartes restantes et tirages au sort.
- * Les résultats sont lus dans le navigateur (`useStaffResults`, toutes les 10 s) ;
- * le classement (égalités à départager) est calculé ici.
+ * Les résultats et le déroulé en direct sont lus dans le navigateur (`useStaffResults`,
+ * `useLiveFeed` : signal temps réel, sinon toutes les 10 s) ; le classement (égalités
+ * à départager) est calculé ici. Horaires, délais et repos suivent le planning décalé
+ * du retard du jour, à l'heure du serveur ; les ateliers fermés ne comptent pas.
  */
 export function ScoreTable(props: ScoreTableProps) {
-  const { tournamentId, snapshot, settings, readOnly } = props;
+  const { tournamentId, slug, snapshot: published, settings, readOnly } = props;
   const rules = useMemo(() => new Map(Object.entries(props.rules)), [props.rules]);
-  const { staff, error: loadError, now, refreshedAt, refresh } = useStaffResults(tournamentId);
+  const staffResults = useStaffResults(tournamentId, { realtime: true });
+  const { staff, error: loadError, now: readAt, refreshedAt, refresh } = staffResults;
+  const feed = useLiveFeed(slug, { intervalMs: REFRESH_MS, realtime: true });
+  const { live, offsetMs } = feed;
+  // Déroulé lu au moins une fois (ou illisible) : avant, retards et fermetures sont inconnus.
+  const liveRead = live !== null || feed.stale;
+  // Heure du serveur à la dernière lecture des résultats (horloge locale corrigée de l'écart).
+  const now = useMemo(() => new Date(readAt.getTime() + offsetMs), [readAt, offsetMs]);
+  const delays = live?.delays;
+  const snapshot = useMemo(() => (delays ? shiftSnapshot(published, delays) : published), [published, delays]);
+  const closedWorkshopIds = live?.closedWorkshopIds;
   const [category, setCategory] = useState("all");
   // Jour choisi par la table ; sinon le jour en cours, qui suit l'heure.
   const [pickedDay, setPickedDay] = useState<number | null>(null);
@@ -83,7 +100,7 @@ export function ScoreTable(props: ScoreTableProps) {
   );
   const cells = useMemo(() => (staff ? tableCells(snapshot, staff, now) : []), [snapshot, staff, now]);
   const ties = useMemo(() => {
-    if (!staff) return [];
+    if (!staff || !liveRead) return [];
     const standings = computeStandings({
       snapshot,
       results: staff.results,
@@ -93,13 +110,17 @@ export function ScoreTable(props: ScoreTableProps) {
       draws: staff.draws,
       classicWorkshopIds: staff.classicWorkshopIds,
       tieBreakers: staff.tieBreakers,
+      closedWorkshopIds,
       restPoints: REST_POINTS,
       now,
     });
     return tiedGroups(standings, staff.tieBreakers);
-  }, [snapshot, staff, now]);
+  }, [snapshot, staff, closedWorkshopIds, liveRead, now]);
   // Tirage seulement quand l'égalité ne peut plus bouger : catégorie entièrement saisie, ou tournoi terminé.
-  const settled = useMemo(() => settledCategories(cells), [cells]);
+  const settled = useMemo(
+    () => (liveRead ? settledCategories(cells, closedWorkshopIds) : new Set<string>()),
+    [cells, closedWorkshopIds, liveRead],
+  );
   const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
 
   const columns = tableColumns(snapshot, day);
@@ -117,17 +138,26 @@ export function ScoreTable(props: ScoreTableProps) {
     .map((b) => ({ breakIndex: b.breakIndex, workshopId: b.workshopId as string }));
   const dayCells = cells.filter((c) => c.dayIndex === day && inCategory(c.categoryId));
   const rows = [...new Set([...dayCells.map((c) => c.workshopId), ...freeSlots.map((f) => f.workshopId)])]
-    .map((id) => ({ workshopId: id, label: workshopLabel.get(id) ?? "Atelier" }))
+    .map((id) => ({
+      workshopId: id,
+      label: workshopLabel.get(id) ?? "Atelier",
+      closed: closedWorkshopIds?.includes(id) ?? false,
+    }))
     .sort((a, b) => a.label.localeCompare(b.label, "fr"));
-  const counts = dayCells.reduce<Record<CellState, number>>((acc, c) => ({ ...acc, [c.state]: acc[c.state] + 1 }), {
-    missing: 0,
-    ongoing: 0,
-    upcoming: 0,
-    saved: 0,
-    forfeit: 0,
-    corrected: 0,
-  });
-  const toCheck = cells.filter((c) => c.check && inCategory(c.categoryId));
+  // Rencontres d'un atelier fermé : neutralisées, hors du décompte.
+  const counts = dayCells
+    .filter((c) => !closedWorkshopIds?.includes(c.workshopId))
+    .reduce<Record<CellState, number>>((acc, c) => ({ ...acc, [c.state]: acc[c.state] + 1 }), {
+      missing: 0,
+      ongoing: 0,
+      upcoming: 0,
+      saved: 0,
+      forfeit: 0,
+      corrected: 0,
+    });
+  const toCheck = cells.filter(
+    (c) => c.check && inCategory(c.categoryId) && !closedWorkshopIds?.includes(c.workshopId),
+  );
   const visibleTies = ties.filter((g) => inCategory(g.categoryId));
   const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inCategory(id));
 
@@ -158,6 +188,17 @@ export function ScoreTable(props: ScoreTableProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      <LivePanel
+        tournamentId={tournamentId}
+        slug={slug}
+        snapshot={published}
+        shifted={snapshot}
+        live={live}
+        offsetMs={offsetMs}
+        now={now}
+        refresh={feed.refresh}
+        readOnly={readOnly}
+      />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
           Catégorie

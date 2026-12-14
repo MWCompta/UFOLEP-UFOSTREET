@@ -26,7 +26,8 @@ type Snap = PublishedSnapshot;
  */
 export type StandingsSnapshot = {
   days: Pick<Snap["days"][number], "dayIndex" | "categoryIds">[];
-  rounds: Pick<Snap["rounds"][number], "round" | "dayIndex" | "end">[];
+  /** `start` (début prévu) : sert à décaler la fin du tour du retard du jour (`shiftSnapshot`). */
+  rounds: (Pick<Snap["rounds"][number], "round" | "dayIndex" | "end"> & { start?: string })[];
   matches: (Pick<Snap["matches"][number], "phase" | "round" | "categoryId"> & {
     teams: Pick<Snap["matches"][number]["teams"][number], "teamId">[];
   })[];
@@ -47,6 +48,8 @@ export type StandingInput = {
   draws: Record<string, string[]>;
   /** Ateliers de la famille « Classique » (critère `classic_points`). */
   classicWorkshopIds: string[];
+  /** Ateliers fermés : leurs résultats (déjà saisis compris) sont neutralisés ; le repos n'est pas touché. */
+  closedWorkshopIds?: string[];
   tieBreakers: TieBreaker[];
   restPoints: number;
   now: Date;
@@ -131,6 +134,8 @@ type Tally = {
  */
 export function computeStandings(input: StandingInput): Record<string, StandingRow[]> {
   const { snapshot, now } = input;
+  const closed = new Set(input.closedWorkshopIds ?? []);
+  const results = closed.size ? input.results.filter((r) => !closed.has(r.workshopId)) : input.results;
   const tallies = new Map<string, Tally>();
   for (const t of snapshot.teams) {
     const status = input.teamStatus[t.teamId];
@@ -153,7 +158,7 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
   }
 
   const classic = new Set(input.classicWorkshopIds);
-  for (const r of input.results) {
+  for (const r of results) {
     for (const tp of r.teams) {
       const t = tallies.get(tp.teamId);
       if (!t) continue;
@@ -198,7 +203,7 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
 
   const out: Record<string, StandingRow[]> = {};
   for (const [categoryId, teams] of Object.entries(byCategory)) {
-    const ctx: Ctx = { results: input.results, draw: input.draws[categoryId] ?? [] };
+    const ctx: Ctx = { results, draw: input.draws[categoryId] ?? [] };
     const groups = split(teams, criteria, ctx);
     const rows: StandingRow[] = [];
     for (const g of groups) {

@@ -52,7 +52,7 @@ async function notifyArchitects(args: {
   const admin = createAdminSupabase();
   const [{ data: committee, error: committeeError }, { data: architects, error: architectsError }] = await Promise.all([
     admin.from("committees").select("name").eq("id", args.committeeId).maybeSingle(),
-    admin.from("role_assignments").select("profiles(email)").eq("role", "architect"),
+    admin.from("role_assignments").select("profiles!role_assignments_user_id_fkey(email)").eq("role", "architect"),
   ]);
   if (committeeError) throw committeeError;
   if (architectsError) throw architectsError;

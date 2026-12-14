@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startLiveResults, type LiveResultsState, type LiveResultsDocument } from "@/lib/results/live";
-import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
-import { standingsSnapshot } from "@/lib/results/public-standings";
+import { shiftSnapshot } from "@/domain/live/shift";
+import { computeStandings, REST_POINTS, type ResultRow } from "@/domain/ranking/standings";
+import { shiftStandingsSnapshot, standingsSnapshot } from "@/lib/results/public-standings";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
 import { snapshot as fixtureSnapshot } from "../fixtures/ranking-snapshot";
 
@@ -190,6 +191,22 @@ describe("startLiveResults (useLiveResults)", () => {
     t.stop();
   });
 
+  it("refresh() relit tout de suite (signal temps réel de l'écran géant) ; sans effet après l'arrêt", async () => {
+    const t = setup([
+      { data: payload(4), error: null },
+      { data: payload(6), error: null },
+    ]);
+    await flush();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+    expect(t.last().results?.results[0].teams[0].points).toBe(6);
+    t.stop();
+    t.stop.refresh();
+    await flush();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("arrêt : plus de lecture, écouteur retiré, réponse tardive ignorée", async () => {
     let release!: (r: Reply) => void;
     const slow = new Promise<Reply>((resolve) => (release = resolve));
@@ -222,7 +239,12 @@ describe("standingsSnapshot", () => {
       categoryId: "cA",
       teams: [{ teamId: "t1" }, { teamId: "t2" }],
     });
-    expect(s.rounds[0]).toEqual({ round: 1, dayIndex: 1, end: "2026-06-20T09:10:00+02:00" });
+    expect(s.rounds[0]).toEqual({
+      round: 1,
+      dayIndex: 1,
+      start: "2026-06-20T09:00:00+02:00",
+      end: "2026-06-20T09:10:00+02:00",
+    });
     expect(s.days[0]).toEqual({ dayIndex: 1, categoryIds: null });
     expect(s.teams[0]).toEqual({ teamId: "t1", number: 1, name: "Équipe 1", categoryId: "cA" });
   });
@@ -242,6 +264,42 @@ describe("standingsSnapshot", () => {
     expect(computeStandings({ ...base, snapshot: standingsSnapshot(parsed) })).toEqual(
       computeStandings({ ...base, snapshot: fixtureSnapshot }),
     );
+  });
+
+  it("retard : la fin des tours (repos) est décalée comme dans l'instantané complet ; ateliers fermés neutralisés", () => {
+    // Retard de 10 min au jour 1 à partir du tour 2 (09:10) : le tour 2 finit à 09:30 au lieu de 09:20.
+    const delays = [{ dayIndex: 1, seconds: 600, fromStart: "2026-06-20T09:10:00+02:00" }];
+    const shifted = shiftStandingsSnapshot(standingsSnapshot(parsed), delays);
+    expect(shifted.rounds.map((r) => r.end).slice(0, 3)).toEqual([
+      "2026-06-20T09:10:00+02:00",
+      "2026-06-20T09:30:00+02:00",
+      "2026-06-20T09:40:00+02:00",
+    ]);
+    expect(shiftStandingsSnapshot(standingsSnapshot(parsed), [])).toEqual(standingsSnapshot(parsed));
+    const base = {
+      results: payload(3).results.map((r) => ({ ...r, workshopId: "w3", categoryId: "cB" })) as ResultRow[],
+      story: [],
+      teamStatus: Object.fromEntries(fixtureSnapshot.teams.map((t) => [t.teamId, "present" as const])),
+      forfeitSince: {},
+      draws: {},
+      classicWorkshopIds: [],
+      tieBreakers: ["points" as const],
+      restPoints: REST_POINTS,
+      now: new Date("2026-06-20T09:25:00+02:00"),
+    };
+    // t8 se repose au tour 2 : repos acquis à 09:25 sans retard, pas encore avec.
+    const points = (snapshot: Parameters<typeof computeStandings>[0]["snapshot"], closed: string[] = []) =>
+      Object.fromEntries(
+        Object.values(computeStandings({ ...base, snapshot, closedWorkshopIds: closed }))
+          .flat()
+          .map((r) => [r.teamId, r.points]),
+      );
+    const plain = points(standingsSnapshot(parsed));
+    const late = points(shifted);
+    expect(plain.t8 - late.t8).toBe(REST_POINTS);
+    expect(late).toEqual(points(shiftSnapshot(fixtureSnapshot, delays)));
+    // Atelier fermé : le résultat saisi sur w3 ne compte plus.
+    expect(points(shifted, ["w3"]).t1).toBe(late.t1 - 3);
   });
 
   it("instantané publié sans horaires de tours : aucun repos, pas d'erreur", () => {

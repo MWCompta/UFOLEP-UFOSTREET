@@ -8,10 +8,7 @@ describe("tournamentErrorMessage", () => {
     ["REGISTRATION_CLOSED", "Les inscriptions sont fermées pour ce tournoi."],
     ["REGISTRATION_FULL", "Le tournoi est complet."],
     ["TEAM_NAME_TAKEN", "Ce nom d'équipe est déjà pris dans ce tournoi."],
-    [
-      "INVALID_TOKEN",
-      "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur.",
-    ],
+    ["INVALID_TOKEN", "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur."],
     ["RATE_LIMITED", "Trop de tentatives, réessayez dans quelques minutes."],
     ["toString", TOURNAMENT_GENERIC_ERROR],
     ["UNKNOWN_CODE", TOURNAMENT_GENERIC_ERROR],
@@ -92,6 +89,22 @@ describe("tournamentErrorMessage", () => {
     const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261210001000_results.sql"), "utf8");
     const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
     expect(codes.length).toBeGreaterThan(5);
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
+  });
+
+  it("module 4b : chaque code levé par la migration du déroulé en direct a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261213001100_live.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "WORKSHOP_CLOSED",
+        "LIVE_INVALID_SLOT",
+        "LIVE_NOT_RUNNING",
+        "LIVE_NOT_PAUSED",
+        "DELAY_INVALID",
+        "SCREEN_INVALID",
+      ]),
+    );
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });
 });

@@ -1,0 +1,69 @@
+import type { StandingRow } from "@/domain/ranking/standings";
+
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
+/** Une page du classement d'une catégorie (10 équipes), lisible à 10 m. */
+export function ScreenStandings({
+  label,
+  rows,
+  page,
+  pages,
+}: {
+  label: string;
+  rows: StandingRow[];
+  page: number;
+  pages: number;
+}) {
+  const th = "px-4 py-2 font-semibold whitespace-nowrap";
+  const td = "px-4 py-1.5 tabular-nums whitespace-nowrap";
+  return (
+    <section aria-label={`Classement ${label}`} className="flex min-h-0 flex-1 flex-col gap-4">
+      <h2 className="flex items-baseline gap-6 text-6xl">
+        Classement {label}
+        {pages > 1 && <span className="text-4xl text-muted">{`${page}/${pages}`}</span>}
+      </h2>
+      <table className="w-full border-collapse text-4xl">
+        <thead className="text-3xl">
+          <tr className="border-b-4 border-text">
+            <th scope="col" className={`${th} text-left`}>
+              <abbr title="Rang">#</abbr>
+            </th>
+            <th scope="col" className={`${th} w-full text-left`}>
+              Équipe
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              <abbr title="Points">Pts</abbr>
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              <abbr title="Rencontres jouées">J</abbr>
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              <abbr title="Victoires, nuls, défaites">V-N-D</abbr>
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              <abbr title="Différence de buts">Diff</abbr>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.teamId} className={`border-b-2 border-muted ${r.forfeit ? "text-muted" : ""}`}>
+              <td className={`${td} font-heading`}>{r.rank}</td>
+              <td className="max-w-0 truncate px-4 py-1.5">
+                {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
+                {r.name}
+                {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
+              </td>
+              <td className={`${td} text-right font-heading`}>{r.points}</td>
+              <td className={`${td} text-right`}>{r.played}</td>
+              <td className={`${td} text-right`}>
+                {r.wins}-{r.draws}-{r.losses}
+              </td>
+              <td className={`${td} text-right`}>{signed(r.goalDiff)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

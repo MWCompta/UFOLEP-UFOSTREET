@@ -44,10 +44,13 @@ async function ListContent({
   const supabase = await createServerSupabase();
   let query = supabase
     .from("tournaments")
-    .select("id, name, starts_on, ends_on, location, status, teams(count)")
+    // Relation nommée : story_results relie aussi tournaments et teams (embarquement ambigu sinon).
+    .select("id, name, starts_on, ends_on, location, status, teams!teams_tournament_id_fkey(count)")
     .order("starts_on", { ascending: false });
   if (!architect) query = query.in("committee_id", committeeIds);
-  const { data } = await query;
+  const { data, error } = await query;
+  // Une erreur de lecture ne doit jamais s'afficher comme « Aucun tournoi ».
+  if (error) throw new Error(`Lecture des tournois impossible : ${error.code ?? ""} ${error.message}`);
   const tournaments = (data ?? []) as unknown as Row[];
 
   return (

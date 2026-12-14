@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useLive } from "@/components/live/LiveProvider";
 import { computeStandings, REST_POINTS, type StandingRow, type StandingsSnapshot } from "@/domain/ranking/standings";
+import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { useLiveResults } from "./useLiveResults";
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
@@ -10,20 +12,27 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /**
  * Classement public en direct (spec § 6.5) : onglets par catégorie, calcul dans
- * le navigateur à chaque lecture de `public_results` (toutes les 10 s). Colonnes :
- * rang, équipe, points, jouées, V-N-D, différence ; aucune donnée de joueur·se.
+ * le navigateur à chaque lecture de `public_results` et de `public_live` (toutes
+ * les 10 s, sans temps réel ; le déroulé vient du `LiveProvider` de la page) : fins de tours décalées du retard du jour (repos),
+ * ateliers fermés neutralisés, heure du serveur. Colonnes : rang, équipe, points,
+ * jouées, V-N-D, différence ; aucune donnée de joueur·se.
  */
 export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
-  const { results, stale, refreshedAt } = useLiveResults(slug);
+  const { results, stale: resultsStale, refreshedAt } = useLiveResults(slug);
+  const feed = useLive();
+  const { live, offsetMs } = feed;
+  // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
+  const liveRead = live !== null || feed.stale;
+  const stale = resultsStale || feed.stale;
   const categories = snapshot.categories;
   const [active, setActive] = useState(categories[0]?.id ?? "");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const base = useId();
 
   const standings = useMemo(() => {
-    if (!results || !refreshedAt) return null;
+    if (!results || !refreshedAt || !liveRead) return null;
     return computeStandings({
-      snapshot,
+      snapshot: live ? shiftStandingsSnapshot(snapshot, live.delays) : snapshot,
       results: results.results,
       story: results.story,
       teamStatus: results.teamStatus,
@@ -31,10 +40,12 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
       draws: results.draws,
       classicWorkshopIds: results.classicWorkshopIds,
       tieBreakers: results.tieBreakers,
+      closedWorkshopIds: live?.closedWorkshopIds,
       restPoints: REST_POINTS,
-      now: refreshedAt,
+      // Heure du serveur à la lecture des résultats (horloge locale corrigée de l'écart).
+      now: new Date(refreshedAt.getTime() + offsetMs),
     });
-  }, [snapshot, results, refreshedAt]);
+  }, [snapshot, results, refreshedAt, live, liveRead, offsetMs]);
 
   const onKey = (e: KeyboardEvent, i: number) => {
     const n = categories.length;

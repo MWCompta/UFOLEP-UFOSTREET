@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ClosedNotice } from "@/components/live/ClosedWorkshop";
+import { LiveHeader } from "@/components/live/LiveHeader";
+import { LiveProvider } from "@/components/live/LiveProvider";
 import { WorkshopSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { RecentResults } from "@/components/results/RecentResults";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
 import { appBaseUrl } from "@/lib/app-url";
+import { liveHeaderData } from "@/lib/live/header-data";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
 import { recentResultsLabels } from "@/lib/results/recent-labels";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
@@ -55,15 +59,19 @@ export default async function PublicWorkshopPage({ params }: Props) {
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
       {back}
-      <h1 className="text-4xl break-words">{sheet.workshop.label}</h1>
-      {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
-      <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
-      <WorkshopSheet steps={sheet.steps} />
-      <RecentResults
-        slug={tournament.slug}
-        focus={{ workshopId: id }}
-        labels={recentResultsLabels(schedule.snapshot)}
-      />
+      <LiveProvider slug={tournament.slug}>
+        <ClosedNotice workshopId={id} />
+        <h1 className="text-4xl break-words">{sheet.workshop.label}</h1>
+        {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
+        <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
+        <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+        <WorkshopSheet workshopId={id} steps={sheet.steps} />
+        <RecentResults
+          slug={tournament.slug}
+          focus={{ workshopId: id }}
+          labels={recentResultsLabels(schedule.snapshot)}
+        />
+      </LiveProvider>
       <WorkshopSheetPdf
         snapshot={workshopSubset(schedule.snapshot, id)}
         version={schedule.version}

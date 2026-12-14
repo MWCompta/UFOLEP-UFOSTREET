@@ -176,11 +176,15 @@ export function storyRule(
  * Catégories dont toutes les rencontres du planning ont un résultat (aucune
  * `missing`, `ongoing` ni `upcoming`) : leurs égalités ne bougeront plus, le
  * tirage au sort peut être fait. Une catégorie sans rencontre n'y figure pas.
+ * Les rencontres des ateliers fermés (`closedWorkshopIds`) ne comptent pas au
+ * classement : elles sont ignorées.
  */
-export function settledCategories(cells: TableCell[]): Set<string> {
+export function settledCategories(cells: TableCell[], closedWorkshopIds: readonly string[] = []): Set<string> {
   const open = new Set<string>();
   const all = new Set<string>();
+  const closed = new Set(closedWorkshopIds);
   for (const c of cells) {
+    if (closed.has(c.workshopId)) continue;
     all.add(c.categoryId);
     if (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") open.add(c.categoryId);
   }

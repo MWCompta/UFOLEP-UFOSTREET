@@ -11,15 +11,17 @@ export type DeadlineMatch = {
   dayIndex: number;
 };
 
-/** Ajoute des minutes à un instant ISO en gardant son décalage (« +02:00 ») ; « Z » si aucun. */
-function plusMinutes(iso: string, minutes: number): string {
-  const ms = Date.parse(iso) + minutes * 60_000;
+/** Ajoute des secondes à un instant ISO en gardant son décalage (« +02:00 ») ; « Z » si aucun. */
+export function plusSeconds(iso: string, seconds: number): string {
+  const ms = Date.parse(iso) + seconds * 1000;
   const m = /([+-])(\d{2}):(\d{2})$/.exec(iso);
   if (!m) return new Date(ms).toISOString();
   const offset = (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
   // Heure murale au décalage d'origine, puis suffixe recopié.
   return new Date(ms + offset * 60_000).toISOString().slice(0, 19) + m[0];
 }
+
+const plusMinutes = (iso: string, minutes: number): string => plusSeconds(iso, minutes * 60);
 
 /**
  * Heure limite de saisie / correction libre d'une rencontre (spec § 6.12.6),

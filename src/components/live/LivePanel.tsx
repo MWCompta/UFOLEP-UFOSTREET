@@ -1,0 +1,317 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/staff/table/live-actions";
+import { nextSlot, type SlotRef } from "@/domain/live/clock";
+import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
+import { daySeconds, panelActions } from "@/lib/live/display";
+import type { PublicLive } from "@/lib/live/schemas";
+import { nowFromServer } from "@/lib/live/server-clock";
+import { DelayBanner } from "./DelayBanner";
+import { LiveClock } from "./LiveClock";
+import { ScreenControls } from "./ScreenControls";
+import { WorkshopClosure } from "./WorkshopClosure";
+
+const hhmm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+
+type Result = { ok: true } | { ok: false; message: string };
+type Entry = PublishedSnapshot["timeline"][number];
+
+const slotOf = (e: Entry): SlotRef =>
+  e.kind === "round"
+    ? { dayIndex: e.dayIndex, kind: "round", round: e.round, breakIndex: null }
+    : { dayIndex: e.dayIndex, kind: "break", round: null, breakIndex: e.breakIndex };
+const keyOf = (s: SlotRef) => `${s.kind}:${s.kind === "round" ? s.round : s.breakIndex}`;
+const sameSlot = (a: SlotRef, b: SlotRef) => a.dayIndex === b.dayIndex && keyOf(a) === keyOf(b);
+
+const STATUS_TEXT: Record<PublicLive["state"]["status"], string> = {
+  idle: "Aucun créneau lancé",
+  running: "En cours",
+  paused: "En pause",
+  over: "Créneau terminé, en attente du suivant",
+};
+
+export type LivePanelProps = {
+  tournamentId: string;
+  slug: string;
+  /** Planning publié (créneaux, références du retard). */
+  snapshot: PublishedSnapshot;
+  /** Même planning décalé du retard (heures affichées). */
+  shifted: PublishedSnapshot;
+  live: PublicLive | null;
+  offsetMs: number;
+  /** Heure du serveur (dernière lecture) : jour en cours. */
+  now: Date;
+  /** Relit le déroulé après une action. */
+  refresh: () => void;
+  /** Tournoi terminé : seul l'écran géant se pilote encore (podium). */
+  readOnly: boolean;
+};
+
+/**
+ * Pilotage du déroulé par la table de marque (spec § 5.1–5.4) : chrono, lancement
+ * d'un créneau du jour (proposé : le premier pas encore lancé), pause, reprise,
+ * arrêt, retard du jour, fermeture d'atelier et écran géant. Les créneaux proposés
+ * sont ceux du jour (heure de Paris, horloge du serveur) : la base refuse un créneau
+ * prévu à plus de 6 h. Boutons désactivés pendant l'envoi (double clic), et « Lancer »
+ * tant que la relecture ne montre pas le créneau qui vient d'être lancé. Statut et
+ * boutons suivent le chrono (réévalué chaque seconde) : un créneau écoulé de lui-même
+ * est terminé, même si l'état enregistré dit encore « en cours ».
+ */
+export function LivePanel(props: LivePanelProps) {
+  const { tournamentId, snapshot, shifted, live, offsetMs, now, refresh, readOnly } = props;
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [minutesInput, setMinutesInput] = useState<string | null>(null);
+  const [fromInput, setFromInput] = useState<string | null>(null);
+  // Créneau lancé par ce panneau, en attendant que la relecture le montre.
+  const [justLaunched, setJustLaunched] = useState<SlotRef | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const tick = setInterval(() => setTick((n) => n + 1), 1_000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const today = snapshot.days.find((d) => d.date === parisDate.format(now))?.dayIndex ?? null;
+  // Index conservés : shiftSnapshot garde l'ordre du déroulé.
+  const entries = snapshot.timeline
+    .map((e, i) => ({ entry: e, shiftedStart: shifted.timeline[i]?.start ?? e.start, slot: slotOf(e) }))
+    .filter((x) => x.entry.dayIndex === today);
+  const launched = live?.launched ?? [];
+  const awaitingReread = justLaunched !== null && !launched.some((l) => sameSlot(l, justLaunched));
+  // Proposé : le premier créneau du jour non lancé qui suit le dernier lancé (ordre du
+  // déroulé) ; sinon le premier non lancé du jour (nextSlot).
+  const lastLaunched = entries.reduce((last, x, i) => (launched.some((l) => sameSlot(l, x.slot)) ? i : last), -1);
+  const proposed =
+    today === null
+      ? null
+      : (entries.slice(lastLaunched + 1).find((x) => !launched.some((l) => sameSlot(l, x.slot)))?.slot ??
+        nextSlot(snapshot, today, launched));
+  const selectedKey = picked ?? (proposed ? keyOf(proposed) : (entries[0] && keyOf(entries[0].slot)) || "");
+  const selected = entries.find((x) => keyOf(x.slot) === selectedKey) ?? null;
+
+  const state = live?.state;
+  const actions = panelActions(state ?? null, nowFromServer(offsetMs));
+  const status = actions.status;
+  const delays = live?.delays ?? [];
+  const todayDelay = today === null ? undefined : delays.find((d) => d.dayIndex === today);
+  const currentMinutes = today === null ? 0 : Math.round(daySeconds(delays, today) / 60);
+  // Référence du retard : celle déjà enregistrée, sinon le créneau en cours, sinon le proposé.
+  const refSlot = state?.slot && state.slot.dayIndex === today ? state.slot : proposed;
+  const refEntry =
+    (todayDelay && entries.find((x) => Date.parse(x.entry.start) === Date.parse(todayDelay.fromStart))) ||
+    (refSlot && entries.find((x) => sameSlot(x.slot, refSlot))) ||
+    entries[0];
+  const fromStart = fromInput ?? refEntry?.entry.start ?? "";
+
+  const run = (action: () => Promise<Result>, done?: string, after?: () => void) =>
+    startTransition(async () => {
+      const r = await action();
+      if (!r.ok) {
+        setMessage({ alert: true, text: r.message });
+        return;
+      }
+      setMessage(done ? { alert: false, text: done } : null);
+      after?.();
+      refresh();
+    });
+
+  const launch = () => {
+    if (!selected || awaitingReread) return;
+    const label = selected.entry.label;
+    if (actions.confirmLaunch && !window.confirm(`Le créneau en cours sera terminé. Lancer « ${label} » ?`)) return;
+    const slot = selected.slot;
+    run(
+      () => launchSlot({ tournamentId, slot }),
+      `« ${label} » lancé.`,
+      () => {
+        setPicked(null);
+        setJustLaunched(slot);
+      },
+    );
+  };
+
+  const saveDelay = (minutes: number, from: string) =>
+    run(
+      () => setDelay({ tournamentId, dayIndex: today as number, minutes, fromStart: from }),
+      minutes === 0 ? "Retard remis à zéro." : `Retard du jour : ${minutes > 0 ? "+" : ""}${minutes} min.`,
+      () => {
+        setMinutesInput(null);
+        setFromInput(null);
+      },
+    );
+  const bump = (step: number) => {
+    if (!refEntry) return;
+    saveDelay(Math.max(-360, Math.min(360, currentMinutes + step)), todayDelay?.fromStart ?? refEntry.entry.start);
+  };
+
+  const button = "min-h-11 rounded border px-3 font-semibold disabled:opacity-50";
+  const primary = `${button} border-primary bg-primary text-on-primary`;
+  const secondary = `${button} border-primary text-primary`;
+
+  return (
+    <section aria-label="Déroulé en direct" className="flex flex-col gap-3 rounded border-2 border-primary p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-heading text-2xl">Déroulé en direct</h2>
+        <p className="text-sm font-semibold">{live ? STATUS_TEXT[status] : "Lecture du déroulé…"}</p>
+      </div>
+      <LiveClock live={live} offsetMs={offsetMs} snapshot={snapshot} size="large" />
+      {today !== null && <DelayBanner delays={delays} dayIndex={today} />}
+      {message && (
+        <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+          {message.text}
+        </p>
+      )}
+
+      {!readOnly && live && (
+        <>
+          {today === null ? (
+            <p className="text-sm text-muted">Aucun créneau prévu aujourd&apos;hui : rien à lancer.</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-0 flex-col gap-1 text-sm">
+                Créneau à lancer
+                <select
+                  className="min-h-11 max-w-full rounded border border-muted bg-surface px-2 text-base"
+                  value={selectedKey}
+                  onChange={(e) => setPicked(e.target.value)}
+                >
+                  {entries.map((x) => {
+                    const done = launched.some((l) => sameSlot(l, x.slot));
+                    return (
+                      <option key={keyOf(x.slot)} value={keyOf(x.slot)}>
+                        {x.entry.label} · {hhmm.format(new Date(x.shiftedStart))}
+                        {done ? " (déjà lancé)" : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={primary}
+                disabled={pending || !selected || awaitingReread}
+                onClick={launch}
+              >
+                Lancer {selected?.entry.label ?? ""}
+              </button>
+            </div>
+          )}
+          {!proposed && today !== null && (
+            <p className="text-sm text-muted">Tous les créneaux du jour ont été lancés.</p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {actions.canPause && (
+              <button
+                type="button"
+                className={secondary}
+                disabled={pending}
+                onClick={() => run(() => pauseLive(tournamentId), "Chrono en pause.")}
+              >
+                Pause
+              </button>
+            )}
+            {actions.canResume && (
+              <button
+                type="button"
+                className={primary}
+                disabled={pending}
+                onClick={() => run(() => resumeLive(tournamentId), "Reprise : la pause s'ajoute au retard du jour.")}
+              >
+                Reprendre
+              </button>
+            )}
+            {actions.canStop && (
+              <button
+                type="button"
+                className={secondary}
+                disabled={pending}
+                onClick={() => {
+                  if (window.confirm("Terminer le créneau en cours maintenant ?"))
+                    run(() => stopLive(tournamentId), "Créneau terminé.");
+                }}
+              >
+                Arrêter
+              </button>
+            )}
+          </div>
+
+          {today !== null && refEntry && (
+            <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+              <legend className="px-1 text-sm font-semibold">
+                Retard du jour : {currentMinutes > 0 ? "+" : ""}
+                {currentMinutes} min
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondary} disabled={pending} onClick={() => bump(5)}>
+                  +5 min
+                </button>
+                <button type="button" className={secondary} disabled={pending} onClick={() => bump(-5)}>
+                  −5 min
+                </button>
+              </div>
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const n = Number(minutesInput ?? currentMinutes);
+                  if (!Number.isInteger(n) || n < -360 || n > 360) {
+                    setMessage({ alert: true, text: "Retard : un nombre entier de minutes, de −360 à 360." });
+                    return;
+                  }
+                  saveDelay(n, fromStart);
+                }}
+              >
+                <label className="flex flex-col gap-1 text-sm">
+                  Retard (min)
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={-360}
+                    max={360}
+                    step={1}
+                    className="min-h-11 w-28 rounded border border-muted bg-surface px-2 text-base"
+                    value={minutesInput ?? String(currentMinutes)}
+                    onChange={(e) => setMinutesInput(e.target.value)}
+                  />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-sm">
+                  À partir de
+                  <select
+                    className="min-h-11 max-w-full rounded border border-muted bg-surface px-2 text-base"
+                    value={entries.find((x) => Date.parse(x.entry.start) === Date.parse(fromStart))?.entry.start ?? ""}
+                    onChange={(e) => setFromInput(e.target.value)}
+                  >
+                    {entries.map((x) => (
+                      <option key={keyOf(x.slot)} value={x.entry.start}>
+                        {x.entry.label} (prévu {hhmm.format(new Date(x.entry.start))})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="submit" className={secondary} disabled={pending}>
+                  Enregistrer le retard
+                </button>
+              </form>
+              <p className="text-xs text-muted">
+                Le retard décale le créneau choisi et tous les suivants du jour (horaires, délais de correction).
+              </p>
+            </fieldset>
+          )}
+
+          <WorkshopClosure
+            tournamentId={tournamentId}
+            workshops={snapshot.workshops.map((w) => ({ id: w.id, label: w.label }))}
+            closedIds={live.closedWorkshopIds}
+            onDone={refresh}
+          />
+        </>
+      )}
+
+      {live && <ScreenControls tournamentId={tournamentId} slug={props.slug} screen={live.screen} onDone={refresh} />}
+    </section>
+  );
+}

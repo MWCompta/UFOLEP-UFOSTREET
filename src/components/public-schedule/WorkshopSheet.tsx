@@ -1,10 +1,14 @@
+"use client";
+
+import { useWorkshopClosed } from "@/components/live/ClosedWorkshop";
+import { ShiftedTime } from "@/components/live/ShiftedTime";
 import type { workshopSheet } from "@/lib/schedule/views";
 
-const hhmm = (iso: string) => iso.slice(11, 16);
 type Sheet = NonNullable<ReturnType<typeof workshopSheet>>;
 
-/** Fiche publique d'un atelier : qui joue quand. Aucune donnée d'éducateur·rice. */
-export function WorkshopSheet({ steps }: { steps: Sheet["steps"] }) {
+/** Fiche publique d'un atelier : qui joue quand (heures décalées du retard). Aucune donnée d'éducateur·rice. */
+export function WorkshopSheet({ workshopId, steps }: { workshopId: string; steps: Sheet["steps"] }) {
+  const closed = useWorkshopClosed(workshopId);
   const days = [...new Set(steps.map((s) => s.slot.dayIndex))];
   return (
     <div className="flex flex-col gap-4">
@@ -21,7 +25,9 @@ export function WorkshopSheet({ steps }: { steps: Sheet["steps"] }) {
                     st.matches.length > 0 || st.note ? "border-text" : "border-muted bg-surface text-muted"
                   }`}
                 >
-                  <span className="font-heading text-lg whitespace-nowrap">{hhmm(st.slot.start)}</span>
+                  <span className="font-heading text-lg whitespace-nowrap">
+                    <ShiftedTime iso={st.slot.start} dayIndex={st.slot.dayIndex} />
+                  </span>
                   <span>
                     <span className="block text-xs text-muted">{st.slot.title}</span>
                     {st.matches.length === 0 ? (
@@ -30,10 +36,20 @@ export function WorkshopSheet({ steps }: { steps: Sheet["steps"] }) {
                       </span>
                     ) : (
                       st.matches.map((m, j) => (
-                        <span key={j} className="block font-semibold">
-                          {m.teams
-                            .map((t, k) => (m.plannedAt[k] ? `${t} (${hhmm(m.plannedAt[k]!)})` : t))
-                            .join(" contre ")}
+                        <span key={j} className={`block font-semibold ${closed ? "text-muted line-through" : ""}`}>
+                          {m.teams.map((t, k) => (
+                            <span key={k}>
+                              {k > 0 && " contre "}
+                              {t}
+                              {m.plannedAt[k] && (
+                                <>
+                                  {" ("}
+                                  <ShiftedTime iso={m.plannedAt[k]!} dayIndex={st.slot.dayIndex} />
+                                  {")"}
+                                </>
+                              )}
+                            </span>
+                          ))}
                         </span>
                       ))
                     )}

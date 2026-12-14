@@ -1,3 +1,5 @@
+import { ClosedWorkshop } from "@/components/live/ClosedWorkshop";
+import { ShiftedRange } from "@/components/live/ShiftedTime";
 import { globalGrid } from "@/lib/schedule/views";
 import type { PublishedSchedule } from "@/lib/schedule/published";
 
@@ -6,7 +8,6 @@ const formatDay = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);
   return dayFormat.format(new Date(Date.UTC(y, m - 1, d)));
 };
-const hhmm = (iso: string) => iso.slice(11, 16);
 
 /** Grille globale par jour : une ligne par créneau, une colonne par atelier. Seule la grille défile. */
 export function ScheduleGrid({
@@ -38,7 +39,7 @@ export function ScheduleGrid({
                   </th>
                   {day.workshops.map((w) => (
                     <th key={w.id} scope="col" className="min-w-36 px-2 py-2 text-left">
-                      {w.label}
+                      <ClosedWorkshop workshopId={w.id}>{w.label}</ClosedWorkshop>
                       {w.locationLabel && <span className="block font-normal text-muted">{w.locationLabel}</span>}
                     </th>
                   ))}
@@ -49,7 +50,7 @@ export function ScheduleGrid({
                   row.slot.kind === "break" ? (
                     <tr key={i} className="border-t border-muted bg-surface">
                       <th scope="row" className="sticky left-0 bg-surface px-2 py-2 text-left whitespace-nowrap">
-                        {hhmm(row.slot.start)}-{hhmm(row.slot.end)}
+                        <ShiftedRange start={row.slot.start} end={row.slot.end} dayIndex={day.dayIndex} />
                       </th>
                       <td colSpan={Math.max(day.workshops.length, 1)} className="px-2 py-2 font-semibold">
                         {row.slot.title}
@@ -58,7 +59,7 @@ export function ScheduleGrid({
                   ) : (
                     <tr key={i} className="border-t border-muted align-top">
                       <th scope="row" className="sticky left-0 bg-background px-2 py-2 text-left whitespace-nowrap">
-                        {hhmm(row.slot.start)}-{hhmm(row.slot.end)}
+                        <ShiftedRange start={row.slot.start} end={row.slot.end} dayIndex={day.dayIndex} />
                         <span className="block font-normal text-muted">{row.slot.title}</span>
                       </th>
                       {day.workshops.map((w) => (
