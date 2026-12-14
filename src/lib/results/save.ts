@@ -250,7 +250,10 @@ export async function saveResult(supabase: SupabaseClient, input: unknown): Prom
  *   forfait déclaré en deux fois, spec § 6.12.2) : réenregistrée en double forfait sur la
  *   version lue (rencontre pas commencée : dans le délai, sans motif ; correction tracée).
  * Les autres rencontres gardent le forfait pré-coché pour la saisie des équipes
- * présentes. Un refus (droits de l'accueil seul) est compté, sans erreur.
+ * présentes. Un refus (droits de l'accueil seul) est compté, sans erreur. Un duel sur
+ * un atelier fermé (WORKSHOP_CLOSED) est compté à part (`closed`) : il n'est pas en
+ * échec (rien à saisir tant que l'atelier reste fermé ; à sa réouverture, il garde le
+ * forfait pré-coché).
  */
 const SETTLE_STOP_CODES = new Set(["FORBIDDEN", "RESULTS_CLOSED", "INVALID_SETTINGS", "inconnue", ""]);
 
@@ -259,14 +262,15 @@ export async function settleForfeitDuels(
   tournamentId: string,
   teamId: string,
   matchIds: string[],
-): Promise<{ saved: number; failed: number }> {
+): Promise<{ saved: number; failed: number; closed: number }> {
   const loaded = await loadResultsContext(supabase, tournamentId);
-  if (!loaded.ok) return { saved: 0, failed: matchIds.length };
+  if (!loaded.ok) return { saved: 0, failed: matchIds.length, closed: 0 };
   const { ctx } = loaded;
   const forfeited = new Set(ctx.staff.forfeits.map((f) => `${f.matchId}:${f.teamId}`));
   const done = staffResultIds(ctx.staff);
   let saved = 0;
   let failed = 0;
+  let closed = 0;
   for (const matchId of matchIds) {
     const m = staffMatchOf(ctx.staff, matchId);
     if (!m || m.teamIds.length !== 2 || !m.teamIds.includes(teamId)) continue;
@@ -286,11 +290,12 @@ export async function settleForfeitDuels(
     }
     const r = await saveWithContext(supabase, ctx, { tournamentId, matchId, expectedVersion, entries });
     if (r.ok) saved++;
+    else if (r.code === "WORKSHOP_CLOSED") closed++;
     else {
       failed++;
       // Refus qui vaudrait pour tous les duels (accueil seul, saisie fermée, base injoignable) : arrêt.
       if (SETTLE_STOP_CODES.has(r.code)) break;
     }
   }
-  return { saved, failed };
+  return { saved, failed, closed };
 }

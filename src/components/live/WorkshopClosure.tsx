@@ -51,7 +51,9 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
   const button = `${base} text-primary`;
 
   return (
-    <details className="rounded border border-muted px-2" open={closed.size > 0 || undefined}>
+    // Ouvert tant qu'un atelier est fermé, ou qu'un message est affiché (la dernière
+    // réouverture ne replie pas le bloc sur son message « rouvert »).
+    <details className="rounded border border-muted px-2" open={closed.size > 0 || message !== null || undefined}>
       <summary className="cursor-pointer py-2 font-semibold">
         Ateliers{closed.size > 0 ? ` · ${closed.size} fermé${closed.size > 1 ? "s" : ""}` : ""}
       </summary>

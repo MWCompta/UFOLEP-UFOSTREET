@@ -1,6 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import { useLive } from "@/components/live/LiveProvider";
+import { recentResults, recentSlotKey as slotKey } from "@/lib/results/recent";
 import type { RecentResultsLabels } from "@/lib/results/recent-labels";
 import type { PublicResults } from "@/lib/results/schemas";
 import { useLiveResults } from "./useLiveResults";
@@ -9,8 +11,6 @@ const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "E
 const hhmm = (iso: string) => iso.slice(11, 16);
 
 type Result = PublicResults["results"][number];
-
-const slotKey = (r: Result) => (r.phase === "rotation" ? `r${r.round}` : `b${r.breakIndex}`);
 
 const OUTCOME: Record<Result["teams"][number]["outcome"], string | null> = {
   win: "Victoire",
@@ -22,7 +22,8 @@ const OUTCOME: Record<Result["teams"][number]["outcome"], string | null> = {
 /**
  * Derniers résultats saisis d'une équipe ou d'un atelier (pages publiques), lus en
  * direct dans le navigateur (`public_results`, toutes les 10 s). Score et points
- * de classement seulement : ni joueur·se, ni motif ou auteur de correction.
+ * de classement seulement : ni joueur·se, ni motif ou auteur de correction. Les
+ * rencontres d'un atelier fermé sont retirées (ateliers fermés lus par `LiveProvider`).
  */
 export function RecentResults({
   slug,
@@ -36,6 +37,7 @@ export function RecentResults({
   limit?: number;
 }) {
   const { results, stale, refreshedAt } = useLiveResults(slug);
+  const closedWorkshopIds = useLive().live?.closedWorkshopIds ?? [];
   const headingId = useId();
   const teams = new Map(labels.teams.map((t) => [t.teamId, t]));
   const workshops = new Map(labels.workshops.map((w) => [w.id, w.label]));
@@ -43,14 +45,11 @@ export function RecentResults({
     const t = teams.get(id);
     return t ? (t.number !== null ? `n° ${t.number} ${t.name}` : t.name) : "Équipe";
   };
-  const start = (r: Result) => labels.slots[slotKey(r)]?.start ?? "";
   const focusTeam = "teamId" in focus ? focus.teamId : null;
   const focusWorkshop = "workshopId" in focus ? focus.workshopId : null;
+  const workshopClosed = focusWorkshop !== null && closedWorkshopIds.includes(focusWorkshop);
 
-  const list = (results?.results ?? [])
-    .filter((r) => (focusTeam ? r.teams.some((t) => t.teamId === focusTeam) : r.workshopId === focusWorkshop))
-    .sort((a, b) => start(b).localeCompare(start(a)) || b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, limit);
+  const list = recentResults(results?.results ?? [], focus, labels.slots, closedWorkshopIds, limit);
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -72,7 +71,9 @@ export function RecentResults({
       )}
       {results &&
         (list.length === 0 ? (
-          <p className="text-muted">Aucun résultat saisi pour le moment.</p>
+          <p className="text-muted">
+            {workshopClosed ? "Atelier fermé : ses résultats ne comptent pas." : "Aucun résultat saisi pour le moment."}
+          </p>
         ) : (
           <ol className="flex flex-col gap-2">
             {list.map((r) => {

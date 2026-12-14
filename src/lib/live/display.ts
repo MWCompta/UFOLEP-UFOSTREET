@@ -2,7 +2,7 @@
  * Libellés du chrono et du retard (bandeaux compacts, table, écran géant),
  * calculés sans React à partir de l'état lu et de l'heure du serveur.
  */
-import { clockAt, type LiveState, type SlotRef } from "@/domain/live/clock";
+import { clockAt, type LiveState, type LiveStatus, type SlotRef } from "@/domain/live/clock";
 import type { DayDelay } from "@/domain/live/shift";
 
 /** Retard total (secondes) du jour `dayIndex`. */
@@ -40,7 +40,7 @@ export function slotLabel(timeline: ClockTimeline, slot: SlotRef): string {
 }
 
 export type ClockView =
-  | { waiting: true; text: "En attente du lancement" }
+  | { waiting: true; text: "En attente du lancement" | "En attente du tour suivant" }
   | {
       waiting: false;
       label: string;
@@ -50,11 +50,15 @@ export type ClockView =
       playJustEnded: boolean;
     };
 
-/** Affichage du chrono à l'instant `now` (heure du serveur). */
+/**
+ * Affichage du chrono à l'instant `now` (heure du serveur) : « En attente du
+ * lancement » avant tout créneau, « En attente du tour suivant » une fois le
+ * créneau terminé (spec § 5.1 « Fin »).
+ */
 export function clockView(state: LiveState, timeline: ClockTimeline, now: Date): ClockView {
   const c = clockAt(state, now);
-  if (c.status === "idle" || c.status === "over" || !state.slot || c.phase === null)
-    return { waiting: true, text: "En attente du lancement" };
+  if (c.status === "over") return { waiting: true, text: "En attente du tour suivant" };
+  if (c.status === "idle" || !state.slot || c.phase === null) return { waiting: true, text: "En attente du lancement" };
   return {
     waiting: false,
     label: slotLabel(timeline, state.slot),
@@ -62,5 +66,28 @@ export function clockView(state: LiveState, timeline: ClockTimeline, now: Date):
     time: formatMmSs(c.remainingSeconds),
     paused: c.status === "paused",
     playJustEnded: c.playJustEnded,
+  };
+}
+
+export type PanelActions = {
+  /** Statut du chrono (un créneau écoulé de lui-même est terminé, même si la base dit « running »). */
+  status: LiveStatus;
+  canPause: boolean;
+  canResume: boolean;
+  canStop: boolean;
+  /** Lancer un créneau termine celui en cours : confirmation demandée. */
+  confirmLaunch: boolean;
+};
+
+/** Actions de pilotage proposées à l'instant `now` (heure du serveur), d'après le chrono. */
+export function panelActions(state: LiveState | null, now: Date): PanelActions {
+  const status = state ? clockAt(state, now).status : "idle";
+  const inProgress = status === "running" || status === "paused";
+  return {
+    status,
+    canPause: status === "running",
+    canResume: status === "paused",
+    canStop: inProgress,
+    confirmLaunch: inProgress,
   };
 }

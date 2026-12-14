@@ -8,7 +8,8 @@ import type { PublicLive } from "@/lib/live/schemas";
  * Chrono du créneau en cours (spec § 5.1, 5.5) : calculé localement chaque seconde
  * à partir de l'état lu (`public_live`) et de l'heure du serveur (horloge locale
  * corrigée de `offsetMs`). Libellé du créneau, phase (« Jeu » / « Changement de
- * station »), temps restant ; « En attente du lancement » sans créneau en cours.
+ * station »), temps restant ; « En attente du lancement » avant tout créneau, « En
+ * attente du tour suivant » une fois le créneau terminé.
  * Rien tant que le déroulé n'est pas lu.
  */
 export function LiveClock({

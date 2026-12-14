@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveState } from "@/domain/live/clock";
-import { clockView, delayLabel, formatMmSs, slotLabel, type ClockTimeline } from "@/lib/live/display";
+import { clockView, delayLabel, formatMmSs, panelActions, slotLabel, type ClockTimeline } from "@/lib/live/display";
 import { SIGNAL_DEBOUNCE_MS, startLiveFeed, type LiveFeedState } from "@/lib/live/feed";
 import { publicLiveSchema } from "@/lib/live/schemas";
 import { RELEASE_DELAY_MS, subscribeLiveSignal, type SignalChannel, type SignalClient } from "@/lib/live/signal";
@@ -396,10 +396,39 @@ describe("libellés du chrono et du retard", () => {
       time: "14:00",
       paused: true,
     });
-    const waiting = { waiting: true, text: "En attente du lancement" };
-    expect(clockView(running, timeline, new Date("2026-12-19T10:20:00Z"))).toEqual(waiting);
-    expect(clockView({ ...running, status: "over" }, timeline, new Date("2026-12-19T10:05:00Z"))).toEqual(waiting);
+    const next = { waiting: true, text: "En attente du tour suivant" };
+    expect(clockView(running, timeline, new Date("2026-12-19T10:20:00Z"))).toEqual(next);
+    expect(clockView({ ...running, status: "over" }, timeline, new Date("2026-12-19T10:05:00Z"))).toEqual(next);
     const idle: LiveState = { ...running, status: "idle", slot: null, startedAt: null };
-    expect(clockView(idle, timeline, new Date("2026-12-19T10:05:00Z"))).toEqual(waiting);
+    expect(clockView(idle, timeline, new Date("2026-12-19T10:05:00Z"))).toEqual({
+      waiting: true,
+      text: "En attente du lancement",
+    });
+  });
+
+  it("panelActions : statut et boutons d'après le chrono, pas l'état enregistré", () => {
+    const none = { canPause: false, canResume: false, canStop: false, confirmLaunch: false };
+    expect(panelActions(null, new Date("2026-12-19T10:05:00Z"))).toEqual({ status: "idle", ...none });
+    expect(panelActions(running, new Date("2026-12-19T10:05:00Z"))).toEqual({
+      status: "running",
+      canPause: true,
+      canResume: false,
+      canStop: true,
+      confirmLaunch: true,
+    });
+    // Créneau écoulé de lui-même (la base dit encore « running ») : terminé, lancement sans confirmation.
+    expect(panelActions(running, new Date("2026-12-19T10:17:00Z"))).toEqual({ status: "over", ...none });
+    const paused = { ...running, status: "paused" as const, pausedAt: "2026-12-19T10:01:00Z" };
+    expect(panelActions(paused, new Date("2026-12-19T11:00:00Z"))).toEqual({
+      status: "paused",
+      canPause: false,
+      canResume: true,
+      canStop: true,
+      confirmLaunch: true,
+    });
+    expect(panelActions({ ...running, status: "over" }, new Date("2026-12-19T10:05:00Z"))).toEqual({
+      status: "over",
+      ...none,
+    });
   });
 });

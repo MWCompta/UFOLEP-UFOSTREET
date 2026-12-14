@@ -155,7 +155,9 @@ export function ScoreTable(props: ScoreTableProps) {
       forfeit: 0,
       corrected: 0,
     });
-  const toCheck = cells.filter((c) => c.check && inCategory(c.categoryId));
+  const toCheck = cells.filter(
+    (c) => c.check && inCategory(c.categoryId) && !closedWorkshopIds?.includes(c.workshopId),
+  );
   const visibleTies = ties.filter((g) => inCategory(g.categoryId));
   const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inCategory(id));
 

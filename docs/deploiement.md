@@ -225,13 +225,19 @@ Module 4a (saisie des résultats, table de marque, classement en direct) : migra
 
 La saisie n'est possible que pour un tournoi « En cours » dont le planning publié est à jour. Le classement et les derniers résultats sont lus et calculés dans le navigateur du visiteur (toutes les 10 s), hors du calcul du serveur : rien à configurer. Le public ne voit ni joueur·se, ni auteur de saisie, ni motif de correction.
 
-Module 4b (écran géant, chrono piloté, retard, atelier fermé) : migration `20261213001100` (état du déroulé `live_state`, retards par jour `day_delays`, fermeture d'atelier `workshops.closed_at` / `closed_reason`, pilotage par la table de marque, lecture publique `public_live`, signal Realtime *broadcast* ; `_result_deadline` et `create_free_match` redéfinies avec la même signature). **Ordre impératif** :
+Module 4b (écran géant, chrono piloté, retard, atelier fermé) : migration `20261213001100` (état du déroulé `live_state`, retards par jour `day_delays`, fermeture d'atelier `workshops.closed_at` / `closed_reason`, pilotage par la table de marque, lecture publique `public_live`, signal Realtime _broadcast_ ; `_match_start` (heure d'une rencontre, décalée du retard du jour : le forfait de journée suit les heures réelles), `_result_deadline` et `create_free_match` redéfinies avec la même signature ; droits de `authenticated` sur `workshops` passés colonne par colonne). **Ordre impératif** :
 
 1. Appliquer la migration `20261213001100` (tables neuves, deux colonnes nullables, fonctions : la version en ligne continue de fonctionner ; sans retard ni fermeture, délais et classement sont inchangés).
 2. Vérifier les droits et l'état de départ :
    `select has_function_privilege('anon', 'public.public_live(text)', 'execute');` → `true` ;
    `select has_function_privilege('anon', 'public.live_launch(uuid, int, text, int, int, int, int)', 'execute');` → `false`, idem pour `public.live_pause(uuid)`, `public.live_resume(uuid)`, `public.live_stop(uuid)`, `public.live_set_delay(uuid, int, int, timestamptz)`, `public.set_workshop_closed(uuid, boolean, text)` et `public.set_screen(uuid, text, text)` (réservées à la table de marque) ;
    `select has_column_privilege('anon', 'public.workshops', 'closed_reason', 'select');` → `false` (idem pour `'authenticated'` : le motif de fermeture n'est jamais lisible hors des RPC) ;
+   droits de `authenticated` (chargés et sessions du staff) sur `workshops` désormais colonne par colonne : lecture de toutes les colonnes sauf `closed_reason`, insertion et modification de toutes sauf `closed_at` et `closed_reason` (fermeture par `set_workshop_closed` seulement). Vérifier :
+   `select has_column_privilege('authenticated', 'public.workshops', 'closed_reason', 'select');` → `false` ;
+   `select has_column_privilege('authenticated', 'public.workshops', 'closed_at', 'select');` → `true` ;
+   `select has_column_privilege('authenticated', 'public.workshops', 'closed_at', 'update');` → `false` (idem pour `'insert'`, et pour `closed_reason` en `'update'` / `'insert'`) ;
+   `select has_column_privilege('authenticated', 'public.workshops', 'label', 'update');` → `true` (les autres colonnes restent modifiables par le chargé).
+   **Toute colonne ajoutée plus tard à `workshops`** doit être ajoutée à ces droits (`grant select (…)`, `grant insert (…)`, `grant update (…)` pour `authenticated`, test `tests/db/grants.test.ts`) : sinon elle n'est ni lisible ni modifiable par un chargé connecté, et un `select *` sur `workshops` par une session connectée échoue.
    `select count(*) from public.live_state;` → `0` (idem pour `public.day_delays` : aucun déroulé lancé, aucun retard).
 3. Vérifier le temps réel (Realtime) :
    `select to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null;` → `true` (sinon aucun signal n'est envoyé : l'écran géant ne se met à jour que toutes les 10 s) ;

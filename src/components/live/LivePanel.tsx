@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/staff/table/live-actions";
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
-import { daySeconds } from "@/lib/live/display";
+import { daySeconds, panelActions } from "@/lib/live/display";
 import type { PublicLive } from "@/lib/live/schemas";
+import { nowFromServer } from "@/lib/live/server-clock";
 import { DelayBanner } from "./DelayBanner";
 import { LiveClock } from "./LiveClock";
 import { ScreenControls } from "./ScreenControls";
@@ -53,7 +54,10 @@ export type LivePanelProps = {
  * d'un créneau du jour (proposé : le premier pas encore lancé), pause, reprise,
  * arrêt, retard du jour, fermeture d'atelier et écran géant. Les créneaux proposés
  * sont ceux du jour (heure de Paris, horloge du serveur) : la base refuse un créneau
- * prévu à plus de 6 h. Boutons désactivés pendant l'envoi (double clic).
+ * prévu à plus de 6 h. Boutons désactivés pendant l'envoi (double clic), et « Lancer »
+ * tant que la relecture ne montre pas le créneau qui vient d'être lancé. Statut et
+ * boutons suivent le chrono (réévalué chaque seconde) : un créneau écoulé de lui-même
+ * est terminé, même si l'état enregistré dit encore « en cours ».
  */
 export function LivePanel(props: LivePanelProps) {
   const { tournamentId, snapshot, shifted, live, offsetMs, now, refresh, readOnly } = props;
@@ -62,6 +66,13 @@ export function LivePanel(props: LivePanelProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [minutesInput, setMinutesInput] = useState<string | null>(null);
   const [fromInput, setFromInput] = useState<string | null>(null);
+  // Créneau lancé par ce panneau, en attendant que la relecture le montre.
+  const [justLaunched, setJustLaunched] = useState<SlotRef | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const tick = setInterval(() => setTick((n) => n + 1), 1_000);
+    return () => clearInterval(tick);
+  }, []);
 
   const today = snapshot.days.find((d) => d.date === parisDate.format(now))?.dayIndex ?? null;
   // Index conservés : shiftSnapshot garde l'ordre du déroulé.
@@ -69,6 +80,7 @@ export function LivePanel(props: LivePanelProps) {
     .map((e, i) => ({ entry: e, shiftedStart: shifted.timeline[i]?.start ?? e.start, slot: slotOf(e) }))
     .filter((x) => x.entry.dayIndex === today);
   const launched = live?.launched ?? [];
+  const awaitingReread = justLaunched !== null && !launched.some((l) => sameSlot(l, justLaunched));
   // Proposé : le premier créneau du jour non lancé qui suit le dernier lancé (ordre du
   // déroulé) ; sinon le premier non lancé du jour (nextSlot).
   const lastLaunched = entries.reduce((last, x, i) => (launched.some((l) => sameSlot(l, x.slot)) ? i : last), -1);
@@ -81,7 +93,8 @@ export function LivePanel(props: LivePanelProps) {
   const selected = entries.find((x) => keyOf(x.slot) === selectedKey) ?? null;
 
   const state = live?.state;
-  const status = state?.status ?? "idle";
+  const actions = panelActions(state ?? null, nowFromServer(offsetMs));
+  const status = actions.status;
   const delays = live?.delays ?? [];
   const todayDelay = today === null ? undefined : delays.find((d) => d.dayIndex === today);
   const currentMinutes = today === null ? 0 : Math.round(daySeconds(delays, today) / 60);
@@ -106,17 +119,17 @@ export function LivePanel(props: LivePanelProps) {
     });
 
   const launch = () => {
-    if (!selected) return;
+    if (!selected || awaitingReread) return;
     const label = selected.entry.label;
-    if (
-      (status === "running" || status === "paused") &&
-      !window.confirm(`Le créneau en cours sera terminé. Lancer « ${label} » ?`)
-    )
-      return;
+    if (actions.confirmLaunch && !window.confirm(`Le créneau en cours sera terminé. Lancer « ${label} » ?`)) return;
+    const slot = selected.slot;
     run(
-      () => launchSlot({ tournamentId, slot: selected.slot }),
+      () => launchSlot({ tournamentId, slot }),
       `« ${label} » lancé.`,
-      () => setPicked(null),
+      () => {
+        setPicked(null);
+        setJustLaunched(slot);
+      },
     );
   };
 
@@ -176,7 +189,12 @@ export function LivePanel(props: LivePanelProps) {
                   })}
                 </select>
               </label>
-              <button type="button" className={primary} disabled={pending || !selected} onClick={launch}>
+              <button
+                type="button"
+                className={primary}
+                disabled={pending || !selected || awaitingReread}
+                onClick={launch}
+              >
                 Lancer {selected?.entry.label ?? ""}
               </button>
             </div>
@@ -186,7 +204,7 @@ export function LivePanel(props: LivePanelProps) {
           )}
 
           <div className="flex flex-wrap gap-2">
-            {status === "running" && (
+            {actions.canPause && (
               <button
                 type="button"
                 className={secondary}
@@ -196,7 +214,7 @@ export function LivePanel(props: LivePanelProps) {
                 Pause
               </button>
             )}
-            {status === "paused" && (
+            {actions.canResume && (
               <button
                 type="button"
                 className={primary}
@@ -206,7 +224,7 @@ export function LivePanel(props: LivePanelProps) {
                 Reprendre
               </button>
             )}
-            {(status === "running" || status === "paused") && (
+            {actions.canStop && (
               <button
                 type="button"
                 className={secondary}

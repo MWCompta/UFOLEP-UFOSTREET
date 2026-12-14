@@ -345,7 +345,7 @@ describe("declareDayForfeit", () => {
   it("duels à venir : forfait + adversaire vainqueur forfeitScore–0 ; autres rencontres laissées pré-cochées", async () => {
     handlers.declare_day_forfeit = () => ({ data: [M1, M2, M3], error: null });
     const r = await declareDayForfeit(T, A);
-    expect(r).toEqual({ ok: true, matchIds: [M1, M2, M3], saved: 2, failed: 0 });
+    expect(r).toEqual({ ok: true, matchIds: [M1, M2, M3], saved: 2, failed: 0, closed: 0 });
     expect(supabase.rpc).toHaveBeenCalledWith("declare_day_forfeit", { p_team_id: A });
     const calls = saveCalls().map(([, args]) => args);
     expect(calls.map((c) => c.p_match_id)).toEqual([M1, M3]);
@@ -429,6 +429,16 @@ describe("declareDayForfeit", () => {
     handlers.save_match_result = () => ({ data: null, error: { code: "P0001", message: "RESULTS_CLOSED" } });
     expect(await declareDayForfeit(T, A)).toMatchObject({ ok: true, saved: 0, failed: 1 });
     expect(saveCalls()).toHaveLength(1);
+  });
+
+  it("duel sur un atelier fermé : compté à part, pas en échec, les autres duels continuent", async () => {
+    handlers.declare_day_forfeit = () => ({ data: [M1, M3], error: null });
+    handlers.save_match_result = (args) =>
+      args.p_match_id === M1
+        ? { data: null, error: { code: "P0001", message: "WORKSHOP_CLOSED" } }
+        : { data: 1, error: null };
+    expect(await declareDayForfeit(T, A)).toMatchObject({ ok: true, saved: 1, failed: 0, closed: 1 });
+    expect(saveCalls()).toHaveLength(2);
   });
 
   it("refus de la base : code traduit, aucune saisie", async () => {

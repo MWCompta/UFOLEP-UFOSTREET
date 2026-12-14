@@ -66,12 +66,12 @@ export default async function PublicWorkshopPage({ params }: Props) {
         <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
         <LiveHeader data={liveHeaderData(schedule.snapshot)} />
         <WorkshopSheet workshopId={id} steps={sheet.steps} />
+        <RecentResults
+          slug={tournament.slug}
+          focus={{ workshopId: id }}
+          labels={recentResultsLabels(schedule.snapshot)}
+        />
       </LiveProvider>
-      <RecentResults
-        slug={tournament.slug}
-        focus={{ workshopId: id }}
-        labels={recentResultsLabels(schedule.snapshot)}
-      />
       <WorkshopSheetPdf
         snapshot={workshopSubset(schedule.snapshot, id)}
         version={schedule.version}

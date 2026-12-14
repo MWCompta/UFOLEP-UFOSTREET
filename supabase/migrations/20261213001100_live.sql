@@ -1,7 +1,9 @@
 -- Module 4b : déroulé en direct (chrono piloté par la table), retards par jour,
 -- ateliers fermés, écran géant, signal temps réel.
 -- Les migrations jusqu'à 20261210001000 sont en production : rien n'y est modifié,
--- les fonctions à changer (_result_deadline, create_free_match) sont redéfinies ici.
+-- les fonctions à changer (_match_start, _result_deadline, create_free_match) sont
+-- redéfinies ici, avec la même signature (_match_start décalé du retard du jour : le
+-- forfait de journée suit les heures réelles).
 --
 -- Retard : décalage en secondes par jour (day_delays), appliqué à la lecture. Règle
 -- (identique à shiftInstant / shiftSnapshot, src/domain/live/shift.ts) : une entrée du
