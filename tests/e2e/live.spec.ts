@@ -463,7 +463,8 @@ test("table de marque, écran géant en direct, retard et atelier fermé", async
     // 6. Réouverture → points revenus.
     await workshopRow.getByRole("button", { name: "Rouvrir…" }).click();
     await workshopRow.getByRole("button", { name: "Confirmer la réouverture" }).click();
-    await expect(panel.getByRole("status").filter({ hasText: `${CLOSED_WORKSHOP} rouvert` })).toBeVisible();
+    // Plus aucun atelier fermé (le bloc « Ateliers » se replie alors, message compris).
+    await expect(panel.getByText(/^Ateliers/)).toHaveText("Ateliers");
     await expectPoints(standingRow(pub, A), "4");
     await expectPoints(standingRow(pub, B), "2");
 

@@ -225,6 +225,22 @@ Module 4a (saisie des résultats, table de marque, classement en direct) : migra
 
 La saisie n'est possible que pour un tournoi « En cours » dont le planning publié est à jour. Le classement et les derniers résultats sont lus et calculés dans le navigateur du visiteur (toutes les 10 s), hors du calcul du serveur : rien à configurer. Le public ne voit ni joueur·se, ni auteur de saisie, ni motif de correction.
 
+Module 4b (écran géant, chrono piloté, retard, atelier fermé) : migration `20261213001100` (état du déroulé `live_state`, retards par jour `day_delays`, fermeture d'atelier `workshops.closed_at` / `closed_reason`, pilotage par la table de marque, lecture publique `public_live`, signal Realtime *broadcast* ; `_result_deadline` et `create_free_match` redéfinies avec la même signature). **Ordre impératif** :
+
+1. Appliquer la migration `20261213001100` (tables neuves, deux colonnes nullables, fonctions : la version en ligne continue de fonctionner ; sans retard ni fermeture, délais et classement sont inchangés).
+2. Vérifier les droits et l'état de départ :
+   `select has_function_privilege('anon', 'public.public_live(text)', 'execute');` → `true` ;
+   `select has_function_privilege('anon', 'public.live_launch(uuid, int, text, int, int, int, int)', 'execute');` → `false`, idem pour `public.live_pause(uuid)`, `public.live_resume(uuid)`, `public.live_stop(uuid)`, `public.live_set_delay(uuid, int, int, timestamptz)`, `public.set_workshop_closed(uuid, boolean, text)` et `public.set_screen(uuid, text, text)` (réservées à la table de marque) ;
+   `select has_column_privilege('anon', 'public.workshops', 'closed_reason', 'select');` → `false` (idem pour `'authenticated'` : le motif de fermeture n'est jamais lisible hors des RPC) ;
+   `select count(*) from public.live_state;` → `0` (idem pour `public.day_delays` : aucun déroulé lancé, aucun retard).
+3. Vérifier le temps réel (Realtime) :
+   `select to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null;` → `true` (sinon aucun signal n'est envoyé : l'écran géant ne se met à jour que toutes les 10 s) ;
+   dans Supabase, **Realtime → Settings** : l'option « Allow public access » (canaux publics) doit rester activée, sinon l'écran géant ne reçoit aucun signal ;
+   **Realtime → Inspector** : rejoindre le canal `tournament:verification`, puis dans **SQL Editor** lancer `select realtime.send(jsonb_build_object('at', now()), 'changed', 'tournament:verification', false);` → un message `changed` apparaît dans l'inspecteur.
+4. Fusionner dans `main` (le déploiement est automatique) : le bloc « Déroulé en direct » de la table de marque (lancer, pause, reprise, arrêt, retard, ateliers, écran géant), le chrono et le retard sur les pages publiques et la saisie, et l'écran géant `/t/<slug>/ecran` (lien « Écran géant » sur la page du tournoi) apparaissent. Après la mise en ligne, sur un tournoi en cours : ouvrir l'écran géant, lancer un tour depuis la table → le chrono démarre sur l'écran en 3 s environ.
+
+Rien à configurer côté serveur ni secret à ajouter : le chrono se calcule dans le navigateur (corrigé de l'écart d'horloge avec le serveur), l'écran géant et la table relisent `public_live` à chaque signal (relecture de secours toutes les 10 s), les téléphones du public toutes les 10 s. Seuls l'écran géant et la table s'abonnent au temps réel (offre gratuite : 200 connexions simultanées). La table ne peut lancer qu'un créneau prévu à moins de 6 h de l'heure actuelle. Le public ne voit ni motif de fermeture, ni auteur, ni joueur·se.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
