@@ -216,8 +216,18 @@ async function startRoundTwoNow(tournamentId: string) {
   }
 }
 
-/** Crée un accès staff depuis l'onglet Staff du chargé et renvoie son lien. */
-async function createStaffLink(page: Page, tournamentId: string, label: string, role: string, workshop?: string) {
+/**
+ * Crée un accès staff depuis l'onglet Staff du chargé et renvoie son lien. `previous` : lien créé juste
+ * avant, que la page peut encore afficher un instant (cookie d'affichage effacé après coup).
+ */
+async function createStaffLink(
+  page: Page,
+  tournamentId: string,
+  label: string,
+  role: string,
+  opts: { workshop?: string; previous?: string } = {},
+) {
+  const { workshop, previous } = opts;
   await page.goto(`/espace/tournois/${tournamentId}/staff`);
   await page.getByLabel(/^Libellé/).fill(label);
   await page.getByRole("combobox", { name: "Rôle" }).selectOption({ label: role });
@@ -225,8 +235,10 @@ async function createStaffLink(page: Page, tournamentId: string, label: string, 
   // Expiration explicite (lendemain midi) : celle par défaut peut déjà être passée en soirée (date UTC).
   await page.getByLabel("Expiration (heure de Paris)").fill(`${isoDay(1)}T12:00`);
   await page.getByRole("button", { name: "Créer l'accès" }).click();
-  const reveal = page.getByRole("region", { name: "Nouvel accès" });
-  return (await reveal.getByTestId("staff-link").innerText()).trim();
+  const link = page.getByRole("region", { name: "Nouvel accès" }).getByTestId("staff-link");
+  await expect(link).toBeVisible();
+  if (previous) await expect(link).not.toHaveText(previous);
+  return (await link.innerText()).trim();
 }
 
 async function openStaffLink(browser: Browser, link: string, name: string) {
@@ -311,14 +323,12 @@ test("table de marque, écran géant en direct, retard et atelier fermé", async
     expect(wsErr).toBeNull();
     const closedWorkshopId = ws![0].id as string;
 
-    const scorerLink = await createStaffLink(
-      charge,
-      tournamentId,
-      "Animation basket",
-      "Saisie des scores",
-      CLOSED_WORKSHOP,
-    );
-    const tableLink = await createStaffLink(charge, tournamentId, "Table", "Table de marque");
+    const scorerLink = await createStaffLink(charge, tournamentId, "Animation basket", "Saisie des scores", {
+      workshop: CLOSED_WORKSHOP,
+    });
+    const tableLink = await createStaffLink(charge, tournamentId, "Table", "Table de marque", {
+      previous: scorerLink,
+    });
 
     // 2. Animateur·rice : duel du tour 2 sur Basket 3c3, 7–5 (4 pts contre 2).
     const scorer = await openStaffLink(browser, scorerLink, "Scorerprenom");
