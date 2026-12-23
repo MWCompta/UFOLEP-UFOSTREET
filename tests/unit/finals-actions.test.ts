@@ -386,14 +386,23 @@ describe("saisie et pilotage", () => {
     expect(calls("final_set_periods")).toEqual([{ p_match_id: M, p_periods: [p] }]);
   });
 
-  it("lancement des périodes : couples (rencontre, période) transmis tels quels", async () => {
+  it("lancement des périodes : couples (rencontre, période) transmis tels quels, relance explicite (false par défaut)", async () => {
     handlers.live_launch_final = () => ({ data: null, error: null });
     const slots = [
       { matchId: M, idx: 0 },
-      { matchId: id(4), idx: 2 },
+      { matchId: id(4), idx: 2, relaunch: true },
     ];
     expect(await launchFinalPeriods(T, 1, slots)).toEqual({ ok: true });
-    expect(calls("live_launch_final")).toEqual([{ p_tournament_id: T, p_day_index: 1, p_slots: slots }]);
+    expect(calls("live_launch_final")).toEqual([
+      {
+        p_tournament_id: T,
+        p_day_index: 1,
+        p_slots: [
+          { matchId: M, idx: 0, relaunch: false },
+          { matchId: id(4), idx: 2, relaunch: true },
+        ],
+      },
+    ]);
     expect(await launchFinalPeriods(T, 1, [])).toMatchObject({ ok: false, code: "LIVE_INVALID_SLOT" });
     expect(await launchFinalPeriods(T, 1, [slots[0], slots[0]])).toMatchObject({ ok: false });
   });

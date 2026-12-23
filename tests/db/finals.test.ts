@@ -2062,7 +2062,8 @@ describe("chrono des périodes (live_launch_final)", () => {
     await callAs(table, "select public.live_stop($1)", [s.id]);
     expect((await liveRow(s)).status).toBe("over");
 
-    // Période suivante d'une seule rencontre : remplace le créneau (6 min).
+    // Période 1 saisie, puis période suivante d'une seule rencontre : remplace le créneau (6 min).
+    await savePeriod(table, semi.id, 0, 1, 0);
     await launch(table, s, [{ matchId: semi.id, idx: 1 }]);
     expect(await liveRow(s)).toMatchObject({
       status: "running",
@@ -2088,6 +2089,11 @@ describe("chrono des périodes (live_launch_final)", () => {
 
     const bad: [string, unknown, number?][] = [
       ["saisie", [{ matchId: semi2.id, idx: 0 }]],
+      ["déjà lancée, sans relance", [{ matchId: semi.id, idx: 0 }]],
+      ["période 2 alors que la 1 est lancée sans saisie", [{ matchId: semi.id, idx: 1 }]],
+      ["relance d'une période jamais lancée", [{ matchId: semi2.id, idx: 1, relaunch: true }]],
+      ["relance en jeu (créneau en cours)", [{ matchId: semi.id, idx: 0, relaunch: true }]],
+      ["relance non booléenne", [{ matchId: semi2.id, idx: 1, relaunch: "true" }]],
       ["saute une période", [{ matchId: semi2.id, idx: 2 }]],
       ["période inexistante", [{ matchId: semi.id, idx: 9 }]],
       ["non prête (finale)", [{ matchId: fin.id, idx: 0 }]],
@@ -2135,7 +2141,7 @@ describe("chrono des périodes (live_launch_final)", () => {
     );
   });
 
-  it("chrono arrêté en cours de période : la même période se relance (launched_at remis au nouveau lancement), retard intact ; saisie : plus relançable", async () => {
+  it("relance (relaunch: true) d'une période lancée non saisie : refusée en jeu (en cours ou en pause), acceptée arrêtée ou écoulée ; retard intact", async () => {
     const s = await seed();
     const table = await staff(s, "scorekeeper");
     await qualify(table, s, s.a, plan("semis", 4));
@@ -2144,17 +2150,29 @@ describe("chrono des périodes (live_launch_final)", () => {
       "insert into day_delays (tournament_id, day_index, seconds, from_start) values ($1, 1, 120, '2030-06-20T07:00:00Z')",
       [s.id],
     );
-    const delaysBefore = await db.query("select * from day_delays where tournament_id = $1", [s.id]);
     await launch(table, s, [
       { matchId: semi.id, idx: 0 },
       { matchId: semi2.id, idx: 0 },
     ]);
+    const running = await liveRow(s);
     const first = (await launchedAt(semi.id))[0].launched_at!;
-    await callAs(table, "select public.live_stop($1)", [s.id]);
-    expect((await liveRow(s)).status).toBe("over");
-    await new Promise((r) => setTimeout(r, 20));
 
-    await launch(table, s, [{ matchId: semi.id, idx: 0 }]);
+    // Double envoi / second onglet : lancement simple répété refusé ; relance en jeu refusée.
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0 }]), "LIVE_INVALID_SLOT");
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0, relaunch: true }]), "LIVE_INVALID_SLOT");
+    await callAs(table, "select public.live_pause($1)", [s.id]);
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0, relaunch: true }]), "LIVE_INVALID_SLOT");
+    await callAs(table, "select public.live_resume($1)", [s.id]);
+    expect((await launchedAt(semi.id))[0].launched_at).toEqual(first);
+    expect((await liveRow(s)).started_at).toEqual(running.started_at);
+    // La reprise ajoute la pause au retard du jour (module 4b) ; les lancements, jamais.
+    const delaysBefore = await db.query("select * from day_delays where tournament_id = $1", [s.id]);
+
+    // Arrêtée : relance sans drapeau refusée, avec drapeau acceptée.
+    await callAs(table, "select public.live_stop($1)", [s.id]);
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0 }]), "LIVE_INVALID_SLOT");
+    await new Promise((r) => setTimeout(r, 20));
+    await launch(table, s, [{ matchId: semi.id, idx: 0, relaunch: true }]);
     const again = await launchedAt(semi.id);
     expect(again[0].launched_at!.getTime()).toBeGreaterThan(first.getTime());
     expect(again[1].launched_at).toBeNull();
@@ -2166,11 +2184,20 @@ describe("chrono des périodes (live_launch_final)", () => {
     });
     expect(await db.query("select * from day_delays where tournament_id = $1", [s.id])).toEqual(delaysBefore);
 
-    // Période saisie : plus relançable ; la suivante se lance.
+    // Temps écoulé (statut encore « running ») : relance acceptée sans arrêt.
+    await db.query("update live_state set started_at = now() - interval '7 minutes' where tournament_id = $1", [s.id]);
+    await launch(table, s, [{ matchId: semi.id, idx: 0, relaunch: true }]);
+    // semi2, période 1 lancée hors du créneau en cours : relançable.
+    await launch(table, s, [{ matchId: semi2.id, idx: 0, relaunch: true }]);
+
+    // Période saisie : plus relançable ; la suivante se lance (sans relance).
+    await callAs(table, "select public.live_stop($1)", [s.id]);
     await savePeriod(table, semi.id, 0, 1, 0);
-    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0 }]), "LIVE_INVALID_SLOT");
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0, relaunch: true }]), "LIVE_INVALID_SLOT");
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 1, relaunch: true }]), "LIVE_INVALID_SLOT");
     await launch(table, s, [{ matchId: semi.id, idx: 1 }]);
     expect((await launchedAt(semi.id))[1].launched_at).not.toBeNull();
+    expect(await db.query("select * from day_delays where tournament_id = $1", [s.id])).toEqual(delaysBefore);
   });
 
   it("deux rencontres qui partagent une équipe (poule finale) : jamais lancées ensemble", async () => {

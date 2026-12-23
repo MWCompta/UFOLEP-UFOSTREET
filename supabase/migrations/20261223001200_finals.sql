@@ -1712,12 +1712,17 @@ end;
 $$;
 
 -- Lance des périodes de phase finale : p_slots = [{ "matchId": uuid, "idx": int }, …], une
--- rencontre au plus une fois, deux rencontres lancées ensemble sans équipe commune. Chaque
--- couple désigne, d'une rencontre du tournoi prête (deux équipes connues) et non terminée,
--- la prochaine période (plus petit indice) ni lancée ni saisie, ou bien la relance de sa
--- première période non saisie déjà lancée (chrono arrêté en cours de période : launched_at
--- remis au nouveau lancement) ; une période saisie ne se relance jamais. p_day_index un
--- jour du planning publié. Sinon LIVE_INVALID_SLOT.
+-- rencontre au plus une fois, deux rencontres lancées ensemble sans équipe commune ;
+-- "relaunch" (booléen, false par défaut) facultatif. Chaque couple désigne la prochaine
+-- période d'une rencontre du tournoi prête (deux équipes connues) et non terminée : sa
+-- période non saisie de plus petit indice (une période saisie ne se lance ni ne se relance
+-- jamais). Sans "relaunch", elle ne doit pas avoir été lancée (un double envoi, un second
+-- onglet ou une relecture périmée est refusé). Avec "relaunch": true, elle doit avoir été
+-- lancée et ne plus être en jeu : refusée tant que le créneau en cours (running ou paused,
+-- temps non écoulé, même calcul que clockAt) la contient ; la table l'arrête d'abord. Une
+-- pause ne suffit pas : la reprise (live_resume) est le chemin d'une période en pause, et
+-- relancer depuis la pause effacerait son temps sans arrêt explicite. launched_at est remis
+-- au nouveau lancement. p_day_index un jour du planning publié. Sinon LIVE_INVALID_SLOT.
 -- Jeu = créneau = la plus longue de ces périodes ; launched_at posé ; le créneau en cours
 -- est remplacé (pause remise à zéro) comme par live_launch. Ni le retard du jour
 -- (day_delays) ni les créneaux lancés du déroulé (launched) ne changent. Pause, reprise et
@@ -1729,9 +1734,11 @@ set search_path = ''
 as $$
 declare
   v_slots jsonb;
+  v_relaunch jsonb;
   v_count int;
   v_valid int;
   v_minutes int;
+  v_state public.live_state;
 begin
   perform public._finals_guard(p_tournament_id, false);
   begin
@@ -1742,6 +1749,7 @@ begin
          where jsonb_typeof(e.value) <> 'object'
             or jsonb_typeof(e.value -> 'matchId') is distinct from 'string'
             or jsonb_typeof(e.value -> 'idx') is distinct from 'number'
+            or coalesce(jsonb_typeof(e.value -> 'relaunch'), 'boolean') <> 'boolean'
        )
        or not exists (
          select 1
@@ -1755,8 +1763,9 @@ begin
     end if;
     select jsonb_agg(jsonb_build_object('matchId', (e.value ->> 'matchId')::uuid, 'idx', (e.value ->> 'idx')::int)
         order by e.ord),
+      jsonb_agg(coalesce((e.value ->> 'relaunch')::boolean, false) order by e.ord),
       count(*), count(distinct (e.value ->> 'matchId')::uuid)
-      into v_slots, v_count, v_valid
+      into v_slots, v_relaunch, v_count, v_valid
     from jsonb_array_elements(p_slots) with ordinality as e(value, ord);
   exception
     when sqlstate 'P0001' then
@@ -1775,23 +1784,29 @@ begin
   order by fm.id
   for update;
 
+  -- Créneau en cours (verrouillé par _live_lock) : périodes encore en jeu.
+  select * into v_state from public.live_state ls where ls.tournament_id = p_tournament_id;
+
   select count(*), max(p.minutes) into v_valid, v_minutes
-  from jsonb_array_elements(v_slots) e
+  from jsonb_array_elements(v_slots) with ordinality as e(value, ord)
   join public.final_matches fm on fm.id = (e.value ->> 'matchId')::uuid
   join public.final_periods p on p.match_id = fm.id and p.idx = (e.value ->> 'idx')::int
   where fm.tournament_id = p_tournament_id
     and fm.team_a is not null and fm.team_b is not null and not fm.done
     and p.entered_at is null
-    and (
-      p.idx = (
-        select min(q.idx) from public.final_periods q
-        where q.match_id = fm.id and q.launched_at is null and q.entered_at is null
-      )
-      or (
-        p.launched_at is not null
-        and p.idx = (select min(q.idx) from public.final_periods q where q.match_id = fm.id and q.entered_at is null)
-      )
-    );
+    and p.idx = (select min(q.idx) from public.final_periods q where q.match_id = fm.id and q.entered_at is null)
+    and case when (v_relaunch ->> (e.ord - 1)::int)::boolean
+      then p.launched_at is not null
+        and not (
+          coalesce(v_state.status, 'idle') in ('running', 'paused')
+          and v_state.slot_kind = 'final'
+          and v_state.final_slots @> jsonb_build_array(jsonb_build_object('matchId', fm.id, 'idx', p.idx))
+          and extract(epoch from (
+            case when v_state.status = 'paused' then coalesce(v_state.paused_at, now()) else now() end
+            - v_state.started_at
+          )) - v_state.paused_seconds < v_state.slot_seconds
+        )
+      else p.launched_at is null end;
   if v_valid <> v_count then
     raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
   end if;

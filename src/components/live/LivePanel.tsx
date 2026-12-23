@@ -116,7 +116,15 @@ export function LivePanel(props: LivePanelProps) {
   const finalCandidates = props.finals ? finalPeriodCandidates(props.finals) : [];
   const checkedFinals =
     pickedFinals ?? new Set(props.finals ? defaultFinalSeries(props.finals).map(finalKey) : []);
-  const finalSeries = finalCandidates.filter((c) => checkedFinals.has(finalKey(c)));
+  // Relance impossible tant que la période est en jeu (créneau en cours ou en pause, temps non écoulé) :
+  // la table arrête d'abord le créneau (live_launch_final refuse sinon).
+  const liveStatus = live ? panelActions(live.state, nowFromServer(offsetMs)).status : "idle";
+  const inPlay = (c: { matchId: string; idx: number; relaunch: boolean }) =>
+    c.relaunch &&
+    (liveStatus === "running" || liveStatus === "paused") &&
+    live?.state.slot?.kind === "final" &&
+    live.state.finalSlots.some((s) => s.matchId === c.matchId && s.idx === c.idx);
+  const finalSeries = finalCandidates.filter((c) => checkedFinals.has(finalKey(c)) && !inPlay(c));
   const awaitingFinals =
     justLaunchedFinals !== null &&
     finalCandidates.some((c) => justLaunchedFinals.has(finalKey(c)) && justLaunchedFinals.get(finalKey(c)) === c.launchedAt);
@@ -173,7 +181,7 @@ export function LivePanel(props: LivePanelProps) {
         : null,
     ].filter((t) => t !== null);
     if (confirmText.length > 0 && !window.confirm(`${confirmText.join(" ")} Lancer la période ?`)) return;
-    const slots = finalSeries.map(({ matchId, idx }) => ({ matchId, idx }));
+    const slots = finalSeries.map(({ matchId, idx, relaunch }) => ({ matchId, idx, relaunch }));
     const dayIndex = finalLaunchDay(snapshot, now);
     const longest = Math.max(...finalSeries.map((c) => c.minutes));
     run(
@@ -275,7 +283,8 @@ export function LivePanel(props: LivePanelProps) {
                         <input
                           type="checkbox"
                           className="mt-1"
-                          checked={checkedFinals.has(key)}
+                          disabled={inPlay(c)}
+                          checked={checkedFinals.has(key) && !inPlay(c)}
                           onChange={(e) => {
                             const next = new Set(checkedFinals);
                             if (e.target.checked) next.add(key);
@@ -286,7 +295,7 @@ export function LivePanel(props: LivePanelProps) {
                         <span className="min-w-0 break-words">
                           {props.categoryLabel(c.categoryId)} · {c.matchLabel} : {props.teamLabel(c.teamA)} contre{" "}
                           {props.teamLabel(c.teamB)} · {finalCandidateLabel(c)} « {c.periodLabel} » ({c.minutes}{" "}
-                          min)
+                          min){inPlay(c) && " — en jeu : arrêtez le créneau pour la relancer"}
                         </span>
                       </label>
                     </li>

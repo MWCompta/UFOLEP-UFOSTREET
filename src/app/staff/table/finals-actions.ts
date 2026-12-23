@@ -199,20 +199,21 @@ export async function reopenFinal(input: { matchId: string; reason: string | nul
 
 /**
  * Lance au chrono une série de périodes (`live_launch_final`) : chaque couple désigne la
- * prochaine période d'une rencontre prête. Durée = la plus longue (calculée en base) ;
- * aucun effet sur le retard du jour.
+ * prochaine période (première non saisie) d'une rencontre prête ; `relaunch` (défaut false)
+ * relance explicitement une période déjà lancée et arrêtée (refusé tant qu'elle est en jeu).
+ * Durée = la plus longue (calculée en base) ; aucun effet sur le retard du jour.
  */
 export async function launchFinalPeriods(
   tournamentId: string,
   dayIndex: number,
-  slots: { matchId: string; idx: number }[],
+  slots: { matchId: string; idx: number; relaunch?: boolean }[],
 ): Promise<Ok | ActionFailure> {
   const parsed = z
     .object({
       tournamentId: uuid,
       dayIndex: z.number().int().min(0),
       slots: z
-        .array(z.object({ matchId: uuid, idx: z.number().int().min(0) }))
+        .array(z.object({ matchId: uuid, idx: z.number().int().min(0), relaunch: z.boolean().default(false) }))
         .min(1)
         .max(200),
     })
@@ -222,6 +223,6 @@ export async function launchFinalPeriods(
   return call("live_launch_final", {
     p_tournament_id: parsed.data.tournamentId,
     p_day_index: parsed.data.dayIndex,
-    p_slots: parsed.data.slots.map((s) => ({ matchId: s.matchId, idx: s.idx })),
+    p_slots: parsed.data.slots.map((s) => ({ matchId: s.matchId, idx: s.idx, relaunch: s.relaunch })),
   });
 }
