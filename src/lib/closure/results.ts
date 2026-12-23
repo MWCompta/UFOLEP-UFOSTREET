@@ -29,7 +29,10 @@ export type ClosureSnapshot = PublishedSchedule["snapshot"];
 /** Ce qui manque à une unité : rencontres préliminaires sans résultat, état de sa phase finale. */
 export type UnitGaps = {
   missingMatches: number;
-  /** « none » : pas de phase finale au format du tournoi ; « not_qualified » : prévue, pas de tableau. */
+  /**
+   * « none » : pas de phase finale au format du tournoi (« Aucune » ou « Personnalisé », non conduit
+   * dans l'outil) ; « not_qualified » : prévue, pas de tableau.
+   */
   finals: "none" | "not_qualified" | "in_progress" | "done";
 };
 
@@ -44,7 +47,10 @@ export type ClosureUnit = {
   /** Toutes les rencontres préliminaires saisies et phase finale terminée (ou sans phase finale). */
   complete: boolean;
   gaps: UnitGaps;
-  /** Places ≤ 3 (ex æquo inclus) : phase finale si terminée, sinon classement préliminaire. */
+  /**
+   * Places ≤ 3 (ex æquo inclus) : phase finale si terminée, sinon classement préliminaire ; vide pour
+   * une unité sans aucun résultat.
+   */
   podium: PodiumRow[];
   /** Classement final (places de la phase finale terminée : `finalPlace`, `tied`), sinon préliminaire. */
   finalRows: ClosureRow[];
@@ -79,7 +85,7 @@ export type ClosureInput = {
   results: PublicResults;
   finals: PublicFinals | null;
   tieBreakers: TieBreaker[];
-  /** Format de la phase finale du tournoi (`tournaments.finals.format`) : « none » = sans phase finale. */
+  /** Format de la phase finale (`tournaments.finals.format`) : « none » et « custom » = sans phase finale. */
   finalsFormat: FinalsFormat;
   /** Déroulé en direct (`public_live`) : retards (fins de tours, repos) et ateliers fermés, comme le classement public. */
   live?: { delays: DayDelay[]; closedWorkshopIds: string[] } | null;
@@ -127,8 +133,13 @@ export function buildClosure(input: ClosureInput): Closure {
     ).length;
     const cat = finals?.categories.find((c) => c.categoryId === u.id);
     const state = finalsState(cat);
-    const finalsGap: UnitGaps["finals"] =
-      input.finalsFormat === "none" && state === "none" ? "none" : state === "none" ? "not_qualified" : state;
+    // « Personnalisé » ne se qualifie pas dans l'outil : comme sans phase finale tant qu'il n'y a pas de tableau.
+    const noFinals = input.finalsFormat === "none" || input.finalsFormat === "custom";
+    const finalsGap: UnitGaps["finals"] = state !== "none" ? state : noFinals ? "none" : "not_qualified";
+    // Aucun résultat (ni préliminaire, ni phase finale) : pas de podium (tout le monde serait 1er).
+    const played =
+      [...linked.values(), ...extra].some((r) => r.groupId === u.groupId && own(r.teams.map((t) => t.teamId))) ||
+      (cat?.matches.some((m) => m.done || m.periods.some((p) => p.entered)) ?? false);
     const view = groupStandingsView({
       group,
       rows: standings[u.groupId] ?? [],
@@ -143,7 +154,7 @@ export function buildClosure(input: ClosureInput): Closure {
       categoryIds: u.categoryIds,
       complete: missingMatches === 0 && (finalsGap === "none" || finalsGap === "done"),
       gaps: { missingMatches, finals: finalsGap },
-      podium: podiums[u.id] ?? [],
+      podium: played ? (podiums[u.id] ?? []) : [],
       finalRows: view.rows,
     };
   });

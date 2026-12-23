@@ -195,6 +195,45 @@ describe("buildClosure — catégorie seule", () => {
     expect(c.matches).toEqual([]);
   });
 
+  it("aucun résultat : podium vide (le classement reste)", () => {
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults([], soloTeams, ["points"]),
+      finals: finalsOf([]),
+      tieBreakers: ["points"],
+      finalsFormat: "final",
+      now: NOW,
+    });
+    expect(c.units[0].podium).toEqual([]);
+    expect(c.units[0].finalRows).toHaveLength(4);
+  });
+
+  it("quelques résultats seulement : incomplète, podium gardé", () => {
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults(soloAllPlayed.slice(0, 2), soloTeams, ["points"]),
+      finals: null,
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      now: NOW,
+    });
+    expect(c.units[0]).toMatchObject({ complete: false, gaps: { missingMatches: 4, finals: "none" } });
+    expect(c.units[0].podium.length).toBeGreaterThan(0);
+  });
+
+  it("format personnalisé : traité comme sans phase finale", () => {
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults(soloAllPlayed, soloTeams, ["points"]),
+      finals: finalsOf([]),
+      tieBreakers: ["points"],
+      finalsFormat: "custom",
+      now: NOW,
+    });
+    expect(c.units[0]).toMatchObject({ complete: true, gaps: { missingMatches: 0, finals: "none" } });
+    expect(c.proposals).toEqual([{ categoryId: "A", teamId: "t1", why: null }]);
+  });
+
   it("tout joué sans phase finale : complète, podium = 3 premiers préliminaires, 1re équipe proposée", () => {
     const c = buildClosure({
       snapshot: soloSnapshot,
