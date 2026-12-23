@@ -157,13 +157,11 @@ function MatchCard({ match: m, teamName }: { match: FinalMatchCard; teamName: (i
           {entered.map((p) => (
             <li key={p.idx} className="flex justify-between gap-2">
               <span className="min-w-0 break-words">{p.label}</span>
-              <span className="tabular-nums">
+              <span className="min-w-0 text-right break-words tabular-nums">
                 {p.mode === "winner_point"
-                  ? p.winnerSide === "a"
-                    ? "point pour A"
-                    : p.winnerSide === "b"
-                      ? "point pour B"
-                      : "—"
+                  ? p.winnerSide
+                    ? `point pour ${teamName(p.winnerSide === "a" ? m.teamA : m.teamB) ?? "l'équipe gagnante"}`
+                    : "—"
                   : `${p.scoreA ?? 0} - ${p.scoreB ?? 0}`}
               </span>
             </li>

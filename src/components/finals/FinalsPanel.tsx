@@ -15,8 +15,8 @@ export type FinalsPanelProps = {
   finals: PublicFinals | null;
   /** Une lecture valide au moins : avant, l'état des catégories est inconnu. */
   loaded: boolean;
-  /** Configuration `finals` du tournoi (format, règle d'égalité). */
-  config: FinalsConfig;
+  /** Configuration `finals` du tournoi (format, règle d'égalité) ; null si illisible : pas de qualification. */
+  config: FinalsConfig | null;
   categories: { id: string; label: string }[];
   /** Classement préliminaire par catégorie calculé dans le navigateur ; null tant qu'il n'est pas lu. */
   standings: Record<string, StandingRow[]> | null;
@@ -51,7 +51,10 @@ export function FinalsPanel(props: FinalsPanelProps) {
   const { tournamentId, finals, loaded, config, standings, readOnly, teamLabel } = props;
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
-  const supported = config.format !== "none" && config.format !== "custom";
+  const supported = config !== null && config.format !== "none" && config.format !== "custom";
+  // Configuration illisible : aucune qualification ; la saisie des catégories déjà qualifiées reste
+  // possible avec l'aide « mort subite » (défaut de _final_tie_rule), la base appliquant sa règle.
+  const tieBreak = config?.tieBreak ?? "sudden_death";
 
   const run = (action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string) =>
     startTransition(async () => {
@@ -64,7 +67,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
     const cat: PublicFinalsCategory | undefined = finals?.categories.find((x) => x.categoryId === c.id);
     const state = finalsState(cat);
     if (cat && state !== "none") return qualified(c, cat, state);
-    if (!supported || !loaded || !standings) return null;
+    if (!supported || !config || !loaded || !standings) return null;
 
     const order = qualificationOrder(standings[c.id] ?? [], config, props.ties.filter((g) => g.categoryId === c.id));
     const open = props.openMatches.get(c.id) ?? 0;
@@ -145,7 +148,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
                     key={card.id}
                     match={m}
                     card={card}
-                    tieBreak={config.tieBreak}
+                    tieBreak={tieBreak}
                     prelimRank={prelimRank}
                     teamLabel={teamLabel}
                     workshops={props.workshops}
@@ -189,10 +192,15 @@ export function FinalsPanel(props: FinalsPanelProps) {
           {message.text}
         </p>
       )}
-      {config.format === "none" && (
+      {config === null && (
+        <p role="alert" className="text-sm">
+          Configuration de la phase finale illisible — vérifiez l&apos;onglet Format.
+        </p>
+      )}
+      {config?.format === "none" && (
         <p className="text-sm">Aucune phase finale prévue (classement seul) : le format se modifie dans l&apos;onglet Format.</p>
       )}
-      {config.format === "custom" && (
+      {config?.format === "custom" && (
         <p className="text-sm">
           Format « Personnalisé » : la phase finale ne se conduit pas ici. Choisissez un autre format dans l&apos;onglet
           Format pour qualifier les catégories.

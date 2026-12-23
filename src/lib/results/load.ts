@@ -3,7 +3,7 @@ import { shiftSnapshot } from "@/domain/live/shift";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
 import { tournamentSettingsSchema } from "@/domain/tournament/settings";
-import { DEFAULT_FINALS, finalsConfigSchema, type FinalsConfig } from "@/domain/tournament/finals";
+import { finalsConfigSchema, type FinalsConfig } from "@/domain/tournament/finals";
 import type { TournamentStatus } from "@/domain/tournament/status";
 import { publicLiveSchema } from "@/lib/live/schemas";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -83,8 +83,8 @@ export type TablePage = {
   snapshot: PublishedSnapshot;
   /** Barème de chaque atelier ; null si illisible. */
   rules: Record<string, ScoringRule | null>;
-  /** Phase finale du tournoi (format, règle d'égalité) ; défauts si la configuration est illisible. */
-  finals: FinalsConfig;
+  /** Phase finale du tournoi (format, règle d'égalité) ; null si la configuration enregistrée est illisible. */
+  finals: FinalsConfig | null;
 };
 
 /**
@@ -128,7 +128,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
       rules,
       finals: (() => {
         const finals = finalsConfigSchema.safeParse(row.finals);
-        return finals.success ? finals.data : DEFAULT_FINALS;
+        return finals.success ? finals.data : null;
       })(),
     },
   };

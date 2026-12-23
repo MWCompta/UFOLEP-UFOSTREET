@@ -100,7 +100,8 @@ function periodNote(card: FinalMatchCard, period: PublicFinalPeriod | undefined,
 
 /**
  * Écran géant, mode « Phase finale » : rencontres des périodes en cours (grandes cartes) ou tableau
- * d'une catégorie. Noms d'équipes seulement ; aucune donnée de joueur·se, motif ni auteur.
+ * d'une catégorie. Numéros et noms d'équipes seulement (« n° X Nom », tronqués à la densité de la
+ * carte) ; aucune donnée de joueur·se, motif ni auteur.
  */
 export function ScreenFinals({
   finals,

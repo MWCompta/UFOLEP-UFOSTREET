@@ -27,7 +27,8 @@ export function ScreenPodium({
                       r.place === 1 ? "bg-primary text-on-primary" : "border-2 border-text"
                     }`}
                   >
-                    <span className="min-w-24 shrink-0 font-heading text-4xl">{r.label}</span>
+                    {/* Largeur fixe (« 3e ex æquo » tient) : les noms des équipes restent alignés. */}
+                    <span className="w-[10ch] shrink-0 font-heading text-4xl whitespace-nowrap">{r.label}</span>
                     <span className="min-w-0 flex-1 truncate text-4xl font-semibold">
                       {r.number !== null && `n° ${r.number} `}
                       {r.name}

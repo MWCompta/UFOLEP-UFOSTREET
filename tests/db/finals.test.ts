@@ -834,6 +834,12 @@ describe("final_qualify", () => {
     expect(await bracket(s)).toMatchObject({ seeds: s.a });
   });
 
+  it("poule finale de plus de 20 équipes : FINALS_INVALID_TEAMS (avant la limite de 200 rencontres)", async () => {
+    const s = await seed({ nA: 21, finals: { format: "final_pool", qualifiers: 21 } });
+    await expectRaise(qualify(f.manager54, s, s.a, plan("final_pool", 21)), "FINALS_INVALID_TEAMS");
+    expect(await bracket(s)).toBeUndefined();
+  });
+
   it("format aucun / personnalisé / absent : FINALS_FORMAT_UNSUPPORTED", async () => {
     for (const format of ["none", "custom"] as const) {
       const s = await seed({ finals: { format, qualifiers: 4 } });
@@ -1300,6 +1306,132 @@ describe("corrections", () => {
     );
     await finish(f.manager54, semi.id, s.a[3], "Mauvais vainqueur désigné");
     expect((await matches(s))[2].team_a).toBe(s.a[3]);
+  });
+});
+
+describe("réouverture d'une rencontre terminée (final_reopen)", () => {
+  const REOPEN = "select public.final_reopen($1, $2)";
+  const reopen = (userId: string | null, matchId: string, reason: string | null) =>
+    callAs(userId, REOPEN, [matchId, reason]);
+  const corrections = (matchId: string) =>
+    db.query<{
+      before: { done: boolean; winner: string | null; forfeitTeam: string | null };
+      after: {
+        done: boolean;
+        winner: string | null;
+        decidedBy: string | null;
+        forfeitTeam: string | null;
+        periods: { idx: number; scoreA: number | null }[];
+      };
+      reason: string;
+      author: string;
+    }>(
+      "select before, after, reason, author from final_corrections where match_id = $1 order by at",
+      [matchId],
+    );
+
+  it("forfait de la mauvaise équipe : rouverte avec motif (périodes gardées), puis forfait de la bonne équipe", async () => {
+    const s = await seed({ finals: { format: "semis", thirdPlace: true } });
+    const table = await staff(s, "scorekeeper");
+    await qualify(table, s, s.a, plan("semis", 4, { thirdPlace: true }));
+    const [semi] = await matches(s);
+    await savePeriod(table, semi.id, 0, 1, 0);
+    // Erreur : a[0] déclarée forfait au lieu de a[3].
+    await callAs(table, FORFEIT, [semi.id, s.a[0], null]);
+    expect((await matches(s))[2].team_a).toBe(s.a[3]);
+
+    await expectRaise(reopen(table, semi.id, null), "CORRECTION_REASON_REQUIRED");
+    await expectRaise(reopen(table, semi.id, "  "), "CORRECTION_REASON_REQUIRED");
+    await expectRaise(reopen(table, semi.id, "x".repeat(501)), "INVALID_REASON");
+    for (const ko of [await staff(s, "scorer", [s.w1]), await staff(s, "reception"), f.manager57])
+      await expectRaise(reopen(ko, semi.id, "Erreur"), "FORBIDDEN");
+    await expectDenied(reopen(null, semi.id, "Erreur"));
+    expect((await matches(s))[0].done).toBe(true);
+
+    await reopen(table, semi.id, "Mauvaise équipe déclarée forfait");
+    let ms = await matches(s);
+    expect(ms[0]).toMatchObject({
+      winner: null,
+      decided_by: null,
+      forfeit_team: null,
+      shootout_a: null,
+      shootout_b: null,
+      done: false,
+    });
+    // Équipes retirées en aval (finale et petite finale).
+    expect([ms[2].team_a, ms[3].team_a]).toEqual([null, null]);
+    // Périodes saisies conservées.
+    expect((await periods(semi.id)).map((p) => p.entered_at !== null)).toEqual([true, false]);
+    const corr = await corrections(semi.id);
+    expect(corr).toHaveLength(1);
+    expect(corr[0]).toMatchObject({ reason: "Mauvaise équipe déclarée forfait", author: table });
+    expect(corr[0].before).toMatchObject({ done: true, winner: s.a[3], forfeitTeam: s.a[0] });
+    expect(corr[0].after).toMatchObject({ done: false, winner: null, decidedBy: null, forfeitTeam: null });
+    expect(corr[0].after.periods[0]).toMatchObject({ idx: 0, scoreA: 1 });
+    // Journal : identifiants seulement (ni motif ni nom).
+    const log = await one<{ actor_id: string; entity_id: string; details: Record<string, unknown> }>(
+      "select actor_id, entity_id, details from audit_log where action = 'final.reopened' and entity_id = $1",
+      [semi.id],
+    );
+    expect(log).toEqual({
+      actor_id: table,
+      entity_id: semi.id,
+      details: { tournament_id: s.id, category_id: s.catA, match_id: semi.id },
+    });
+
+    // Rejeu (double envoi) : rencontre déjà rouverte, rien n'est écrit.
+    await reopen(table, semi.id, "Mauvaise équipe déclarée forfait");
+    expect(await corrections(semi.id)).toHaveLength(1);
+
+    // Forfait de la bonne équipe : rencontre non terminée, pas de motif exigé.
+    await callAs(table, FORFEIT, [semi.id, s.a[3], null]);
+    ms = await matches(s);
+    expect(ms[0]).toMatchObject({
+      winner: s.a[0],
+      decided_by: "forfeit",
+      forfeit_team: s.a[3],
+      done: true,
+    });
+    expect([ms[2].team_a, ms[3].team_a]).toEqual([s.a[0], s.a[3]]);
+  });
+
+  it("double forfait : rouvert, puis la rencontre se joue normalement", async () => {
+    const s = await seed();
+    await qualify(f.manager54, s, s.a, plan("semis", 4));
+    const [semi] = await matches(s);
+    await callAs(f.manager54, FORFEIT, [semi.id, s.a[0], null]);
+    await callAs(f.manager54, FORFEIT, [semi.id, s.a[3], "Les deux absentes"]);
+    expect((await matches(s))[0]).toMatchObject({ forfeit_team: null, decided_by: "forfeit", done: true });
+
+    await reopen(f.manager54, semi.id, "Les deux équipes sont finalement là");
+    expect((await matches(s))[0]).toMatchObject({ winner: null, decided_by: null, done: false });
+    expect((await matches(s))[2].team_a).toBeNull();
+    await playScore(f.manager54, semi.id, 0, 2);
+    await finish(f.manager54, semi.id);
+    const ms = await matches(s);
+    expect(ms[0]).toMatchObject({ winner: s.a[3], decided_by: "score", done: true });
+    expect(ms[2].team_a).toBe(s.a[3]);
+    expect(await corrections(semi.id)).toHaveLength(2);
+  });
+
+  it("rencontre suivante commencée : FINAL_NEXT_STARTED, rien n'est écrit", async () => {
+    const s = await seed();
+    await qualify(f.manager54, s, s.a, plan("semis", 4));
+    const [semi, semi2, fin] = await matches(s);
+    await playScore(f.manager54, semi.id, 2, 0);
+    await finish(f.manager54, semi.id);
+    await playScore(f.manager54, semi2.id, 2, 0);
+    await finish(f.manager54, semi2.id);
+    await savePeriod(f.manager54, fin.id, 0, 1, 0);
+    await expectRaise(reopen(f.manager54, semi.id, "Erreur"), "FINAL_NEXT_STARTED");
+    const ms = await matches(s);
+    expect(ms[0]).toMatchObject({ winner: s.a[0], done: true });
+    expect(ms[2].team_a).toBe(s.a[0]);
+    expect(await corrections(semi.id)).toHaveLength(0);
+    // Finale effacée : la demi-finale se rouvre.
+    await savePeriod(f.manager54, fin.id, 0, null, null);
+    await reopen(f.manager54, semi.id, "Erreur");
+    expect((await matches(s))[2].team_a).toBeNull();
   });
 });
 
@@ -1940,7 +2072,7 @@ describe("chrono des périodes (live_launch_final)", () => {
     });
   });
 
-  it("période déjà lancée ou saisie, période qui n'est pas la prochaine, rencontre non prête ou terminée, autre tournoi, forme : LIVE_INVALID_SLOT", async () => {
+  it("période saisie, période qui n'est pas la prochaine, rencontre non prête ou terminée, autre tournoi, forme : LIVE_INVALID_SLOT", async () => {
     const s = await seed({ finals: { format: "semis", thirdPlace: true } });
     const other = await seed();
     const table = await staff(s, "scorekeeper");
@@ -1955,8 +2087,7 @@ describe("chrono des périodes (live_launch_final)", () => {
     await savePeriod(table, semi2.id, 0, 1, 0);
 
     const bad: [string, unknown, number?][] = [
-      ["déjà lancée", [{ matchId: semi.id, idx: 0 }]],
-      ["pas la prochaine", [{ matchId: semi2.id, idx: 0 }]],
+      ["saisie", [{ matchId: semi2.id, idx: 0 }]],
       ["saute une période", [{ matchId: semi2.id, idx: 2 }]],
       ["période inexistante", [{ matchId: semi.id, idx: 9 }]],
       ["non prête (finale)", [{ matchId: fin.id, idx: 0 }]],
@@ -1973,7 +2104,7 @@ describe("chrono des périodes (live_launch_final)", () => {
         "un couple valide, un invalide",
         [
           { matchId: semi2.id, idx: 1 },
-          { matchId: semi.id, idx: 0 },
+          { matchId: fin.id, idx: 0 },
         ],
       ],
       ["vide", []],
@@ -2002,6 +2133,61 @@ describe("chrono des périodes (live_launch_final)", () => {
       launch(table, s, [{ matchId: semi2.id, idx: 1 }]),
       "LIVE_INVALID_SLOT",
     );
+  });
+
+  it("chrono arrêté en cours de période : la même période se relance (launched_at remis au nouveau lancement), retard intact ; saisie : plus relançable", async () => {
+    const s = await seed();
+    const table = await staff(s, "scorekeeper");
+    await qualify(table, s, s.a, plan("semis", 4));
+    const [semi, semi2] = await matches(s);
+    await db.query(
+      "insert into day_delays (tournament_id, day_index, seconds, from_start) values ($1, 1, 120, '2030-06-20T07:00:00Z')",
+      [s.id],
+    );
+    const delaysBefore = await db.query("select * from day_delays where tournament_id = $1", [s.id]);
+    await launch(table, s, [
+      { matchId: semi.id, idx: 0 },
+      { matchId: semi2.id, idx: 0 },
+    ]);
+    const first = (await launchedAt(semi.id))[0].launched_at!;
+    await callAs(table, "select public.live_stop($1)", [s.id]);
+    expect((await liveRow(s)).status).toBe("over");
+    await new Promise((r) => setTimeout(r, 20));
+
+    await launch(table, s, [{ matchId: semi.id, idx: 0 }]);
+    const again = await launchedAt(semi.id);
+    expect(again[0].launched_at!.getTime()).toBeGreaterThan(first.getTime());
+    expect(again[1].launched_at).toBeNull();
+    expect(await liveRow(s)).toMatchObject({
+      status: "running",
+      final_slots: [{ matchId: semi.id, idx: 0 }],
+      paused_seconds: 0,
+      play_seconds: 360,
+    });
+    expect(await db.query("select * from day_delays where tournament_id = $1", [s.id])).toEqual(delaysBefore);
+
+    // Période saisie : plus relançable ; la suivante se lance.
+    await savePeriod(table, semi.id, 0, 1, 0);
+    await expectRaise(launch(table, s, [{ matchId: semi.id, idx: 0 }]), "LIVE_INVALID_SLOT");
+    await launch(table, s, [{ matchId: semi.id, idx: 1 }]);
+    expect((await launchedAt(semi.id))[1].launched_at).not.toBeNull();
+  });
+
+  it("deux rencontres qui partagent une équipe (poule finale) : jamais lancées ensemble", async () => {
+    const s = await seed({ nA: 3, finals: { format: "final_pool", qualifiers: 3 } });
+    await qualify(f.manager54, s, s.a, plan("final_pool", 3));
+    const [m0, m1] = await matches(s);
+    expect([m0.team_a, m0.team_b, m1.team_a, m1.team_b].filter((t) => t === m0.team_a || t === m0.team_b).length).toBe(3);
+    await expectRaise(
+      launch(f.manager54, s, [
+        { matchId: m0.id, idx: 0 },
+        { matchId: m1.id, idx: 0 },
+      ]),
+      "LIVE_INVALID_SLOT",
+    );
+    expect((await launchedAt(m0.id))[0].launched_at).toBeNull();
+    await launch(f.manager54, s, [{ matchId: m0.id, idx: 0 }]);
+    await launch(f.manager54, s, [{ matchId: m1.id, idx: 0 }]);
   });
 
   it("droits : table, chargé ; scorer, accueil, autre comité, anonyme refusés ; tournoi non en cours : RESULTS_CLOSED", async () => {
@@ -2194,6 +2380,10 @@ describe("signal temps réel", () => {
       [
         "correction",
         () => savePeriod(f.manager54, semi.id, 0, 3, 1, null, "x"),
+      ],
+      [
+        "réouverture",
+        () => callAs(f.manager54, "select public.final_reopen($1, $2)", [semi.id, "x"]),
       ],
     ];
     for (const [label, step] of steps) {

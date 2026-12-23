@@ -185,6 +185,19 @@ export async function forfeitFinal(input: {
 }
 
 /**
+ * Rouvre une rencontre terminée (forfait de la mauvaise équipe, double forfait, résultat à reprendre) :
+ * résultat effacé, périodes saisies conservées, équipes retirées des rencontres suivantes (refusé si
+ * l'une a commencé). Motif obligatoire (CORRECTION_REASON_REQUIRED sans appel s'il est vide).
+ */
+export async function reopenFinal(input: { matchId: string; reason: string | null }): Promise<Ok | ActionFailure> {
+  if (!uuid.safeParse(input.matchId).success) return failure("INVALID_FORM");
+  const reason = reasonOf(input.reason);
+  if (!reason.ok) return reason;
+  if (reason.value === null) return failure("CORRECTION_REASON_REQUIRED");
+  return call("final_reopen", { p_match_id: input.matchId, p_reason: reason.value });
+}
+
+/**
  * Lance au chrono une série de périodes (`live_launch_final`) : chaque couple désigne la
  * prochaine période d'une rencontre prête. Durée = la plus longue (calculée en base) ;
  * aucun effet sur le retard du jour.

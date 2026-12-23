@@ -14,7 +14,8 @@ import { deleteE2eTournaments, forceTournamentSlug, login } from "./helpers";
 // « Annuler la qualification » avant tout lancement → format de nouveau modifiable ; nouvelle
 // qualification ; correction d'une rotation refusée (« Annulez d'abord la qualification de la
 // catégorie ») ; période 1 des deux demi-finales lancée au chrono (retard du jour inchangé), saisies,
-// terminées (une égalité tranchée par la table, mort subite) → finale et petite finale remplies, jouées
+// terminées (une égalité tranchée par la table, mort subite) → finale et petite finale remplies ; finale
+// jouée, petite finale : forfait de la mauvaise équipe, rouverte avec motif, forfait de la bonne équipe
 // → `/finale` montre le vainqueur, `/classement` le classement final (colonne « Place », 1er à 4e),
 // l'écran géant la phase finale puis le podium final. Contrôle mobile : `/finale` sans défilement horizontal.
 //
@@ -484,7 +485,7 @@ test("phase finale : qualification, annulation, périodes au chrono, classement 
     await livePanel.getByRole("button", { name: "Phase finale", exact: true }).click();
     const screenFinals = screen.getByRole("region", { name: "Phase finale" });
     await expect(screenFinals).toBeVisible({ timeout: REREAD });
-    await expect(screenFinals).toContainText(top4[0].replace(/^n° \d+ /, "")); // l'écran affiche le nom seul
+    await expect(screenFinals).toContainText(top4[0].replace(/^n° \d+ /, "")); // l'écran affiche « n° X Nom »
 
     // 5. Lancer la période 1 des deux demi-finales (série cochée par défaut) : retard inchangé.
     const delayBefore = await totalDelaySeconds(slug);
@@ -570,7 +571,23 @@ test("phase finale : qualification, annulation, périodes au chrono, classement 
       await expect(c.getByRole("status")).toHaveText("Rencontre terminée.");
     };
     await playFinal("Finale", fin);
-    await playFinal("Petite finale", third);
+
+    // Petite finale : forfait déclaré pour la mauvaise équipe, rencontre rouverte avec motif, puis forfait
+    // de la bonne équipe (l'équipe A gagne : même classement que si elle avait joué).
+    const thirdNames: [string, string] = [nameOf(third.teamA), nameOf(third.teamB)];
+    const c3 = await open("Petite finale");
+    await c3.getByRole("button", { name: `Forfait de ${thirdNames[0]}`, exact: true }).click();
+    await expect(c3.getByRole("status")).toHaveText(`Forfait de ${thirdNames[0]} enregistré.`);
+    const reopenButton = c3.getByRole("button", { name: "Rouvrir la rencontre" });
+    await reopenButton.click(); // sans motif : refusé dans la page
+    await expect(c3.getByRole("alert")).toContainText("motif de la réouverture");
+    await c3.getByLabel(/^Motif de la correction/).fill(`${REASON} (forfait)`);
+    await reopenButton.click();
+    await expect(c3.getByRole("status")).toHaveText("Rencontre rouverte : terminez-la de nouveau.");
+    await expect(reopenButton).toHaveCount(0);
+    await c3.getByRole("button", { name: `Forfait de ${thirdNames[1]}`, exact: true }).click();
+    await expect(c3.getByRole("status")).toHaveText(`Forfait de ${thirdNames[1]} enregistré.`);
+    await expect(c3).toContainText(`Forfait de ${thirdNames[1]}`);
     await expect(categoryBlock.getByRole("heading", { level: 3 })).toHaveText(`${QUALIFIED} · terminée`, {
       timeout: REREAD,
     });

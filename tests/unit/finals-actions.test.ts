@@ -3,7 +3,14 @@ import { buildBracket } from "@/domain/finals/bracket";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { DEFAULT_FINALS, type FinalsConfig } from "@/domain/tournament/finals";
 import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
-import { defaultFinalSeries, finalLaunchDay, finalPeriodCandidates, qualificationOrder } from "@/lib/finals/views";
+import {
+  defaultFinalSeries,
+  finalCandidateLabel,
+  finalLaunchDay,
+  finalPeriodCandidates,
+  qualificationOrder,
+  sharesTeam,
+} from "@/lib/finals/views";
 
 type Reply = { data: unknown; error: { code?: string; message?: string } | null };
 const handlers: Record<string, (args: Record<string, unknown>) => Reply> = {};
@@ -30,7 +37,7 @@ vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
-const { qualifyCategory, savePeriod, finishMatch, forfeitFinal, launchFinalPeriods, setMatchPeriods } =
+const { qualifyCategory, savePeriod, finishMatch, forfeitFinal, launchFinalPeriods, reopenFinal, setMatchPeriods } =
   await import("@/app/staff/table/finals-actions");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -144,27 +151,46 @@ const finalRound: PublicFinalsCategory = {
 };
 
 describe("defaultFinalSeries", () => {
-  it("prend le tour le moins avancé de chaque catégorie, prochaine période non lancée ni saisie", () => {
+  it("prend le tour le moins avancé de chaque catégorie, prochaine période non saisie jamais lancée", () => {
     expect(defaultFinalSeries(finalsOf([freshSemis, finalRound]))).toEqual([
       { matchId: "s1", idx: 0 },
       { matchId: "s2", idx: 0 },
-      // Finale : période 1 déjà lancée (non saisie) → période 2.
-      { matchId: "tf", idx: 2 },
+      // Finale : période 2 lancée, pas saisie → à relancer seulement si la table la coche.
       // Prolongation ajoutée = période suivante.
       { matchId: "tp", idx: 2 },
     ]);
   });
 
-  it("exclut les rencontres terminées, pas prêtes ou sans période à lancer", () => {
+  it("prochaine période = plus petit indice non saisi ; déjà lancée : relance (« Relancer la période N »)", () => {
+    const c = finalPeriodCandidates(finalsOf([finalRound]));
+    expect(c.map(({ matchId, idx, relaunch }) => ({ matchId, idx, relaunch }))).toEqual([
+      { matchId: "tf", idx: 1, relaunch: true },
+      { matchId: "tp", idx: 2, relaunch: false },
+    ]);
+    expect(c[0].launchedAt).toBe("2026-12-23T11:00:00Z");
+    expect(c.map(finalCandidateLabel)).toEqual(["Relancer la période 2", "Période 3"]);
+  });
+
+  it("exclut les rencontres terminées ou pas prêtes ; toutes les périodes lancées : relance de la première non saisie", () => {
     const cat = structuredClone(freshSemis);
     cat.matches[0] = { ...cat.matches[0], done: true, winner: "a1", periods: [entered(0, 1, 0), entered(1, 1, 0)] };
-    // Toutes les périodes de s2 sont lancées : en attente de saisie, rien à lancer.
+    // Toutes les périodes de s2 sont lancées, aucune saisie : la période 1 se relance (chrono arrêté).
     cat.matches[1] = {
       ...cat.matches[1],
       periods: [period(0, { launchedAt: "x" }), period(1, { launchedAt: "y" })],
     };
     expect(defaultFinalSeries(finalsOf([cat]))).toEqual([]);
-    expect(finalPeriodCandidates(finalsOf([cat]))).toEqual([]);
+    expect(finalPeriodCandidates(finalsOf([cat])).map(({ matchId, idx, relaunch }) => ({ matchId, idx, relaunch }))).toEqual([
+      { matchId: "s2", idx: 0, relaunch: true },
+    ]);
+  });
+
+  it("une relance en cours du tour retient le tour : la rencontre du tour suivant n'est pas proposée par défaut", () => {
+    const cat = structuredClone(freshSemis);
+    cat.matches[0] = { ...cat.matches[0], done: true, winner: "a1", periods: [entered(0, 1, 0), entered(1, 1, 0)] };
+    cat.matches[1] = { ...cat.matches[1], periods: [period(0, { launchedAt: "x" }), period(1)] };
+    cat.matches[2] = { ...cat.matches[2], teamA: "a1", teamB: "a2" };
+    expect(defaultFinalSeries(finalsOf([cat]))).toEqual([]);
   });
 
   it("rencontre exemptée d'un tour : prête plus tôt, proposée seulement une fois le tour précédent lancé", () => {
@@ -174,6 +200,14 @@ describe("defaultFinalSeries", () => {
     cat.matches[2] = { ...cat.matches[2], teamA: "a1", teamB: "a2" };
     expect(defaultFinalSeries(finalsOf([cat]))).toEqual([{ matchId: "s2", idx: 0 }]);
     expect(finalPeriodCandidates(finalsOf([cat])).map((c) => c.matchId)).toEqual(["s2", "f"]);
+  });
+});
+
+describe("sharesTeam", () => {
+  it("vrai si deux rencontres cochées ont une équipe en commun", () => {
+    expect(sharesTeam([{ teamA: "a1", teamB: "a4" }, { teamA: "a2", teamB: "a3" }])).toBe(false);
+    expect(sharesTeam([{ teamA: "a1", teamB: "a2" }, { teamA: "a1", teamB: "a3" }])).toBe(true);
+    expect(sharesTeam([])).toBe(false);
   });
 });
 
@@ -323,6 +357,24 @@ describe("saisie et pilotage", () => {
       code: "CORRECTION_REASON_REQUIRED",
     });
     expect(calls("final_forfeit")[0]).toEqual({ p_match_id: M, p_team_id: team(2), p_reason: null });
+  });
+
+  it("réouverture : motif rogné et obligatoire (refusé sans appel s'il est vide), erreur de la base traduite", async () => {
+    handlers.final_reopen = () => ({ data: null, error: null });
+    expect(await reopenFinal({ matchId: M, reason: "  mauvaise équipe  " })).toEqual({ ok: true });
+    expect(calls("final_reopen")).toEqual([{ p_match_id: M, p_reason: "mauvaise équipe" }]);
+    expect(await reopenFinal({ matchId: M, reason: " " })).toMatchObject({
+      ok: false,
+      code: "CORRECTION_REASON_REQUIRED",
+    });
+    expect(await reopenFinal({ matchId: M, reason: "x".repeat(501) })).toMatchObject({ ok: false, code: "INVALID_REASON" });
+    expect(await reopenFinal({ matchId: "x", reason: "motif" })).toMatchObject({ ok: false });
+    expect(calls("final_reopen")).toHaveLength(1);
+    handlers.final_reopen = () => p0001("FINAL_NEXT_STARTED");
+    expect(await reopenFinal({ matchId: M, reason: "motif" })).toMatchObject({
+      ok: false,
+      code: "FINAL_NEXT_STARTED",
+    });
   });
 
   it("composition : 1 à 6 périodes valides", async () => {

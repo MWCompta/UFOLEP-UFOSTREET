@@ -135,6 +135,21 @@ export function finalsState(cat: PublicFinalsCategory | undefined): "none" | "in
 }
 
 /**
+ * Points d'une rencontre de poule finale au barème d'un affrontement (`versus`) : victoire, nul,
+ * défaite ; forfait : 0 pour l'équipe forfait (pas la défaite) et la victoire pour l'adversaire ;
+ * double forfait : 0 pour les deux.
+ */
+export function poolMatchPoints(m: PublicFinalMatch, versus: FinalsContext["versus"]): { a: number; b: number } {
+  if (m.decidedBy === "forfeit") {
+    if (m.forfeitTeam === null) return { a: 0, b: 0 };
+    return m.forfeitTeam === m.teamA ? { a: 0, b: versus.win } : { a: versus.win, b: 0 };
+  }
+  if (m.done && m.winner === null) return { a: versus.draw, b: versus.draw };
+  const aWon = m.winner !== null && m.winner === m.teamA;
+  return { a: aWon ? versus.win : versus.loss, b: aWon ? versus.loss : versus.win };
+}
+
+/**
  * Classement final d'une catégorie : préliminaire tant que la phase finale n'est pas terminée (ou
  * absente), puis places décidées par la phase finale. `finals.versus` (barème d'un affrontement, lu
  * dans `public_finals`) et `tieBreakers` (ordre du tournoi) servent au classement d'une poule finale.
@@ -149,8 +164,6 @@ export function categoryFinalStandings(
   const { versus } = finals;
   const views: FinalMatchView[] = cat.matches.map((m) => {
     const score = matchScore(m.periods.map(periodResult));
-    const draw = m.done && m.winner === null;
-    const aWon = m.winner !== null && m.winner === m.teamA;
     return {
       index: m.idx,
       round: m.round,
@@ -158,12 +171,11 @@ export function categoryFinalStandings(
       places: m.places,
       teamA: m.teamA,
       teamB: m.teamB,
-      winner: m.winner,
+      // Double forfait en poule : aucune victoire (critère « victoires ») ni point pour personne.
+      winner: m.stage === "pool" && m.decidedBy === "forfeit" && m.forfeitTeam === null ? null : m.winner,
       done: m.done,
       score: { a: score.a, b: score.b },
-      poolPoints: draw
-        ? { a: versus.draw, b: versus.draw }
-        : { a: aWon ? versus.win : versus.loss, b: aWon ? versus.loss : versus.win },
+      poolPoints: poolMatchPoints(m, versus),
     };
   });
   const ordered = [...cat.seeds].sort((x, y) => x.seed - y.seed);
@@ -188,20 +200,30 @@ export type FinalPeriodCandidate = FinalSlotRef & {
   periodLabel: string;
   minutes: number;
   extra: boolean;
+  /** Lancement précédent de cette période (relance), sinon null. */
+  launchedAt: string | null;
+  /** Période déjà lancée, pas saisie (chrono arrêté en cours de période) : la lancer la relance. */
+  relaunch: boolean;
 };
 
+/** Libellé d'une période à lancer : « Période N », ou « Relancer la période N » si elle a déjà été lancée. */
+export function finalCandidateLabel(c: Pick<FinalPeriodCandidate, "idx" | "relaunch">): string {
+  return c.relaunch ? `Relancer la période ${c.idx + 1}` : `Période ${c.idx + 1}`;
+}
+
 /**
- * Périodes lançables (spec § 5.5) : rencontres prêtes (deux équipes connues) non terminées, chacune
- * avec sa prochaine période ni lancée ni saisie (une prolongation ajoutée est simplement la suivante).
- * Une rencontre dont toutes les périodes sont lancées attend sa saisie : rien à lancer. Ordre :
- * catégories de `public_finals`, rencontres dans l'ordre du tableau.
+ * Périodes lançables (spec § 5.5, comme `live_launch_final`) : rencontres prêtes (deux équipes
+ * connues) non terminées, chacune avec sa prochaine période = la première non saisie (une prolongation
+ * ajoutée est simplement la suivante). Déjà lancée (chrono arrêté en cours de période, saisie pas
+ * faite) : `relaunch`, la lancer remet son chrono au nouveau lancement. Une période saisie ne se
+ * relance jamais. Ordre : catégories de `public_finals`, rencontres dans l'ordre du tableau.
  */
 export function finalPeriodCandidates(finals: PublicFinals): FinalPeriodCandidate[] {
   const out: FinalPeriodCandidate[] = [];
   for (const cat of finals.categories) {
     for (const m of [...cat.matches].sort((x, y) => x.idx - y.idx)) {
       if (m.done || m.teamA === null || m.teamB === null) continue;
-      const next = [...m.periods].sort((x, y) => x.idx - y.idx).find((p) => p.launchedAt === null && !p.entered);
+      const next = [...m.periods].sort((x, y) => x.idx - y.idx).find((p) => !p.entered);
       if (!next) continue;
       out.push({
         matchId: m.id,
@@ -214,20 +236,32 @@ export function finalPeriodCandidates(finals: PublicFinals): FinalPeriodCandidat
         periodLabel: next.label,
         minutes: next.minutes,
         extra: next.extra,
+        launchedAt: next.launchedAt,
+        relaunch: next.launchedAt !== null,
       });
     }
   }
   return out;
 }
 
-/** Série proposée par défaut : parmi les périodes lançables, celles du tour le moins avancé de chaque catégorie. */
+/**
+ * Série proposée par défaut : parmi les périodes lançables, celles du tour le moins avancé de chaque
+ * catégorie (relances comprises pour trouver ce tour), sans les relances : relancer une période se
+ * décide en la cochant.
+ */
 export function defaultFinalSeries(finals: PublicFinals): FinalSlotRef[] {
   const candidates = finalPeriodCandidates(finals);
   const minRound = new Map<string, number>();
   for (const c of candidates) minRound.set(c.categoryId, Math.min(minRound.get(c.categoryId) ?? c.round, c.round));
   return candidates
-    .filter((c) => c.round === minRound.get(c.categoryId))
+    .filter((c) => c.round === minRound.get(c.categoryId) && !c.relaunch)
     .map(({ matchId, idx }) => ({ matchId, idx }));
+}
+
+/** Deux périodes cochées dont les rencontres ont une équipe en commun (refusé par `live_launch_final`). */
+export function sharesTeam(series: Pick<FinalPeriodCandidate, "teamA" | "teamB">[]): boolean {
+  const teams = series.flatMap((c) => [c.teamA, c.teamB]);
+  return new Set(teams).size !== teams.length;
 }
 
 const parisDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBracket, type Source } from "@/domain/finals/bracket";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { publicFinalsSchema, type PublicFinalPeriod, type PublicFinalsCategory } from "@/lib/finals/schemas";
-import { bracketView, categoryFinalStandings, finalsState, placeLabel } from "@/lib/finals/views";
+import { bracketView, categoryFinalStandings, finalsState, placeLabel, poolMatchPoints } from "@/lib/finals/views";
 
 const period = (idx: number, p: Partial<PublicFinalPeriod> = {}): PublicFinalPeriod => ({
   idx,
@@ -207,6 +207,76 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
       matches: [pm(0, "t1", "t2"), pm(1, "t1", "t3"), pm(2, "t2", "t3")],
     };
     const rows = categoryFinalStandings(prelim(["t2", "t3", "t1"]), cat, ctx);
+    expect(rows.map((r) => r.teamId)).toEqual(["t2", "t3", "t1"]);
+  });
+});
+
+describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
+  // Barème où la défaite rapporte des points : le forfait, lui, n'en rapporte aucun.
+  const versus = { win: 3, draw: 2, loss: 1 };
+  const m = (r: Partial<PublicFinalsCategory["matches"][number]>): PublicFinalsCategory["matches"][number] => ({
+    id: "p0",
+    idx: 0,
+    round: 1,
+    stage: "pool",
+    label: "Poule — ronde 1",
+    teamA: "t1",
+    teamB: "t2",
+    sourceA: { kind: "seed", seed: 1 },
+    sourceB: { kind: "seed", seed: 2 },
+    places: null,
+    winner: null,
+    decidedBy: "score",
+    forfeitTeam: null,
+    shootoutA: null,
+    shootoutB: null,
+    done: true,
+    periods: [period(0, { scoreA: 1, scoreB: 0, entered: true })],
+    ...r,
+  });
+
+  it("victoire, défaite et nul au barème", () => {
+    expect(poolMatchPoints(m({ winner: "t1" }), versus)).toEqual({ a: 3, b: 1 });
+    expect(poolMatchPoints(m({ winner: "t2" }), versus)).toEqual({ a: 1, b: 3 });
+    expect(poolMatchPoints(m({ winner: null }), versus)).toEqual({ a: 2, b: 2 });
+  });
+
+  it("forfait : 0 pour l'équipe forfait (pas la défaite), victoire pour l'adversaire", () => {
+    expect(poolMatchPoints(m({ winner: "t2", decidedBy: "forfeit", forfeitTeam: "t1" }), versus)).toEqual({ a: 0, b: 3 });
+    expect(poolMatchPoints(m({ winner: "t1", decidedBy: "forfeit", forfeitTeam: "t2" }), versus)).toEqual({ a: 3, b: 0 });
+  });
+
+  it("double forfait : 0 pour les deux (la mieux classée avance seulement dans le tableau)", () => {
+    expect(poolMatchPoints(m({ winner: "t1", decidedBy: "forfeit", forfeitTeam: null }), versus)).toEqual({ a: 0, b: 0 });
+  });
+
+  it("classement de la poule : le forfait pèse 0 point", () => {
+    // t1 forfait contre t2, puis bat t3 ; t3 bat t2. Barème défaite = 2 : avec la défaite au
+    // forfait, t1 aurait 5 points comme t2 et t3 et passerait devant au rang préliminaire.
+    const pm = (idx: number, a: string, b: string, r: Partial<PublicFinalsCategory["matches"][number]>) =>
+      m({
+        id: `p${idx}`,
+        idx,
+        round: idx + 1,
+        teamA: a,
+        teamB: b,
+        sourceA: { kind: "seed", seed: Number(a.slice(1)) },
+        sourceB: { kind: "seed", seed: Number(b.slice(1)) },
+        ...r,
+      });
+    const cat: PublicFinalsCategory = {
+      categoryId: "c1",
+      seeds: ["t1", "t2", "t3"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      matches: [
+        pm(0, "t1", "t2", { winner: "t2", decidedBy: "forfeit", forfeitTeam: "t1", periods: [period(0)] }),
+        pm(1, "t1", "t3", { winner: "t1" }),
+        pm(2, "t2", "t3", { winner: "t3", periods: [period(0, { scoreA: 0, scoreB: 1, entered: true })] }),
+      ],
+    };
+    const rows = categoryFinalStandings(prelim(["t1", "t2", "t3"]), cat, {
+      versus: { win: 3, draw: 2, loss: 2 },
+    });
+    // t1 : 0 + 3 = 3 ; t2 : 3 + 2 = 5 ; t3 : 2 + 3 = 5.
     expect(rows.map((r) => r.teamId)).toEqual(["t2", "t3", "t1"]);
   });
 });

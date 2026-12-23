@@ -5,6 +5,7 @@ import {
   addExtraPeriod,
   finishMatch,
   forfeitFinal,
+  reopenFinal,
   savePeriod,
   setMatchPeriods,
 } from "@/app/staff/table/finals-actions";
@@ -50,7 +51,8 @@ const secondary = `${button} border-primary text-primary`;
  * Une rencontre du tableau à la table de marque (spec § 5.3–5.5) : saisie par période (score, ou
  * vainqueur en « point au vainqueur »), cumul et vainqueur provisoire, « Terminer » avec la règle
  * d'égalité du tournoi (vainqueur désigné, tirs au but facultatifs, prolongation), forfait (double
- * forfait en correction), correction avec motif d'une rencontre terminée, composition avant la
+ * forfait en correction), correction avec motif d'une rencontre terminée, réouverture avec motif
+ * (forfait de la mauvaise équipe, double forfait), composition avant la
  * première période. Boutons désactivés pendant l'envoi ; la base fait foi.
  */
 export function FinalMatchEntry(props: FinalMatchEntryProps) {
@@ -174,6 +176,20 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
     run(() => forfeitFinal({ matchId: m.id, teamId, reason: reasonValue }), `Forfait de ${nameOf(side)} enregistré.`);
   };
 
+  const reopen = () => {
+    if (reason.trim() === "") {
+      setMessage({ alert: true, text: "Indiquez le motif de la réouverture (champ ci-dessus)." });
+      return;
+    }
+    if (
+      !window.confirm(
+        `Rouvrir ${m.label} ? Le résultat (vainqueur, forfait, tirs au but) est effacé, les périodes saisies sont gardées ; l'équipe placée dans la rencontre suivante en est retirée.`,
+      )
+    )
+      return;
+    run(() => reopenFinal({ matchId: m.id, reason }), "Rencontre rouverte : terminez-la de nouveau.", () => setReason(""));
+  };
+
   const savePeriods = (periods: PeriodTemplate[]) =>
     run(() => setMatchPeriods({ matchId: m.id, periods }), "Composition enregistrée.", () => setEditing(false));
 
@@ -216,7 +232,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
 
           {!readOnly && m.done && (
             <label className="flex flex-col gap-1 text-sm">
-              Motif de la correction (obligatoire pour modifier une rencontre terminée)
+              Motif de la correction (obligatoire pour modifier ou rouvrir une rencontre terminée)
               <input
                 className="min-h-11 w-full rounded border border-muted bg-surface px-2 text-base"
                 value={reason}
@@ -437,6 +453,12 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
                 ))
               )}
             </div>
+          )}
+
+          {ready && !readOnly && !editing && m.done && (
+            <button type="button" className={`${secondary} self-start`} disabled={pending} onClick={reopen}>
+              Rouvrir la rencontre
+            </button>
           )}
 
           {!readOnly && !started && !editing && (

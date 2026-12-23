@@ -22,8 +22,8 @@
 -- _live_lock. Qualifier et annuler prennent en plus le tournoi FOR NO KEY UPDATE : ils
 -- attendent les saisies du module 4a en cours (FOR SHARE) et le verrou ci-dessous les voit.
 --
--- Correction : toute écriture (final_save_period, final_finish, final_forfeit) sur une
--- rencontre terminée (done) ; motif exigé (CORRECTION_REASON_REQUIRED, ≤ 500 caractères),
+-- Correction : toute écriture (final_save_period, final_finish, final_forfeit, final_reopen)
+-- sur une rencontre terminée (done) ; motif exigé (CORRECTION_REASON_REQUIRED, ≤ 500 caractères),
 -- tracée dans final_corrections (avant / après). Un rejeu identique (double envoi) ne
 -- change rien et n'exige pas de motif. Si le vainqueur ou le perdant change, les rencontres
 -- alimentées reçoivent la nouvelle équipe, sauf si l'une d'elles a commencé (période lancée
@@ -875,7 +875,12 @@ begin
       then floor((v_cfg ->> 'qualifiers')::numeric)::int else 0 end
     else v_eligible
   end);
+  -- Bornes de forme : 64 qualifiés au plus (final_brackets.seeds), 20 au plus en poule finale
+  -- (190 rencontres, sous la limite de 200 de _final_check_plan) ; refusées ici avec le code
+  -- des qualifiés plutôt que par la contrainte ou la forme du tableau.
   if v_expected < 2
+     or v_n > 64
+     or (v_format = 'final_pool' and v_n > 20)
      or v_n <> v_expected
      or (select count(distinct u.id) from unnest(p_ranked) as u(id)) <> v_n
      or (select count(*) from unnest(p_ranked) as u(id) where u.id = any(v_eligible_ids)) <> v_n then
@@ -1315,6 +1320,45 @@ begin
 end;
 $$;
 
+-- Rouvre une rencontre terminée (forfait de la mauvaise équipe, double forfait, résultat à
+-- reprendre) : vainqueur, mode de décision, forfait et tirs au but effacés, périodes saisies
+-- conservées ; la rencontre se termine de nouveau par final_finish ou final_forfeit. Motif
+-- exigé (CORRECTION_REASON_REQUIRED), tracé dans final_corrections (avant / après). Les
+-- rencontres alimentées perdent l'équipe placée, sauf si l'une d'elles a commencé :
+-- FINAL_NEXT_STARTED, rien n'est écrit. Rencontre non terminée (rejeu) : rien.
+create function public.final_reopen(p_match_id uuid, p_reason text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_m public.final_matches;
+  v_reason text := public._final_reason(p_reason);
+  v_before jsonb;
+begin
+  v_m := public._final_match_for_update(p_match_id);
+  if not v_m.done then
+    return; -- rejeu (rencontre déjà rouverte)
+  end if;
+  if v_reason is null then
+    raise exception 'CORRECTION_REASON_REQUIRED' using errcode = 'P0001';
+  end if;
+  v_before := public._final_match_state(v_m.id);
+  update public.final_matches set
+    winner = null, decided_by = null, forfeit_team = null, shootout_a = null, shootout_b = null, done = false
+  where id = v_m.id;
+  perform public._final_propagate(v_m.id);
+  insert into public.final_corrections (match_id, author, before, after, reason)
+  values (v_m.id, v_uid, v_before, public._final_match_state(v_m.id), v_reason);
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (
+    v_uid, 'final.reopened', 'final_match', v_m.id::text,
+    jsonb_build_object('tournament_id', v_m.tournament_id, 'category_id', v_m.category_id, 'match_id', v_m.id)
+  );
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Lecture publique
 -- ---------------------------------------------------------------------------
@@ -1668,9 +1712,12 @@ end;
 $$;
 
 -- Lance des périodes de phase finale : p_slots = [{ "matchId": uuid, "idx": int }, …], une
--- rencontre au plus une fois. Chaque couple doit désigner la prochaine période (plus petit
--- indice) ni lancée ni saisie d'une rencontre du tournoi prête (deux équipes connues) et
--- non terminée ; p_day_index un jour du planning publié. Sinon LIVE_INVALID_SLOT.
+-- rencontre au plus une fois, deux rencontres lancées ensemble sans équipe commune. Chaque
+-- couple désigne, d'une rencontre du tournoi prête (deux équipes connues) et non terminée,
+-- la prochaine période (plus petit indice) ni lancée ni saisie, ou bien la relance de sa
+-- première période non saisie déjà lancée (chrono arrêté en cours de période : launched_at
+-- remis au nouveau lancement) ; une période saisie ne se relance jamais. p_day_index un
+-- jour du planning publié. Sinon LIVE_INVALID_SLOT.
 -- Jeu = créneau = la plus longue de ces périodes ; launched_at posé ; le créneau en cours
 -- est remplacé (pause remise à zéro) comme par live_launch. Ni le retard du jour
 -- (day_delays) ni les créneaux lancés du déroulé (launched) ne changent. Pause, reprise et
@@ -1734,11 +1781,29 @@ begin
   join public.final_periods p on p.match_id = fm.id and p.idx = (e.value ->> 'idx')::int
   where fm.tournament_id = p_tournament_id
     and fm.team_a is not null and fm.team_b is not null and not fm.done
-    and p.idx = (
-      select min(q.idx) from public.final_periods q
-      where q.match_id = fm.id and q.launched_at is null and q.entered_at is null
+    and p.entered_at is null
+    and (
+      p.idx = (
+        select min(q.idx) from public.final_periods q
+        where q.match_id = fm.id and q.launched_at is null and q.entered_at is null
+      )
+      or (
+        p.launched_at is not null
+        and p.idx = (select min(q.idx) from public.final_periods q where q.match_id = fm.id and q.entered_at is null)
+      )
     );
   if v_valid <> v_count then
+    raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+  end if;
+  -- Une équipe ne joue qu'une rencontre à la fois (poule finale, rencontres de tours différents).
+  if exists (
+    select 1
+    from jsonb_array_elements(v_slots) e
+    join public.final_matches fm on fm.id = (e.value ->> 'matchId')::uuid
+    cross join lateral (values (fm.team_a), (fm.team_b)) as t(team_id)
+    group by t.team_id
+    having count(*) > 1
+  ) then
     raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
   end if;
 
@@ -1889,6 +1954,7 @@ revoke all on function public.final_save_period(uuid, int, int, int, text, text)
 revoke all on function public.final_add_extra(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.final_finish(uuid, uuid, int, int, text) from public, anon, authenticated, service_role;
 revoke all on function public.final_forfeit(uuid, uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.final_reopen(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.public_finals(text) from public, anon, authenticated, service_role;
 revoke all on function public.live_launch_final(uuid, int, jsonb) from public, anon, authenticated, service_role;
 
@@ -1899,5 +1965,6 @@ grant execute on function public.final_save_period(uuid, int, int, int, text, te
 grant execute on function public.final_add_extra(uuid) to authenticated;
 grant execute on function public.final_finish(uuid, uuid, int, int, text) to authenticated;
 grant execute on function public.final_forfeit(uuid, uuid, text) to authenticated;
+grant execute on function public.final_reopen(uuid, text) to authenticated;
 grant execute on function public.public_finals(text) to anon, authenticated;
 grant execute on function public.live_launch_final(uuid, int, jsonb) to authenticated;

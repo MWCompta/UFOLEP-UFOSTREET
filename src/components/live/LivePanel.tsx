@@ -6,7 +6,13 @@ import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/sta
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { PublicFinals } from "@/lib/finals/schemas";
-import { defaultFinalSeries, finalLaunchDay, finalPeriodCandidates } from "@/lib/finals/views";
+import {
+  defaultFinalSeries,
+  finalCandidateLabel,
+  finalLaunchDay,
+  finalPeriodCandidates,
+  sharesTeam,
+} from "@/lib/finals/views";
 import { daySeconds, panelActions } from "@/lib/live/display";
 import type { PublicLive } from "@/lib/live/schemas";
 import { nowFromServer } from "@/lib/live/server-clock";
@@ -79,8 +85,9 @@ export function LivePanel(props: LivePanelProps) {
   const [justLaunched, setJustLaunched] = useState<SlotRef | null>(null);
   // Périodes de phase finale cochées par la table (null : série proposée par défaut).
   const [pickedFinals, setPickedFinals] = useState<Set<string> | null>(null);
-  // Périodes lancées par ce panneau, en attendant que la relecture les montre lancées.
-  const [justLaunchedFinals, setJustLaunchedFinals] = useState<Set<string> | null>(null);
+  // Périodes lancées par ce panneau (clé → lancement précédent), en attendant que la relecture
+  // montre leur nouveau lancement (une relance reste candidate : on compare launchedAt).
+  const [justLaunchedFinals, setJustLaunchedFinals] = useState<Map<string, string | null> | null>(null);
   const [, setTick] = useState(0);
   useEffect(() => {
     const tick = setInterval(() => setTick((n) => n + 1), 1_000);
@@ -111,7 +118,9 @@ export function LivePanel(props: LivePanelProps) {
     pickedFinals ?? new Set(props.finals ? defaultFinalSeries(props.finals).map(finalKey) : []);
   const finalSeries = finalCandidates.filter((c) => checkedFinals.has(finalKey(c)));
   const awaitingFinals =
-    justLaunchedFinals !== null && finalCandidates.some((c) => justLaunchedFinals.has(finalKey(c)));
+    justLaunchedFinals !== null &&
+    finalCandidates.some((c) => justLaunchedFinals.has(finalKey(c)) && justLaunchedFinals.get(finalKey(c)) === c.launchedAt);
+  const sharedTeam = sharesTeam(finalSeries);
 
   const state = live?.state;
   const actions = panelActions(state ?? null, nowFromServer(offsetMs));
@@ -155,8 +164,15 @@ export function LivePanel(props: LivePanelProps) {
   };
 
   const launchFinals = () => {
-    if (finalSeries.length === 0 || awaitingFinals) return;
-    if (actions.confirmLaunch && !window.confirm("Le créneau en cours sera terminé. Lancer la période ?")) return;
+    if (finalSeries.length === 0 || awaitingFinals || sharedTeam) return;
+    const relaunched = finalSeries.filter((c) => c.relaunch);
+    const confirmText = [
+      actions.confirmLaunch ? "Le créneau en cours sera terminé." : null,
+      relaunched.length > 0
+        ? `Relance : ${relaunched.map((c) => `${c.matchLabel}, période ${c.idx + 1}`).join(" ; ")} repart de zéro.`
+        : null,
+    ].filter((t) => t !== null);
+    if (confirmText.length > 0 && !window.confirm(`${confirmText.join(" ")} Lancer la période ?`)) return;
     const slots = finalSeries.map(({ matchId, idx }) => ({ matchId, idx }));
     const dayIndex = finalLaunchDay(snapshot, now);
     const longest = Math.max(...finalSeries.map((c) => c.minutes));
@@ -165,7 +181,7 @@ export function LivePanel(props: LivePanelProps) {
       `Période lancée (${longest} min) : ${slots.length} rencontre${slots.length > 1 ? "s" : ""}.`,
       () => {
         setPickedFinals(null);
-        setJustLaunchedFinals(new Set(slots.map(finalKey)));
+        setJustLaunchedFinals(new Map(finalSeries.map((c) => [finalKey(c), c.launchedAt])));
         props.refreshFinals();
       },
     );
@@ -269,17 +285,24 @@ export function LivePanel(props: LivePanelProps) {
                         />
                         <span className="min-w-0 break-words">
                           {props.categoryLabel(c.categoryId)} · {c.matchLabel} : {props.teamLabel(c.teamA)} contre{" "}
-                          {props.teamLabel(c.teamB)} · période {c.idx + 1} « {c.periodLabel} » ({c.minutes} min)
+                          {props.teamLabel(c.teamB)} · {finalCandidateLabel(c)} « {c.periodLabel} » ({c.minutes}{" "}
+                          min)
                         </span>
                       </label>
                     </li>
                   );
                 })}
               </ul>
+              {sharedTeam && (
+                <p role="alert" className="text-sm">
+                  Deux rencontres cochées ont une équipe en commun : une équipe ne joue qu&apos;une rencontre à la
+                  fois.
+                </p>
+              )}
               <button
                 type="button"
                 className={`${primary} self-start`}
-                disabled={pending || finalSeries.length === 0 || awaitingFinals}
+                disabled={pending || finalSeries.length === 0 || awaitingFinals || sharedTeam}
                 onClick={launchFinals}
               >
                 Lancer la période

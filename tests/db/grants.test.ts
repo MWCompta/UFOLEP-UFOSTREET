@@ -446,6 +446,7 @@ describe("droits de table explicites", () => {
       ["public.final_add_extra(uuid)", false],
       ["public.final_finish(uuid, uuid, int, int, text)", false],
       ["public.final_forfeit(uuid, uuid, text)", false],
+      ["public.final_reopen(uuid, text)", false],
       ["public.live_launch_final(uuid, int, jsonb)", false],
     ];
     for (const [fn, anon] of fns) {

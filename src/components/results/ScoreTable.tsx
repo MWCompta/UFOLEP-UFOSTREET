@@ -40,8 +40,8 @@ export type ScoreTableProps = {
   rules: Record<string, ScoringRule | null>;
   /** Tournoi terminé : consultation et tirage au sort seulement. */
   readOnly: boolean;
-  /** Phase finale du tournoi (format, règle d'égalité). */
-  finals: FinalsConfig;
+  /** Phase finale du tournoi (format, règle d'égalité) ; null si illisible (le bloc « Phase finale » le signale). */
+  finals: FinalsConfig | null;
 };
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });

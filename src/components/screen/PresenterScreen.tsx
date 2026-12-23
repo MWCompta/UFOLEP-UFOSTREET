@@ -151,7 +151,12 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
         view={finalsView}
         slots={live.state.finalSlots}
         categories={categories}
-        teamName={(id) => (id ? (teams.get(id)?.name ?? "Équipe") : null)}
+        teamName={(id) => {
+          if (!id) return null;
+          const t = teams.get(id);
+          if (!t) return "Équipe";
+          return t.number !== null ? `n° ${t.number} ${t.name}` : t.name;
+        }}
       />
     );
   } else if (view.kind === "standings") {
