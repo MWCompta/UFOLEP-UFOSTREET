@@ -8,6 +8,7 @@ import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interface
 import { PROVISIONAL_UFOSTREET_THEME } from "@/domain/theme/tokens";
 import { placeLabel } from "@/lib/finals/views";
 import type { Closure, ClosureUnit } from "@/lib/closure/results";
+import { closureTeamLabel } from "@/lib/closure/team-label";
 import { FILL_HEADER, FONT_TITLE, baseDoc, type PdfTournament } from "./common";
 
 export type PalmaresQualified = { categoryLabel: string; teamName: string };
@@ -52,13 +53,15 @@ function banner(t: PdfTournament, colors: { primary: string; onPrimary: string }
 function unitSection(
   u: ClosureUnit,
   colors: { primary: string; onPrimary: string },
-  categoryLabel: (id: string) => string | null,
+  categories: Map<string, string>,
 ): Content[] {
-  const merged = u.categoryIds.length > 1;
-  const withCategory = (name: string, categoryId: string) => {
-    const label = merged ? categoryLabel(categoryId) : null;
-    return label ? `${name} (${label})` : name;
-  };
+  const label = (r: { number: number | null; name: string; categoryId: string; forfeit?: boolean }) =>
+    closureTeamLabel(teamLabel(r.number, r.name), {
+      categoryId: r.categoryId,
+      unitCategoryIds: u.categoryIds,
+      categories,
+      forfeit: r.forfeit,
+    });
   const out: Content[] = [
     {
       text: u.label,
@@ -82,7 +85,7 @@ function unitSection(
         const style = first ? { fillColor: colors.primary, color: colors.onPrimary } : {};
         return [
           { text: r.label, font: FONT_TITLE, fontSize: 16, ...style },
-          { text: withCategory(teamLabel(r.number, r.name), r.categoryId), bold: true, ...style },
+          { text: label(r), bold: true, ...style },
           { text: r.points !== null ? `${r.points} pts` : "", alignment: "right", ...style },
         ];
       }),
@@ -108,7 +111,7 @@ function unitSection(
           header,
           ...u.finalRows.map((r): TableCell[] => [
             isFinal && r.finalPlace !== undefined ? placeLabel(r.finalPlace, r.tied ?? false) : String(r.rank),
-            withCategory(teamLabel(r.number, r.name), r.categoryId) + (r.forfeit ? " (forfait)" : ""),
+            label(r),
             String(r.points),
             String(r.wins),
             String(r.draws),
@@ -144,7 +147,7 @@ export function palmaresDoc(closure: Closure, qualified: PalmaresQualified[], op
       },
     );
   }
-  for (const u of closure.units) content.push(...unitSection(u, colors, (id) => labels.get(id) ?? null));
+  for (const u of closure.units) content.push(...unitSection(u, colors, labels));
   if (closure.units.length === 0) content.push({ text: "Aucune catégorie classée.", italics: true });
 
   return baseDoc({

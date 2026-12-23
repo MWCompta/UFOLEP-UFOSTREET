@@ -10,6 +10,7 @@ import {
   toParticipantTeams,
   type ParticipantTeam,
 } from "@/lib/closure/excel";
+import { EXPORT_FAILED, ExportError, exportFailureMessage } from "@/lib/closure/export-error";
 import type { Closure, ClosureRow, ClosureUnit } from "@/lib/closure/results";
 
 const row = (n: number, over: Partial<ClosureRow> = {}): ClosureRow => ({
@@ -119,7 +120,7 @@ describe("sheetName", () => {
 
 describe("resultsWorkbook", () => {
   it("une feuille par unité puis « Rencontres »", async () => {
-    const { reread } = await roundTrip(await resultsWorkbook(closure, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const names = reread.worksheets.map((w) => w.name);
     expect(names).toHaveLength(3);
     expect(names[0]).toBe("11-14 ans");
@@ -129,7 +130,7 @@ describe("resultsWorkbook", () => {
   });
 
   it("classement : titre, colonnes Place, Équipe, Points, V, N, D, Bonus", async () => {
-    const { reread } = await roundTrip(await resultsWorkbook(closure, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.worksheets[0]);
     expect(rows[0][0]).toBe("11-14 ans");
     expect(rows).not.toContainEqual(expect.arrayContaining(["Résultats incomplets"]));
@@ -140,7 +141,7 @@ describe("resultsWorkbook", () => {
   });
 
   it("unité incomplète : ligne de titre « Résultats incomplets »", async () => {
-    const { reread } = await roundTrip(await resultsWorkbook(closure, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.worksheets[1]);
     expect(rows[0][0]).toBe(closure.units[1].label);
     expect(rows[1][0]).toBe("Résultats incomplets");
@@ -151,7 +152,7 @@ describe("resultsWorkbook", () => {
       ...closure,
       units: [unit({ finalRows: [row(1, { finalPlace: 1 }), row(2, { finalPlace: 3, tied: true })] })],
     };
-    const { reread } = await roundTrip(await resultsWorkbook(c, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(c, { excel: ExcelJS }));
     const rows = values(reread.worksheets[0]);
     const header = rows.findIndex((r) => r[0] === "Place");
     expect(rows[header + 1][0]).toBe(1);
@@ -159,11 +160,38 @@ describe("resultsWorkbook", () => {
   });
 
   it("Rencontres : phase, groupe, tour, atelier, équipes, scores, forfait", async () => {
-    const { reread } = await roundTrip(await resultsWorkbook(closure, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.getWorksheet("Rencontres")!);
     expect(rows[0]).toEqual(["Phase", "Groupe", "Tour", "Atelier", "Équipe 1", "Score 1", "Équipe 2", "Score 2", "Forfait"]);
     expect(rows[1]).toEqual(["Préliminaire", "11-14 ans", 1, "Atelier A", "Équipe 1", 3, "Équipe 2", 1]);
     expect(rows[2]).toEqual(["Phase finale", "11-14 ans", "Finale", undefined, "Équipe 1", undefined, "+33 l'équipe", undefined, "+33 l'équipe"]);
+  });
+
+  it("équipe forfait signalée ; catégorie précisée dans un groupe fusionné seulement", async () => {
+    const c: Closure = {
+      ...closure,
+      units: [
+        unit({ finalRows: [row(1, { forfeit: true })] }),
+        unit({
+          id: "g",
+          label: "Mixte + Féminine",
+          categoryIds: ["cB", "cC"],
+          finalRows: [row(2, { categoryId: "cB" }), row(3, { categoryId: "cC", forfeit: true })],
+        }),
+      ],
+    };
+    const categories = [
+      { id: "cA", label: "11-14 ans" },
+      { id: "cB", label: "Mixte" },
+      { id: "cC", label: "Féminine" },
+    ];
+    const { reread } = await roundTrip(await resultsWorkbook(c, { categories, excel: ExcelJS }));
+    const names = (sheet: ExcelJS.Worksheet) => {
+      const rows = values(sheet);
+      return rows.slice(rows.findIndex((r) => r[0] === "Place") + 1).map((r) => r[1]);
+    };
+    expect(names(reread.worksheets[0])).toEqual(["Équipe 1 (forfait)"]);
+    expect(names(reread.worksheets[1])).toEqual(["Équipe 2 (Mixte)", "Équipe 3 (Féminine) (forfait)"]);
   });
 
   it("tournoi sans aucun résultat : feuilles vides sans erreur", async () => {
@@ -172,7 +200,7 @@ describe("resultsWorkbook", () => {
       proposals: [],
       matches: [],
     };
-    const { reread } = await roundTrip(await resultsWorkbook(empty, ExcelJS));
+    const { reread } = await roundTrip(await resultsWorkbook(empty, { excel: ExcelJS }));
     expect(reread.worksheets.map((w) => w.name)).toEqual(["11-14 ans", "Rencontres"]);
     expect(values(reread.worksheets[0])[1][0]).toBe("Résultats incomplets");
   });
@@ -298,7 +326,7 @@ describe("aucune formule interprétée", () => {
           proposals: [],
           matches: [{ ...closure.matches[0], workshop: "=1", group: "+1", teams: [{ name: "@x", score: 1, forfeit: true }] }],
         },
-        ExcelJS,
+        { excel: ExcelJS },
       ),
     ];
     for (const wb of wbs) {
@@ -367,5 +395,15 @@ describe("toParticipantTeams", () => {
 
   it("forme invalide : null", () => {
     expect(toParticipantTeams([{ ...raw, players: null }], [])).toBeNull();
+  });
+});
+
+describe("exportFailureMessage", () => {
+  it("message d'une ExportError tel quel, sinon message générique", () => {
+    expect(exportFailureMessage(new ExportError("Aucun planning publié : aucun résultat à exporter."))).toBe(
+      "Aucun planning publié : aucun résultat à exporter.",
+    );
+    expect(exportFailureMessage(new Error("network"))).toBe(EXPORT_FAILED);
+    expect(exportFailureMessage("x")).toBe(EXPORT_FAILED);
   });
 });

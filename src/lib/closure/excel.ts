@@ -9,6 +9,7 @@ import type ExcelJSType from "exceljs";
 import { z } from "zod";
 import { placeLabel } from "@/lib/finals/views";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
+import { closureTeamLabel } from "./team-label";
 import { teamStatusLabel, type TeamStatus } from "@/domain/tournament/team-status";
 import type { Closure, ClosureMatch, ClosureUnit } from "./results";
 
@@ -150,8 +151,6 @@ export function toParticipantTeams(data: unknown, categories: { id: string; labe
   }));
 }
 
-export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
 const MATCHES_SHEET = "Rencontres";
 const INCOMPLETE = "Résultats incomplets";
 const SHEET_MAX = 31;
@@ -215,7 +214,12 @@ function place(r: ClosureUnit["finalRows"][number], isFinal: boolean): Cell {
   return r.tied ? placeLabel(r.finalPlace, true) : r.finalPlace;
 }
 
-function addUnitSheet(wb: ExcelJSType.Workbook, u: ClosureUnit, used: Set<string>): void {
+function addUnitSheet(
+  wb: ExcelJSType.Workbook,
+  u: ClosureUnit,
+  used: Set<string>,
+  categories: Map<string, string>,
+): void {
   const sheet = wb.addWorksheet(sheetName(u.label, used));
   const isFinal = u.finalRows.some((r) => r.finalPlace !== undefined);
   const title: Cell[][] = [[u.label], ...(u.complete ? [] : [[INCOMPLETE]])];
@@ -227,7 +231,10 @@ function addUnitSheet(wb: ExcelJSType.Workbook, u: ClosureUnit, used: Set<string
     sheet,
     u.finalRows.length === 0
       ? [["Aucune équipe classée."]]
-      : u.finalRows.map((r) => [place(r, isFinal), r.name, r.points, r.wins, r.draws, r.losses, r.bonus]),
+      : u.finalRows.map((r) => [
+          place(r, isFinal),
+          closureTeamLabel(r.name, { categoryId: r.categoryId, unitCategoryIds: u.categoryIds, categories, forfeit: r.forfeit }),
+          r.points, r.wins, r.draws, r.losses, r.bonus]),
   );
 }
 
@@ -261,14 +268,21 @@ function addMatchesSheet(wb: ExcelJSType.Workbook, matches: ClosureMatch[]): voi
   );
 }
 
-/** Résultats : une feuille par catégorie / groupe (classement final), puis « Rencontres ». */
-export async function resultsWorkbook(closure: Closure, excel?: ExcelJS): Promise<ExcelJSType.Workbook> {
-  const ExcelJS = excel ?? (await loadExcelJs());
+/**
+ * Résultats : une feuille par catégorie / groupe (classement final ; équipes forfait signalées,
+ * catégorie précisée dans un groupe fusionné), puis « Rencontres ».
+ */
+export async function resultsWorkbook(
+  closure: Closure,
+  options: { categories?: { id: string; label: string }[]; excel?: ExcelJS } = {},
+): Promise<ExcelJSType.Workbook> {
+  const ExcelJS = options.excel ?? (await loadExcelJs());
+  const categories = new Map((options.categories ?? []).map((c) => [c.id, c.label]));
   const wb = new ExcelJS.Workbook();
   wb.creator = "UFO Street League";
   // « Rencontres » réservé : une unité de ce nom prend « Rencontres (2) ».
   const used = new Set([MATCHES_SHEET]);
-  for (const u of closure.units) addUnitSheet(wb, u, used);
+  for (const u of closure.units) addUnitSheet(wb, u, used, categories);
   addMatchesSheet(wb, closure.matches);
   return wb;
 }
@@ -377,15 +391,4 @@ export async function qualifiedWorkbook(rows: QualifiedPlayerRow[], excel?: Exce
     ]),
   );
   return wb;
-}
-
-/** Télécharge un classeur (navigateur). */
-export async function downloadWorkbook(wb: ExcelJSType.Workbook, fileName: string): Promise<void> {
-  const buffer = await wb.xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buffer], { type: XLSX_MIME }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`;
-  a.click();
-  URL.revokeObjectURL(url);
 }

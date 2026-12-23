@@ -27,11 +27,12 @@ export default async function ResultsPage({
   const archived = t.status === "archived";
 
   const supabase = await createServerSupabase();
-  const [{ data: categories, error }, theme] = await Promise.all([
+  const [{ data: rows, error }, theme] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
     loadSiteTheme(),
   ]);
   if (error) console.error("tournament_categories", error.message);
+  const categories = error ? null : rows;
 
   return (
     <>
@@ -48,14 +49,21 @@ export default async function ResultsPage({
         </Link>
       </section>
 
-      <ExportButtons
-        tournamentId={t.id}
-        slug={t.slug}
-        finalsFormat={t.finals.format}
-        tournament={{ name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on) }}
-        categories={categories ?? []}
-        colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
-      />
+      {categories ? (
+        <ExportButtons
+          tournamentId={t.id}
+          slug={t.slug}
+          finalsFormat={t.finals.format}
+          tournament={{ name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on) }}
+          categories={categories}
+          colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
+        />
+      ) : (
+        // Catégories illisibles : aucun export (libellés et qualifiées seraient faux).
+        <p role="alert" className="rounded border border-primary p-3">
+          Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
+        </p>
+      )}
 
       {/* Qualification nationale (Task 6) : section à insérer ici, lecture seule si `archived`. */}
     </>

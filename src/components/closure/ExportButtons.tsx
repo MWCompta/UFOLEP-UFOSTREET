@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { PdfButton } from "@/components/pdf/PdfButton";
 import { Button } from "@/components/ui/Button";
 import type { FinalsFormat } from "@/domain/tournament/finals";
+import { ExportError, exportFailureMessage } from "@/lib/closure/export-error";
 import {
-  downloadWorkbook,
   PARTICIPANT_SELECT,
   PARTICIPATING_STATUSES,
   participantsWorkbook,
@@ -17,6 +16,8 @@ import { fetchClosure } from "@/lib/closure/fetch";
 import { publicResultsView } from "@/lib/closure/public-view";
 import type { Closure } from "@/lib/closure/results";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
+import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
+import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 const PERSONAL_DATA_WARNING =
@@ -33,9 +34,6 @@ type Props = {
   categories: { id: string; label: string }[];
   colors: { primary: string; onPrimary: string };
 };
-
-/** Erreur affichée telle quelle par le bouton. */
-class ExportError extends Error {}
 
 /** Résultats de clôture lus et calculés dans le navigateur (limite CPU des Workers). */
 async function closureOf(slug: string, finalsFormat: FinalsFormat): Promise<Closure> {
@@ -56,7 +54,7 @@ async function closureOf(slug: string, finalsFormat: FinalsFormat): Promise<Clos
 export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, categories, colors }: Props) {
   async function results() {
     const closure = await closureOf(slug, finalsFormat);
-    await downloadWorkbook(await resultsWorkbook(closure), `resultats-${slug}.xlsx`);
+    await downloadWorkbook(await resultsWorkbook(closure, { categories }), `resultats-${slug}.xlsx`);
   }
 
   async function participants() {
@@ -77,10 +75,11 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
 
   async function palmares() {
     const supabase = createBrowserSupabase();
-    const [closure, qualRes, { palmaresDoc }] = await Promise.all([
+    const [closure, qualRes, { palmaresDoc }, pdfMake] = await Promise.all([
       closureOf(slug, finalsFormat),
       supabase.rpc("public_national_qualifications", { p_slug: slug }),
       import("@/lib/pdf/palmares"),
+      loadPdfMake(),
     ]);
     const qualified = qualifiedSchema.safeParse(qualRes.data);
     if (qualRes.error || !qualified.success) {
@@ -88,7 +87,8 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
       throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
     }
     const view = publicResultsView(closure, qualified.data, categories);
-    return palmaresDoc(closure, view.qualified, { tournament, colors, categories });
+    const doc = palmaresDoc(closure, view.qualified, { tournament, colors, categories });
+    await pdfMake.createPdf(doc).download(pdfFileName("palmares", tournament.name));
   }
 
   return (
@@ -99,7 +99,7 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
       <div className="flex flex-col gap-3">
         <ExportAction label="Résultats (Excel)" run={results} />
         <ExportAction label="Participants (Excel)" run={participants} warning={PERSONAL_DATA_WARNING} />
-        <PdfButton label="Palmarès (PDF)" fileName={pdfFileName("palmares", tournament.name)} build={palmares} />
+        <ExportAction label="Palmarès (PDF)" run={palmares} />
       </div>
     </section>
   );
@@ -110,16 +110,33 @@ function ExportAction({ label, run, warning }: { label: string; run: () => Promi
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  /** Panneau de confirmation refermé : le focus revient au bouton dès qu'il est de nouveau actif. */
+  const returnFocus = useRef(false);
+
+  useEffect(() => {
+    if (confirming) confirm.current?.focus();
+    else if (returnFocus.current && !busy) {
+      returnFocus.current = false;
+      trigger.current?.focus();
+    }
+  }, [confirming, busy]);
+
+  function closePanel() {
+    returnFocus.current = true;
+    setConfirming(false);
+  }
 
   async function go() {
-    setConfirming(false);
+    if (confirming) closePanel();
     setBusy(true);
     setFailure(null);
     try {
       await run();
     } catch (e) {
       console.error(label, e);
-      setFailure(e instanceof ExportError ? e.message : "Le fichier n'a pas pu être préparé. Réessayez.");
+      setFailure(exportFailureMessage(e));
     } finally {
       setBusy(false);
     }
@@ -133,16 +150,17 @@ function ExportAction({ label, run, warning }: { label: string; run: () => Promi
             {warning}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={go}>
+            <Button ref={confirm} type="button" onClick={go}>
               Télécharger
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
+            <Button type="button" variant="secondary" onClick={closePanel}>
               Annuler
             </Button>
           </div>
         </div>
       ) : (
         <Button
+          ref={trigger}
           type="button"
           variant="secondary"
           className="w-fit"

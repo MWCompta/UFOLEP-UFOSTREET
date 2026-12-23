@@ -98,6 +98,28 @@ describe("palmaresDoc", () => {
     expect(all).toContain("Aucun résultat.");
   });
 
+  it("forfait et catégorie d'un groupe fusionné, comme le classeur Résultats", () => {
+    const merged: Closure = {
+      units: [
+        unit({
+          label: "Mixte + Féminine",
+          categoryIds: ["cA", "cB"],
+          podium: [podium(1, "Les Aigles")],
+          finalRows: [row(1, { name: "Les Aigles" }), row(2, { name: "Les Ours", categoryId: "cB", forfeit: true })],
+        }),
+      ],
+      proposals: [],
+      matches: [],
+    };
+    const categories = [
+      { id: "cA", label: "Mixte" },
+      { id: "cB", label: "Féminine" },
+    ];
+    const all = texts(palmaresDoc(merged, [], { tournament, categories }).content);
+    expect(all).toContain("n° 1 Les Aigles (Mixte)");
+    expect(all).toContain("n° 2 Les Ours (Féminine) (forfait)");
+  });
+
   it("couleurs du thème", () => {
     const doc = palmaresDoc(closure, [], { tournament, colors: { primary: "#123456", onPrimary: "#fefefe" } });
     expect(JSON.stringify(doc)).toContain("#123456");
