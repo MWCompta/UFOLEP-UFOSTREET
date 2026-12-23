@@ -58,7 +58,7 @@ export function frozenBreakIndexes(draft: ScheduleDraft, state: FrozenState): Se
  * `previousTeamIds` : liste précédente (instantané publié) ; une équipe qui y
  * figure, ou dans une rencontre enregistrée, n'est pas une équipe ajoutée.
  * `returned` : équipes de cette liste qui ne jouent aucun tour recalculable
- * alors que leur catégorie y joue (forfait annulé).
+ * alors que leur groupe y joue (forfait annulé).
  */
 export function rosterChanges(
   saved: ScheduleDraft,
@@ -78,15 +78,16 @@ export function rosterChanges(
     (m) => m.phase === "rotation" && fromRound !== null && (m.round ?? 0) >= fromRound,
   );
   const stillToPlay = new Set(remaining.flatMap((m) => m.teams.map((t) => t.teamId)));
-  const stillPlaying = new Set(remaining.map((m) => m.categoryId));
+  const stillPlaying = new Set(remaining.map((m) => m.groupId));
   const eligible = teams.filter((t) => ELIGIBLE.has(t.status));
   const previous = new Set([...previousTeamIds, ...scheduled]);
   const added = eligible.filter((t) => !previous.has(t.id));
   const removed = teams.filter((t) => !ELIGIBLE.has(t.status) && stillToPlay.has(t.id));
   const returned = eligible.filter(
-    (t) => previous.has(t.id) && stillPlaying.has(t.categoryId) && !stillToPlay.has(t.id),
+    (t) => previous.has(t.id) && stillPlaying.has(t.groupId) && !stillToPlay.has(t.id),
   );
-  const alone = eligible.filter((t) => eligible.every((o) => o === t || o.categoryId !== t.categoryId));
+  // Seule dans son groupe de rencontre (pas seulement dans sa catégorie).
+  const alone = eligible.filter((t) => eligible.every((o) => o === t || o.groupId !== t.groupId));
 
   const qualified = new Set(qualifiedCategoryIds);
   const open = (t: TeamRef) => !qualified.has(t.categoryId);

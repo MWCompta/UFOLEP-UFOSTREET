@@ -311,11 +311,11 @@ export function RotationGrid({
                     const match = matchAt(draft, round, col.id);
                     const level = marks.cell(`${round}|${col.id}`);
                     const where = `Tour ${round}, ${workshopLabel.get(col.id) ?? col.label}`;
-                    if (match && !shown(match.categoryId))
+                    if (match && !shown(match.groupId))
                       return (
                         <td key={col.id} className="p-1">
                           <span className="block rounded border border-dashed border-muted p-1 text-xs text-muted">
-                            Occupé ({categoryLabel.get(match.categoryId) ?? "autre catégorie"})
+                            Occupé ({categoryLabel.get(match.groupId) ?? "autre catégorie"})
                           </span>
                         </td>
                       );
@@ -341,13 +341,13 @@ export function RotationGrid({
                             id={cellId(prefix, round, col.id)}
                             type="button"
                             aria-pressed={pressed}
-                            aria-label={`Rencontre — ${where}, ${categoryLabel.get(match.categoryId) ?? ""}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}. Sélectionner pour déplacer.`}
+                            aria-label={`Rencontre — ${where}, ${categoryLabel.get(match.groupId) ?? ""}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}. Sélectionner pour déplacer.`}
                             onClick={() => click({ kind: "cell", round, workshopId: col.id })}
                             className={`flex items-center justify-between gap-1 rounded px-1 py-0.5 text-left text-xs font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-accent ${
                               pressed ? "bg-primary text-on-primary" : "bg-surface"
                             }`}
                           >
-                            <span>{categoryLabel.get(match.categoryId) ?? "Rencontre"}</span>
+                            <span>{categoryLabel.get(match.groupId) ?? "Rencontre"}</span>
                             {level && (
                               <span aria-hidden="true" className={`rounded px-1 ${LEVEL_BADGE[level]}`}>
                                 {LEVEL_TEXT[level]}

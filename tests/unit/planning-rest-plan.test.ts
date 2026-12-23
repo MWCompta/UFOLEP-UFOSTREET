@@ -23,20 +23,21 @@ const team = (id: string, categoryId = "c1", status = "confirmed"): TeamRef => (
   number: Number(id.slice(1)),
   name: `Équipe ${id}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 const rot = (round: number, ...ids: string[]): PlannedMatch => ({
   phase: "rotation",
   round,
   workshopId: "w1",
-  categoryId: "c1",
+  groupId: "c1",
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 const rup = (breakIndex: number, categoryId: string, ...ids: string[]): PlannedMatch => ({
   phase: "rupture",
   breakIndex,
   workshopId: "wr",
-  categoryId,
+  groupId: categoryId,
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 const brk = (afterRound: number, ruptureFormat: ScheduleBreak["ruptureFormat"] = "duels"): ScheduleBreak => ({
@@ -163,7 +164,7 @@ describe("restPayload et instantané", () => {
       ...draft,
       matches: draft.matches.map((m) =>
         m.round === 1
-          ? { teams: m.teams.map((t) => ({ position: t.position, teamId: t.teamId, plannedAt: undefined })), categoryId: m.categoryId, workshopId: m.workshopId, round: 1, phase: "rotation" as const }
+          ? { teams: m.teams.map((t) => ({ position: t.position, teamId: t.teamId, plannedAt: undefined })), groupId: m.groupId, workshopId: m.workshopId, round: 1, phase: "rotation" as const }
           : m,
       ),
     };

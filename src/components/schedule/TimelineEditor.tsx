@@ -471,8 +471,8 @@ export function TimelineEditor({
                           <span className="text-muted"> ({RUPTURE_FORMAT_LABELS[brk.ruptureFormat]})</span>
                         )}
                         {passages.map((m) => (
-                          <ul key={m.categoryId} className="mt-1 flex flex-col text-xs">
-                            <li className="font-semibold">{categoryLabel.get(m.categoryId) ?? ""}</li>
+                          <ul key={m.groupId} className="mt-1 flex flex-col text-xs">
+                            <li className="font-semibold">{categoryLabel.get(m.groupId) ?? ""}</li>
                             {m.teams.map((t) => (
                               <li key={t.teamId}>
                                 {t.plannedAt ? hhmm(t.plannedAt) : "—"} · {teamLabel(t.teamId)}

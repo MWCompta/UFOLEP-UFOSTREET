@@ -1,0 +1,606 @@
+{
+  "matches": [
+    {
+      "phase": "rotation",
+      "round": 1,
+      "workshopId": "w1",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m10",
+          "position": 1
+        },
+        {
+          "teamId": "m1",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 1,
+      "workshopId": "w2",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m6",
+          "position": 1
+        },
+        {
+          "teamId": "m2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 1,
+      "workshopId": "w3",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m5",
+          "position": 1
+        },
+        {
+          "teamId": "m3",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 1,
+      "workshopId": "w4",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m7",
+          "position": 1
+        },
+        {
+          "teamId": "m8",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 1,
+      "workshopId": "w5",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 2,
+      "workshopId": "w1",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m3",
+          "position": 1
+        },
+        {
+          "teamId": "m7",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 2,
+      "workshopId": "w2",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 2,
+      "workshopId": "w3",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m6",
+          "position": 1
+        },
+        {
+          "teamId": "m1",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 2,
+      "workshopId": "w4",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m2",
+          "position": 1
+        },
+        {
+          "teamId": "m4",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 2,
+      "workshopId": "w5",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m5",
+          "position": 1
+        },
+        {
+          "teamId": "m9",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 3,
+      "workshopId": "w1",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m8",
+          "position": 1
+        },
+        {
+          "teamId": "m6",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 3,
+      "workshopId": "w2",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m1",
+          "position": 1
+        },
+        {
+          "teamId": "m3",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 3,
+      "workshopId": "w3",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m7",
+          "position": 1
+        },
+        {
+          "teamId": "m9",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 3,
+      "workshopId": "w4",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 3,
+      "workshopId": "w5",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m4",
+          "position": 1
+        },
+        {
+          "teamId": "m10",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 4,
+      "workshopId": "w1",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m2",
+          "position": 1
+        },
+        {
+          "teamId": "m9",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 4,
+      "workshopId": "w2",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m10",
+          "position": 1
+        },
+        {
+          "teamId": "m5",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 4,
+      "workshopId": "w3",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m8",
+          "position": 1
+        },
+        {
+          "teamId": "m4",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 4,
+      "workshopId": "w4",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 4,
+      "workshopId": "w5",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m3",
+          "position": 1
+        },
+        {
+          "teamId": "m6",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 5,
+      "workshopId": "w1",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m5",
+          "position": 1
+        },
+        {
+          "teamId": "m4",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 5,
+      "workshopId": "w2",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m9",
+          "position": 1
+        },
+        {
+          "teamId": "m8",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 5,
+      "workshopId": "w3",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 5,
+      "workshopId": "w4",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m10",
+          "position": 1
+        },
+        {
+          "teamId": "m6",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 5,
+      "workshopId": "w5",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m2",
+          "position": 1
+        },
+        {
+          "teamId": "m7",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 6,
+      "workshopId": "w1",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f1",
+          "position": 1
+        },
+        {
+          "teamId": "f2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 6,
+      "workshopId": "w2",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m4",
+          "position": 1
+        },
+        {
+          "teamId": "m7",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 6,
+      "workshopId": "w3",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m2",
+          "position": 1
+        },
+        {
+          "teamId": "m10",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 6,
+      "workshopId": "w4",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m3",
+          "position": 1
+        },
+        {
+          "teamId": "m9",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rotation",
+      "round": 6,
+      "workshopId": "w5",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m8",
+          "position": 1
+        },
+        {
+          "teamId": "m1",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m9",
+          "position": 1
+        },
+        {
+          "teamId": "m6",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m8",
+          "position": 1
+        },
+        {
+          "teamId": "m2",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m1",
+          "position": 1
+        },
+        {
+          "teamId": "m4",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m10",
+          "position": 1
+        },
+        {
+          "teamId": "m3",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "mixte",
+      "teams": [
+        {
+          "teamId": "m5",
+          "position": 1
+        },
+        {
+          "teamId": "m7",
+          "position": 2
+        }
+      ]
+    },
+    {
+      "phase": "rupture",
+      "breakIndex": 0,
+      "workshopId": "r-duels",
+      "categoryId": "feminine",
+      "teams": [
+        {
+          "teamId": "f2",
+          "position": 1
+        },
+        {
+          "teamId": "f1",
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "quality": {
+    "repeatedPairs": 5,
+    "visitsMin": 0,
+    "visitsMax": 2,
+    "unvisited": [
+      {
+        "teamId": "m1",
+        "workshopId": "w4"
+      },
+      {
+        "teamId": "m5",
+        "workshopId": "w4"
+      }
+    ],
+    "restsMin": 0,
+    "restsMax": 2,
+    "restsPerRound": 2,
+    "hardViolations": []
+  },
+  "capacity": {
+    "restingPerRound": 2,
+    "workshopsUnreachable": true
+  },
+  "truncated": false,
+  "reachedLowerBound": true,
+  "ruptureOverruns": []
+}

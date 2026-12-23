@@ -1,6 +1,6 @@
 import {
-  categoriesOf,
-  roundCategories,
+  groupsOf,
+  playingGroups,
   rotationWorkshops,
   TRIO_RULE_EXCLUDED,
   visitSegments,
@@ -15,20 +15,20 @@ export type CapacityInput = {
   oddTeamMode: "bye" | "trio";
 };
 
-export type Allocation = { categoryId: string; matches: number; trio: boolean };
+export type Allocation = { groupId: string; matches: number; trio: boolean };
 
 /**
- * Nombre de rencontres par catégorie sur un tour : ⌊n/2⌋ chacune, réduit
+ * Nombre de rencontres par groupe de rencontre sur un tour : ⌊n/2⌋ chacune, réduit
  * au prorata si les ateliers manquent ; une rencontre à trois (mode trio,
  * effectif impair) seulement s'il reste un atelier non « versus ».
  */
 function allocateRound(
-  categories: { id: string; size: number }[],
+  groups: { id: string; size: number }[],
   workshopCount: number,
   trioWorkshopCount: number,
   oddTeamMode: "bye" | "trio",
 ): Allocation[] {
-  const wanted = categories.map((c) =>
+  const wanted = groups.map((c) =>
     c.size >= 2 ? Math.floor(c.size / 2) : 0,
   );
   const total = wanted.reduce((a, b) => a + b, 0);
@@ -47,7 +47,7 @@ function allocateRound(
     }
   }
   let triosLeft = trioWorkshopCount;
-  return categories.map((c, i) => {
+  return groups.map((c, i) => {
     const trio =
       oddTeamMode === "trio" &&
       c.size % 2 === 1 &&
@@ -55,13 +55,13 @@ function allocateRound(
       counts[i] === wanted[i] &&
       triosLeft > 0;
     if (trio) triosLeft--;
-    return { categoryId: c.id, matches: counts[i], trio };
+    return { groupId: c.id, matches: counts[i], trio };
   });
 }
 
 export type Plan = {
-  categories: string[];
-  teamsByCategory: Map<string, TeamRef[]>;
+  groups: string[];
+  teamsByGroup: Map<string, TeamRef[]>;
   workshops: WorkshopRef[];
   segments: number[];
   allocations: Allocation[][];
@@ -72,15 +72,15 @@ export function plan(input: CapacityInput): Plan {
   const trioCount = workshops.filter(
     (w) => w.ruleType !== TRIO_RULE_EXCLUDED,
   ).length;
-  const categories = categoriesOf(input.teams);
-  const teamsByCategory = new Map<string, TeamRef[]>(
-    categories.map((c) => [c, input.teams.filter((t) => t.categoryId === c)]),
+  const groups = groupsOf(input.teams);
+  const teamsByGroup = new Map<string, TeamRef[]>(
+    groups.map((g) => [g, input.teams.filter((t) => t.groupId === g)]),
   );
   const allocations = input.rounds.map((r) =>
     allocateRound(
-      roundCategories(r, categories).map((id) => ({
+      playingGroups(r.categoryIds, input.teams).map((id) => ({
         id,
-        size: teamsByCategory.get(id)!.length,
+        size: teamsByGroup.get(id)!.length,
       })),
       workshops.length,
       trioCount,
@@ -88,8 +88,8 @@ export function plan(input: CapacityInput): Plan {
     ),
   );
   return {
-    categories,
-    teamsByCategory,
+    groups,
+    teamsByGroup,
     workshops,
     segments: visitSegments(input.rounds),
     allocations,
@@ -97,32 +97,32 @@ export function plan(input: CapacityInput): Plan {
 }
 
 /**
- * Par période de visites et par catégorie (d'au moins deux équipes) :
- * places en rencontre et nombre de tours joués ; par catégorie : nombre de
+ * Par période de visites et par groupe (d'au moins deux équipes) :
+ * places en rencontre et nombre de tours joués ; par groupe : nombre de
  * paires d'adversaires formées (une rencontre à trois en forme trois).
  */
-export function categoryLoads(p: Plan) {
+export function groupLoads(p: Plan) {
   type Placement = {
     segment: number;
-    categoryId: string;
+    groupId: string;
     size: number;
     placed: number;
     rounds: number;
   };
-  type Meeting = { categoryId: string; size: number; count: number };
+  type Meeting = { groupId: string; size: number; count: number };
   const placements = new Map<string, Placement>();
   const meetings = new Map<string, Meeting>();
   const restingPerRound = p.allocations.map((alloc, r) => {
     let resting = 0;
     for (const a of alloc) {
-      const size = p.teamsByCategory.get(a.categoryId)!.length;
+      const size = p.teamsByGroup.get(a.groupId)!.length;
       if (size < 2) continue;
       const placed = 2 * a.matches + (a.trio ? 1 : 0);
       resting += size - placed;
-      const key = `${p.segments[r]}|${a.categoryId}`;
+      const key = `${p.segments[r]}|${a.groupId}`;
       const pl = placements.get(key) ?? {
         segment: p.segments[r],
-        categoryId: a.categoryId,
+        groupId: a.groupId,
         size,
         placed: 0,
         rounds: 0,
@@ -130,13 +130,13 @@ export function categoryLoads(p: Plan) {
       pl.placed += placed;
       if (placed > 0) pl.rounds++;
       placements.set(key, pl);
-      const m = meetings.get(a.categoryId) ?? {
-        categoryId: a.categoryId,
+      const m = meetings.get(a.groupId) ?? {
+        groupId: a.groupId,
         size,
         count: 0,
       };
       m.count += a.matches + (a.trio ? 2 : 0);
-      meetings.set(a.categoryId, m);
+      meetings.set(a.groupId, m);
     }
     return resting;
   });
@@ -156,7 +156,7 @@ export function capacityNotice(input: CapacityInput): {
   workshopsUnreachable: boolean;
 } {
   const p = plan(input);
-  const loads = categoryLoads(p);
+  const loads = groupLoads(p);
   return {
     restingPerRound: Math.max(0, ...loads.restingPerRound),
     workshopsUnreachable: loads.placements.some(

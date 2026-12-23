@@ -27,8 +27,8 @@ describe("toTeamRefs", () => {
       { id: "t2", number: null, name: "Sans numéro", category_id: "c2", status: "forfeit" },
     ]);
     expect(refs).toStrictEqual([
-      { id: "t1", number: 3, name: "Les Lions", categoryId: "c1", status: "confirmed" },
-      { id: "t2", number: null, name: "Sans numéro", categoryId: "c2", status: "forfeit" },
+      { id: "t1", number: 3, name: "Les Lions", categoryId: "c1", groupId: "c1", status: "confirmed" },
+      { id: "t2", number: null, name: "Sans numéro", categoryId: "c2", groupId: "c2", status: "forfeit" },
     ]);
   });
 });
@@ -194,7 +194,7 @@ describe("toScheduleDraft", () => {
           phase: "rotation",
           round: 1,
           workshopId: "w1",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1 },
             { teamId: "t2", position: 2 },
@@ -204,7 +204,7 @@ describe("toScheduleDraft", () => {
           phase: "rupture",
           breakIndex: 0,
           workshopId: "wr",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1, plannedAt: "2026-06-20T14:00:00+02:00" },
             { teamId: "t2", position: 2 },

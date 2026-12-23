@@ -7,7 +7,7 @@ import { registrationFormDoc } from "@/lib/pdf/registration-form";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
 
 const team = (n: number, categoryId: string) =>
-  ({ id: `t${n}`, number: n, name: `Equipe${n}`, categoryId, status: "confirmed", players: [] }) as unknown as TeamRef;
+  ({ id: `t${n}`, number: n, name: `Equipe${n}`, categoryId, groupId: categoryId, status: "confirmed", players: [] }) as unknown as TeamRef;
 const workshop = (i: number): WorkshopRef => ({
   id: `w${i}`,
   label: `Atelier${i}`,
@@ -25,7 +25,7 @@ function make(workshopCount: number) {
   const matches: ScheduleDraft["matches"] = [];
   for (let i = 1; i <= workshopCount; i++) {
     const [a, b, cat] = i % 2 ? [1, 2, "cA"] : [3, 4, "cB"];
-    matches.push({ phase: "rotation", round: 1, workshopId: `w${i}`, categoryId: cat, teams: [pt(a, 1), pt(b, 2)] });
+    matches.push({ phase: "rotation", round: 1, workshopId: `w${i}`, groupId: cat, teams: [pt(a, 1), pt(b, 2)] });
   }
   const draft: ScheduleDraft = {
     settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
@@ -36,7 +36,7 @@ function make(workshopCount: number) {
     breaks: [{ dayIndex: 1, afterRound: 1, kind: "snack", label: "Goûter", minutes: 15, sortOrder: 0 }],
     matches: [
       ...matches,
-      { phase: "rotation", round: 2, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2)] },
+      { phase: "rotation", round: 2, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2)] },
     ],
   };
   return publishedScheduleSchema.parse({
@@ -50,6 +50,7 @@ function make(workshopCount: number) {
         { id: "cA", label: "Cat A" },
         { id: "cB", label: "Cat B" },
       ],
+      groups: [],
       generatedAt: "2026-06-14T07:00:00.000Z",
     }),
   }).snapshot;

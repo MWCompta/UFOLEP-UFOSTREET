@@ -106,7 +106,7 @@ export function restPlan(saved: ScheduleDraft, teams: TeamRef[], data: RestData)
   const frozenBreaks = frozenBreakIndexes(saved, state);
   // Une catégorie qualifiée ne change pas : ses blocs ne sont pas reconstruits.
   for (const m of saved.matches)
-    if (m.phase === "rupture" && m.breakIndex !== undefined && qualified.has(m.categoryId)) frozenBreaks.add(m.breakIndex);
+    if (m.phase === "rupture" && m.breakIndex !== undefined && qualified.has(m.groupId)) frozenBreaks.add(m.breakIndex);
 
   // La table peut placer dans un bloc libre une équipe jamais planifiée : ces rencontres ne comptent pas.
   const counted = { ...saved, matches: saved.matches.filter((m) => !isFreeBlock(saved, m)) };
@@ -238,14 +238,14 @@ export function restBlockingConflicts(
 }
 
 /**
- * Clé d'une rencontre : tour ou bloc, atelier, catégorie et équipes dans
+ * Clé d'une rencontre : tour ou bloc, atelier, groupe et équipes dans
  * l'ordre de passage. Les horaires de passage n'y figurent pas (relus de la
  * base, leur forme peut différer sans que la rencontre change).
  */
 function matchKey(m: PlannedMatch): string {
   const teams = [...m.teams].sort((a, b) => a.position - b.position).map((t) => t.teamId);
   const slot = m.phase === "rotation" ? `r${m.round ?? ""}` : `b${m.breakIndex ?? ""}`;
-  return JSON.stringify([slot, m.workshopId, m.categoryId, teams]);
+  return JSON.stringify([slot, m.workshopId, m.groupId, teams]);
 }
 
 /** Vrai si `next` garde à l'identique les rencontres figées de `current`. */

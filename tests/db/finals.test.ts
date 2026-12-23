@@ -3,6 +3,7 @@ import { buildBracket, type BracketOptions } from "@/domain/finals/bracket";
 import { decideWinner } from "@/domain/finals/score";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
+import { schedulePayload } from "@/lib/schedule/build";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import {
   beginAsUser,
@@ -200,28 +201,28 @@ async function seed(
         phase: "rotation",
         round: 1,
         workshopId: w1,
-        categoryId: catA,
+        groupId: catA,
         teams: pair(a[0], a[1]),
       },
       {
         phase: "rotation",
         round: 1,
         workshopId: w2,
-        categoryId: catB,
+        groupId: catB,
         teams: pair(b[0], b[1]),
       },
       {
         phase: "rotation",
         round: 2,
         workshopId: w1,
-        categoryId: catA,
+        groupId: catA,
         teams: pair(a[1], a[2]),
       },
     ],
   };
   await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [
     t.id,
-    JSON.stringify(draft),
+    JSON.stringify(schedulePayload(draft)),
   ]);
   const wref = (
     id: string,
@@ -252,6 +253,7 @@ async function seed(
       number: i + 1,
       name: `Équipe ${i + 1}`,
       categoryId,
+      groupId: categoryId,
       status: "confirmed",
     })),
     workshops: [
@@ -263,6 +265,7 @@ async function seed(
       { id: catA, label: "11-14 ans" },
       { id: catB, label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: new Date().toISOString(),
   });
   // Toutes les équipes classées figurent au planning publié (comme en vrai, où chacune a des
@@ -2364,7 +2367,7 @@ describe("écran « finals » et bloc « Phase finale »", () => {
     await callAs(f.manager54, "select public.save_schedule($1, $2, $3)", [
       s.id,
       rev,
-      JSON.stringify(draft),
+      JSON.stringify(schedulePayload(draft)),
     ]);
     expect(
       await db.query(

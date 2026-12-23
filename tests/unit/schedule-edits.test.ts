@@ -22,6 +22,7 @@ const team = (n: number, categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (i: number): WorkshopRef => ({
@@ -43,7 +44,7 @@ const rm = (
   phase: "rotation",
   round,
   workshopId: `w${w}`,
-  categoryId,
+  groupId: categoryId,
   teams: nums.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
 });
 const draftOf = (matches: PlannedMatch[], roundCount = 2): ScheduleDraft => ({
@@ -235,15 +236,15 @@ describe("éditions — compléments", () => {
     const d = draftOf([rm(1, 2, [3, 4])], 1);
     const known = [3, 4, 5, 6].map((n) => team(n, n >= 5 ? "c2" : "c1"));
     const viaCategory = pairWithRest(d, 1, "t5", "w1", {
-      categoryId: "c2",
+      groupId: "c2",
       partnerId: "t6",
     });
-    expect(at(viaCategory, 1, 1)).toMatchObject({ categoryId: "c2" });
+    expect(at(viaCategory, 1, 1)).toMatchObject({ groupId: "c2" });
     expect(ids(at(viaCategory, 1, 1))).toEqual(["t5", "t6"]);
     // Sans catégorie ni partenaire : déduits des équipes courantes du contexte.
     const viaTeams = pairWithRest(d, 1, "t5", "w1", { teams: known });
     expect(ids(at(viaTeams, 1, 1))).toEqual(["t5", "t6"]);
-    expect(at(viaTeams, 1, 1)?.categoryId).toBe("c2");
+    expect(at(viaTeams, 1, 1)?.groupId).toBe("c2");
   });
 
   it("pairWithRest utilise la catégorie courante, pas celle du brouillon", () => {
@@ -252,7 +253,7 @@ describe("éditions — compléments", () => {
     const teams = [team(1, "c2"), team(2), team(3), team(4), team(5, "c2")];
     const out = pairWithRest(d, 1, "t1", "w1", { teams });
     expect(ids(at(out, 1, 1))).toEqual(["t1", "t5"]);
-    expect(at(out, 1, 1)?.categoryId).toBe("c2");
+    expect(at(out, 1, 1)?.groupId).toBe("c2");
   });
 
   it("pairWithRest sans solution renvoie la même référence (le brouillon est inchangé)", () => {

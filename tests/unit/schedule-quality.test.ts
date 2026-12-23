@@ -12,6 +12,7 @@ const team = (n: number, categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 
@@ -35,7 +36,7 @@ const match = (
   phase: "rotation",
   round,
   workshopId: `w${w}`,
-  categoryId,
+  groupId: categoryId,
   teams: teamNumbers.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
 });
 

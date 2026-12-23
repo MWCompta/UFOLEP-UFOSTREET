@@ -7,7 +7,7 @@ import {
 import type { ScheduleBreak, TeamRef } from "@/domain/schedule/types";
 
 function team(id: string, categoryId: string): TeamRef {
-  return { id, number: null, name: id, categoryId, status: "confirmed" };
+  return { id, number: null, name: id, categoryId, groupId: categoryId, status: "confirmed" };
 }
 
 function teams(cat: string, n: number): TeamRef[] {
@@ -42,7 +42,7 @@ function base(
     brk: brk(format),
     blockStart: BLOCK_START,
     teams: t,
-    categoryIds: cats,
+    groupIds: cats,
     priorOpponents: [] as [string, string][],
     seed: 7,
   };
@@ -63,10 +63,10 @@ describe("buildRuptureMatches", () => {
       expect(m.workshopId).toBe("ws-rupture");
       expect(m.round).toBeUndefined();
     }
-    expect(out[0].categoryId).toBe("A");
+    expect(out[0].groupId).toBe("A");
     expect(ids(out[0]).sort()).toEqual(["A1", "A2", "A3", "A4"]);
     expect(out[0].teams.map((x) => x.position)).toEqual([1, 2, 3, 4]);
-    expect(out[1].categoryId).toBe("B");
+    expect(out[1].groupId).toBe("B");
     expect(ids(out[1]).sort()).toEqual(["B1", "B2", "B3"]);
   });
 
@@ -74,7 +74,7 @@ describe("buildRuptureMatches", () => {
     const t = [...teams("A", 2), ...teams("B", 2)];
     const out = buildRuptureMatches(base("together", t, ["A"]));
     expect(out).toHaveLength(1);
-    expect(out[0].categoryId).toBe("A");
+    expect(out[0].groupId).toBe("A");
   });
 
   it("free : aucune rencontre", () => {
@@ -174,7 +174,7 @@ describe("buildRuptureMatches", () => {
     const offs = out.map((m) =>
       m.teams.map((x) => (Date.parse(x.plannedAt!) - start) / 60000),
     );
-    expect(out.map((m) => m.categoryId)).toEqual(["A", "B"]);
+    expect(out.map((m) => m.groupId)).toEqual(["A", "B"]);
     expect(offs).toEqual([
       [0, 4],
       [8, 12],

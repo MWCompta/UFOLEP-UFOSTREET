@@ -21,6 +21,7 @@ const team = (n: number, categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (i: number, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
@@ -38,7 +39,7 @@ const rm = (round: number, w: number, nums: number[], categoryId = "c1"): Planne
   phase: "rotation",
   round,
   workshopId: `w${w}`,
-  categoryId,
+  groupId: categoryId,
   teams: nums.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
 });
 const draftOf = (matches: PlannedMatch[], over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
@@ -113,7 +114,7 @@ describe("clickGrid : éditions", () => {
   it("deux équipes au repos de la même catégorie → elles jouent ensemble sur le premier atelier libre", () => {
     const step = clickGrid(base(), teamTarget(1, 5), teamTarget(1, 6), ctx);
     expect(ids(at(step.draft, 1, 3))).toEqual(["t5", "t6"]);
-    expect(at(step.draft, 1, 3)?.categoryId).toBe("c1");
+    expect(at(step.draft, 1, 3)?.groupId).toBe("c1");
   });
 
   it("deux équipes au repos de catégories différentes : refus expliqué, planning inchangé", () => {
@@ -149,7 +150,7 @@ describe("clickGrid : éditions", () => {
   it("une équipe au repos puis une case libre → elle joue avec une autre équipe au repos de sa catégorie", () => {
     const step = clickGrid(base(), teamTarget(1, 7), cellTarget(1, 4), ctx);
     expect(ids(at(step.draft, 1, 4))).toEqual(["t7", "t8"]);
-    expect(at(step.draft, 1, 4)?.categoryId).toBe("c2");
+    expect(at(step.draft, 1, 4)?.groupId).toBe("c2");
   });
 
   it("une équipe qui joue puis une case libre : refus expliqué, sélection gardée", () => {

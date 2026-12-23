@@ -18,6 +18,7 @@ const teams = (count: number, categoryId = "c1", from = 1): TeamRef[] =>
     number: from + i,
     name: `Équipe ${from + i}`,
     categoryId,
+    groupId: categoryId,
     status: "confirmed",
   }));
 
@@ -229,7 +230,7 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     expect(quality.hardViolations).toEqual([]);
     const cat = new Map(i.teams.map((t) => [t.id, t.categoryId]));
     for (const m of matches) {
-      expect(m.teams.every((t) => cat.get(t.teamId) === m.categoryId)).toBe(
+      expect(m.teams.every((t) => cat.get(t.teamId) === m.groupId)).toBe(
         true,
       );
     }
@@ -276,7 +277,7 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     });
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
-    expect(matches.some((m) => m.categoryId === "solo")).toBe(false);
+    expect(matches.some((m) => m.groupId === "solo")).toBe(false);
     expect(matches).toHaveLength(32);
   });
 
@@ -297,7 +298,7 @@ describe("generateRotation", { timeout: 30_000 }, () => {
     const { matches, quality } = run(i);
     expect(quality.hardViolations).toEqual([]);
     expect(
-      matches.every((m) => (m.round! <= 8 ? "a" : "b") === m.categoryId),
+      matches.every((m) => (m.round! <= 8 ? "a" : "b") === m.groupId),
     ).toBe(true);
     expect(quality.unvisited).toEqual([]);
   });

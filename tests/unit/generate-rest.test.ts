@@ -7,6 +7,7 @@ const team = (n: number, status = "confirmed"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId: "c1",
+  groupId: "c1",
   status,
 });
 
@@ -60,7 +61,7 @@ const freeMatch: PlannedMatch = {
   phase: "rupture",
   breakIndex: 1,
   workshopId: "r-free",
-  categoryId: "c1",
+  groupId: "c1",
   teams: [
     { teamId: "t1", position: 1 },
     { teamId: "t6", position: 2 },

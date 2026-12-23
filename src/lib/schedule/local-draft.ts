@@ -4,7 +4,7 @@
  * fait pas perdre la saisie. Le stockage peut être absent ou bloqué
  * (navigation privée, cookies refusés) : toute erreur est ignorée.
  */
-import type { ScheduleDraft } from "@/domain/schedule/types";
+import type { PlannedMatch, ScheduleDraft } from "@/domain/schedule/types";
 
 const key = (tournamentId: string) => `planning-brouillon:${tournamentId}`;
 
@@ -39,7 +39,12 @@ export function readLocalDraft(storage: Storage | null, tournamentId: string): S
       Array.isArray(value.days) &&
       Array.isArray(value.breaks) &&
       Array.isArray(value.matches);
-    return valid ? (value as ScheduleDraft) : null;
+    if (!valid) return null;
+    // Copie antérieure aux groupes de rencontre : le groupe est la catégorie.
+    const matches = (value.matches as (PlannedMatch & { categoryId?: string })[]).map(({ categoryId, ...m }) =>
+      m.groupId === undefined && categoryId !== undefined ? { ...m, groupId: categoryId } : m,
+    );
+    return { ...(value as ScheduleDraft), matches };
   } catch {
     return null;
   }

@@ -6,6 +6,7 @@
 import { z } from "zod";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import { TIE_BREAKERS } from "@/domain/tournament/settings";
+import { categorySchema, hasMatchGroup, matchGroupFields, withMatchGroup } from "@/lib/schedule/published";
 
 export const COACH_CARD_VALUES = ["cheh", "coach_duel", "double_point"] as const;
 const card = z.enum(COACH_CARD_VALUES);
@@ -185,28 +186,30 @@ const snapshotSchema = z.object({
     }),
   ),
   matches: z.array(
-    z.object({
-      phase,
-      round: z.number().nullable(),
-      breakIndex: z.number().nullable(),
-      dayIndex: z.number().nullable(),
-      start: z.string().nullable(),
-      end: z.string().nullable(),
-      workshopId: z.string(),
-      workshopLabel: z.string(),
-      locationLabel: z.string(),
-      categoryId: z.string(),
-      categoryLabel: z.string(),
-      teams: z.array(
-        z.object({
-          teamId: z.string(),
-          position: z.number(),
-          number: z.number().nullable(),
-          name: z.string(),
-          plannedAt: z.string().nullable(),
-        }),
-      ),
-    }),
+    z
+      .object({
+        phase,
+        round: z.number().nullable(),
+        breakIndex: z.number().nullable(),
+        dayIndex: z.number().nullable(),
+        start: z.string().nullable(),
+        end: z.string().nullable(),
+        workshopId: z.string(),
+        workshopLabel: z.string(),
+        locationLabel: z.string(),
+        ...matchGroupFields,
+        teams: z.array(
+          z.object({
+            teamId: z.string(),
+            position: z.number(),
+            number: z.number().nullable(),
+            name: z.string(),
+            plannedAt: z.string().nullable(),
+          }),
+        ),
+      })
+      .refine(hasMatchGroup, { message: "groupId ou categoryId attendu" })
+      .transform(withMatchGroup),
   ),
   teams: z.array(
     z.object({
@@ -228,7 +231,7 @@ const snapshotSchema = z.object({
       inRotation: z.boolean(),
     }),
   ),
-  categories: z.array(z.object({ id: z.string(), label: z.string() })),
+  categories: z.array(categorySchema),
 });
 
 /** `{ version, publishedAt, snapshot }` des RPC de planning, instantané complet. */

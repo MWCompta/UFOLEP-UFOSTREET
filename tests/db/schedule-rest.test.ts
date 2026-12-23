@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { teamAbsences } from "@/domain/schedule/rest";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
+import { schedulePayload } from "@/lib/schedule/build";
 import type { PlannedMatch, ScheduleDraft } from "@/domain/schedule/types";
 import { beginAsUser, createUser, db, expectRaise } from "./harness";
 
@@ -53,7 +54,7 @@ const rot = (round: number, workshopId: string, categoryId: string, a: string, b
   phase: "rotation",
   round,
   workshopId,
-  categoryId,
+  groupId: categoryId,
   teams: [
     { teamId: a, position: 1 },
     { teamId: b, position: 2 },
@@ -150,7 +151,7 @@ async function seed(opts: { status?: string; twoDays?: boolean; bDoneAt4?: boole
             phase: "rupture",
             breakIndex: 1,
             workshopId: wr,
-            categoryId: catA,
+            groupId: catA,
             teams: [
               { teamId: teams[1], position: 1 },
               { teamId: teams[4], position: 2 },
@@ -162,7 +163,7 @@ async function seed(opts: { status?: string; twoDays?: boolean; bDoneAt4?: boole
                   phase: "rupture" as const,
                   breakIndex: 1,
                   workshopId: wr,
-                  categoryId: catB,
+                  groupId: catB,
                   teams: [
                     { teamId: bs[1], position: 1 },
                     { teamId: bs[2], position: 2 },
@@ -172,7 +173,7 @@ async function seed(opts: { status?: string; twoDays?: boolean; bDoneAt4?: boole
             : []),
         ],
       };
-  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
+  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(schedulePayload(draft))]);
   const s: Seeded = { id: t.id, slug, catA, catB, w1, w2, w3, wr, wf, t: teams, b: bs, draft };
   await callAs(f.manager54, "select public.publish_schedule($1, 1, $2)", [t.id, JSON.stringify(await snapshotOf(s, draft))]);
   if ((opts.status ?? "in_progress") === "in_progress")
@@ -204,6 +205,7 @@ async function snapshotOf(s: Seeded, draft: ScheduleDraft, fromRound: Record<str
       number: t.number,
       name: t.name,
       categoryId: t.category_id,
+      groupId: t.category_id,
       status: t.status,
       ...(fromRound[t.id] !== undefined && { fromRound: fromRound[t.id] }),
     })),
@@ -218,6 +220,7 @@ async function snapshotOf(s: Seeded, draft: ScheduleDraft, fromRound: Record<str
       { id: s.catA, label: "11-14 ans" },
       { id: s.catB, label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: new Date().toISOString(),
   });
 }
@@ -267,7 +270,7 @@ function restMatches(s: Seeded, t5: string): PlannedMatch[] {
     phase: "rupture",
     breakIndex: 1,
     workshopId: s.wr,
-    categoryId: s.catA,
+    groupId: s.catA,
     teams: [
       { teamId: t1, position: 1 },
       { teamId: t5, position: 2 },
@@ -276,7 +279,7 @@ function restMatches(s: Seeded, t5: string): PlannedMatch[] {
   return out;
 }
 
-const payload = (s: Seeded, matches: PlannedMatch[]) => JSON.stringify({ ...s.draft, matches });
+const payload = (s: Seeded, matches: PlannedMatch[]) => JSON.stringify(schedulePayload({ ...s.draft, matches }));
 
 const REST = "select public.save_schedule_rest($1, $2, $3, $4, $5) v";
 const saveRest = async (
@@ -579,7 +582,7 @@ describe("save_schedule_rest : refus", () => {
     await expectRaise(
       saveRest(f.manager54, s, rev, 5, [
         ...rest,
-        { phase: "rupture", breakIndex: 0, workshopId: s.wf, categoryId: s.catA, teams: [{ teamId: s.t[2], position: 1 }] },
+        { phase: "rupture", breakIndex: 0, workshopId: s.wf, groupId: s.catA, teams: [{ teamId: s.t[2], position: 1 }] },
       ], snap),
       "SCHEDULE_INVALID",
     );
@@ -602,7 +605,7 @@ describe("save_schedule_rest : refus", () => {
     // Fournie (et remplaçant les siennes).
     await expectRaise(saveRest(f.manager54, s, rev, 5, restMatches(s, t5), snap), "CATEGORY_QUALIFIED");
     // Supprimée (absente de la charge utile).
-    const noB = restMatches(s, t5).filter((m) => m.categoryId !== s.catB);
+    const noB = restMatches(s, t5).filter((m) => m.groupId !== s.catB);
     await expectRaise(saveRest(f.manager54, s, rev, 5, noB, snap), "CATEGORY_QUALIFIED");
   });
 
@@ -614,14 +617,14 @@ describe("save_schedule_rest : refus", () => {
       [s.id, s.catB, [s.b[1], s.b[2]]],
     );
     expect((await one<{ r: number[] }>("select public._frozen_break_indexes($1) r", [s.id])).r).toEqual([0, 1]);
-    const rest = restMatches(s, t5).filter((m) => m.categoryId !== s.catB && m.phase === "rotation");
+    const rest = restMatches(s, t5).filter((m) => m.groupId !== s.catB && m.phase === "rotation");
     const block = await matchIds(s, "phase = 'rupture'");
     expect(block).toHaveLength(2);
     const rev = (await scheduleRow(s)).revision;
     const frozen = s.draft.matches.filter((m) => m.phase === "rupture" || (m.round ?? 0) < 5);
     const snap = await snapshotOf(s, { ...s.draft, matches: [...frozen, ...rest] }, { [t5]: 5 });
     // Rencontre fournie dans le bloc figé.
-    const withBlock = restMatches(s, t5).filter((m) => m.categoryId !== s.catB);
+    const withBlock = restMatches(s, t5).filter((m) => m.groupId !== s.catB);
     await expectRaise(saveRest(f.manager54, s, rev, 5, withBlock, snap), "SCHEDULE_INVALID");
     expect((await scheduleRow(s)).revision).toBe(rev);
     // Sans elle : le recalcul réussit, le bloc est inchangé.
@@ -754,7 +757,7 @@ describe("save_schedule_rest : ateliers fermés, équipes parties, jeu commencé
           "select id, status, category_id from teams where tournament_id = $1",
           [s.id],
         )
-      ).map((t) => ({ id: t.id, number: null, name: t.id, categoryId: t.category_id, status: t.status }));
+      ).map((t) => ({ id: t.id, number: null, name: t.id, categoryId: t.category_id, groupId: t.category_id, status: t.status }));
     const expected1 = teamAbsences(prev1, await teamsNow(), first, 4);
     expect(expected1).toEqual({ [t4]: [[4, null]] });
     expect(await absences(s)).toEqual(expected1);

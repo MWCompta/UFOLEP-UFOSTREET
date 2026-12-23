@@ -1,8 +1,7 @@
 import {
-  categoriesOf,
   historyRounds,
   historyTeams,
-  roundCategories,
+  playingGroups,
   rotationWorkshops,
   TRIO_RULE_EXCLUDED,
   visitSegments,
@@ -50,13 +49,9 @@ export function evaluateRotation(
   const teamById = new Map(input.teams.map((t) => [t.id, t]));
   const workshops = rotationWorkshops(input.workshops);
   const workshopById = new Map(input.workshops.map((w) => [w.id, w]));
-  const categories = categoriesOf(input.teams);
-  const sizeByCategory = new Map<string, number>();
+  const sizeByGroup = new Map<string, number>();
   for (const t of input.teams)
-    sizeByCategory.set(
-      t.categoryId,
-      (sizeByCategory.get(t.categoryId) ?? 0) + 1,
-    );
+    sizeByGroup.set(t.groupId, (sizeByGroup.get(t.groupId) ?? 0) + 1);
 
   // Tours de la journée : le passé figé (indices < past.length), puis `rounds`.
   const past = historyRounds(input.history);
@@ -65,6 +60,9 @@ export function evaluateRotation(
   const pastIndex = new Map(past.map((r, i) => [r.round, i]));
   const roundIndex = new Map(
     input.rounds.map((r, i) => [r.round, past.length + i]),
+  );
+  const playingIn = allRounds.map(
+    (r) => new Set(playingGroups(r.categoryIds, input.teams)),
   );
   const segments = visitSegments(allRounds);
   const segmentCount = segments.length ? segments[segments.length - 1] + 1 : 0;
@@ -120,9 +118,9 @@ export function evaluateRotation(
       );
     else if (!w.inRotation)
       hardViolations.push(`Tour ${m.round} : ${wLabel} n'est pas en rotation`);
-    if (!roundCategories(allRounds[ri], categories).includes(m.categoryId))
+    if (!playingIn[ri].has(m.groupId))
       hardViolations.push(
-        `Tour ${m.round} : la catégorie de la rencontre sur ${wLabel} ne joue pas à ce tour`,
+        `Tour ${m.round} : le groupe de la rencontre sur ${wLabel} ne joue pas à ce tour`,
       );
     if (workshopUsedIn[ri].has(m.workshopId))
       hardViolations.push(
@@ -146,11 +144,11 @@ export function evaluateRotation(
     if (
       ids.some(
         (id) =>
-          teamById.has(id) && teamById.get(id)!.categoryId !== m.categoryId,
+          teamById.has(id) && teamById.get(id)!.groupId !== m.groupId,
       )
     )
       hardViolations.push(
-        `Tour ${m.round} : rencontre entre catégories différentes sur ${wLabel}`,
+        `Tour ${m.round} : rencontre entre groupes différents sur ${wLabel}`,
       );
     for (const id of ids)
       if (playedIn[ri].has(id))
@@ -163,11 +161,11 @@ export function evaluateRotation(
   let repeatedPairs = 0;
   for (const c of pairCount.values()) repeatedPairs += c - 1;
 
-  // Visites et repos : seulement les équipes d'une catégorie d'au moins
-  // deux équipes, sur les tours où leur catégorie joue et où elles sont là
+  // Visites et repos : seulement les équipes d'un groupe d'au moins
+  // deux équipes, sur les tours où leur groupe joue et où elles sont là
   // (une équipe absente du passé n'arrive qu'aux tours de `rounds`).
   const schedulable = (t: TeamRef) =>
-    (sizeByCategory.get(t.categoryId) ?? 0) >= 2;
+    (sizeByGroup.get(t.groupId) ?? 0) >= 2;
   const presentAt = (t: TeamRef, ri: number) =>
     ri >= past.length || presentInPast.has(t.id);
   const unvisitedKeys = new Set<string>();
@@ -178,15 +176,14 @@ export function evaluateRotation(
   let restsPerRound = 0;
 
   for (let seg = 0; seg < segmentCount; seg++) {
-    // Catégorie -> tour le plus tardif de la période où elle joue.
-    const playingCategories = new Map<string, number>();
-    allRounds.forEach((r, ri) => {
+    // Groupe -> tour le plus tardif de la période où il joue.
+    const lastPlayed = new Map<string, number>();
+    allRounds.forEach((_, ri) => {
       if (segments[ri] === seg)
-        for (const c of roundCategories(r, categories))
-          playingCategories.set(c, ri);
+        for (const g of playingIn[ri]) lastPlayed.set(g, ri);
     });
     for (const t of input.teams) {
-      const last = playingCategories.get(t.categoryId);
+      const last = lastPlayed.get(t.groupId);
       if (!schedulable(t) || last === undefined || !presentAt(t, last))
         continue;
       const perWorkshop = visits[seg].get(t.id);
@@ -203,11 +200,11 @@ export function evaluateRotation(
     }
   }
 
-  allRounds.forEach((r, ri) => {
-    const playing = new Set(roundCategories(r, categories));
+  allRounds.forEach((_, ri) => {
+    const playing = playingIn[ri];
     let resting = 0;
     for (const t of input.teams) {
-      if (!schedulable(t) || !playing.has(t.categoryId) || !presentAt(t, ri))
+      if (!schedulable(t) || !playing.has(t.groupId) || !presentAt(t, ri))
         continue;
       rests.set(t.id, rests.get(t.id) ?? 0);
       if (!playedIn[ri].has(t.id)) {

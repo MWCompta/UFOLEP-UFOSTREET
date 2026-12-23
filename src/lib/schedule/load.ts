@@ -1,4 +1,5 @@
 import "server-only";
+import { groupOf, type PlayGroup } from "@/domain/schedule/groups";
 import { toParisIso } from "@/domain/schedule/timeline";
 import type {
   BreakKind,
@@ -30,12 +31,14 @@ type TeamRow = {
   status: string;
 };
 
-export function toTeamRefs<T extends TeamRow>(rows: T[]): TeamRef[] {
+/** Équipes du planning ; `groups` : groupes fusionnés (une catégorie absente forme un groupe seul). */
+export function toTeamRefs<T extends TeamRow>(rows: T[], groups: PlayGroup[] = []): TeamRef[] {
   return rows.map((r) => ({
     id: r.id,
     number: r.number,
     name: r.name,
     categoryId: r.category_id,
+    groupId: groupOf(groups, r.category_id),
     status: r.status,
   }));
 }
@@ -121,7 +124,10 @@ type MatchRow = {
   round: number | null;
   break_id: string | null;
   workshop_id: string;
-  category_id: string;
+  /** Rempli pour un groupe d'une seule catégorie (même identifiant que le groupe). */
+  category_id: string | null;
+  /** Groupe de rencontre ; à défaut (lignes antérieures aux groupes), la catégorie. */
+  play_group_id?: string | null;
   result_locked?: boolean;
   match_teams: {
     team_id: string;
@@ -289,6 +295,7 @@ export function toScheduleDraft(input: {
 
   const matches: PlannedMatch[] = input.matches
     .map((m) => {
+      const groupId = (m.play_group_id ?? m.category_id)!;
       const teams = [...m.match_teams]
         .sort((a, b) => a.position - b.position)
         .map((t) => ({
@@ -297,13 +304,13 @@ export function toScheduleDraft(input: {
           ...(t.planned_at ? { plannedAt: toParisOffsetIso(t.planned_at) } : {}),
         }));
       if (m.phase === "rotation") {
-        return { phase: "rotation" as const, round: m.round ?? 0, workshopId: m.workshop_id, categoryId: m.category_id, teams };
+        return { phase: "rotation" as const, round: m.round ?? 0, workshopId: m.workshop_id, groupId, teams };
       }
       return {
         phase: "rupture" as const,
         breakIndex: breakIndex.get(m.break_id ?? "") ?? -1,
         workshopId: m.workshop_id,
-        categoryId: m.category_id,
+        groupId,
         teams,
       };
     })
@@ -372,6 +379,8 @@ export type ScheduleContext = ScheduleState & {
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes de rencontre fusionnés (une catégorie absente forme un groupe seul). */
+  groups: PlayGroup[];
   draft: ScheduleDraft | null;
   /** État figé et liste précédente (recalcul de la suite du planning). */
   rest: RestData;
@@ -457,6 +466,8 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
   if (failed?.error) throw new Error(`SCHEDULE_LOAD_FAILED: ${failed.error.message}`);
 
   const scheduleRow = schedule.data as (ScheduleRow & Parameters<typeof scheduleState>[0]) | null;
+  // Groupes fusionnés : aucun pour l'instant, chaque catégorie forme son propre groupe.
+  const groups: PlayGroup[] = [];
   return {
     tournament: {
       id,
@@ -468,9 +479,10 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       ruptures: tournament.settings.ruptures,
       storyChallenge: tournament.settings.storyChallenge,
     },
-    teams: toTeamRefs((teams.data ?? []) as TeamRow[]),
+    teams: toTeamRefs((teams.data ?? []) as TeamRow[], groups),
     workshops: toWorkshopRefs((workshops.data ?? []) as WorkshopRow[]),
     categories: (categories.data ?? []) as { id: string; label: string }[],
+    groups,
     draft: toScheduleDraft({
       schedule: scheduleRow,
       days: (days.data ?? []) as DayRow[],

@@ -16,6 +16,7 @@ const team = (n: number, categoryId: string): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (id: string, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
@@ -65,18 +66,18 @@ const draft: ScheduleDraft = {
     },
   ],
   matches: [
-    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
-    { phase: "rotation", round: 1, workshopId: "w2", categoryId: "cB", teams: [pt(4, 1), pt(5, 2)] },
-    { phase: "rotation", round: 2, workshopId: "w3", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
-    { phase: "rotation", round: 2, workshopId: "w2", categoryId: "cB", teams: [pt(5, 1), pt(6, 2)] },
-    { phase: "rotation", round: 3, workshopId: "w1", categoryId: "cB", teams: [pt(4, 1), pt(6, 2)] },
-    { phase: "rupture", breakIndex: 0, workshopId: "wr", categoryId: "cA", teams: [pt(1, 1), pt(4, 2)] },
-    { phase: "rupture", breakIndex: 0, workshopId: "wr", categoryId: "cB", teams: [pt(5, 1), pt(6, 2)] },
+    { phase: "rotation", round: 1, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 1, workshopId: "w2", groupId: "cB", teams: [pt(4, 1), pt(5, 2)] },
+    { phase: "rotation", round: 2, workshopId: "w3", groupId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 2, workshopId: "w2", groupId: "cB", teams: [pt(5, 1), pt(6, 2)] },
+    { phase: "rotation", round: 3, workshopId: "w1", groupId: "cB", teams: [pt(4, 1), pt(6, 2)] },
+    { phase: "rupture", breakIndex: 0, workshopId: "wr", groupId: "cA", teams: [pt(1, 1), pt(4, 2)] },
+    { phase: "rupture", breakIndex: 0, workshopId: "wr", groupId: "cB", teams: [pt(5, 1), pt(6, 2)] },
     {
       phase: "rupture",
       breakIndex: 1,
       workshopId: "wr",
-      categoryId: "cA",
+      groupId: "cA",
       teams: [
         pt(1, 1, "2026-06-21T09:00:00+02:00"),
         pt(2, 2, "2026-06-21T09:07:00+02:00"),
@@ -97,6 +98,7 @@ const published = publishedScheduleSchema.parse({
       { id: "cA", label: "11-14 ans" },
       { id: "cB", label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: "2026-06-14T07:00:00.000Z",
   }),
 });
@@ -141,6 +143,7 @@ describe("teamItinerary", () => {
           { id: "cA", label: "A" },
           { id: "cB", label: "B" },
         ],
+        groups: [],
         generatedAt: "2026-06-14T07:00:00.000Z",
       },
     );
@@ -192,6 +195,7 @@ describe("workshopSheet", () => {
             { id: "cA", label: "A" },
             { id: "cB", label: "B" },
           ],
+          groups: [],
           generatedAt: "2026-06-14T07:00:00.000Z",
         },
       ),

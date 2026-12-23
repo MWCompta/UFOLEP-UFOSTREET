@@ -51,6 +51,13 @@ describe("brouillon local (sessionStorage)", () => {
     expect(readLocalDraft(storage, "t1")).toBeNull();
   });
 
+  it("copie antérieure aux groupes de rencontre : le groupe d'une rencontre est sa catégorie", () => {
+    const storage = memoryStorage();
+    const match = { phase: "rotation", round: 1, workshopId: "w1", teams: [{ teamId: "a", position: 1 }] };
+    storage.setItem("planning-brouillon:t1", JSON.stringify({ ...draft(1), matches: [{ ...match, categoryId: "c1" }] }));
+    expect(readLocalDraft(storage, "t1")?.matches).toEqual([{ ...match, groupId: "c1" }]);
+  });
+
   it("stockage bloqué ou absent : aucune exception", () => {
     for (const storage of [blocked, null]) {
       expect(() => writeLocalDraft(storage, "t1", draft(1))).not.toThrow();

@@ -1,3 +1,4 @@
+import { findGroup, groupLabel, groupOf, type PlayGroup } from "./groups";
 import { computeTimeline, type TimelineEntry } from "./timeline";
 import type {
   BreakKind,
@@ -42,7 +43,10 @@ export type SnapshotContext = {
    */
   teams: (TeamRef & { fromRound?: number; absentRounds?: [number, number | null][] })[];
   workshops: WorkshopRef[];
-  categories: { id: string; label: string }[];
+  /** Dans l'ordre d'affichage (`sortOrder` à défaut) : il fixe le nom des groupes. */
+  categories: { id: string; label: string; sortOrder?: number }[];
+  /** Groupes de rencontre fusionnés (une catégorie absente forme un groupe seul). */
+  groups: PlayGroup[];
   /** ISO ; fourni par l'appelant pour garder la fonction pure. */
   generatedAt: string;
 };
@@ -69,8 +73,12 @@ export type SnapshotMatch = {
   workshopId: string;
   workshopLabel: string;
   locationLabel: string;
-  categoryId: string;
-  categoryLabel: string;
+  groupId: string;
+  /** Nom du groupe : libellés de ses catégories joints par « + ». */
+  groupLabel: string;
+  /** Groupe d'une seule catégorie seulement (lecteurs des instantanés anciens). */
+  categoryId?: string;
+  categoryLabel?: string;
   teams: {
     teamId: string;
     position: number;
@@ -129,7 +137,8 @@ export type PublishedSnapshot = {
     durationMinutes: number;
     inRotation: boolean;
   }[];
-  categories: { id: string; label: string }[];
+  /** `groupId` : groupe de rencontre de la catégorie (lui-même pour un groupe seul). */
+  categories: { id: string; label: string; groupId: string }[];
 };
 
 export function buildSnapshot(
@@ -163,7 +172,9 @@ export function buildSnapshot(
           : undefined;
     const w = workshopById.get(m.workshopId);
     usedWorkshops.add(m.workshopId);
-    usedCategories.add(m.categoryId);
+    const group = findGroup(ctx.groups, m.groupId);
+    for (const c of group.categoryIds) usedCategories.add(c);
+    const single = group.categoryIds.length === 1 ? group.categoryIds[0] : null;
     return {
       phase: m.phase,
       round: m.round ?? null,
@@ -174,8 +185,12 @@ export function buildSnapshot(
       workshopId: m.workshopId,
       workshopLabel: w?.label ?? "",
       locationLabel: w?.locationLabel ?? "",
-      categoryId: m.categoryId,
-      categoryLabel: categoryById.get(m.categoryId)?.label ?? "",
+      groupId: m.groupId,
+      groupLabel: groupLabel(group, ctx.categories),
+      ...(single !== null && {
+        categoryId: single,
+        categoryLabel: categoryById.get(single)?.label ?? "",
+      }),
       teams: [...m.teams]
         .sort((a, b) => a.position - b.position)
         .map((pt) => {
@@ -267,6 +282,6 @@ export function buildSnapshot(
       })),
     categories: ctx.categories
       .filter((c) => usedCategories.has(c.id))
-      .map((c) => ({ id: c.id, label: c.label })),
+      .map((c) => ({ id: c.id, label: c.label, groupId: groupOf(ctx.groups, c.id) })),
   };
 }

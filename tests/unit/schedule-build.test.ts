@@ -26,6 +26,7 @@ const team = (n: number, status = "confirmed", categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 
@@ -79,7 +80,7 @@ describe("schedulableTeams", () => {
           phase: "rotation",
           round: 1,
           workshopId: "w1",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1 },
             { teamId: "t3", position: 2 },
@@ -128,7 +129,7 @@ describe("unchangedRotation", () => {
     phase: "rotation" as const,
     round,
     workshopId,
-    categoryId: "c1",
+    groupId: "c1",
     teams: [
       { teamId: "t1", position: 1 },
       { teamId: "t2", position: 2 },
@@ -137,7 +138,7 @@ describe("unchangedRotation", () => {
 
   it("vrai tant que les rencontres de rotation sont celles générées (ruptures recalculées comprises)", () => {
     const generated = [m(1, "w1"), m(2, "w2")];
-    const rupture = { phase: "rupture" as const, breakIndex: 0, workshopId: "r", categoryId: "c1", teams: [] };
+    const rupture = { phase: "rupture" as const, breakIndex: 0, workshopId: "r", groupId: "c1", teams: [] };
     expect(unchangedRotation([...generated, rupture], generated)).toBe(true);
     expect(unchangedRotation([generated[0], m(2, "w2")], generated)).toBe(false);
     expect(unchangedRotation([generated[0]], generated)).toBe(false);
@@ -159,20 +160,20 @@ describe("rebuildRuptures", () => {
           phase: "rotation",
           round: 1,
           workshopId: "w1",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1 },
             { teamId: "t2", position: 2 },
           ],
         },
-        { phase: "rupture", breakIndex: 0, workshopId: "r", categoryId: "c1", teams: [{ teamId: "t1", position: 1 }] },
+        { phase: "rupture", breakIndex: 0, workshopId: "r", groupId: "c1", teams: [{ teamId: "t1", position: 1 }] },
       ],
     });
     const { draft: rebuilt, overruns } = rebuildRuptures(base, teams);
     expect(rebuilt.matches[0]).toEqual(base.matches[0]);
     const ruptureMatches = rebuilt.matches.filter((m) => m.phase === "rupture");
     expect(ruptureMatches).toHaveLength(1);
-    expect(ruptureMatches[0].categoryId).toBe("c1");
+    expect(ruptureMatches[0].groupId).toBe("c1");
     // 4 équipes, 20 min : un passage toutes les 5 min à partir de 13:42.
     expect(ruptureMatches[0].teams.map((t) => t.plannedAt).sort()).toEqual([
       "2026-06-20T13:42:00+02:00",
@@ -226,7 +227,7 @@ describe("setDayRoundCount", () => {
       { dayIndex: 2, afterRound: 6, kind: "show", label: "Show", minutes: 10, sortOrder: 1 },
       { dayIndex: 2, afterRound: 9, kind: "snack", label: "Goûter", minutes: 20, sortOrder: 2 },
     ],
-    matches: [{ phase: "rotation", round: 1, workshopId: "w1", categoryId: "c1", teams: [] }],
+    matches: [{ phase: "rotation", round: 1, workshopId: "w1", groupId: "c1", teams: [] }],
   });
 
   it("change les tours d'un jour, recale les blocs et vide la rotation (à régénérer)", () => {

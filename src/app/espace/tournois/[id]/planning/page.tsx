@@ -83,6 +83,7 @@ export default async function PlanningPage({
           teams={ctx.teams}
           workshops={ctx.workshops}
           categories={ctx.categories}
+          groups={ctx.groups}
           draft={ctx.draft}
           revision={ctx.revision}
           publishedVersion={ctx.publishedVersion}

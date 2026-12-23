@@ -28,7 +28,7 @@ const draft = {
       phase: "rotation",
       round: 5,
       workshopId: WS,
-      categoryId: CAT,
+      groupId: CAT,
       teams: [
         { teamId: T1, position: 1 },
         { teamId: T2, position: 2 },
@@ -54,7 +54,8 @@ describe("saveScheduleRest", () => {
       p_tournament_id: ID,
       p_expected_revision: 8,
       p_from_round: 5,
-      p_schedule: draft,
+      // save_schedule_rest (20261224001300) lit encore categoryId : même identifiant que le groupe.
+      p_schedule: { ...draft, matches: [{ ...draft.matches[0], categoryId: CAT }] },
       p_snapshot: snapshot,
     });
   });

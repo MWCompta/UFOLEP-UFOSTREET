@@ -1,7 +1,8 @@
 import { teamStatusLabel } from "../tournament/team-status";
+import { findGroup, type PlayGroup } from "./groups";
 import { evaluateRotation } from "./quality";
 import {
-  categoriesOf,
+  groupsOf,
   TRIO_RULE_EXCLUDED,
   type RotationRound,
 } from "./rotation-utils";
@@ -19,6 +20,7 @@ export type Conflict = {
     | "WORKSHOP_TWICE_IN_ROUND"
     | "CATEGORY_MIX"
     | "CATEGORY_UNKNOWN"
+    | "GROUP_SPLIT_DAY"
     | "TRIO_NOT_ALLOWED"
     | "REPEATED_OPPONENT"
     | "UNVISITED_WORKSHOP"
@@ -52,6 +54,11 @@ type Context = {
    * depuis) est un conflit bloquant. Absent : pas de contrôle.
    */
   categories?: { id: string }[];
+  /**
+   * Groupes de rencontre fusionnés (une catégorie absente forme un groupe
+   * seul) : une journée doit contenir toutes leurs catégories ou aucune.
+   */
+  groups?: PlayGroup[];
 };
 
 /** Statuts planifiables ; « forfait » reste au planning s'il y était déjà. */
@@ -113,11 +120,24 @@ export function detectConflicts(
   const tLabel = (id: string) => teamLabel(teamById.get(id), id);
 
   const totalRounds = draft.days.reduce((n, d) => n + d.roundCount, 0);
+  const groups = ctx.groups ?? [];
   const knownCategories = ctx.categories
     ? new Set(ctx.categories.map((c) => c.id))
     : null;
   const unknownCategory = (id: string) =>
     knownCategories !== null && !knownCategories.has(id);
+  // Groupe inconnu : ni groupe fusionné, ni groupe seul d'une catégorie existante.
+  const unknownGroup = (id: string) =>
+    !groups.some((g) => g.id === id) && unknownCategory(id);
+  /** Catégories de chaque groupe : sa composition, et celles de ses équipes. */
+  const groupCategories = new Map<string, Set<string>>();
+  for (const t of ctx.teams) {
+    const set = groupCategories.get(t.groupId) ?? new Set(findGroup(groups, t.groupId).categoryIds);
+    set.add(t.categoryId);
+    groupCategories.set(t.groupId, set);
+  }
+  const categoriesOfGroup = (id: string) =>
+    groupCategories.get(id) ?? new Set(findGroup(groups, id).categoryIds);
 
   // Journées : catégories qui n'existent plus (supprimées depuis la génération).
   for (const day of draft.days)
@@ -128,6 +148,25 @@ export function detectConflicts(
         teamIds: [],
         message: `Jour ${day.dayIndex} : une catégorie de la journée n'existe plus. Modifiez les réponses de l'assistant puis régénérez.`,
       });
+
+  // Journées : un groupe fusionné joue entier ou pas du tout.
+  for (const day of draft.days) {
+    if (!day.categoryIds) continue;
+    const listed = new Set(day.categoryIds);
+    if (
+      groups.some(
+        (g) =>
+          g.categoryIds.some((c) => listed.has(c)) &&
+          !g.categoryIds.every((c) => listed.has(c)),
+      )
+    )
+      conflicts.push({
+        level: "blocking",
+        code: "GROUP_SPLIT_DAY",
+        teamIds: [],
+        message: `Jour ${day.dayIndex} : les catégories d'un même groupe doivent jouer les mêmes jours.`,
+      });
+  }
 
   // Blocs : tour d'insertion dans la plage et dans la journée du bloc.
   draft.breaks.forEach((b, index) => {
@@ -294,19 +333,20 @@ export function detectConflicts(
       });
     }
 
-    if (unknownCategory(m.categoryId))
+    if (unknownGroup(m.groupId))
       push(
         "CATEGORY_UNKNOWN",
         `la catégorie de la rencontre sur ${wLabel(m.workshopId)} n'existe plus. Régénérez le planning.`,
         ids,
       );
 
-    // Catégories : mélange entre équipes, ou équipe dont la catégorie a changé.
+    // Groupes : mélange entre équipes, ou équipe dont la catégorie (donc le
+    // groupe) a changé.
     const known = [...new Set(ids)]
       .map((id) => teamById.get(id))
       .filter((t): t is TeamRef => t !== undefined);
-    const categories = new Set(known.map((t) => t.categoryId));
-    if (categories.size > 1)
+    const teamGroups = new Set(known.map((t) => t.groupId));
+    if (teamGroups.size > 1)
       conflicts.push({
         level: "blocking",
         code: "CATEGORY_MIX",
@@ -317,7 +357,7 @@ export function detectConflicts(
       });
     else
       for (const t of known)
-        if (t.categoryId !== m.categoryId)
+        if (t.groupId !== m.groupId)
           conflicts.push({
             level: "blocking",
             code: "TEAM_CATEGORY_CHANGED",
@@ -327,9 +367,13 @@ export function detectConflicts(
             message: `${where} : la catégorie de ${tLabel(t.id)} ne correspond pas à celle de la rencontre. Régénérez le planning ou déplacez l'équipe.`,
           });
 
-    // Catégorie absente de la journée de la rencontre.
+    // Groupe absent de la journée de la rencontre.
     const day = dayOf(draft, m);
-    if (day?.categoryIds && !day.categoryIds.includes(m.categoryId))
+    if (
+      day?.categoryIds &&
+      !day.categoryIds.includes(m.groupId) &&
+      ![...categoriesOfGroup(m.groupId)].some((c) => day.categoryIds!.includes(c))
+    )
       conflicts.push({
         level: "blocking",
         code: "CATEGORY_MIX",
@@ -388,10 +432,10 @@ export function detectConflicts(
         teamIds: [u.teamId],
         message: `${tLabel(u.teamId)} ne passe jamais sur ${wLabel(u.workshopId)}.`,
       });
-    for (const categoryId of categoriesOf(eligible)) {
-      const teams = eligible.filter((t) => t.categoryId === categoryId);
+    for (const groupId of groupsOf(eligible)) {
+      const teams = eligible.filter((t) => t.groupId === groupId);
       const q = evaluateRotation(
-        rotation.filter((m) => m.categoryId === categoryId),
+        rotation.filter((m) => m.groupId === groupId),
         { rounds, teams, workshops: ctx.workshops },
       );
       if (q.restsMax - q.restsMin > 1)
@@ -404,15 +448,15 @@ export function detectConflicts(
     }
   }
 
-  // Équipes confirmées ou présentes absentes du planning (catégories jouables).
+  // Équipes confirmées ou présentes absentes du planning (groupes jouables).
   const sizes = new Map<string, number>();
   for (const t of eligible)
-    sizes.set(t.categoryId, (sizes.get(t.categoryId) ?? 0) + 1);
+    sizes.set(t.groupId, (sizes.get(t.groupId) ?? 0) + 1);
   for (const t of eligible)
     if (
       SCHEDULABLE.has(t.status) &&
       !scheduled.has(t.id) &&
-      (sizes.get(t.categoryId) ?? 0) >= 2
+      (sizes.get(t.groupId) ?? 0) >= 2
     )
       conflicts.push({
         level: "warning",

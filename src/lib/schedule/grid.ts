@@ -85,7 +85,7 @@ function pairOn(
   const names = labeller(ctx);
   const team = names.teamRef(teamId);
   const partner =
-    partnerId ?? restingTeams(draft, round, ctx).find((t) => t.id !== teamId && t.categoryId === team?.categoryId)?.id;
+    partnerId ?? restingTeams(draft, round, ctx).find((t) => t.id !== teamId && t.groupId === team?.groupId)?.id;
   if (!team || !partner)
     return {
       draft,
@@ -94,7 +94,7 @@ function pairOn(
     };
   const next = pairWithRest(draft, round, teamId, workshopId, {
     partnerId: partner,
-    categoryId: team.categoryId,
+    groupId: team.groupId,
     teams: ctx.teams,
   });
   if (next === draft) return { draft, selection: null, message: `Tour ${round} : impossible de faire jouer ${names.team(teamId)}.` };

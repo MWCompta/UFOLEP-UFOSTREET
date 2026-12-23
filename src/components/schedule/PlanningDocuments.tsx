@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { loadDocumentsData, type DocumentsData } from "@/app/espace/tournois/[id]/planning/actions";
 import { PdfButton } from "@/components/pdf/PdfButton";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import { pdfFileName, publicTeamPath, publicWorkshopPath, type Snapshot } from "@/lib/pdf/common";
@@ -15,6 +16,7 @@ type Props = {
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  groups: PlayGroup[];
   /** Numéro de la version en ligne ; null si rien n'est publié. */
   publishedVersion: number | null;
 };
@@ -65,6 +67,7 @@ export function PlanningDocuments(props: Props) {
       teams: props.teams,
       workshops: props.workshops,
       categories: props.categories,
+      groups: props.groups,
       generatedAt: new Date().toISOString(),
     });
     return { snapshot, version: null, publishedAt: null, data };

@@ -8,7 +8,7 @@ import { roundsOf } from "@/domain/schedule/conflicts";
 import { buildDays, scenarioAvailable } from "@/domain/schedule/scenarios";
 import { computeTimeline, defaultRoundMinutes } from "@/domain/schedule/timeline";
 import type { Scenario, ScheduleBreak, ScheduleDay, ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
-import { defaultBreaks, hasOddCategory, normalizeBreaks, setDayRoundCount } from "@/lib/schedule/build";
+import { defaultBreaks, hasOddGroup, normalizeBreaks, setDayRoundCount } from "@/lib/schedule/build";
 import { BreaksEditor, formatDay, hhmm } from "./TimelineEditor";
 
 export const SCENARIOS: { id: Scenario; title: string; description: string }[] = [
@@ -131,7 +131,7 @@ export function ScheduleWizard({
     "hours",
     "rounds",
     "breaks",
-    ...(hasOddCategory(teams) ? (["odd"] as const) : []),
+    ...(hasOddGroup(teams) ? (["odd"] as const) : []),
   ];
   const [index, setIndex] = useState(0);
   const step = steps[Math.min(index, steps.length - 1)];
