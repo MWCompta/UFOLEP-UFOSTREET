@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFormInput, formatFormSchema, registrationFormSchema } from "@/lib/tournaments/forms";
+import { formatFormInput, formatFormSchema, parseFinalTemplates, registrationFormSchema } from "@/lib/tournaments/forms";
 import { defaultSettings } from "@/domain/tournament/settings";
 import { mergeSettings } from "@/lib/tournaments/merge-settings";
 import { COACH_CARDS_TEXT } from "@/domain/tournament/settings";
@@ -133,5 +133,55 @@ describe("texte des cartes coachs (spec §14)", () => {
 describe("heure de Paris — automne", () => {
   it("heure ambiguë 02:30 le 2027-10-31 : le second passage (heure d'hiver, UTC+1) est retenu", () => {
     expect(parisLocalToIso("2027-10-31T02:30")).toBe("2027-10-31T01:30:00.000Z");
+  });
+});
+
+describe("gabarits de la composition des rencontres", () => {
+  const row = (key: "main" | "final", i: number, label: string, minutes: string, mode = "score", workshopId = ""): [string, string][] => [
+    [`tpl.${key}.${i}.label`, label],
+    [`tpl.${key}.${i}.minutes`, minutes],
+    [`tpl.${key}.${i}.mode`, mode],
+    [`tpl.${key}.${i}.workshopId`, workshopId],
+  ];
+  const valid: [string, string][] = [
+    ...row("main", 0, "Foot à 5", "6"),
+    ...row("main", 1, "Panna", "3", "winner_point", "w1"),
+    ...row("final", 0, "Basket 3c3", "6"),
+  ];
+
+  it("lit les périodes dans l'ordre, atelier vide = aucun", () => {
+    const r = parseFinalTemplates(fd(valid));
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.main).toEqual([
+        { label: "Foot à 5", minutes: 6, mode: "score", workshopId: null },
+        { label: "Panna", minutes: 3, mode: "winner_point", workshopId: "w1" },
+      ]);
+      expect(r.data.final).toHaveLength(1);
+    }
+  });
+
+  it("trie par numéro de période, pas par ordre d'envoi", () => {
+    const r = parseFinalTemplates(fd([...row("main", 1, "B", "5"), ...row("main", 0, "A", "4"), ...row("final", 0, "F", "6")]));
+    expect(r.success && r.data.main.map((p) => p.label)).toEqual(["A", "B"]);
+  });
+
+  it("refuse plus de 6 périodes, aucune période, libellé vide, minutes hors 1..30", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => row("main", i, `P${i}`, "5")).flat();
+    expect(parseFinalTemplates(fd([...seven, ...row("final", 0, "F", "6")])).success).toBe(false);
+    const six = Array.from({ length: 6 }, (_, i) => row("main", i, `P${i}`, "5")).flat();
+    expect(parseFinalTemplates(fd([...six, ...row("final", 0, "F", "6")])).success).toBe(true);
+    expect(parseFinalTemplates(fd(row("main", 0, "A", "6"))).success).toBe(false);
+    expect(parseFinalTemplates(fd([...row("main", 0, "  ", "6"), ...row("final", 0, "F", "6")])).success).toBe(false);
+    for (const minutes of ["0", "31", "", "x", "2.5"]) {
+      expect(parseFinalTemplates(fd([...row("main", 0, "A", minutes), ...row("final", 0, "F", "6")])).success).toBe(false);
+    }
+    for (const minutes of ["1", "30"]) {
+      expect(parseFinalTemplates(fd([...row("main", 0, "A", minutes), ...row("final", 0, "F", "6")])).success).toBe(true);
+    }
+  });
+
+  it("refuse un mode inconnu", () => {
+    expect(parseFinalTemplates(fd([...row("main", 0, "A", "6", "chrono"), ...row("final", 0, "F", "6")])).success).toBe(false);
   });
 });

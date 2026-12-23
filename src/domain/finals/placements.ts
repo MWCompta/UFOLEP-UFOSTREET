@@ -25,7 +25,7 @@ export type Placement = { teamId: string; place: number; tied: boolean };
  */
 function poolPlacements(
   matches: FinalMatchView[],
-  seedOf: Map<string, number>,
+  rankOf: (teamId: string) => number,
   tieBreakers: TieBreaker[],
 ): Placement[] {
   type Tally = { id: string; points: number; gf: number; ga: number; wins: number };
@@ -47,7 +47,7 @@ function poolPlacements(
     if (m.winner === m.teamA) a.wins++;
     else if (m.winner === m.teamB) b.wins++;
   }
-  const seed = (id: string) => seedOf.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const seed = rankOf;
 
   const value = (c: TieBreaker, group: Tally[]): Map<string, number> | null => {
     const by = (f: (t: Tally) => number) => new Map(group.map((t) => [t.id, f(t)]));
@@ -104,21 +104,25 @@ function poolPlacements(
 /**
  * Places décidées par la phase finale, ou null tant qu'une rencontre n'est pas terminée.
  * Les perdants d'un même tour sans rencontre de place partagent la première place libre de
- * ce tour (`tied`), affichés par ordre de tête de série. `qualifiedSeeds[i]` = équipe de la tête de série i+1 ;
- * `tieBreakers` (ordre du tournoi) départage la poule. Une équipe sans rencontre garde la place de sa tête de série (classement pour tous, effectif impair).
+ * ce tour (`tied`), affichés par ordre de rang préliminaire. `qualifiedSeeds[i]` = équipe de la tête de série i+1 ;
+ * `tieBreakers` (ordre du tournoi) départage la poule ; `prelimRank` (équipe → rang préliminaire) sert aux
+ * égalités d'affichage et au dernier recours de la poule (par défaut : ordre des têtes de série, qui n'est
+ * le rang préliminaire que pour des appariements « selon le classement »). Une équipe sans rencontre garde la place de sa tête de série (classement pour tous, effectif impair).
  */
 export function finalPlacements(
   matches: FinalMatchView[],
   qualifiedSeeds: string[],
   tieBreakers: TieBreaker[] = [],
+  prelimRank?: Record<string, number>,
 ): Placement[] | null {
   if (matches.some((m) => !m.done)) return null;
   const seedOf = new Map(qualifiedSeeds.map((id, i) => [id, i + 1]));
   const seed = (id: string) => seedOf.get(id) ?? Number.MAX_SAFE_INTEGER;
+  const rank = (id: string) => prelimRank?.[id] ?? seed(id);
 
   const ordered = [...matches].sort((a, b) => a.index - b.index);
   const pool = ordered.filter((m) => m.stage === "pool");
-  if (pool.length > 0) return poolPlacements(pool, seedOf, tieBreakers);
+  if (pool.length > 0) return poolPlacements(pool, rank, tieBreakers);
   if (ordered.some((m) => m.winner === null)) return null;
 
   const explicit = new Map<string, number>();
@@ -165,7 +169,7 @@ export function finalPlacements(
   for (const teamId of qualifiedSeeds) {
     if (!placed.has(teamId)) out.push({ teamId, place: seed(teamId), tied: false });
   }
-  return out.sort((x, y) => x.place - y.place || seed(x.teamId) - seed(y.teamId));
+  return out.sort((x, y) => x.place - y.place || rank(x.teamId) - rank(y.teamId));
 }
 
 export type FinalStandingRow = StandingRow & {

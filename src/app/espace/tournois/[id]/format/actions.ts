@@ -7,7 +7,7 @@ import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { mergeSettings } from "@/lib/tournaments/merge-settings";
-import { formatFormInput, formatFormSchema } from "@/lib/tournaments/forms";
+import { formatFormInput, formatFormSchema, parseFinalTemplates } from "@/lib/tournaments/forms";
 
 export async function saveFormat(formData: FormData) {
   const id = String(formData.get("id") ?? "");
@@ -17,6 +17,30 @@ export async function saveFormat(formData: FormData) {
   const form = formatFormSchema.safeParse(formatFormInput(formData));
   if (!form.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = form.data;
+  const templates = parseFinalTemplates(formData);
+  if (!templates.success) redirect(`${back}?erreur=INVALID_FORM`);
+
+  const supabase = await createServerSupabase();
+  // Format figé dès qu'une catégorie est qualifiée (le départage de la phase finale lit le format en
+  // direct) : contrôle côté serveur, indépendant de l'affichage. En cas d'échec de lecture, on refuse.
+  const { data: brackets, error: bracketsError } = await supabase
+    .from("final_brackets")
+    .select("category_id")
+    .eq("tournament_id", tournament.id)
+    .limit(1);
+  if (bracketsError) redirect(`${back}?erreur=inconnue`);
+  if (brackets.length > 0) redirect(`${back}?erreur=CATEGORY_QUALIFIED`);
+
+  // Un atelier de gabarit appartient au tournoi.
+  const usedWorkshops = new Set(
+    [...templates.data.main, ...templates.data.final].flatMap((p) => (p.workshopId ? [p.workshopId] : [])),
+  );
+  if (usedWorkshops.size > 0) {
+    const { data: ws, error: wsError } = await supabase.from("workshops").select("id").eq("tournament_id", tournament.id);
+    if (wsError) redirect(`${back}?erreur=inconnue`);
+    const known = new Set(ws.map((w) => String(w.id)));
+    if ([...usedWorkshops].some((w) => !known.has(w))) redirect(`${back}?erreur=INVALID_FORM`);
+  }
 
   // Les réglages sans objet pour le format choisi sont neutralisés côté serveur.
   const finals = finalsConfigSchema.safeParse(
@@ -27,8 +51,7 @@ export async function saveFormat(formData: FormData) {
       thirdPlace: v.thirdPlace,
       placementMatches: v.placementMatches,
       tieBreak: v.tieBreak,
-      // Les gabarits ne se modifient pas encore ici : on conserve ceux du tournoi.
-      templates: tournament.finals.templates,
+      templates: templates.data,
     }),
   );
   const merged = mergeSettings(tournament, {
@@ -45,7 +68,6 @@ export async function saveFormat(formData: FormData) {
   if (!merged.ok) redirect(`${back}?erreur=${merged.code}`);
   if (!finals.success) redirect(`${back}?erreur=INVALID_SETTINGS`);
 
-  const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from("tournaments")
     .update({ finals: finals.data, settings: merged.settings })

@@ -302,3 +302,35 @@ describe("finalStandings", () => {
     ]);
   });
 });
+
+describe("finalPlacements : rang préliminaire (tirage au sort)", () => {
+  it("poule : égalité parfaite départagée par le rang préliminaire, pas par la tête de série", () => {
+    const s = ["t1", "t2", "t3"];
+    const mk = (index: number, a: string, b: string): FinalMatchView => ({
+      index,
+      round: 1,
+      stage: "pool",
+      places: null,
+      teamA: a,
+      teamB: b,
+      winner: null,
+      done: true,
+      poolPoints: { a: 1, b: 1 },
+      score: { a: 0, b: 0 },
+    });
+    const views = [mk(0, "t1", "t2"), mk(1, "t1", "t3"), mk(2, "t2", "t3")];
+    const rank = { t1: 3, t2: 1, t3: 2 };
+    const r = finalPlacements(views, s, [], rank)!;
+    expect(r.map((p) => p.teamId)).toEqual(["t2", "t3", "t1"]);
+    // Sans rang : ordre des têtes de série.
+    expect(finalPlacements(views, s)!.map((p) => p.teamId)).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("éliminés d'un même tour : ordre d'affichage par rang préliminaire", () => {
+    const s = teams(4);
+    const { matches } = buildBracket("semis", 4, { thirdPlace: false, placementMatches: false });
+    const r = finalPlacements(play(matches, s), s, [], { t1: 4, t2: 3, t3: 2, t4: 1 })!;
+    // t3 et t4 perdent les demi-finales (3e ex æquo) : t4 (rang 1) avant t3 (rang 2).
+    expect(r.filter((p) => p.place === 3).map((p) => p.teamId)).toEqual(["t4", "t3"]);
+  });
+});

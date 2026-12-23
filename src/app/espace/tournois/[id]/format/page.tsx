@@ -1,9 +1,11 @@
+import { FinalTemplatesFields } from "@/components/espace/FinalTemplatesFields";
 import { FinalsFormatFields } from "@/components/espace/FinalsFormatFields";
 import { TieBreakerOrder } from "@/components/espace/TieBreakerOrder";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput, YesNo } from "@/components/ui/Field";
 import { COACH_CARDS, COACH_CARDS_INTRO } from "@/domain/tournament/settings";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { saveFormat } from "./actions";
 
@@ -20,13 +22,32 @@ export default async function FormatPage({
   const f = t.finals;
   const s = t.settings;
 
+  // Au moins une catégorie qualifiée : le format est figé jusqu'à l'annulation des qualifications.
+  const supabase = await createServerSupabase();
+  const [brackets, workshops] = await Promise.all([
+    supabase.from("final_brackets").select("category_id").eq("tournament_id", t.id).limit(1),
+    supabase.from("workshops").select("id, label").eq("tournament_id", t.id).order("label"),
+  ]);
+  const frozen = (brackets.data?.length ?? 0) > 0;
+
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
+      {frozen && (
+        <p role="status" className="mb-4 rounded border border-primary p-3 text-sm">
+          Le format est figé : au moins une catégorie est qualifiée pour la phase finale. Annulez d&apos;abord les
+          qualifications depuis la table de marque pour le modifier.
+        </p>
+      )}
       <form action={saveFormat} className="flex flex-col gap-6">
         <input type="hidden" name="id" value={t.id} />
-
+        <fieldset disabled={frozen} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
         <FinalsFormatFields initial={f} />
+
+        <FinalTemplatesFields
+          initial={f.templates}
+          workshops={(workshops.data ?? []).map((w) => ({ id: String(w.id), label: String(w.label) }))}
+        />
 
         <section className="flex flex-col gap-4">
           <h2 className="font-heading text-xl">Déroulement</h2>
@@ -73,7 +94,8 @@ export default async function FormatPage({
 
         <TieBreakerOrder initial={s.tieBreakers} />
 
-        <Button className="self-start">Enregistrer</Button>
+        {!frozen && <Button className="self-start">Enregistrer</Button>}
+        </fieldset>
       </form>
     </>
   );

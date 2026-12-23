@@ -1587,6 +1587,17 @@ describe("verrou du classement préliminaire (CATEGORY_QUALIFIED)", () => {
     // Sortie de la liste d'attente : refusée aussi.
     await expectRaise(set("status", "confirmed", s.a[5]), "CATEGORY_QUALIFIED");
 
+    // Nouvelle équipe dans la catégorie qualifiée (inscription sur place) : refusée ; catégorie B libre.
+    const insertTeam = (category: string) =>
+      db.query(
+        `insert into teams (tournament_id, category_id, number, name, referent_name, referent_email, status, registered_via)
+         values ($1, $2, 98, $3, 'Sam Durand', 'sam@example.org', 'present', 'onsite') returning id`,
+        [s.id, category, `Équipe tardive ${crypto.randomUUID().slice(0, 6)}`],
+      );
+    await expectRaise(insertTeam(s.catA), "CATEGORY_QUALIFIED");
+    const lateB = (await insertTeam(s.catB)) as unknown as { id: string }[];
+    await db.query("delete from teams where id = $1", [lateB[0].id]);
+
     // Pointage du jour J (confirmée ↔ présente) permis ; catégorie B libre.
     await set("status", "present", s.a[0]);
     await set("status", "confirmed", s.a[0]);

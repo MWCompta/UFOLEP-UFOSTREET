@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { scoringRuleSchema } from "@/domain/scoring/rules";
+import { finalTemplatesSchema } from "@/domain/finals/templates";
 import { DEFAULT_FINALS, FINALS_FORMATS } from "@/domain/tournament/finals";
 import { EVENT_TYPES, TIE_BREAKERS } from "@/domain/tournament/settings";
 import { parisLocalToIso } from "@/lib/tournaments/paris-time";
@@ -142,6 +143,38 @@ export function formatFormInput(formData: FormData) {
     defaultDurationMinutes: get("defaultDurationMinutes"),
     tieBreakers: formData.getAll("tieBreakers").map(String),
   };
+}
+
+/**
+ * Composition des rencontres (gabarits `main` et `final`) : champs `tpl.<gabarit>.<n>.<label|minutes|mode|workshopId>`.
+ * Les périodes sont lues dans l'ordre des numéros ; la validation (1 à 6 périodes, libellé requis,
+ * 1 à 30 minutes) est celle de `finalTemplatesSchema`.
+ */
+export function finalTemplatesFormInput(formData: FormData): unknown {
+  const read = (key: "main" | "final") => {
+    const indexes = new Set<number>();
+    for (const name of formData.keys()) {
+      const m = /^tpl\.(main|final)\.(\d{1,3})\.label$/.exec(name);
+      if (m && m[1] === key) indexes.add(Number(m[2]));
+    }
+    return [...indexes]
+      .sort((a, b) => a - b)
+      .map((i) => {
+        const get = (f: string) => String(formData.get(`tpl.${key}.${i}.${f}`) ?? "");
+        const minutes = get("minutes").trim();
+        return {
+          label: get("label"),
+          minutes: minutes === "" ? Number.NaN : Number(minutes),
+          mode: get("mode"),
+          workshopId: get("workshopId") || null,
+        };
+      });
+  };
+  return { main: read("main"), final: read("final") };
+}
+
+export function parseFinalTemplates(formData: FormData) {
+  return finalTemplatesSchema.safeParse(finalTemplatesFormInput(formData));
 }
 
 export const registrationFormSchema = z.object({

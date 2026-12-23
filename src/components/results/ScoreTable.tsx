@@ -110,6 +110,7 @@ export function ScoreTable(props: ScoreTableProps) {
       draws: staff.draws,
       classicWorkshopIds: staff.classicWorkshopIds,
       tieBreakers: staff.tieBreakers,
+      bonus: staff.bonus,
       closedWorkshopIds,
       restPoints: REST_POINTS,
       now,

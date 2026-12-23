@@ -67,6 +67,7 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
       draws: results.draws,
       classicWorkshopIds: results.classicWorkshopIds,
       tieBreakers: results.tieBreakers,
+      bonus: results.bonus,
       closedWorkshopIds: live?.closedWorkshopIds,
       restPoints: REST_POINTS,
       now: new Date(refreshedAt.getTime() + offsetMs),
@@ -136,6 +137,7 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
         rows={rows.slice(start, start + SCREEN_ROWS_PER_PAGE)}
         page={view.page}
         pages={view.pages}
+        showBonus={rows.some((r) => r.bonus > 0)}
       />
     );
   } else if (view.kind === "recent") {

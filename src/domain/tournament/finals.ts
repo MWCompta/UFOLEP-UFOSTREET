@@ -76,7 +76,7 @@ export const DEFAULT_FINALS: FinalsConfig = {
   thirdPlace: false,
   placementMatches: false,
   tieBreak: "sudden_death",
-  templates: DEFAULT_FINAL_TEMPLATES,
+  templates: structuredClone(DEFAULT_FINAL_TEMPLATES),
 };
 
 /** Remet à leur valeur par défaut les réglages sans objet pour le format (pure, testée). */

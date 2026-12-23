@@ -40,6 +40,7 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
       draws: results.draws,
       classicWorkshopIds: results.classicWorkshopIds,
       tieBreakers: results.tieBreakers,
+      bonus: results.bonus,
       closedWorkshopIds: live?.closedWorkshopIds,
       restPoints: REST_POINTS,
       // Heure du serveur à la lecture des résultats (horloge locale corrigée de l'écart).
@@ -127,6 +128,7 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
   const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
   const num = `${th} text-right`;
   const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
+  const showBonus = rows.some((r) => r.bonus > 0);
   const tdNum = `${td} text-right`;
   return (
     <table className="w-full border-collapse text-sm sm:text-base">
@@ -142,6 +144,11 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
           <th scope="col" className={num}>
             <abbr title="Points">Pts</abbr>
           </th>
+          {showBonus && (
+            <th scope="col" className={num}>
+              <abbr title="Bonus qualificatif, compris dans les points">Bonus</abbr>
+            </th>
+          )}
           <th scope="col" className={num}>
             <abbr title="Rencontres jouées">J</abbr>
           </th>
@@ -165,6 +172,7 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
               )}
             </td>
             <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
+            {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
             <td className={tdNum}>{r.played}</td>
             <td className={tdNum}>
               {r.wins}-{r.draws}-{r.losses}

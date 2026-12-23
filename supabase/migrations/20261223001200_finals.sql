@@ -325,6 +325,12 @@ create trigger teams_finals_lock
 create trigger teams_finals_lock_delete
   before delete on public.teams
   for each row execute function public._finals_lock_team_row();
+-- Nouvelle équipe dans une catégorie qualifiée (inscription sur place du jour J,
+-- add_onsite_team) : la liste des classées ne bouge plus. Même fonction que matches
+-- (tournament_id et category_id de la nouvelle ligne).
+create trigger teams_finals_lock_insert
+  before insert on public.teams
+  for each row execute function public._finals_lock_new_match();
 create trigger workshops_finals_lock
   before update on public.workshops
   for each row when (old.closed_at is distinct from new.closed_at)
