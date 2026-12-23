@@ -924,6 +924,7 @@ describe("lecture des résultats", () => {
     const r = (await callAs<{ r: Pub }>(null, "select public.public_results($1) r", [s.slug]))[0].r;
     expect(Object.keys(r).sort()).toEqual(
       [
+        "bonus", // module 5 (20261223001200_finals.sql)
         "classicWorkshopIds",
         "draws",
         "forfeitSince",

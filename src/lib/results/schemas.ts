@@ -49,6 +49,8 @@ export const publicResultsSchema = z.object({
   forfeits: z.array(z.object({ matchId: z.string(), teamId: z.string() })),
   classicWorkshopIds: z.array(z.string()),
   tieBreakers: z.array(z.enum(TIE_BREAKERS)),
+  /** Bonus qualificatifs par équipe (seulement les équipes dont le bonus est > 0). */
+  bonus: z.record(z.string(), count),
 });
 export type PublicResults = z.infer<typeof publicResultsSchema>;
 
@@ -129,7 +131,7 @@ export function staffResultIds(staff: StaffSave): Set<unknown> {
 // Instantané publié complet (staff_schedule / public_schedule → snapshot)
 // ---------------------------------------------------------------------------
 
-const breakKind = z.enum(["rupture", "story", "show", "ceremony", "snack", "pause"]);
+const breakKind = z.enum(["rupture", "story", "show", "ceremony", "snack", "pause", "finals"]);
 const ruptureFormat = z.enum(["together", "duels", "passages", "free"]);
 
 const snapshotSchema = z.object({

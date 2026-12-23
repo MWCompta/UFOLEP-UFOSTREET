@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { declareDayForfeit, saveMatchResult } from "@/app/staff/saisie/actions";
 import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/staff/table/actions";
+import { FinalsPanel } from "@/components/finals/FinalsPanel";
+import { useFinalsFeed } from "@/components/finals/useFinals";
 import { LivePanel } from "@/components/live/LivePanel";
 import { useLiveFeed } from "@/components/live/useLiveFeed";
 import { shiftSnapshot } from "@/domain/live/shift";
@@ -10,6 +12,7 @@ import { currentRound } from "@/domain/ranking/deadlines";
 import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { ScoringRule } from "@/domain/scoring/rules";
+import type { FinalsConfig } from "@/domain/tournament/finals";
 import { buildEntryMatches, type EntryMatch } from "@/lib/results/entries";
 import {
   settledCategories,
@@ -37,6 +40,8 @@ export type ScoreTableProps = {
   rules: Record<string, ScoringRule | null>;
   /** Tournoi terminé : consultation et tirage au sort seulement. */
   readOnly: boolean;
+  /** Phase finale du tournoi (format, règle d'égalité) ; null si illisible (le bloc « Phase finale » le signale). */
+  finals: FinalsConfig | null;
 };
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
@@ -68,6 +73,7 @@ export function ScoreTable(props: ScoreTableProps) {
   const { staff, error: loadError, now: readAt, refreshedAt, refresh } = staffResults;
   const feed = useLiveFeed(slug, { intervalMs: REFRESH_MS, realtime: true });
   const { live, offsetMs } = feed;
+  const finalsFeed = useFinalsFeed(slug, { signalOf: tournamentId, intervalMs: REFRESH_MS });
   // Déroulé lu au moins une fois (ou illisible) : avant, retards et fermetures sont inconnus.
   const liveRead = live !== null || feed.stale;
   // Heure du serveur à la dernière lecture des résultats (horloge locale corrigée de l'écart).
@@ -99,9 +105,10 @@ export function ScoreTable(props: ScoreTableProps) {
     [snapshot, staff, rules],
   );
   const cells = useMemo(() => (staff ? tableCells(snapshot, staff, now) : []), [snapshot, staff, now]);
-  const ties = useMemo(() => {
-    if (!staff || !liveRead) return [];
-    const standings = computeStandings({
+  // Classement préliminaire (égalités à départager, qualification de la phase finale).
+  const standings = useMemo(() => {
+    if (!staff || !liveRead) return null;
+    return computeStandings({
       snapshot,
       results: staff.results,
       story: staff.story,
@@ -110,18 +117,33 @@ export function ScoreTable(props: ScoreTableProps) {
       draws: staff.draws,
       classicWorkshopIds: staff.classicWorkshopIds,
       tieBreakers: staff.tieBreakers,
+      bonus: staff.bonus,
       closedWorkshopIds,
       restPoints: REST_POINTS,
       now,
     });
-    return tiedGroups(standings, staff.tieBreakers);
   }, [snapshot, staff, closedWorkshopIds, liveRead, now]);
+  const ties = useMemo(
+    () => (staff && standings ? tiedGroups(standings, staff.tieBreakers) : []),
+    [staff, standings],
+  );
   // Tirage seulement quand l'égalité ne peut plus bouger : catégorie entièrement saisie, ou tournoi terminé.
   const settled = useMemo(
     () => (liveRead ? settledCategories(cells, closedWorkshopIds) : new Set<string>()),
     [cells, closedWorkshopIds, liveRead],
   );
   const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
+  // Rencontres préliminaires encore à saisir par catégorie (ce qui manque pour qualifier).
+  const openMatches = useMemo(() => {
+    const open = new Map<string, number>();
+    for (const c of cells)
+      if (
+        (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") &&
+        !closedWorkshopIds?.includes(c.workshopId)
+      )
+        open.set(c.categoryId, (open.get(c.categoryId) ?? 0) + 1);
+    return open;
+  }, [cells, closedWorkshopIds]);
 
   const columns = tableColumns(snapshot, day);
   const t = now.getTime();
@@ -198,6 +220,10 @@ export function ScoreTable(props: ScoreTableProps) {
         now={now}
         refresh={feed.refresh}
         readOnly={readOnly}
+        finals={finalsFeed.finals}
+        refreshFinals={finalsFeed.refresh}
+        teamLabel={teamLabel}
+        categoryLabel={(id) => categoryLabel.get(id) ?? ""}
       />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -344,6 +370,22 @@ export function ScoreTable(props: ScoreTableProps) {
               )}
             </section>
           )}
+
+          <FinalsPanel
+            tournamentId={tournamentId}
+            finals={finalsFeed.finals}
+            loaded={finalsFeed.loaded}
+            config={props.finals}
+            categories={snapshot.categories.filter((c) => inCategory(c.id))}
+            standings={standings}
+            ties={ties}
+            settled={settled}
+            openMatches={openMatches}
+            teamLabel={teamLabel}
+            workshops={snapshot.workshops.map((w) => ({ id: w.id, label: w.label }))}
+            readOnly={readOnly}
+            refresh={finalsFeed.refresh}
+          />
 
           {settings.storyChallenge && (
             <StoryPanel

@@ -1,14 +1,12 @@
-import type { StandingRow } from "@/domain/ranking/standings";
+import type { PodiumRow } from "@/lib/live/screen-views";
 
-const PLACE = ["1er", "2e", "3e"];
-
-/** Podium de chaque catégorie (rang ≤ 3, ex æquo inclus), côte à côte. */
+/** Podium de chaque catégorie (place ≤ 3, ex æquo inclus ; classement final si les finales sont terminées), côte à côte. */
 export function ScreenPodium({
   categories,
   podium,
 }: {
   categories: { id: string; label: string }[];
-  podium: Record<string, StandingRow[]>;
+  podium: Record<string, PodiumRow[]>;
 }) {
   const shown = categories.filter((c) => (podium[c.id]?.length ?? 0) > 0);
   return (
@@ -26,15 +24,18 @@ export function ScreenPodium({
                   <li
                     key={r.teamId}
                     className={`flex items-baseline gap-4 rounded px-4 py-3 ${
-                      r.rank === 1 ? "bg-primary text-on-primary" : "border-2 border-text"
+                      r.place === 1 ? "bg-primary text-on-primary" : "border-2 border-text"
                     }`}
                   >
-                    <span className="w-24 shrink-0 font-heading text-5xl">{PLACE[r.rank - 1]}</span>
+                    {/* Largeur fixe (« 3e ex æquo » tient) : les noms des équipes restent alignés. */}
+                    <span className="w-[10ch] shrink-0 font-heading text-4xl whitespace-nowrap">{r.label}</span>
                     <span className="min-w-0 flex-1 truncate text-4xl font-semibold">
                       {r.number !== null && `n° ${r.number} `}
                       {r.name}
                     </span>
-                    <span className="shrink-0 font-heading text-4xl tabular-nums">{r.points} pts</span>
+                    {r.points !== null && (
+                      <span className="shrink-0 font-heading text-4xl tabular-nums">{r.points} pts</span>
+                    )}
                   </li>
                 ))}
               </ol>

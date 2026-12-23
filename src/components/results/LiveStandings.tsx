@@ -1,8 +1,11 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import Link from "next/link";
+import { useFinals } from "@/components/finals/useFinals";
 import { useLive } from "@/components/live/LiveProvider";
 import { computeStandings, REST_POINTS, type StandingRow, type StandingsSnapshot } from "@/domain/ranking/standings";
+import { categoryFinalStandings, finalsState, placeLabel } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { useLiveResults } from "./useLiveResults";
 
@@ -19,6 +22,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
  */
 export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
   const { results, stale: resultsStale, refreshedAt } = useLiveResults(slug);
+  const finals = useFinals(slug);
   const feed = useLive();
   const { live, offsetMs } = feed;
   // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
@@ -40,6 +44,7 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
       draws: results.draws,
       classicWorkshopIds: results.classicWorkshopIds,
       tieBreakers: results.tieBreakers,
+      bonus: results.bonus,
       closedWorkshopIds: live?.closedWorkshopIds,
       restPoints: REST_POINTS,
       // Heure du serveur à la lecture des résultats (horloge locale corrigée de l'écart).
@@ -112,7 +117,14 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
             aria-label={categories.length > 1 ? undefined : c.label}
           >
             {standings ? (
-              <StandingsTable rows={standings[c.id] ?? []} caption={c.label} />
+              <CategoryStandings
+                slug={slug}
+                rows={standings[c.id] ?? []}
+                caption={c.label}
+                finals={finals}
+                categoryId={c.id}
+                tieBreakers={results?.tieBreakers ?? []}
+              />
             ) : (
               <p className="text-muted">{stale ? "" : "Chargement du classement…"}</p>
             )}
@@ -122,19 +134,68 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
   );
 }
 
-function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: string }) {
+type FinalsRead = ReturnType<typeof useFinals>;
+
+/**
+ * Classement d'une catégorie : final (colonne « Place », « 3e ex æquo ») quand sa phase finale est
+ * terminée ; sinon préliminaire, avec « Phase finale en cours » et le lien vers le tableau.
+ */
+function CategoryStandings({
+  slug,
+  rows,
+  caption,
+  finals,
+  categoryId,
+  tieBreakers,
+}: {
+  slug: string;
+  rows: StandingRow[];
+  caption: string;
+  finals: FinalsRead;
+  categoryId: string;
+  tieBreakers: Parameters<typeof categoryFinalStandings>[3];
+}) {
+  const cat = finals?.categories.find((x) => x.categoryId === categoryId);
+  const state = finalsState(cat);
+  const final =
+    finals && cat && state === "done" ? categoryFinalStandings(rows, cat, finals, tieBreakers) : null;
+  return (
+    <div className="flex flex-col gap-3">
+      {state !== "none" && (
+        <p role="status" className="rounded border border-primary p-2 text-sm font-semibold">
+          {state === "in_progress" ? "Phase finale en cours. " : "Phase finale terminée. "}
+          <Link href={`/t/${slug}/finale`} className="text-primary underline">
+            Voir le tableau
+          </Link>
+        </p>
+      )}
+      <StandingsTable rows={final ?? rows} caption={caption} final={final !== null} />
+    </div>
+  );
+}
+
+function StandingsTable({
+  rows,
+  caption,
+  final = false,
+}: {
+  rows: (StandingRow & { finalPlace?: number; tied?: boolean })[];
+  caption: string;
+  final?: boolean;
+}) {
   if (rows.length === 0) return <p className="text-muted">Aucune équipe classée dans cette catégorie.</p>;
   const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
   const num = `${th} text-right`;
   const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
+  const showBonus = rows.some((r) => r.bonus > 0);
   const tdNum = `${td} text-right`;
   return (
     <table className="w-full border-collapse text-sm sm:text-base">
-      <caption className="sr-only">Classement {caption}</caption>
+      <caption className="sr-only">{final ? "Classement final" : "Classement"} {caption}</caption>
       <thead>
         <tr className="border-b-2 border-text">
           <th scope="col" className={`${th} text-left`}>
-            <abbr title="Rang">#</abbr>
+            {final ? "Place" : <abbr title="Rang">#</abbr>}
           </th>
           <th scope="col" className={`${th} w-full text-left`}>
             Équipe
@@ -142,6 +203,11 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
           <th scope="col" className={num}>
             <abbr title="Points">Pts</abbr>
           </th>
+          {showBonus && (
+            <th scope="col" className={num}>
+              <abbr title="Bonus qualificatif, compris dans les points">Bonus</abbr>
+            </th>
+          )}
           <th scope="col" className={num}>
             <abbr title="Rencontres jouées">J</abbr>
           </th>
@@ -156,7 +222,7 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
       <tbody>
         {rows.map((r) => (
           <tr key={r.teamId} className={`border-b border-muted ${r.forfeit ? "text-muted" : ""}`}>
-            <td className={`${td} text-left font-heading text-lg`}>{r.rank}</td>
+            <td className={`${td} text-left font-heading text-lg`}>{final && r.finalPlace !== undefined ? placeLabel(r.finalPlace, r.tied ?? false) : r.rank}</td>
             <td className="px-1.5 py-2 break-words">
               {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
               {r.name}
@@ -165,6 +231,7 @@ function StandingsTable({ rows, caption }: { rows: StandingRow[]; caption: strin
               )}
             </td>
             <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
+            {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
             <td className={tdNum}>{r.played}</td>
             <td className={tdNum}>
               {r.wins}-{r.draws}-{r.losses}

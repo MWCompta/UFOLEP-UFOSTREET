@@ -40,6 +40,8 @@ export type StandingInput = {
   results: ResultRow[];
   /** 11 Story : points par équipe (compte dans les points, pas dans les rencontres ni en V/N/D). */
   story: { teamId: string; points: number }[];
+  /** Bonus qualificatifs (`teams.bonus_points`) par équipe : s'ajoutent aux points. */
+  bonus?: Record<string, number>;
   /** Équipes retenues au classement ; une équipe absente de cet objet (retirée, liste d'attente) n'y figure pas. */
   teamStatus: Record<string, "confirmed" | "present" | "forfeit">;
   /** `teams.forfeit_at` (ISO) des équipes forfait. */
@@ -61,6 +63,8 @@ export type StandingRow = {
   number: number | null;
   name: string;
   points: number;
+  /** Part des points venant du bonus qualificatif (déjà comprise dans `points`). */
+  bonus: number;
   played: number;
   wins: number;
   draws: number;
@@ -104,6 +108,7 @@ type Tally = {
   name: string;
   categoryId: string;
   points: number;
+  bonus: number;
   played: number;
   wins: number;
   draws: number;
@@ -121,7 +126,7 @@ type Tally = {
  * - Équipes : celles du planning publié dont `teamStatus` est défini
  *   (confirmée, présente, forfait) ; une équipe forfait reste classée selon
  *   ses points, avec `forfeit: true`.
- * - Points : rencontres saisies (rotation et ruptures) + 11 Story + repos.
+ * - Points : rencontres saisies (rotation et ruptures) + 11 Story + bonus + repos.
  * - Jouées : nombre de rencontres saisies de l'équipe (forfait compris).
  *   V/N/D d'après `outcome` (« none » : jouée, aucune colonne) ; forfait = défaite.
  * - Différence et marqués : duels à score chiffré seulement (`goalsFor` non null).
@@ -145,7 +150,8 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
       number: t.number,
       name: t.name,
       categoryId: t.categoryId,
-      points: 0,
+      points: input.bonus?.[t.teamId] ?? 0,
+      bonus: input.bonus?.[t.teamId] ?? 0,
       played: 0,
       wins: 0,
       draws: 0,
@@ -215,6 +221,7 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
           number: t.number,
           name: t.name,
           points: t.points,
+          bonus: t.bonus,
           played: t.played,
           wins: t.wins,
           draws: t.draws,

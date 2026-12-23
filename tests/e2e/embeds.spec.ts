@@ -18,6 +18,12 @@ const EMBEDS: [table: string, select: string][] = [
   ["teams", "id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver, in_qpv, in_frr)"],
   ["workshops", "id, label, location_label, rule, duration_minutes, in_rotation, activities(family_id, rupture_format)"],
   ["matches", "id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)"],
+  // Module 5 : l'application lit la phase finale par RPC (public_finals), sans embarquement. Les nouvelles
+  // tables relient teams et tournaments par des relations nommées : elles restent désignables sans ambiguïté.
+  [
+    "final_matches",
+    "id, team_a:teams!final_matches_team_a_fkey(id), winner:teams!final_matches_winner_fkey(id), final_brackets!final_matches_bracket_fkey(category_id)",
+  ],
 ];
 
 test("les lectures avec embarquement ne sont pas ambiguës", async () => {

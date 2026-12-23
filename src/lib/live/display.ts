@@ -26,8 +26,9 @@ export function formatMmSs(seconds: number): string {
 /** Entrées du déroulé publié utiles au libellé du créneau. */
 export type ClockTimeline = { dayIndex: number; round: number | null; breakIndex: number | null; label: string }[];
 
-/** Libellé du créneau (celui du déroulé publié, sinon « Tour N » / « Bloc »). */
+/** Libellé du créneau (celui du déroulé publié, sinon « Tour N » / « Bloc » ; « Phase finale » pour des périodes). */
 export function slotLabel(timeline: ClockTimeline, slot: SlotRef): string {
+  if (slot.kind === "final") return "Phase finale";
   const entry = timeline.find((e) =>
     e.dayIndex !== slot.dayIndex
       ? false
@@ -40,7 +41,7 @@ export function slotLabel(timeline: ClockTimeline, slot: SlotRef): string {
 }
 
 export type ClockView =
-  | { waiting: true; text: "En attente du lancement" | "En attente du tour suivant" }
+  | { waiting: true; text: "En attente du lancement" | "En attente du tour suivant" | "Fin de la période" }
   | {
       waiting: false;
       label: string;
@@ -57,7 +58,8 @@ export type ClockView =
  */
 export function clockView(state: LiveState, timeline: ClockTimeline, now: Date): ClockView {
   const c = clockAt(state, now);
-  if (c.status === "over") return { waiting: true, text: "En attente du tour suivant" };
+  if (c.status === "over")
+    return { waiting: true, text: state.slot?.kind === "final" ? "Fin de la période" : "En attente du tour suivant" };
   if (c.status === "idle" || !state.slot || c.phase === null) return { waiting: true, text: "En attente du lancement" };
   return {
     waiting: false,

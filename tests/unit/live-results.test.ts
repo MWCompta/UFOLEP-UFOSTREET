@@ -37,6 +37,7 @@ const payload = (points: number) => ({
   forfeits: [],
   classicWorkshopIds: [],
   tieBreakers: ["points"],
+  bonus: {},
 });
 
 type Reply = { data: unknown; error: unknown };

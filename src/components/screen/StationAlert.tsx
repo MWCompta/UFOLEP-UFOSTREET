@@ -90,3 +90,16 @@ export function StationAlert() {
     </div>
   );
 }
+
+/** Alerte plein écran « Fin de la période » (créneau de phase finale ; la table reste maîtresse de la suite). */
+export function PeriodEndAlert() {
+  return (
+    <div
+      role="alert"
+      className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-6 bg-secondary p-16 text-center text-on-secondary"
+    >
+      <p className="font-heading text-[11rem] leading-none tracking-wide uppercase">Fin de la période</p>
+      <p className="text-5xl font-semibold">Posez le jeu : la table de marque saisit le score.</p>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { shiftSnapshot } from "@/domain/live/shift";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
 import { tournamentSettingsSchema } from "@/domain/tournament/settings";
+import { finalsConfigSchema, type FinalsConfig } from "@/domain/tournament/finals";
 import type { TournamentStatus } from "@/domain/tournament/status";
 import { publicLiveSchema } from "@/lib/live/schemas";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -82,6 +83,8 @@ export type TablePage = {
   snapshot: PublishedSnapshot;
   /** Barème de chaque atelier ; null si illisible. */
   rules: Record<string, ScoringRule | null>;
+  /** Phase finale du tournoi (format, règle d'égalité) ; null si la configuration enregistrée est illisible. */
+  finals: FinalsConfig | null;
 };
 
 /**
@@ -93,7 +96,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
   const supabase = await createServerSupabase();
   const [schedule, tournament, workshops] = await Promise.all([
     supabase.rpc("staff_schedule", { p_tournament_id: tournamentId }),
-    supabase.from("tournaments").select("status, settings, slug").eq("id", tournamentId).maybeSingle(),
+    supabase.from("tournaments").select("status, settings, slug, finals").eq("id", tournamentId).maybeSingle(),
     supabase.from("workshops").select("id, rule").eq("tournament_id", tournamentId),
   ]);
   if (tournament.error || !tournament.data) return failure("FORBIDDEN");
@@ -101,7 +104,7 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
   if (workshops.error) return failure("");
   const parsed = fullPublishedScheduleSchema.safeParse(schedule.data);
   if (!parsed.success) return failure("");
-  const row = tournament.data as { status: TournamentStatus; settings: unknown; slug: string };
+  const row = tournament.data as { status: TournamentStatus; settings: unknown; slug: string; finals: unknown };
   const settings = tournamentSettingsSchema.safeParse(row.settings);
   if (!settings.success) return failure("INVALID_SETTINGS");
   const s = settings.data;
@@ -123,6 +126,10 @@ export async function loadTablePage(tournamentId: string): Promise<{ ok: true; p
       },
       snapshot: parsed.data.snapshot,
       rules,
+      finals: (() => {
+        const finals = finalsConfigSchema.safeParse(row.finals);
+        return finals.success ? finals.data : null;
+      })(),
     },
   };
 }

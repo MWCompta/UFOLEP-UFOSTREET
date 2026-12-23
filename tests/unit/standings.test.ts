@@ -153,6 +153,21 @@ describe("computeStandings : agrégats", () => {
     expect(byId(cA, "t2")).toMatchObject({ points: 8, played: 1, wins: 0, losses: 1 });
   });
 
+  it("bonus : s'ajoute aux points, expose la part bonus, change le rang", () => {
+    const results = [duel("w1", "t1", 3, "t2", 0), duel("w2", "t3", 5, "t4", 4)];
+    const without = computeStandings(input({ results })).cA;
+    expect(order(without)[0]).toEqual([1, "t1"]);
+    const withBonus = computeStandings(input({ results, bonus: { t3: 4 } })).cA;
+    expect(order(withBonus)).toEqual([
+      [1, "t3"],
+      [2, "t1"],
+      [3, "t4"],
+      [4, "t2"],
+    ]);
+    expect(byId(withBonus, "t3")).toMatchObject({ bonus: 4, points: byId(without, "t3").points + 4, played: 1 });
+    expect(byId(withBonus, "t1").bonus).toBe(0);
+  });
+
   it("équipe forfait présente avec forfeit: true ; équipe sans statut retenu absente", () => {
     const status: StandingInput["teamStatus"] = { ...allPresent };
     delete status.t3;

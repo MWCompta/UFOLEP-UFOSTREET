@@ -8,11 +8,14 @@ export function ScreenStandings({
   rows,
   page,
   pages,
+  showBonus,
 }: {
   label: string;
   rows: StandingRow[];
   page: number;
   pages: number;
+  /** Au moins une équipe de la catégorie a un bonus qualificatif. */
+  showBonus: boolean;
 }) {
   const th = "px-4 py-2 font-semibold whitespace-nowrap";
   const td = "px-4 py-1.5 tabular-nums whitespace-nowrap";
@@ -34,6 +37,11 @@ export function ScreenStandings({
             <th scope="col" className={`${th} text-right`}>
               <abbr title="Points">Pts</abbr>
             </th>
+            {showBonus && (
+              <th scope="col" className={`${th} text-right`}>
+                <abbr title="Bonus qualificatif">Bonus</abbr>
+              </th>
+            )}
             <th scope="col" className={`${th} text-right`}>
               <abbr title="Rencontres jouées">J</abbr>
             </th>
@@ -55,6 +63,7 @@ export function ScreenStandings({
                 {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
               </td>
               <td className={`${td} text-right font-heading`}>{r.points}</td>
+              {showBonus && <td className={`${td} text-right`}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
               <td className={`${td} text-right`}>{r.played}</td>
               <td className={`${td} text-right`}>
                 {r.wins}-{r.draws}-{r.losses}

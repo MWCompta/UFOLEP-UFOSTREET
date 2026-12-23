@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_FINAL_TEMPLATES, finalTemplatesSchema, type FinalTemplates } from "@/domain/finals/templates";
 
 export const FINALS_FORMATS = [
   "none",
@@ -22,6 +23,8 @@ export type FinalsConfig = {
   /** Matchs de classement 5-8 (quarters). */
   placementMatches: boolean;
   tieBreak: "sudden_death" | "extra_time" | "preliminary_rank";
+  /** Composition des rencontres (périodes) copiée à la qualification. */
+  templates: FinalTemplates;
 };
 
 const FREE_QUALIFIERS_FORMATS: readonly FinalsFormat[] = ["final_pool", "custom"];
@@ -34,6 +37,8 @@ export const finalsConfigSchema = z
     thirdPlace: z.boolean(),
     placementMatches: z.boolean(),
     tieBreak: z.enum(["sudden_death", "extra_time", "preliminary_rank"]),
+    // Configurations déjà stockées sans gabarits : valeur par défaut.
+    templates: finalTemplatesSchema.default(() => structuredClone(DEFAULT_FINAL_TEMPLATES)),
   })
   .refine((c) => !FREE_QUALIFIERS_FORMATS.includes(c.format) || c.qualifiers !== null, {
     message: "Le nombre de qualifiés est requis pour ce format.",
@@ -71,6 +76,7 @@ export const DEFAULT_FINALS: FinalsConfig = {
   thirdPlace: false,
   placementMatches: false,
   tieBreak: "sudden_death",
+  templates: structuredClone(DEFAULT_FINAL_TEMPLATES),
 };
 
 /** Remet à leur valeur par défaut les réglages sans objet pour le format (pure, testée). */
@@ -83,6 +89,7 @@ export function neutralizeFinals(input: FinalsConfig): FinalsConfig {
     thirdPlace: active.thirdPlace && input.thirdPlace,
     placementMatches: active.placementMatches && input.placementMatches,
     tieBreak: active.tieBreak ? input.tieBreak : DEFAULT_FINALS.tieBreak,
+    templates: input.templates,
   };
 }
 
