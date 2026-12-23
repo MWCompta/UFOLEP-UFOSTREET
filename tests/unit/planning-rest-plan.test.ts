@@ -3,18 +3,20 @@ import type { PlannedMatch, ScheduleBreak, ScheduleDraft, TeamRef } from "@/doma
 import {
   EMPTY_REST_DATA,
   keepsFrozen,
+  rebuildRestRuptures,
+  restAbsences,
   restBlockingConflicts,
   restFromRounds,
   restPayload,
   restPlan,
   restSnapshotDraft,
-  withFromRounds,
+  withRestRounds,
   type RestData,
 } from "@/lib/schedule/rest-plan";
 
 vi.mock("server-only", () => ({}));
 const { toRestData } = await import("@/lib/schedule/load");
-const { changeSummary, roundsSentence } = await import("@/components/schedule/RecalculateRest");
+const { changeSummary, returnedSentence, roundsSentence } = await import("@/components/schedule/RecalculateRest");
 
 const team = (id: string, categoryId = "c1", status = "confirmed"): TeamRef => ({
   id,
@@ -154,6 +156,22 @@ describe("restPayload et instantané", () => {
     expect(restPayload(draft, 3, new Set()).some((m) => m.breakIndex === 2)).toBe(false);
   });
 
+  it("rencontres figées comparées par tour, atelier, catégorie et équipes, pas par leur forme exacte", () => {
+    const frozen = new Set([1, 2]);
+    // Même rencontre relue autrement : horaire de passage explicitement absent, clés dans un autre ordre.
+    const reshaped = {
+      ...draft,
+      matches: draft.matches.map((m) =>
+        m.round === 1
+          ? { teams: m.teams.map((t) => ({ position: t.position, teamId: t.teamId, plannedAt: undefined })), categoryId: m.categoryId, workshopId: m.workshopId, round: 1, phase: "rotation" as const }
+          : m,
+      ),
+    };
+    expect(keepsFrozen(draft, reshaped, 3, frozen)).toBe(true);
+    const otherWorkshop = { ...draft, matches: draft.matches.map((m) => (m.round === 2 ? { ...m, workshopId: "w2" } : m)) };
+    expect(keepsFrozen(draft, otherWorkshop, 3, frozen)).toBe(false);
+  });
+
   it("une retouche d'un tour figé est détectée", () => {
     const frozen = new Set([1, 2]);
     const swapped = { ...draft, matches: draft.matches.map((m) => (m.round === 1 ? rot(1, "t2", "t1") : m)) };
@@ -166,7 +184,20 @@ describe("restPayload et instantané", () => {
     const payload = [rot(3, "t1", "t5"), rot(4, "t5", "t2")];
     expect(restFromRounds({ previousTeamIds: ["t1", "t2"] }, payload, 3, { t9: 2 })).toEqual({ t5: 3, t9: 2 });
     expect(restFromRounds({ previousTeamIds: [] }, payload, 1, { t9: 2 })).toEqual({});
-    expect(withFromRounds([team("t5"), team("t1")], { t5: 3 })).toEqual([{ ...team("t5"), fromRound: 3 }, team("t1")]);
+    expect(withRestRounds([team("t5"), team("t1")], { t5: 3 })).toEqual([{ ...team("t5"), fromRound: 3 }, team("t1")]);
+  });
+
+  it("absences de l'instantané : ouvertes pour une équipe partie, fermées au retour, recopiées si non vides", () => {
+    const teams = [team("t1"), team("t2"), team("t3", "c1", "forfeit"), team("t4")];
+    const payload = [rot(3, "t1", "t2"), rot(4, "t4", "t2")];
+    const plan = { previousTeamIds: ["t1", "t2", "t3", "t4"] };
+    expect(restAbsences(plan, teams, payload, 3, { t4: [[2, null]] })).toEqual({ t3: [[3, null]], t4: [[2, 3]] });
+    expect(restAbsences(plan, teams, payload, 1, { t4: [[2, null]] })).toEqual({});
+    expect(withRestRounds([team("t3"), team("t1"), team("t2")], { t2: 2 }, { t3: [[3, null]], t1: [] })).toEqual([
+      { ...team("t3"), absentRounds: [[3, null]] },
+      team("t1"),
+      { ...team("t2"), fromRound: 2 },
+    ]);
   });
 });
 
@@ -206,6 +237,31 @@ describe("instantané et conflits de la suite du planning", () => {
     // Placée au tour 3, recalculé : bloquant.
     const future = saved([rot(1, "t1", "t2"), rot(3, "t1", "t3")]);
     expect(restBlockingConflicts(future, ctx, 3, new Set()).map((c) => c.code)).toEqual(["TEAM_NOT_ELIGIBLE"]);
+  });
+});
+
+describe("ateliers fermés dans la suite du planning", () => {
+  const ws = (id: string, over: object = {}) => ({ id, label: id, locationLabel: "", ruleType: "versus", durationMinutes: 10, inRotation: true, isRupture: false, ruptureFormat: "together" as const, ...over });
+  const workshops = [ws("w1"), ws("w2"), ws("wr", { inRotation: false, isRupture: true, ruptureFormat: "duels" })];
+
+  it("une rencontre recalculée sur un atelier fermé est bloquante ; un tour figé n'est pas touché", () => {
+    const moved = { ...rot(3, "t1", "t2"), workshopId: "w2" };
+    const draft = saved([{ ...rot(1, "t1", "t2"), workshopId: "w2" }, moved, rot(4, "t3", "t4")]);
+    const ctx = { teams: four, workshops };
+    expect(restBlockingConflicts(draft, ctx, 3, new Set(), [])).toEqual([]);
+    const blocking = restBlockingConflicts(draft, ctx, 3, new Set(), ["w2"]);
+    expect(blocking.map((c) => [c.code, c.round, c.workshopId])).toEqual([["WORKSHOP_INVALID", 3, "w2"]]);
+    expect(blocking[0].message).toContain("fermé");
+  });
+
+  it("retouche : aucune rupture reconstruite sur un atelier de rupture fermé", () => {
+    const draft = saved([...base.matches, rup(0, "c1", "t1", "t2")], [brk(2)]);
+    expect(rebuildRestRuptures(draft, four, new Set(), []).matches.some((m) => m.phase === "rupture")).toBe(true);
+    expect(rebuildRestRuptures(draft, four, new Set(), ["wr"]).matches.some((m) => m.phase === "rupture")).toBe(false);
+    // Bloc figé sur l'atelier fermé : gardé tel quel.
+    expect(rebuildRestRuptures(draft, four, new Set([0]), ["wr"]).matches.filter((m) => m.phase === "rupture")).toEqual([
+      rup(0, "c1", "t1", "t2"),
+    ]);
   });
 });
 
@@ -253,8 +309,8 @@ describe("toRestData", () => {
       ],
       qualifiedCategoryIds: ["cq"],
       teams: [
-        { id: "t1", schedule_from_round: null },
-        { id: "t2", schedule_from_round: 4 },
+        { id: "t1", schedule_from_round: null, schedule_absences: [[2, 5], [6, null]] },
+        { id: "t2", schedule_from_round: 4, schedule_absences: [] },
       ],
       snapshotTeams: [{ teamId: "t1" }, { nope: 1 }],
     });
@@ -265,6 +321,7 @@ describe("toRestData", () => {
       closedWorkshopIds: ["w2"],
       qualifiedCategoryIds: ["cq"],
       fromRounds: { t2: 4 },
+      absences: { t1: [[2, 5], [6, null]] },
       publishedTeamIds: ["t1"],
       advanceForfeits: [{ teamId: "t2", phase: "rupture", round: null, breakIndex: 1 }],
     });
@@ -284,5 +341,12 @@ describe("textes du bandeau et de la confirmation", () => {
       "Les tours 5 à 8 vont changer pour toutes les équipes : prévenez-les (écran, annonce).",
     );
     expect(roundsSentence(8, 8)).toBe("Le tour 8 va changer pour toutes les équipes : prévenez-les (écran, annonce).");
+  });
+
+  it("équipe revenue : tours sans point depuis son départ", () => {
+    expect(returnedSentence(7, [[4, null]])).toBe("revient au tour 7 : aucun point pour les tours 4 à 6.");
+    expect(returnedSentence(7, [[1, 2], [6, null]])).toBe("revient au tour 7 : aucun point pour le tour 6.");
+    expect(returnedSentence(7, [[1, 2]])).toBe("rejoue à partir du tour 7.");
+    expect(returnedSentence(7, undefined)).toBe("rejoue à partir du tour 7.");
   });
 });

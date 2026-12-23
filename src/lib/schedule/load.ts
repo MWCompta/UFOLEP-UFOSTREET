@@ -11,7 +11,7 @@ import type {
   TeamRef,
   WorkshopRef,
 } from "@/domain/schedule/types";
-import type { LaunchedSlot } from "@/domain/schedule/rest";
+import type { Absence, LaunchedSlot } from "@/domain/schedule/rest";
 import type { AdvanceForfeit, RestData } from "@/lib/schedule/rest-plan";
 import { isoToParisLocal } from "@/lib/tournaments/paris-time";
 import { fetchAllPages } from "@/lib/supabase/paging";
@@ -182,11 +182,21 @@ function launchedSlots(value: unknown): LaunchedSlot[] {
   });
 }
 
+/** Absences lisibles de `teams.schedule_absences` ([début, fin ou null], entiers ; les autres sont ignorées). */
+function absenceList(value: unknown): Absence[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((a): Absence[] =>
+    Array.isArray(a) && a.length === 2 && Number.isInteger(a[0]) && (a[1] === null || Number.isInteger(a[1]))
+      ? [[a[0] as number, a[1] as number | null]]
+      : [],
+  );
+}
+
 /**
  * État figé et liste précédente pour le recalcul de la suite du planning :
  * créneaux lancés, tours et blocs avec un résultat, ateliers fermés,
- * catégories qualifiées, premiers tours des équipes ajoutées, équipes de
- * l'instantané publié et forfaits déclarés d'avance.
+ * catégories qualifiées, premiers tours des équipes ajoutées, absences des
+ * équipes parties, équipes de l'instantané publié et forfaits déclarés d'avance.
  */
 export function toRestData(input: {
   breaks: BreakRow[];
@@ -194,7 +204,7 @@ export function toRestData(input: {
   launched: unknown;
   workshops: { id: string; closed_at?: string | null }[];
   qualifiedCategoryIds: string[];
-  teams: { id: string; schedule_from_round?: number | null }[];
+  teams: { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[];
   snapshotTeams: unknown;
 }): RestData {
   const breakIndex = new Map(orderBreaks(input.breaks).map((b, i) => [b.id, i]));
@@ -228,6 +238,12 @@ export function toRestData(input: {
       input.teams.flatMap((t) =>
         typeof t.schedule_from_round === "number" ? [[t.id, t.schedule_from_round] as const] : [],
       ),
+    ),
+    absences: Object.fromEntries(
+      input.teams.flatMap((t) => {
+        const list = absenceList(t.schedule_absences);
+        return list.length > 0 ? [[t.id, list] as const] : [];
+      }),
     ),
     publishedTeamIds: snapshotTeams.flatMap((t) =>
       t && typeof t === "object" && typeof (t as { teamId?: unknown }).teamId === "string"
@@ -374,7 +390,7 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
     fetchAllPages((from, to) =>
       supabase
         .from("teams")
-        .select("id, number, name, category_id, status, schedule_from_round")
+        .select("id, number, name, category_id, status, schedule_from_round, schedule_absences")
         .eq("tournament_id", id)
         .order("number", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true })
@@ -467,7 +483,7 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       launched: (live.data as { launched?: unknown } | null)?.launched,
       workshops: (workshops.data ?? []) as { id: string; closed_at?: string | null }[],
       qualifiedCategoryIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
-      teams: (teams.data ?? []) as { id: string; schedule_from_round?: number | null }[],
+      teams: (teams.data ?? []) as { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[],
       snapshotTeams: (snapshotTeams.data as { teams?: unknown } | null)?.teams,
     }),
     ...scheduleState(scheduleRow, (published.count ?? 0) > 0),

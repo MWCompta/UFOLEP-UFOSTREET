@@ -215,6 +215,7 @@ const snapshotSchema = z.object({
       name: z.string(),
       categoryId: z.string(),
       fromRound: z.number().int().optional(),
+      absentRounds: z.array(z.tuple([z.number().int(), z.number().int().nullable()])).optional(),
     }),
   ),
   workshops: z.array(

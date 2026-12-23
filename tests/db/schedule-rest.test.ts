@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { teamAbsences } from "@/domain/schedule/rest";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { PlannedMatch, ScheduleDraft } from "@/domain/schedule/types";
 import { beginAsUser, createUser, db, expectRaise } from "./harness";
@@ -538,7 +539,7 @@ describe("save_schedule_rest : réussite pendant le tournoi", () => {
     expect(await one("select schedule_from_round from teams where id = $1", [b3])).toEqual({ schedule_from_round: 5 });
     // Catégorie du jour : A ne joue pas le jour 2.
     await expectRaise(
-      saveRest(f.manager54, s, rev + 1, 5, [...rest.slice(1), rot(5, s.w1, s.catA, s.t[1], s.t[2])], null),
+      saveRest(f.manager54, s, rev + 1, 5, [...rest.slice(1), rot(5, s.w1, s.catA, s.t[1], s.t[2])], await snapshotOf(s, draft)),
       "SCHEDULE_CATEGORY_MIX",
     );
   });
@@ -688,5 +689,148 @@ describe("save_schedule_rest : avant le tournoi", () => {
     expect(await one("select schedule_from_round from teams where id = $1", [t5])).toEqual({ schedule_from_round: null });
     // Bloc libre gardé (aucune rencontre), rupture « duels » remplacée.
     expect(await matchIds(s, "phase = 'rupture'")).toHaveLength(1);
+  });
+});
+
+describe("save_schedule_rest : ateliers fermés, équipes parties, jeu commencé pendant le calcul", () => {
+  const absences = async (s: Seeded) =>
+    Object.fromEntries(
+      (
+        await db.query<{ id: string; schedule_absences: [number, number | null][] }>(
+          "select id, schedule_absences from teams where tournament_id = $1 and schedule_absences <> '[]'",
+          [s.id],
+        )
+      ).map((r) => [r.id, r.schedule_absences]),
+    );
+
+  it("atelier de rupture fermé : la suite sans les rencontres de son bloc est acceptée", async () => {
+    const s = await seed();
+    const t5 = await midTournament(s);
+    await db.query("update workshops set closed_at = now() where id = $1", [s.wr]);
+    const rev = (await scheduleRow(s)).revision;
+    const frozen = await matchIds(s, "phase = 'rotation' and round < 5");
+    const rest = restMatches(s, t5).filter((m) => m.phase === "rotation");
+    const snap = await snapshotOf(s, { ...s.draft, matches: [...s.draft.matches.filter((m) => (m.round ?? 9) < 5), ...rest] }, { [t5]: 5 });
+    // Avec la rupture du bloc : refusée (atelier fermé).
+    await expectRaise(saveRest(f.manager54, s, rev, 5, restMatches(s, t5), snap), "SCHEDULE_INVALID");
+    expect(await saveRest(f.manager54, s, rev, 5, rest, snap)).toBe(rev + 1);
+    expect(await matchIds(s, "phase = 'rotation' and round < 5")).toEqual(frozen);
+    expect(await matchIds(s, "phase = 'rotation' and round >= 5")).toHaveLength(12);
+    // Bloc « duels » vidé (atelier fermé), bloc libre intact (aucune rencontre).
+    expect(await matchIds(s, "phase = 'rupture'")).toEqual([]);
+  });
+
+  it("équipe refusée après avoir joué des tours figés : la suite se publie quand même", async () => {
+    const s = await seed();
+    await launchRounds(s, 1, 2, 3, 4);
+    const t5 = await addTeam(s, s.catA, 5);
+    await db.query("update teams set status = 'rejected' where id = $1", [s.t[4]]);
+    const rev = (await scheduleRow(s)).revision;
+    const snap = await restSnapshot(s, t5, 5);
+    expect(snap.teams.some((t) => t.teamId === s.t[4])).toBe(true);
+    expect(await saveRest(f.manager54, s, rev, 5, restMatches(s, t5), snap)).toBe(rev + 1);
+    expect((await scheduleRow(s)).status).toBe("published");
+    // Une équipe refusée qui n'a joué aucune rencontre reste refusée dans l'instantané.
+    const never = await addTeam(s, s.catA, 6);
+    await db.query("update teams set status = 'rejected' where id = $1", [never]);
+    const stranger = { ...snap, teams: [...snap.teams, { teamId: never, number: 6, name: "x", categoryId: s.catA }] };
+    await expectRaise(saveRest(f.manager54, s, rev + 1, 5, restMatches(s, t5), stranger), "SCHEDULE_INVALID");
+  });
+
+  it("forfait au tour 3 puis retour : absence ouverte au tour 4, fermée au tour 7, comme teamAbsences", async () => {
+    const s = await seed();
+    const [t1, t2, t3, t4] = s.t.slice(1);
+    await launchRounds(s, 1, 2, 3);
+    await db.query("update teams set status = 'forfeit' where id = $1", [t4]);
+    const prev1 = [...s.t.slice(1), ...s.b.slice(1)];
+    const first: PlannedMatch[] = [];
+    for (let r = 4; r <= 8; r++) first.push(rot(r, s.w1, s.catA, t1, r % 2 ? t2 : t3), rot(r, s.w3, s.catB, s.b[1], s.b[2]));
+    const kept = s.draft.matches.filter((m) => m.phase === "rotation" && (m.round ?? 0) < 4);
+    let rev = (await scheduleRow(s)).revision;
+    await saveRest(f.manager54, s, rev, 4, first, await snapshotOf(s, { ...s.draft, matches: [...kept, ...first] }));
+    const teamsNow = async () =>
+      (
+        await db.query<{ id: string; status: string; category_id: string }>(
+          "select id, status, category_id from teams where tournament_id = $1",
+          [s.id],
+        )
+      ).map((t) => ({ id: t.id, number: null, name: t.id, categoryId: t.category_id, status: t.status }));
+    const expected1 = teamAbsences(prev1, await teamsNow(), first, 4);
+    expect(expected1).toEqual({ [t4]: [[4, null]] });
+    expect(await absences(s)).toEqual(expected1);
+
+    // Retour : forfait annulé, tours 4 à 6 joués sans elle, recalcul au tour 7.
+    await db.query("update teams set status = 'present' where id = $1", [t4]);
+    await launchRounds(s, 1, 2, 3, 4, 5, 6);
+    const second = [7, 8].flatMap((r) => [rot(r, s.w1, s.catA, t1, t4), rot(r, s.w2, s.catA, t2, t3), rot(r, s.w3, s.catB, s.b[1], s.b[2])]);
+    rev = (await scheduleRow(s)).revision;
+    const kept2 = [...kept, ...first.filter((m) => (m.round ?? 0) < 7)];
+    await saveRest(f.manager54, s, rev, 7, second, await snapshotOf(s, { ...s.draft, matches: [...kept2, ...second] }));
+    const expected2 = teamAbsences(prev1, await teamsNow(), second, 7, expected1);
+    expect(expected2).toEqual({ [t4]: [[4, 7]] });
+    expect(await absences(s)).toEqual(expected2);
+    // Ni premier tour : elle était déjà au planning.
+    expect(await one("select schedule_from_round from teams where id = $1", [t4])).toEqual({ schedule_from_round: null });
+  });
+
+  it("absence déjà en cours gardée ; revenue au tour même de son départ : absence effacée ; F = 1 : tout effacé", async () => {
+    const s = await seed();
+    const t5 = await midTournament(s);
+    const t4 = s.t[4];
+    await db.query(`update teams set schedule_absences = '[[2, 3], [4, null]]' where id = $1`, [t4]);
+    let rev = (await scheduleRow(s)).revision;
+    await saveRest(f.manager54, s, rev, 5, restMatches(s, t5), await restSnapshot(s, t5, 5));
+    expect(await absences(s)).toEqual({ [t4]: [[2, 3], [4, null]] });
+
+    // Revenue et replacée au tour 5 alors que son absence commence au tour 5 : rien à compter.
+    await db.query(`update teams set schedule_absences = '[[5, null]]', status = 'present' where id = $1`, [t4]);
+    rev = (await scheduleRow(s)).revision;
+    const back = restMatches(s, t5).map((m) => (m.round === 5 && m.workshopId === s.w2 ? rot(5, s.w2, s.catA, t5, t4) : m));
+    await saveRest(f.manager54, s, rev, 5, back, await restSnapshot(s, t5, 5));
+    expect(await absences(s)).toEqual({});
+
+    const p = await seed({ status: "registration_open" });
+    await db.query(`update teams set schedule_absences = '[[3, null]]' where id = $1`, [p.t[2]]);
+    const prev = (await scheduleRow(p)).revision;
+    expect(await saveRest(f.manager54, p, prev, 1, p.draft.matches, null)).toBe(prev + 1);
+    expect(await absences(p)).toEqual({});
+  });
+
+  it("colonne d'absences : lisible par le chargé, jamais modifiable en direct", async () => {
+    const [c] = await db.query<Record<string, boolean>>(`
+      select has_column_privilege('anon', 'public.teams', 'schedule_absences', 'select, insert, update') anon_any,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_absences', 'select') auth_sel,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_absences', 'insert') auth_ins,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_absences', 'update') auth_upd`);
+    expect(c).toEqual({ anon_any: false, auth_sel: true, auth_ins: false, auth_upd: false });
+  });
+
+  it("sans instantané alors que le jeu a commencé : refusé, la table reste ouverte", async () => {
+    const s = await seed();
+    await launchRounds(s, 1);
+    const rev = (await scheduleRow(s)).revision;
+    const later = s.draft.matches.filter((m) => m.phase === "rupture" || (m.round ?? 0) >= 2);
+    await expectRaise(saveRest(f.manager54, s, rev, 2, later, null), "SCHEDULE_ROUND_STARTED");
+    // Résultat de rupture seul (F = 1) : même refus.
+    await launch(s, []);
+    await db.query("update matches set result_locked = true where tournament_id = $1 and phase = 'rupture'", [s.id]);
+    await expectRaise(saveRest(f.manager54, s, rev, 1, s.draft.matches.filter((m) => m.phase === "rotation"), null), "SCHEDULE_ROUND_STARTED");
+    expect(await scheduleRow(s)).toMatchObject({ revision: rev, status: "published" });
+    expect(await one<{ open: boolean }>("select public._results_open($1) open", [s.id])).toEqual({ open: true });
+  });
+
+  it("bloc de rupture lancé ou saisi pendant le calcul : SCHEDULE_ROUND_STARTED, rien n'est écrit", async () => {
+    const s = await seed();
+    const t5 = await midTournament(s);
+    const rev = (await scheduleRow(s)).revision;
+    const snap = await restSnapshot(s, t5, 5);
+    const ids = await matchIds(s, "true");
+    await launch(s, [...[1, 2, 3, 4].map((round) => ({ round })), { kind: "break", breakIndex: 1 }]);
+    await expectRaise(saveRest(f.manager54, s, rev, 5, restMatches(s, t5), snap), "SCHEDULE_ROUND_STARTED");
+    await launchRounds(s, 1, 2, 3, 4);
+    await db.query("update matches set result_locked = true where tournament_id = $1 and phase = 'rupture'", [s.id]);
+    await expectRaise(saveRest(f.manager54, s, rev, 5, restMatches(s, t5), snap), "SCHEDULE_ROUND_STARTED");
+    expect(await matchIds(s, "true")).toEqual(ids);
+    expect((await scheduleRow(s)).revision).toBe(rev);
   });
 });

@@ -135,3 +135,53 @@ export function addedTeamFromRounds(
   }
   return result;
 }
+
+/** Tours sans repos d'une équipe partie : de `from` inclus à `to` exclu (null : jusqu'à la fin). */
+export type Absence = [from: number, to: number | null];
+
+/**
+ * Absences des équipes après un recalcul à partir de `fromRound` (même règle
+ * que save_schedule_rest, `teams.schedule_absences`) :
+ * - une équipe de la liste précédente (`previousTeamIds`) qui n'est plus
+ *   confirmée ni présente et ne joue aucune rencontre de `newMatches` est
+ *   absente à partir de `fromRound` (absence ouverte), sauf si elle l'est déjà ;
+ * - une équipe confirmée ou présente dont l'absence est ouverte et qui rejoue
+ *   dans `newMatches` revient à `fromRound` : l'absence se ferme (supprimée si
+ *   elle commençait à ce tour) ;
+ * - `existing` : absences déjà enregistrées, gardées sinon.
+ *
+ * Le classement ne compte aucun repos pendant une absence : une équipe revenue
+ * ne gagne pas de points pour les tours qu'elle n'a pas joués.
+ * Vide quand tout est recalculé (`fromRound` = 1).
+ */
+export function teamAbsences(
+  previousTeamIds: Iterable<string>,
+  teams: TeamRef[],
+  newMatches: PlannedMatch[],
+  fromRound: number,
+  existing: Record<string, Absence[]> = {},
+): Record<string, Absence[]> {
+  if (fromRound <= 1) return {};
+  const previous = new Set(previousTeamIds);
+  const playing = new Set(
+    newMatches
+      .filter((m) => m.phase !== "rotation" || (m.round ?? 0) >= fromRound)
+      .flatMap((m) => m.teams.map((t) => t.teamId)),
+  );
+  const result: Record<string, Absence[]> = {};
+  for (const [id, list] of Object.entries(existing)) if (list.length > 0) result[id] = list;
+  for (const t of teams) {
+    const list = result[t.id] ?? [];
+    const open = list.some(([, to]) => to === null);
+    if (!ELIGIBLE.has(t.status)) {
+      if (previous.has(t.id) && !playing.has(t.id) && !open) result[t.id] = [...list, [fromRound, null]];
+    } else if (open && playing.has(t.id)) {
+      const closed = list.flatMap(([from, to]): Absence[] =>
+        to !== null ? [[from, to]] : from < fromRound ? [[from, fromRound]] : [],
+      );
+      if (closed.length > 0) result[t.id] = closed;
+      else delete result[t.id];
+    }
+  }
+  return result;
+}

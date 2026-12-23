@@ -10,6 +10,8 @@ import {
   firstRecalculableRound,
   frozenBreakIndexes,
   rosterChanges,
+  teamAbsences,
+  type Absence,
   type LaunchedSlot,
 } from "@/domain/schedule/rest";
 import type { PlannedMatch, ScheduleDraft, TeamRef } from "@/domain/schedule/types";
@@ -37,6 +39,8 @@ export type RestData = {
   qualifiedCategoryIds: string[];
   /** `teams.schedule_from_round` des équipes ajoutées par un recalcul. */
   fromRounds: Record<string, number>;
+  /** `teams.schedule_absences` : équipes parties (puis revenues) lors d'un recalcul. */
+  absences: Record<string, Absence[]>;
   /** Équipes de l'instantané publié (`published_snapshot.teams`). */
   publishedTeamIds: string[];
   advanceForfeits: AdvanceForfeit[];
@@ -49,6 +53,7 @@ export const EMPTY_REST_DATA: RestData = {
   closedWorkshopIds: [],
   qualifiedCategoryIds: [],
   fromRounds: {},
+  absences: {},
   publishedTeamIds: [],
   advanceForfeits: [],
 };
@@ -180,20 +185,67 @@ export function restSnapshotDraft(
 }
 
 /**
+ * Rencontres envoyées placées sur un atelier fermé (`closedWorkshopIds`) :
+ * bloquantes, le serveur les refuse (une retouche de la grille peut en créer).
+ */
+export function closedWorkshopConflicts(
+  draft: ScheduleDraft,
+  workshops: { id: string; label: string }[],
+  fromRound: number,
+  frozenBreaks: Set<number>,
+  closedWorkshopIds: string[],
+): Conflict[] {
+  if (closedWorkshopIds.length === 0) return [];
+  const closed = new Set(closedWorkshopIds);
+  const label = new Map(workshops.map((w) => [w.id, w.label]));
+  return restPayload(draft, fromRound, frozenBreaks)
+    .filter((m) => closed.has(m.workshopId))
+    .map((m) => {
+      const where =
+        m.phase === "rotation"
+          ? `Tour ${m.round}`
+          : `Bloc « ${(m.breakIndex !== undefined && draft.breaks[m.breakIndex]?.label) || "rupture"} »`;
+      return {
+        level: "blocking" as const,
+        code: "WORKSHOP_INVALID" as const,
+        ...(m.phase === "rotation" && m.round !== undefined && { round: m.round }),
+        workshopId: m.workshopId,
+        teamIds: m.teams.map((t) => t.teamId),
+        message: `${where} : l'atelier ${label.get(m.workshopId) ?? "inconnu"} est fermé, aucune rencontre ne peut y être placée.`,
+      };
+    });
+}
+
+/**
  * Conflits bloquants de la suite du planning : ceux des seules rencontres
- * envoyées (et du déroulé). Un conflit entièrement dans un tour ou un bloc
- * figé (équipe refusée après avoir joué le tour 1) ne bloque pas : rien n'y
- * change.
+ * envoyées (et du déroulé), plus celles placées sur un atelier fermé. Un
+ * conflit entièrement dans un tour ou un bloc figé (équipe refusée après
+ * avoir joué le tour 1) ne bloque pas : rien n'y change.
  */
 export function restBlockingConflicts(
   draft: ScheduleDraft,
   ctx: Parameters<typeof detectConflicts>[1],
   fromRound: number,
   frozenBreaks: Set<number>,
+  closedWorkshopIds: string[] = [],
 ): Conflict[] {
-  return detectConflicts({ ...draft, matches: restPayload(draft, fromRound, frozenBreaks) }, ctx).filter(
-    (c) => c.level === "blocking",
-  );
+  return [
+    ...detectConflicts({ ...draft, matches: restPayload(draft, fromRound, frozenBreaks) }, ctx).filter(
+      (c) => c.level === "blocking",
+    ),
+    ...closedWorkshopConflicts(draft, ctx.workshops, fromRound, frozenBreaks, closedWorkshopIds),
+  ];
+}
+
+/**
+ * Clé d'une rencontre : tour ou bloc, atelier, catégorie et équipes dans
+ * l'ordre de passage. Les horaires de passage n'y figurent pas (relus de la
+ * base, leur forme peut différer sans que la rencontre change).
+ */
+function matchKey(m: PlannedMatch): string {
+  const teams = [...m.teams].sort((a, b) => a.position - b.position).map((t) => t.teamId);
+  const slot = m.phase === "rotation" ? `r${m.round ?? ""}` : `b${m.breakIndex ?? ""}`;
+  return JSON.stringify([slot, m.workshopId, m.categoryId, teams]);
 }
 
 /** Vrai si `next` garde à l'identique les rencontres figées de `current`. */
@@ -203,10 +255,7 @@ export function keepsFrozen(
   fromRound: number,
   frozenBreaks: Set<number>,
 ): boolean {
-  const keys = (d: ScheduleDraft) =>
-    frozenMatches(d, fromRound, frozenBreaks)
-      .map((m) => JSON.stringify(m))
-      .sort();
+  const keys = (d: ScheduleDraft) => frozenMatches(d, fromRound, frozenBreaks).map(matchKey).sort();
   const a = keys(current);
   const b = keys(next);
   return a.length === b.length && a.every((k, i) => k === b[i]);
@@ -214,31 +263,47 @@ export function keepsFrozen(
 
 /**
  * Retouche après un recalcul : ruptures des blocs non figés reconstruites avec
- * les seules équipes du calcul ; celles des blocs figés gardées telles quelles.
+ * les seules équipes du calcul, aucune sur un atelier fermé ; celles des blocs
+ * figés gardées telles quelles.
  */
 export function rebuildRestRuptures(
   draft: ScheduleDraft,
   calcTeams: TeamRef[],
   frozenBreaks: Set<number>,
+  closedWorkshopIds: string[] = [],
 ): ScheduleDraft {
+  const closed = new Set(closedWorkshopIds);
   const frozen = draft.matches.filter(
     (m) => m.phase === "rupture" && m.breakIndex !== undefined && frozenBreaks.has(m.breakIndex),
   );
   const rebuilt = rebuildRuptures(draft, calcTeams).draft.matches;
   const rotation = rebuilt.filter((m) => m.phase === "rotation");
   const ruptures = [
-    ...rebuilt.filter((m) => m.phase === "rupture" && (m.breakIndex === undefined || !frozenBreaks.has(m.breakIndex))),
+    ...rebuilt.filter(
+      (m) =>
+        m.phase === "rupture" &&
+        (m.breakIndex === undefined || !frozenBreaks.has(m.breakIndex)) &&
+        !closed.has(m.workshopId),
+    ),
     ...frozen,
   ].sort((a, b) => (a.breakIndex ?? 0) - (b.breakIndex ?? 0));
   return { ...draft, matches: [...rotation, ...ruptures] };
 }
 
-/** Équipes de l'instantané avec leur premier tour (`fromRound`) quand il existe. */
-export function withFromRounds(
+/**
+ * Équipes de l'instantané avec leur premier tour (`fromRound`) et leurs
+ * absences (`absentRounds`) quand elles existent.
+ */
+export function withRestRounds(
   teams: TeamRef[],
   fromRounds: Record<string, number>,
-): (TeamRef & { fromRound?: number })[] {
-  return teams.map((t) => (Object.hasOwn(fromRounds, t.id) ? { ...t, fromRound: fromRounds[t.id] } : t));
+  absences: Record<string, Absence[]> = {},
+): (TeamRef & { fromRound?: number; absentRounds?: Absence[] })[] {
+  return teams.map((t) => {
+    const from = Object.hasOwn(fromRounds, t.id) ? { fromRound: fromRounds[t.id] } : null;
+    const absent = Object.hasOwn(absences, t.id) && absences[t.id].length > 0 ? { absentRounds: absences[t.id] } : null;
+    return from || absent ? { ...t, ...from, ...absent } : t;
+  });
 }
 
 /** Premiers tours de l'instantané publié après l'enregistrement de `payload` à partir de `fromRound`. */
@@ -250,4 +315,16 @@ export function restFromRounds(
 ): Record<string, number> {
   // Tout recalculé (fromRound = 1) : le serveur efface les premiers tours.
   return fromRound <= 1 ? {} : addedTeamFromRounds(plan.previousTeamIds, payload, fromRound, existing);
+}
+
+/** Absences de l'instantané publié après l'enregistrement de `payload` à partir de `fromRound`. */
+export function restAbsences(
+  plan: Pick<RestPlan, "previousTeamIds">,
+  teams: TeamRef[],
+  payload: PlannedMatch[],
+  fromRound: number,
+  existing: Record<string, Absence[]>,
+): Record<string, Absence[]> {
+  // Tout recalculé (fromRound = 1) : le serveur efface les absences.
+  return teamAbsences(plan.previousTeamIds, teams, payload, fromRound, existing);
 }

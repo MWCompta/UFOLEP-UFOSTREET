@@ -263,9 +263,9 @@ Module 5 (phase finale) : migration `20261223001200` (tableau de chaque catégor
 
 Rien à configurer côté serveur ni secret à ajouter : le tableau et le classement final se calculent dans le navigateur ; `public_finals` est relue au signal temps réel du module 4b (écran géant, table) et toutes les 10 s (pages publiques ; toutes les 60 s pour le lien « Phase finale » de la page du tournoi). Lancer une période ne modifie jamais le retard du jour ; une période lancée mais pas encore saisie peut être relancée (chrono arrêté en cours de période). Une catégorie qualifiée verrouille son classement préliminaire : toute saisie ou correction de rotation, forfait de journée, 11 Story, bonus, tirage ou fermeture d'atelier qui la touche est refusée (« Annulez d'abord la qualification de la catégorie »). Le format « Personnalisé » ne se conduit pas depuis la table. Le public ne voit ni joueur·se, ni motif, ni auteur.
 
-Recalcul de la suite du planning : migration `20261224001300` (colonne `teams.schedule_from_round`, premier tour d'une équipe ajoutée en cours de tournoi ; enregistrement de la suite `save_schedule_rest` et ses aides internes ; **aucune fonction, table ou droit existant n'est modifié**). **Ordre impératif** :
+Recalcul de la suite du planning : migration `20261224001300` (enregistrement de la suite `save_schedule_rest` et ses aides internes ; **aucune fonction ni aucun droit existant n'est modifié** ; `teams` reçoit deux colonnes : `schedule_from_round`, premier tour d'une équipe ajoutée en cours de tournoi, et `schedule_absences`, tours où une équipe partie puis revenue n'a pas joué). **Ordre impératif** :
 
-1. Appliquer la migration `20261224001300` **avant la fusion** (une colonne nullable et des fonctions neuves : la version en ligne continue de fonctionner ; l'inverse non, la page Planning lit la nouvelle colonne).
+1. Appliquer la migration `20261224001300` **avant la fusion** (deux colonnes avec valeur par défaut et des fonctions neuves : la version en ligne continue de fonctionner ; l'inverse non, la page Planning lit les nouvelles colonnes).
 2. Vérifier les droits et l'état de départ :
    `select has_function_privilege('authenticated', 'public.save_schedule_rest(uuid, int, int, jsonb, jsonb)', 'execute');` → `true` (la base contrôle ensuite que l'appelant gère le tournoi) ;
    `select has_function_privilege('anon', 'public.save_schedule_rest(uuid, int, int, jsonb, jsonb)', 'execute');` → `false` ;
@@ -273,7 +273,11 @@ Recalcul de la suite du planning : migration `20261224001300` (colonne `teams.sc
    colonne présente : `select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'teams' and column_name = 'schedule_from_round';` → `integer`, `YES` ;
    `select has_column_privilege('authenticated', 'public.teams', 'schedule_from_round', 'update');` → `false` (écrite par `save_schedule_rest` seulement) ;
    `select has_column_privilege('anon', 'public.teams', 'schedule_from_round', 'select');` → `false` ;
-   `select count(*) from public.teams where schedule_from_round is not null;` → `0` (aucun recalcul encore fait).
+   `select count(*) from public.teams where schedule_from_round is not null;` → `0` (aucun recalcul encore fait) ;
+   colonne d'absences : `select data_type, is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = 'teams' and column_name = 'schedule_absences';` → `jsonb`, `NO`, `'[]'::jsonb` ;
+   `select has_column_privilege('authenticated', 'public.teams', 'schedule_absences', 'update');` → `false` (écrite par `save_schedule_rest` seulement) ;
+   `select has_column_privilege('anon', 'public.teams', 'schedule_absences', 'select');` → `false` ;
+   `select count(*) from public.teams where schedule_absences <> '[]';` → `0`.
 3. Fusionner dans `main` (le déploiement est automatique) : le bouton « Recalculer la suite du planning » (onglet Planning, « Plus d'actions »), le bandeau « La liste des équipes a changé depuis le planning » et le rappel de l'accueil après une inscription sur place ou un forfait apparaissent. Dès qu'un tour est lancé ou un résultat saisi, les tours commencés et le déroulé (horaires, blocs) ne sont plus modifiables, et le bouton d'enregistrement devient « Valider et publier ».
 4. Après la mise en ligne, sur un tournoi qui a un planning enregistré : onglet Planning → « Plus d'actions » → « Recalculer la suite du planning » → la fenêtre de confirmation indique les tours qui vont changer ; choisir « Annuler » (rien n'est écrit).
 

@@ -117,6 +117,14 @@ describe("generateScheduleRest", { timeout: 30_000 }, () => {
     expect(ids(early[0]).sort()).toEqual(["t1", "t2", "t3", "t4", "t5", "t6"]);
   });
 
+  it("aucune rupture dans un bloc non figé dont l'atelier a fermé ; un bloc figé garde les siennes", () => {
+    const closed = (ids: string[]) =>
+      generateScheduleRest({ draft: saved, teams: after, workshops, fromRound: 4, frozenBreakIndexes: [0, 1], closedWorkshopIds: ids });
+    expect(closed(["w4", "r-late"]).matches.filter((m) => m.breakIndex === 2)).toEqual([]);
+    const early = closed(["w4", "r-early"]).matches.filter((m) => m.phase === "rupture" && m.breakIndex === 0);
+    expect(early).toStrictEqual(saved.matches.filter((m) => m.phase === "rupture" && m.breakIndex === 0));
+  });
+
   it("laisse intact un bloc au format libre", () => {
     expect(rest().matches.filter((m) => m.breakIndex === 1)).toStrictEqual([freeMatch]);
   });

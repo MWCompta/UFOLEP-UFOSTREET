@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
+import type { Absence } from "@/domain/schedule/rest";
 import type { ScheduleDraft, TeamRef } from "@/domain/schedule/types";
 import { teamStatusLabel } from "@/domain/tournament/team-status";
 import { categoryRoundCount, type RestPlan } from "@/lib/schedule/rest-plan";
@@ -34,6 +35,18 @@ export function roundsSentence(fromRound: number, totalRounds: number): string {
         ? "Tous les tours vont changer"
         : `Les tours ${fromRound} à ${totalRounds} vont changer`;
   return `${rounds} pour toutes les équipes : prévenez-les (écran, annonce).`;
+}
+
+/**
+ * Équipe revenue au tour `fromRound` : tours sans point depuis son départ
+ * (absence ouverte enregistrée), sinon simple reprise.
+ */
+export function returnedSentence(fromRound: number, absences: Absence[] | undefined): string {
+  const open = absences?.find(([from, to]) => to === null && from < fromRound);
+  if (!open) return `rejoue à partir du tour ${fromRound}.`;
+  const [from] = open;
+  const rounds = from === fromRound - 1 ? `le tour ${from}` : `les tours ${from} à ${fromRound - 1}`;
+  return `revient au tour ${fromRound} : aucun point pour ${rounds}.`;
 }
 
 /** Bouton du recalcul ; désactivé avec son explication quand tous les tours ont commencé. */
@@ -80,6 +93,7 @@ export function RestConfirmation({
   saved,
   teams,
   categories,
+  absences,
   dirty,
   onCancel,
   onConfirm,
@@ -88,6 +102,8 @@ export function RestConfirmation({
   saved: ScheduleDraft;
   /** Toutes les équipes du tournoi. */
   teams: TeamRef[];
+  /** Absences enregistrées (`teams.schedule_absences`). */
+  absences: Record<string, Absence[]>;
   categories: { id: string; label: string }[];
   dirty: boolean;
   onCancel: () => void;
@@ -149,7 +165,7 @@ export function RestConfirmation({
             <ul className="list-disc pl-5">
               {plan.returned.map((t) => (
                 <li key={t.id}>
-                  {withCategory(t)} : rejoue à partir du tour {fromRound}.
+                  {withCategory(t)} : {returnedSentence(fromRound, absences[t.id])}
                 </li>
               ))}
             </ul>

@@ -22,14 +22,16 @@ import {
 } from "@/lib/schedule/build";
 import { clearLocalDraft, readLocalDraft, sessionStore, writeLocalDraft } from "@/lib/schedule/local-draft";
 import {
+  closedWorkshopConflicts,
   keepsFrozen,
   rebuildRestRuptures,
+  restAbsences,
   restBlockingConflicts,
   restFromRounds,
   restPayload,
   restPlan,
   restSnapshotDraft,
-  withFromRounds,
+  withRestRounds,
   type RestData,
 } from "@/lib/schedule/rest-plan";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -199,7 +201,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         return;
       }
       setFrozenNotice(null);
-      replace(rebuildRestRuptures(next, plan.calcTeams, restScope.frozenBreaks));
+      replace(rebuildRestRuptures(next, plan.calcTeams, restScope.frozenBreaks, props.rest.closedWorkshopIds));
       return;
     }
     replace(rebuildRuptures(next, teams).draft);
@@ -288,7 +290,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   );
   const restFrom = restScope?.fromRound;
   const restFrozen = restScope?.frozenBreaks;
-  // Suite du planning : un conflit entièrement dans un tour ou un bloc figé ne bloque pas.
+  const closedWorkshopIds = props.rest.closedWorkshopIds;
+  // Suite du planning : un conflit entièrement dans un tour ou un bloc figé ne bloque pas ; une
+  // rencontre recalculée sur un atelier fermé bloque.
   const blocking = useMemo(
     () =>
       draft && restFrom !== undefined && restFrozen
@@ -297,9 +301,28 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             { teams: props.teams, workshops, categories, previouslyScheduledTeamIds },
             restFrom,
             restFrozen,
+            closedWorkshopIds,
           )
         : conflicts.filter((c) => c.level === "blocking"),
-    [draft, conflicts, restFrom, restFrozen, props.teams, workshops, categories, previouslyScheduledTeamIds],
+    [
+      draft,
+      conflicts,
+      restFrom,
+      restFrozen,
+      closedWorkshopIds,
+      props.teams,
+      workshops,
+      categories,
+      previouslyScheduledTeamIds,
+    ],
+  );
+  // Conflits marqués dans la grille : ateliers fermés compris dans la suite du planning.
+  const gridConflicts = useMemo(
+    () =>
+      draft && restFrom !== undefined && restFrozen
+        ? [...conflicts, ...closedWorkshopConflicts(draft, workshops, restFrom, restFrozen, closedWorkshopIds)]
+        : conflicts,
+    [draft, conflicts, restFrom, restFrozen, closedWorkshopIds, workshops],
   );
   // Dépassements seuls : les rencontres de rupture sont déjà recalculées à chaque modification.
   const overruns = useMemo(() => (draft ? ruptureOverruns(draft, teams) : []), [draft, teams]);
@@ -330,8 +353,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     }
   }
 
-  /** Contexte de l'instantané publié : premiers tours des équipes ajoutées compris. */
-  function snapshotContext(fromRounds: Record<string, number>) {
+  /** Contexte de l'instantané publié : premiers tours des équipes ajoutées et absences compris. */
+  function snapshotContext(fromRounds: Record<string, number>, absences: RestData["absences"]) {
     return {
       tournament: {
         id: tournament.id,
@@ -340,7 +363,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         startsOn: tournament.startsOn,
         endsOn: tournament.endsOn,
       },
-      teams: withFromRounds(props.teams, fromRounds),
+      teams: withRestRounds(props.teams, fromRounds, absences),
       workshops,
       categories,
       generatedAt: new Date().toISOString(),
@@ -382,7 +405,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       const snapshot = withPublish
         ? buildSnapshot(
             restSnapshotDraft(saved, draft, fromRound, restScope.frozenBreaks),
-            snapshotContext(restFromRounds(plan, payload, fromRound, props.rest.fromRounds)),
+            snapshotContext(
+              restFromRounds(plan, payload, fromRound, props.rest.fromRounds),
+              restAbsences(plan, props.teams, payload, fromRound, props.rest.absences),
+            ),
           )
         : null;
       result = await saveScheduleRest(tournament.id, revision, fromRound, { ...draft, matches: payload }, snapshot);
@@ -426,8 +452,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     setPublish({ kind: "busy" });
     let result: Awaited<ReturnType<typeof publishSchedule>>;
     try {
-      // Les premiers tours enregistrés (teams.schedule_from_round) suivent chaque publication.
-      const snapshot = buildSnapshot(draft, snapshotContext(props.rest.fromRounds));
+      // Premiers tours et absences enregistrés (teams.schedule_from_round, schedule_absences) : à chaque publication.
+      const snapshot = buildSnapshot(draft, snapshotContext(props.rest.fromRounds, props.rest.absences));
       result = await publishSchedule(tournament.id, revision, snapshot);
     } catch {
       // Instantané impossible à construire, réseau coupé : jamais bloqué sur « Publication… ».
@@ -526,6 +552,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           saved={props.draft}
           teams={props.teams}
           categories={categories}
+          absences={props.rest.absences}
           dirty={dirty}
           onCancel={() => setConfirmingRest(false)}
           onConfirm={recalculate}
@@ -741,7 +768,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           allTeams={props.teams}
           workshops={workshops}
           categories={categories}
-          conflicts={conflicts}
+          conflicts={gridConflicts}
           canUndo={(history?.past.length ?? 0) > 0}
           canRedo={(history?.future.length ?? 0) > 0}
           onEdit={edit}

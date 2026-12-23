@@ -17,13 +17,21 @@
 -- le chargé comme le reste de teams (droit select de table), jamais modifiable en direct
 -- (update accordé colonne par colonne, cette colonne n'en fait pas partie). Le navigateur
 -- le recopie dans l'instantané publié (teams[].fromRound).
+--
+-- Absences d'une équipe partie (teams.schedule_absences) : liste de [début, fin] (début
+-- inclus, fin exclue, fin null = absence en cours). Le classement ne lui compte aucun repos
+-- pendant une absence : une équipe forfait qui revient ne gagne pas de points pour les tours
+-- qu'elle n'a pas joués. Mêmes droits que schedule_from_round ; recopiée dans l'instantané
+-- (teams[].absentRounds).
 
 -- ---------------------------------------------------------------------------
 -- Colonne
 -- ---------------------------------------------------------------------------
 
 alter table public.teams
-  add column schedule_from_round int check (schedule_from_round >= 1);
+  add column schedule_from_round int check (schedule_from_round >= 1),
+  add column schedule_absences jsonb not null default '[]'
+    check (jsonb_typeof(schedule_absences) = 'array');
 
 -- ---------------------------------------------------------------------------
 -- Aides internes
@@ -106,7 +114,11 @@ $$;
 
 -- Contrôles de publish_schedule sur un instantané (recopiés, publish_schedule inchangé) :
 -- objet de 2 Mo au plus, clés de premier niveau connues, toute équipe référencée
--- (« teamId » / « teamIds », à toute profondeur) confirmée, présente ou forfait du tournoi.
+-- (« teamId » / « teamIds », à toute profondeur) confirmée, présente ou forfait du tournoi,
+-- ou présente dans une rencontre enregistrée du tournoi. Appelé après l'écriture des
+-- rencontres : celles qui restent sont les rencontres figées (gardées telles quelles) et les
+-- nouvelles (équipes confirmées ou présentes seulement). Une équipe refusée, en attente ou
+-- en liste d'attente après avoir joué un tour figé reste donc publiable.
 create function public._check_schedule_snapshot(p_tournament_id uuid, p_snapshot jsonb) returns void
 language plpgsql
 stable
@@ -150,7 +162,14 @@ begin
          select 1 from public.teams t
          where t.id::text = r.team_ref #>> '{}'
            and t.tournament_id = p_tournament_id
-           and t.status in ('confirmed', 'present', 'forfeit')
+           and (
+             t.status in ('confirmed', 'present', 'forfeit')
+             or exists (
+               select 1 from public.match_teams mt
+               join public.matches ma on ma.id = mt.match_id
+               where mt.team_id = t.id and ma.tournament_id = p_tournament_id
+             )
+           )
        )
   ) then
     raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
@@ -171,13 +190,20 @@ $$;
 --
 -- p_snapshot : pendant le tournoi, instantané construit par le navigateur, publié dans la
 -- même transaction (le statut reste « published » : la table de marque n'est jamais
--- bloquée). Avant le tournoi : null, le planning repasse en brouillon.
+-- bloquée). Avant le tournoi : null, le planning repasse en brouillon ; refusé
+-- (SCHEDULE_ROUND_STARTED) dès qu'un créneau a été lancé ou un résultat saisi.
 --
 -- Équipe ajoutée : équipe d'une rencontre remplacée absente de la liste précédente
 -- (équipes de l'instantané publié et de toute rencontre enregistrée hors blocs libres, où
 -- la table peut placer une équipe jamais planifiée). Son premier tour vaut p_from_round ;
 -- un premier tour plus petit déjà enregistré est gardé. p_from_round = 1 (tout recalculé) :
--- plus aucun premier tour.
+-- plus aucun premier tour ni aucune absence.
+--
+-- Absences (même règle que teamAbsences, src/domain/schedule/rest.ts) : une équipe de la
+-- liste précédente qui n'est plus confirmée ni présente (elle ne peut donc avoir aucune
+-- rencontre fournie) est absente à partir de p_from_round, sauf absence déjà en cours ; une
+-- équipe confirmée ou présente dont l'absence est en cours et qui rejoue dans les rencontres
+-- fournies revient à p_from_round (absence fermée, supprimée si elle commençait à ce tour).
 create function public.save_schedule_rest(
   p_tournament_id uuid,
   p_expected_revision int,
@@ -270,6 +296,18 @@ begin
   end if;
   if p_snapshot is not null and v_t.status = 'draft' then
     raise exception 'SCHEDULE_TOURNAMENT_DRAFT' using errcode = 'P0001';
+  end if;
+  -- Sans instantané le planning repasse en brouillon, ce qui fermerait la table : refusé dès
+  -- que le jeu a commencé (le navigateur a calculé avant le lancement ou la saisie).
+  if p_snapshot is null and (
+    exists (
+      select 1 from public.live_state ls
+      where ls.tournament_id = p_tournament_id
+        and jsonb_typeof(ls.launched) = 'array' and jsonb_array_length(ls.launched) > 0
+    )
+    or exists (select 1 from public.matches ma where ma.tournament_id = p_tournament_id and ma.result_locked)
+  ) then
+    raise exception 'SCHEDULE_ROUND_STARTED' using errcode = 'P0001';
   end if;
 
   -- 3. Ce qui est remplacé : rencontres des tours ≥ p_from_round et des blocs de rupture
@@ -379,8 +417,33 @@ begin
         select b.break_id into v_break_id
         from public._schedule_break_order(p_tournament_id) b
         where b.break_index = v_break_idx and b.break_id = any (v_open_breaks);
-        -- Bloc inconnu, qui n'est pas une rupture, ou figé (libre compris).
         if v_break_id is null then
+          -- Bloc de rupture figé seulement parce qu'il a été lancé ou qu'une rencontre y a un
+          -- résultat (pendant le calcul) : à recalculer.
+          if exists (
+            select 1 from public._schedule_break_order(p_tournament_id) b
+            where b.break_index = v_break_idx
+              and b.kind = 'rupture'
+              and b.rupture_format is distinct from 'free'
+              and not exists (
+                select 1 from public.matches ma
+                where ma.break_id = b.break_id and public._category_qualified(p_tournament_id, ma.category_id)
+              )
+              and (
+                exists (select 1 from public.matches ma where ma.break_id = b.break_id and ma.result_locked)
+                or exists (
+                  select 1
+                  from public.live_state ls
+                  cross join lateral jsonb_array_elements(ls.launched) e
+                  where ls.tournament_id = p_tournament_id
+                    and e.value ->> 'kind' = 'break'
+                    and e.value ->> 'breakIndex' = b.break_index::text
+                )
+              )
+          ) then
+            raise exception 'SCHEDULE_ROUND_STARTED' using errcode = 'P0001';
+          end if;
+          -- Bloc inconnu, qui n'est pas une rupture, au format libre ou d'une catégorie qualifiée.
           raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
         end if;
         if v_ws_family <> 'rupture' or not exists (
@@ -470,10 +533,11 @@ begin
       raise exception 'SCHEDULE_INVALID' using errcode = 'P0001';
   end;
 
-  -- Premier tour des équipes ajoutées.
+  -- Premier tour des équipes ajoutées, absences des équipes parties.
   if p_from_round = 1 then
-    update public.teams set schedule_from_round = null
-    where tournament_id = p_tournament_id and schedule_from_round is not null;
+    update public.teams set schedule_from_round = null, schedule_absences = '[]'
+    where tournament_id = p_tournament_id
+      and (schedule_from_round is not null or schedule_absences <> '[]'::jsonb);
   else
     update public.teams t
     set schedule_from_round = least(coalesce(t.schedule_from_round, p_from_round), p_from_round)
@@ -485,6 +549,36 @@ begin
     select count(*)::int into v_added
     from public.teams t
     where t.id = any (v_new_teams) and t.schedule_from_round = p_from_round and t.id <> all (v_prev_teams);
+
+    -- Départ : absence ouverte à p_from_round.
+    update public.teams t
+    set schedule_absences = t.schedule_absences || jsonb_build_array(jsonb_build_array(p_from_round, null))
+    where t.tournament_id = p_tournament_id
+      and t.id = any (v_prev_teams)
+      and t.status not in ('confirmed', 'present')
+      and t.id <> all (v_new_teams)
+      and not exists (
+        select 1 from jsonb_array_elements(t.schedule_absences) a(value) where a.value -> 1 = 'null'::jsonb
+      );
+    -- Retour : absence en cours fermée à p_from_round.
+    update public.teams t
+    set schedule_absences = (
+      select coalesce(
+        jsonb_agg(
+          case when a.value -> 1 = 'null'::jsonb then jsonb_build_array(a.value -> 0, p_from_round) else a.value end
+          order by a.ordinality
+        ),
+        '[]'::jsonb
+      )
+      from jsonb_array_elements(t.schedule_absences) with ordinality a(value, ordinality)
+      where not (a.value -> 1 = 'null'::jsonb and (a.value ->> 0)::int >= p_from_round)
+    )
+    where t.tournament_id = p_tournament_id
+      and t.status in ('confirmed', 'present')
+      and t.id = any (v_new_teams)
+      and exists (
+        select 1 from jsonb_array_elements(t.schedule_absences) a(value) where a.value -> 1 = 'null'::jsonb
+      );
   end if;
 
   -- Révision ; pendant le tournoi, publication dans la même transaction.

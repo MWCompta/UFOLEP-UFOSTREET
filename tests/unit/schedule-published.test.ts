@@ -86,3 +86,27 @@ describe("fromRound (équipe ajoutée en cours de tournoi)", () => {
     expect(fromRounds(full.snapshot.teams)).toEqual({ t3: 2 });
   });
 });
+
+describe("absentRounds (équipe partie puis revenue)", () => {
+  const snapshot = buildSnapshot(draft, {
+    tournament: { id: "x", name: "T", slug: "t", startsOn: "2026-12-05", endsOn: "2026-12-05" },
+    teams: [1, 2, 3, 4].map((n) => (n === 2 ? { ...team(n), absentRounds: [[2, null]] as [number, number | null][] } : team(n))),
+    workshops: [workshop(1), workshop(2)],
+    categories: [{ id: "c1", label: "U13" }],
+    generatedAt: "2026-12-04T10:00:00.000Z",
+  });
+  const absences = (teams: { teamId: string; absentRounds?: [number, number | null][] }[]) =>
+    Object.fromEntries(teams.filter((t) => "absentRounds" in t).map((t) => [t.teamId, t.absentRounds]));
+
+  it("est recopié par buildSnapshot, seulement pour les équipes concernées", () => {
+    expect(absences(snapshot.teams)).toEqual({ t2: [[2, null]] });
+  });
+
+  it("arrive jusqu'au classement public et à celui de la table ; reste facultatif", () => {
+    const parsed = publishedScheduleSchema.parse({ ...published, snapshot });
+    expect(absences(standingsSnapshot(parsed.snapshot).teams)).toEqual({ t2: [[2, null]] });
+    const full = fullPublishedScheduleSchema.parse({ ...published, snapshot });
+    expect(absences(full.snapshot.teams)).toEqual({ t2: [[2, null]] });
+    expect(absences(publishedScheduleSchema.parse(published).snapshot.teams)).toEqual({});
+  });
+});

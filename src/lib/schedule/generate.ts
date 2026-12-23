@@ -36,7 +36,7 @@ export type GenerateRestRequest = GenerateRequest & {
   fromRound: number;
   /** Blocs dont les rencontres sont gardées telles quelles (frozenBreakIndexes). */
   frozenBreakIndexes: number[];
-  /** Ateliers fermés : aucune rencontre à partir de `fromRound`. */
+  /** Ateliers fermés : aucune rencontre à partir de `fromRound`, ni dans un bloc de rupture non figé. */
   closedWorkshopIds: string[];
 };
 
@@ -83,7 +83,7 @@ export function generateSchedule(req: GenerateRequest): GenerateResult {
  * rotation des tours < `fromRound` et celles des blocs figés, place les tours
  * suivants à partir de ce passé avec les seules équipes du calcul
  * (confirmées ou présentes) et les ateliers ouverts, puis reconstruit les
- * ruptures des autres blocs. Avec `fromRound` = 1 et rien de figé, équivaut
+ * ruptures des autres blocs (vides si leur atelier a fermé). Avec `fromRound` = 1 et rien de figé, équivaut
  * à generateSchedule. Lève SCHEDULE_NOTHING_TO_RECALCULATE si tous les tours
  * sont passés, NO_ROTATION_WORKSHOP s'il ne reste aucun atelier ouvert.
  */
@@ -121,8 +121,12 @@ export function generateScheduleRest(req: GenerateRestRequest): GenerateResult {
     reachedLowerBound = result.reachedLowerBound;
   }
   const { draft, overruns } = rebuildRuptures({ ...req.draft, matches: [...frozenRotation, ...rotation] }, teams);
+  // Bloc non figé dont l'atelier a fermé : plus aucune rencontre (le serveur les refuse).
   const rebuilt = draft.matches.filter(
-    (m) => m.phase === "rupture" && (m.breakIndex === undefined || !frozenBreaks.has(m.breakIndex)),
+    (m) =>
+      m.phase === "rupture" &&
+      (m.breakIndex === undefined || !frozenBreaks.has(m.breakIndex)) &&
+      !closed.has(m.workshopId),
   );
   // Ruptures dans l'ordre des blocs (tri stable : l'ordre dans un bloc est gardé).
   const ruptures = [...rebuilt, ...frozenRuptures].sort((a, b) => (a.breakIndex ?? 0) - (b.breakIndex ?? 0));
@@ -133,6 +137,8 @@ export function generateScheduleRest(req: GenerateRestRequest): GenerateResult {
     capacity: allRounds.length > 0 ? capacityNotice(wholeDay) : { restingPerRound: 0, workshopsUnreachable: false },
     truncated,
     reachedLowerBound,
-    ruptureOverruns: overruns.filter((o) => !frozenBreaks.has(o.breakIndex)),
+    ruptureOverruns: overruns.filter(
+      (o) => !frozenBreaks.has(o.breakIndex) && !closed.has(req.draft.breaks[o.breakIndex]?.workshopId ?? ""),
+    ),
   };
 }

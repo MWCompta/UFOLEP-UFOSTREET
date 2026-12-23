@@ -33,6 +33,7 @@ export function standingsSnapshot(snapshot: PublishedSchedule["snapshot"]): Stan
       name: t.name,
       categoryId: t.categoryId,
       ...(t.fromRound !== undefined && { fromRound: t.fromRound }),
+      ...(t.absentRounds !== undefined && { absentRounds: t.absentRounds }),
     })),
     categories: snapshot.categories.map((c) => ({ id: c.id, label: c.label })),
   };

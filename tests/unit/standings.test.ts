@@ -111,6 +111,15 @@ describe("restSlots : équipe ajoutée en cours de tournoi", () => {
   it("sans fromRound, tous les tours sans rencontre sont des repos", () => {
     expect(restSlots(s()).map((r) => r.round)).toEqual([1, 2, 3, 4, 6]);
   });
+
+  it("aucun repos pendant une absence (forfait annulé) ; une absence ouverte court jusqu'à la fin", () => {
+    const absent = (absentRounds: [number, number | null][]) => {
+      const snapshot = s();
+      return { ...snapshot, teams: snapshot.teams.map((t) => ({ ...t, absentRounds })) };
+    };
+    expect(restSlots(absent([[2, 4]])).map((r) => r.round)).toEqual([1, 4, 6]);
+    expect(restSlots(absent([[1, 2], [6, null]])).map((r) => r.round)).toEqual([2, 3, 4]);
+  });
 });
 
 describe("computeStandings : repos", () => {

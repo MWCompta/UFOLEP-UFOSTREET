@@ -82,7 +82,8 @@ export type RestSlot = { teamId: string; round: number; dayIndex: number; end: s
  * la contenant) et a au moins une rencontre de rotation à ce tour, mais qui
  * n'a elle-même aucune rencontre à ce tour. Les ruptures ne donnent jamais de
  * repos. Une équipe ajoutée en cours de tournoi (`fromRound`) n'a aucun repos
- * avant son premier tour. Le statut des équipes (forfait…) est appliqué par
+ * avant son premier tour, ni une équipe partie puis revenue pendant son
+ * absence (`absentRounds`). Le statut des équipes (forfait…) est appliqué par
  * `computeStandings`.
  * Tri : tour, puis ordre des équipes du planning.
  */
@@ -99,6 +100,7 @@ export function restSlots(snapshot: StandingsSnapshot): RestSlot[] {
       if (allowed && !allowed.includes(t.categoryId)) continue;
       if (playingTeams.has(t.teamId)) continue;
       if (t.fromRound !== undefined && r.round < t.fromRound) continue;
+      if (t.absentRounds?.some(([from, to]) => r.round >= from && (to === null || r.round < to))) continue;
       slots.push({ teamId: t.teamId, round: r.round, dayIndex: r.dayIndex, end: r.end });
     }
   }

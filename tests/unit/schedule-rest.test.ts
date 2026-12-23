@@ -4,6 +4,7 @@ import {
   firstRecalculableRound,
   frozenBreakIndexes,
   rosterChanges,
+  teamAbsences,
   type LaunchedSlot,
 } from "@/domain/schedule/rest";
 import type { PlannedMatch, ScheduleBreak, ScheduleDraft, TeamRef } from "@/domain/schedule/types";
@@ -219,5 +220,52 @@ describe("addedTeamFromRounds", () => {
 
   it("ne donne rien quand tout est recalculé", () => {
     expect(addedTeamFromRounds(previous, next, 1, { a2: 3 })).toEqual({});
+  });
+});
+
+describe("teamAbsences", () => {
+  const t = (id: string, status = "confirmed"): TeamRef => ({ id, number: null, name: id, categoryId: "cA", status });
+
+  it("ouvre une absence au premier tour recalculé pour une équipe partie de la liste précédente", () => {
+    const teams = [t("a1"), t("a2"), t("a3", "forfeit"), t("a4", "rejected"), t("a5", "forfeit")];
+    // a5 : forfait, mais absente du planning précédent (jamais planifiée) : rien.
+    expect(teamAbsences(["a1", "a2", "a3", "a4"], teams, [rot(4, "cA", "a1", "a2")], 4)).toEqual({
+      a3: [[4, null]],
+      a4: [[4, null]],
+    });
+  });
+
+  it("garde une absence déjà ouverte", () => {
+    const teams = [t("a1"), t("a2"), t("a3", "forfeit")];
+    const existing = { a3: [[4, null]] as [number, number | null][] };
+    expect(teamAbsences(["a1", "a2", "a3"], teams, [rot(6, "cA", "a1", "a2")], 6, existing)).toEqual(existing);
+  });
+
+  it("ferme l'absence d'une équipe revenue qui rejoue, au premier tour recalculé", () => {
+    const teams = [t("a1"), t("a2"), t("a3", "present")];
+    const existing = { a3: [[1, 2], [4, null]] as [number, number | null][] };
+    expect(teamAbsences(["a1", "a2", "a3"], teams, [rot(7, "cA", "a1", "a3")], 7, existing)).toEqual({
+      a3: [
+        [1, 2],
+        [4, 7],
+      ],
+    });
+  });
+
+  it("revenue sans rencontre recalculée : l'absence reste ouverte", () => {
+    const existing = { a3: [[4, null]] as [number, number | null][] };
+    expect(teamAbsences(["a1", "a2", "a3"], [t("a1"), t("a2"), t("a3")], [rot(7, "cA", "a1", "a2")], 7, existing)).toEqual(
+      existing,
+    );
+  });
+
+  it("revenue au tour même où elle est partie : l'absence vide disparaît", () => {
+    const existing = { a3: [[4, null]] as [number, number | null][] };
+    expect(teamAbsences(["a1", "a3"], [t("a1"), t("a3")], [rot(4, "cA", "a1", "a3")], 4, existing)).toEqual({});
+  });
+
+  it("ne donne rien quand tout est recalculé", () => {
+    const existing = { a3: [[4, null]] as [number, number | null][] };
+    expect(teamAbsences(["a1", "a3"], [t("a1"), t("a3", "forfeit")], [rot(1, "cA", "a1", "a2")], 1, existing)).toEqual({});
   });
 });
