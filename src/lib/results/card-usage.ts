@@ -50,3 +50,14 @@ export function availableCards(
   }
   return CARD_ORDER.filter((c) => cards.has(c));
 }
+
+export const CARD_FORFEIT_LOCKED =
+  "Cette équipe a joué une carte coach : elle ne peut pas être déclarée forfait après la fin du tournoi.";
+
+/**
+ * Correction après la fin du tournoi : vrai si une équipe qui a joué une carte coach (enregistrée) est
+ * déclarée forfait (sa carte serait retirée ; cartes figées, refus de la base CORRECTION_CARDS_LOCKED).
+ */
+export function forfeitWithStoredCard(entries: { teamId: string; forfeit?: boolean }[], stored: MatchCards): boolean {
+  return entries.some((e) => e.forfeit === true && !!stored[e.teamId]);
+}

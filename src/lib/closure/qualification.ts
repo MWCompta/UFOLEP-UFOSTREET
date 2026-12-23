@@ -80,7 +80,7 @@ const decisionsSchema = z.array(
   z.object({ category_id: z.string(), team_id: z.string(), designated: z.boolean(), reason: z.string().nullable() }),
 );
 
-/** Colonnes lues de `national_qualifications`. */
+/** Mention d'une catégorie dont les propositions sont en calcul ou illisibles. */
 export const PROPOSAL_UNAVAILABLE = "Proposition indisponible";
 
 /**
@@ -101,6 +101,10 @@ export function savedDecisionRows(decisions: QualificationDecision[], categoryId
     }));
 }
 
+/**
+ * Colonnes lues de `national_qualifications`. `designated = false` est déclaré par le navigateur
+ * (proposition calculée côté client) : la base ne vérifie pas que l'équipe était bien la proposée.
+ */
 export const DECISION_SELECT = "category_id, team_id, designated, reason";
 
 /** Lignes lues (`DECISION_SELECT`) en décisions ; null si leur forme est invalide. */

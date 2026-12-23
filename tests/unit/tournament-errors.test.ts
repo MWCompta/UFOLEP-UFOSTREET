@@ -181,6 +181,7 @@ describe("tournamentErrorMessage", () => {
         "CORRECTION_NOT_FINISHED",
         "CORRECTION_REASON_REQUIRED",
         "CORRECTION_CARDS_LOCKED",
+        "CORRECTION_FINAL_UNDECIDED",
         "QUALIFICATION_REASON_REQUIRED",
         "QUALIFICATION_INVALID_TEAM",
         "QUALIFICATION_CLOSED",
@@ -196,6 +197,9 @@ describe("tournamentErrorMessage", () => {
     expect(tournamentErrorMessage("CORRECTION_REASON_REQUIRED")).toBe("Indiquez le motif de la correction.");
     expect(tournamentErrorMessage("CORRECTION_CARDS_LOCKED")).toBe(
       "Les cartes coachs ne se corrigent pas après la fin du tournoi.",
+    );
+    expect(tournamentErrorMessage("CORRECTION_FINAL_UNDECIDED")).toBe(
+      "Cette correction laisserait la rencontre sans vainqueur : corrigez le score pour qu'une équipe l'emporte.",
     );
     expect(tournamentErrorMessage("QUALIFICATION_REASON_REQUIRED")).toBe(
       "Indiquez le motif : l'équipe désignée n'est pas celle proposée.",

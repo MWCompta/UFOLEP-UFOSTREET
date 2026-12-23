@@ -37,7 +37,7 @@ type Props = {
 
 /** Résultats de clôture lus et calculés dans le navigateur (limite CPU des Workers). */
 async function closureOf(slug: string, finalsFormat: FinalsFormat): Promise<Closure> {
-  const fetched = await fetchClosure(createBrowserSupabase(), slug, finalsFormat);
+  const fetched = await fetchClosure(createBrowserSupabase(), slug, finalsFormat, { closed: true });
   if (fetched.ok) return fetched.closure;
   throw new ExportError(
     fetched.reason === "no_schedule"

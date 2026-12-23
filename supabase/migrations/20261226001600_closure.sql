@@ -11,7 +11,7 @@
 --
 -- Correction avec motif (§ 5.4) : seules les fonctions correct_closed_* rouvrent la saisie,
 -- pour le chargé du tournoi ou l'architecte, sur un tournoi « Terminé », motif obligatoire.
--- Elles posent le réglage local à la transaction ufostreet.closed_correction = 'on' le temps
+-- Elles posent le réglage local à la transaction ufostreet.closed_correction = <id du tournoi> le temps
 -- d'appeler la fonction de saisie habituelle (mêmes contrôles et verrous qu'en cours de
 -- tournoi, CATEGORY_QUALIFIED compris), puis le remettent à 'off'. Le réglage n'est jamais
 -- réglable par un client : chaque appel RPC (PostgREST) est sa propre transaction et
@@ -61,7 +61,8 @@ create trigger teams_closed_lock_delete
 -- ---------------------------------------------------------------------------
 
 -- Saisie ouverte : tournoi en cours et planning publié à jour ; ou tournoi terminé pendant
--- une correction avec motif (réglage posé par correct_closed_*, local à la transaction).
+-- une correction avec motif de ce tournoi (réglage posé par correct_closed_* à l'identifiant du
+-- tournoi corrigé, local à la transaction).
 create or replace function public._results_open(p_tournament_id uuid) returns boolean
 language sql
 stable
@@ -77,7 +78,7 @@ as $$
         t.status = 'in_progress'
         or (
           t.status = 'finished'
-          and coalesce(current_setting('ufostreet.closed_correction', true), '') = 'on'
+          and coalesce(current_setting('ufostreet.closed_correction', true), '') = t.id::text
         )
       )
       and s.status = 'published'
@@ -138,7 +139,7 @@ begin
     select 1
     from jsonb_array_elements(p_teams) e
     left join public.match_result_teams r
-      on r.match_id = p_match_id and r.team_id = (e.value ->> 'teamId')::uuid
+      on r.match_id = p_match_id and r.team_id::text = e.value ->> 'teamId'
     where jsonb_typeof(e.value) = 'object'
       and (
         r.card is distinct from e.value ->> 'card'
@@ -149,7 +150,7 @@ begin
   end if;
 
   v_had_result := exists (select 1 from public.match_results r where r.match_id = p_match_id);
-  perform set_config('ufostreet.closed_correction', 'on', true);
+  perform set_config('ufostreet.closed_correction', v_tournament_id::text, true);
   v_version := public.save_match_result(p_match_id, p_expected_version, p_teams, p_reason);
   perform set_config('ufostreet.closed_correction', 'off', true);
 
@@ -161,7 +162,8 @@ begin
 end;
 $$;
 
--- Période de phase finale : final_save_period avec le motif.
+-- Période de phase finale : final_save_period avec le motif ; une rencontre terminée doit le rester
+-- (CORRECTION_FINAL_UNDECIDED sinon).
 create function public.correct_closed_final_period(
   p_match_id uuid,
   p_idx int,
@@ -176,12 +178,22 @@ set search_path = ''
 as $$
 declare
   v_tournament_id uuid;
+  v_was_done boolean;
 begin
   select fm.tournament_id into v_tournament_id from public.final_matches fm where fm.id = p_match_id;
   perform public._closed_correction_check(v_tournament_id, p_reason);
-  perform set_config('ufostreet.closed_correction', 'on', true);
+  -- État avant la correction. Lu sans verrou : final_save_period verrouille la rencontre après le
+  -- déroulé (_live_lock) ; la prendre ici inverserait l'ordre des verrous. Une rencontre terminée ne
+  -- redevient jamais « à terminer » hors de cette fonction après la fin du tournoi.
+  select fm.done into v_was_done from public.final_matches fm where fm.id = p_match_id;
+  perform set_config('ufostreet.closed_correction', v_tournament_id::text, true);
   perform public.final_save_period(p_match_id, p_idx, p_score_a, p_score_b, p_winner_side, p_reason);
   perform set_config('ufostreet.closed_correction', 'off', true);
+  -- Plus de vainqueur (égalité que la règle ne tranche plus) : la rencontre ne pourrait plus être
+  -- terminée après la fin du tournoi (final_finish n'est pas ouverte) ; correction annulée.
+  if v_was_done and not (select fm.done from public.final_matches fm where fm.id = p_match_id) then
+    raise exception 'CORRECTION_FINAL_UNDECIDED' using errcode = 'P0001';
+  end if;
 end;
 $$;
 
@@ -200,7 +212,7 @@ declare
 begin
   select fm.tournament_id into v_tournament_id from public.final_matches fm where fm.id = p_match_id;
   perform public._closed_correction_check(v_tournament_id, p_reason);
-  perform set_config('ufostreet.closed_correction', 'on', true);
+  perform set_config('ufostreet.closed_correction', v_tournament_id::text, true);
   perform public.final_forfeit(p_match_id, p_team_id, p_reason);
   perform set_config('ufostreet.closed_correction', 'off', true);
 end;

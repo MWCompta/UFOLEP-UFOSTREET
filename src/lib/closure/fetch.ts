@@ -47,14 +47,22 @@ async function readFinalsFormat(supabase: SupabaseClient, slug: string): Promise
 }
 
 /**
+ * Heure de calcul d'un tournoi terminé ou archivé : après tout créneau. Le classement ne suit plus
+ * l'horloge (points de repos des tours restants acquis) : mêmes résultats partout, à tout moment.
+ */
+export const CLOSED_NOW = new Date("9999-12-31T23:59:59Z");
+
+/**
  * Résultats de clôture, ou la raison de leur absence. Phase finale ou déroulé illisible : jamais de
  * résultat partiel (places ou ateliers fermés faux) ; null de ces lectures (non publié) : calcul sans
- * eux. `finalsFormat` évite de relire le tournoi quand l'appelant l'a déjà.
+ * eux. `finalsFormat` évite de relire le tournoi quand l'appelant l'a déjà. `closed` : tournoi terminé
+ * ou archivé, calcul à `CLOSED_NOW` (sinon à l'heure du navigateur, avertissement de fin de tournoi).
  */
 export async function fetchClosure(
   supabase: SupabaseClient,
   slug: string,
   finalsFormat?: FinalsFormat,
+  { closed = false }: { closed?: boolean } = {},
 ): Promise<ClosureFetch> {
   const [scheduleRes, resultsRes, finalsRes, liveRes, format] = await Promise.all([
     supabase.rpc("public_schedule", { p_slug: slug }),
@@ -82,6 +90,7 @@ export async function fetchClosure(
       tieBreakers: results.data.tieBreakers,
       finalsFormat: format,
       live: live.data && { delays: live.data.delays, closedWorkshopIds: live.data.closedWorkshopIds },
+      ...(closed ? { now: CLOSED_NOW } : {}),
     }),
   };
 }

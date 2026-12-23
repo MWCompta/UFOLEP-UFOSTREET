@@ -12,6 +12,12 @@ import {
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
+import {
+  closedPeriodsEditable,
+  FORFEIT_DECIDED_NOTE,
+  leavesUndecided,
+  UNDECIDED_MESSAGE,
+} from "@/lib/finals/closed-correction";
 import type { PublicFinalMatch, PublicFinalPeriod } from "@/lib/finals/schemas";
 import type { FinalMatchCard } from "@/lib/finals/views";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
@@ -112,23 +118,6 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
     setMessage({ alert: true, text: tournamentErrorMessage("CORRECTION_REASON_REQUIRED") });
     return true;
   };
-  /**
-   * Correction après la fin : la rencontre doit garder un vainqueur (elle ne peut plus être terminée de
-   * nouveau). Même décision que la base (règle d'égalité, vainqueur désigné par la table conservé).
-   */
-  const leavesUndecided = (idx: number, scoreA: number | null, scoreB: number | null, winnerSide: Side | null) => {
-    if (!correction || m.stage === "pool" || m.decidedBy === "forfeit") return false;
-    const next = matchScore(
-      m.periods.map((p) =>
-        p.idx === idx
-          ? { mode: p.mode, scoreA, scoreB, winner: winnerSide }
-          : { mode: p.mode, scoreA: p.scoreA, scoreB: p.scoreB, winner: p.winnerSide },
-      ),
-    );
-    const kept = m.decidedBy === "table" && m.winner !== null ? (m.winner === m.teamA ? "a" : "b") : null;
-    const d = decideWinner(next, tieBreak, { seedA: rankA, seedB: rankB, tableWinner: kept, extraAdded });
-    return d !== "a" && d !== "b";
-  };
   const status = m.done ? "Terminée" : card.live ? "En cours" : ready ? "À jouer" : "En attente";
 
   const run = (action: () => Promise<Result>, done: string, after?: () => void) =>
@@ -175,11 +164,9 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
       return;
     }
     if (reasonMissing()) return;
-    if (leavesUndecided(p.idx, scoreA, scoreB, winnerSide)) {
-      setMessage({
-        alert: true,
-        text: "Cette correction laisserait la rencontre sans vainqueur : elle ne peut plus être rejouée après la fin du tournoi.",
-      });
+    // La rencontre doit garder un vainqueur (la base refuse aussi : CORRECTION_FINAL_UNDECIDED).
+    if (correction && leavesUndecided(m, { idx: p.idx, scoreA, scoreB, winnerSide }, tieBreak, prelimRank)) {
+      setMessage({ alert: true, text: UNDECIDED_MESSAGE });
       return;
     }
     run(
@@ -303,6 +290,8 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
             </label>
           )}
 
+          {correction && m.done && m.decidedBy === "forfeit" && <p className="text-sm">{FORFEIT_DECIDED_NOTE}</p>}
+
           {editing ? (
             <PeriodsEditor
               periods={m.periods.map((p) => ({
@@ -331,7 +320,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
                       {where ? ` · ${where}` : ""}
                       {p.entered ? " · saisie" : p.launchedAt ? " · lancée" : ""}
                     </p>
-                    {ready && !readOnly && (!correction || m.done) && (
+                    {ready && !readOnly && (!correction || closedPeriodsEditable(m)) && (
                       <div className="flex flex-wrap items-end gap-2">
                         {p.mode === "score" ? (
                           <>

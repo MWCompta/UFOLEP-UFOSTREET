@@ -139,6 +139,8 @@ const MESSAGES: Record<string, string> = {
     "Le tournoi est terminé : le classement ne peut plus changer (seule la correction d'un score avec motif reste possible, onglet Résultats).",
   CORRECTION_NOT_FINISHED: "La correction avec motif ne concerne qu'un tournoi terminé.",
   CORRECTION_CARDS_LOCKED: "Les cartes coachs ne se corrigent pas après la fin du tournoi.",
+  CORRECTION_FINAL_UNDECIDED:
+    "Cette correction laisserait la rencontre sans vainqueur : corrigez le score pour qu'une équipe l'emporte.",
   QUALIFICATION_REASON_REQUIRED: "Indiquez le motif : l'équipe désignée n'est pas celle proposée.",
   QUALIFICATION_INVALID_TEAM: "Cette équipe n'appartient pas à la catégorie ou n'a pas pris part au tournoi.",
   QUALIFICATION_CLOSED: "La qualification nationale se décide sur un tournoi terminé, non archivé.",

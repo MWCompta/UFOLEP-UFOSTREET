@@ -62,20 +62,27 @@ export function NationalQualification({
   version = 0,
 }: Props) {
   const [proposals, setProposals] = useState<Proposals>(null);
+  /** Recalcul en cours (après une correction) : les propositions précédentes restent affichées. */
+  const [refreshing, setRefreshing] = useState(false);
   const request = useRef(0);
 
   const load = useCallback(async () => {
     const current = ++request.current;
-    setProposals(null);
+    // Propositions déjà calculées : gardées pendant le recalcul (lignes et focus stables).
+    setProposals((prev) => (Array.isArray(prev) || prev === "no_schedule" ? prev : null));
+    setRefreshing(true);
     let next: Proposals;
     try {
-      const fetched = await fetchClosure(createBrowserSupabase(), slug, finalsFormat);
+      const fetched = await fetchClosure(createBrowserSupabase(), slug, finalsFormat, { closed: true });
       next = fetched.ok ? fetched.closure.proposals : fetched.reason === "no_schedule" ? "no_schedule" : "error";
     } catch (error) {
       console.error("fetchClosure", error);
       next = "error";
     }
-    if (request.current === current) setProposals(next);
+    if (request.current === current) {
+      setProposals(next);
+      setRefreshing(false);
+    }
   }, [slug, finalsFormat]);
 
   useEffect(() => {
@@ -125,9 +132,9 @@ export function NationalQualification({
       </h2>
       <p className="text-sm">Une équipe qualifiée par catégorie : confirmez la proposition ou désignez une autre équipe avec un motif.</p>
 
-      {proposals === null && (
+      {(proposals === null || refreshing) && (
         <p role="status" className="text-sm">
-          Chargement…
+          {proposals === null ? "Chargement…" : "Mise à jour des propositions…"}
         </p>
       )}
       {proposals === "error" && (

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
-import { availableCards, matchCards } from "@/lib/results/card-usage";
+import { availableCards, CARD_FORFEIT_LOCKED, forfeitWithStoredCard, matchCards } from "@/lib/results/card-usage";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { useCardUsage } from "./CardUsage";
 import { CardFields, ForfeitFields, TeamFields, type FormEntry, type FormTeam } from "./EntryForms";
@@ -169,6 +169,10 @@ export function MatchEntry(props: MatchEntryProps) {
 
   const submit = () => {
     if (pending || invalid) return;
+    if (closed && forfeitWithStoredCard(ordered, storedCards)) {
+      setFeedback({ kind: "error", message: CARD_FORFEIT_LOCKED });
+      return;
+    }
     if (needsReason && reason.trim() === "") {
       setFeedback({
         kind: "error",

@@ -49,7 +49,7 @@ export function PublicResults({
       try {
         const supabase = createBrowserSupabase();
         const [fetched, qualRes] = await Promise.all([
-          fetchClosure(supabase, slug, finalsFormat),
+          fetchClosure(supabase, slug, finalsFormat, { closed: true }),
           supabase.rpc("public_national_qualifications", { p_slug: slug }),
         ]);
         const qualified = qualifiedSchema.safeParse(qualRes.data);

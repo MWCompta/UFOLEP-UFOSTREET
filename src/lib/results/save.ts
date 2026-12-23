@@ -214,18 +214,25 @@ async function saveWithContext(
   if (!match) return failure("FORBIDDEN");
   const rule = ctx.rules.get(match.workshopId);
   if (!rule) return failure("RESULT_INVALID");
-  const payload = buildResultPayload(rule, match.teamIds, input.entries, ctx.settings);
+  const closed = rpc === "correct_closed_match_result";
+  // Correction après la fin : cartes coachs figées. Celles enregistrées (issue du duel des coachs
+  // comprise, même null) sont renvoyées exactement, quoi qu'envoie le navigateur : la base compare
+  // strictement (CORRECTION_CARDS_LOCKED). Une équipe qui a joué une carte ne peut pas devenir
+  // forfait (sa carte serait retirée) : refus de la base.
+  const stored = new Map(
+    (closed ? (staffResultOf(ctx.staff, input.matchId)?.teams ?? []) : []).map((t) => [t.teamId, t]),
+  );
+  const entries = closed
+    ? input.entries.map((e) => ({ ...e, card: stored.get(e.teamId)?.card ?? null }))
+    : input.entries;
+  const payload = buildResultPayload(rule, match.teamIds, entries, ctx.settings);
   if (!payload.ok) return failure(payload.code);
-  let teams = payload.teams;
-  if (rpc === "correct_closed_match_result") {
-    // Cartes coachs figées après la fin : celles enregistrées, issue du duel comprise, renvoyées
-    // exactement (la base compare strictement, CORRECTION_CARDS_LOCKED).
-    const stored = new Map((staffResultOf(ctx.staff, input.matchId)?.teams ?? []).map((t) => [t.teamId, t]));
-    teams = teams.map((t) => {
-      const s = stored.get(t.teamId);
-      return s && s.card === t.card ? { ...t, coachDuelWon: s.coachDuelWon } : t;
-    });
-  }
+  const teams = closed
+    ? payload.teams.map((t) => {
+        const s = stored.get(t.teamId);
+        return { ...t, coachDuelWon: s && s.card === t.card ? s.coachDuelWon : t.coachDuelWon };
+      })
+    : payload.teams;
 
   const { data, error } = await supabase.rpc(rpc, {
     p_match_id: input.matchId,
@@ -263,14 +270,7 @@ export async function correctClosedResult(supabase: SupabaseClient, input: unkno
   if (!parsed.data.reason?.trim()) return failure("CORRECTION_REASON_REQUIRED");
   const loaded = await loadResultsContext(supabase, parsed.data.tournamentId);
   if (!loaded.ok) return loaded;
-  const stored = new Map(
-    (staffResultOf(loaded.ctx.staff, parsed.data.matchId)?.teams ?? []).map((t) => [t.teamId, t]),
-  );
-  const entries = parsed.data.entries.map((e) => {
-    const s = stored.get(e.teamId);
-    return { ...e, card: s?.card ?? null, coachDuelWon: s?.coachDuelWon ?? null };
-  });
-  return saveWithContext(supabase, loaded.ctx, { ...parsed.data, entries }, "correct_closed_match_result");
+  return saveWithContext(supabase, loaded.ctx, parsed.data, "correct_closed_match_result");
 }
 
 /**

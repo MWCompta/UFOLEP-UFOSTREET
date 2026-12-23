@@ -404,6 +404,31 @@ describe("correct_closed_match_result", () => {
     expect(await version(s.femMatch)).toBe(1);
   });
 
+  it("identifiant d'équipe malformé : RESULT_INVALID (pas d'erreur de conversion non traduite)", async () => {
+    const s = await seed();
+    const teams = duel(s.w[0], s.w[1], 0, 1, { a: "cheh" }).map((t, i) => (i === 1 ? { ...t, teamId: "pas-un-uuid" } : t));
+    await expectRaise(correct(f.manager54, s.femMatch, 1, teams, "Erreur de saisie"), "RESULT_INVALID");
+  });
+
+  it("réglage de correction lié au tournoi : posé pour un autre tournoi, la saisie reste fermée", async () => {
+    const s = await seed();
+    const other = await seed();
+    const tx = await beginAsUser(f.manager54);
+    try {
+      await tx.q("select set_config('ufostreet.closed_correction', $1, true)", [other.id]);
+      await expectRaise(tx.q(SAVE, [s.femOpen, 0, JSON.stringify(duel(s.w[2], s.w[3], 1, 0)), "x"]), "RESULTS_CLOSED");
+    } finally {
+      await tx.rollback();
+    }
+    const tx2 = await beginAsUser(f.manager54);
+    try {
+      await tx2.q("select set_config('ufostreet.closed_correction', 'on', true)");
+      await expectRaise(tx2.q(SAVE, [s.femOpen, 0, JSON.stringify(duel(s.w[2], s.w[3], 1, 0)), "x"]), "RESULTS_CLOSED");
+    } finally {
+      await tx2.rollback();
+    }
+  });
+
   it("rencontre préliminaire d'une catégorie qualifiée : CATEGORY_QUALIFIED (comme en cours de tournoi)", async () => {
     const s = await seed();
     await expectRaise(
@@ -463,6 +488,24 @@ describe("correct_closed_final_period / correct_closed_final_forfeit", () => {
       callAs(f.manager54, "select public.final_save_period($1, 0, 5, 1, null, 'x')", [s.semi.id]),
       "RESULTS_CLOSED",
     );
+  });
+
+  it("correction qui laisse une rencontre terminée sans vainqueur : CORRECTION_FINAL_UNDECIDED, rien d'écrit", async () => {
+    const s = await seed();
+    // Demi-finale gagnée 3–1 (période 0), mort subite : 1–1 n'a plus de vainqueur.
+    await expectRaise(
+      callAs(f.manager54, CORRECT_PERIOD, [s.semi.id, 0, 1, 1, null, "Erreur de saisie"]),
+      "CORRECTION_FINAL_UNDECIDED",
+    );
+    expect(await one("select score_a, score_b from final_periods where match_id = $1 and idx = 0", [s.semi.id])).toEqual({
+      score_a: 3,
+      score_b: 1,
+    });
+    expect(await one("select done, winner from final_matches where id = $1", [s.semi.id])).toEqual({
+      done: true,
+      winner: s.semi.teamA,
+    });
+    expect(await db.query("select 1 from final_corrections where match_id = $1", [s.semi.id])).toEqual([]);
   });
 
   it("table de marque : FORBIDDEN ; tournoi en cours ou archivé : CORRECTION_NOT_FINISHED", async () => {
@@ -612,5 +655,21 @@ describe("architecte", () => {
     expect(await read(architect)).toEqual([{ last_name: "Martin" }]);
     expect(await read(f.manager54)).toEqual([{ last_name: "Martin" }]);
     expect(await read(await createUser())).toEqual([]);
+  });
+});
+
+describe("suppression", () => {
+  it("un tournoi terminé supprimé (garde-fou des brouillons levé, purge) emporte ses équipes", async () => {
+    const s = await seed();
+    await callAs(f.manager54, CONFIRM, [s.id, s.feminine, s.w[0], false, null]);
+    await db.query(`
+      begin;
+      alter table public.tournaments disable trigger tournaments_delete_guard;
+      delete from public.tournaments where id = '${s.id}';
+      alter table public.tournaments enable trigger tournaments_delete_guard;
+      commit;
+    `);
+    expect(await db.query("select 1 from teams where tournament_id = $1", [s.id])).toEqual([]);
+    expect(await db.query("select 1 from national_qualifications where tournament_id = $1", [s.id])).toEqual([]);
   });
 });
