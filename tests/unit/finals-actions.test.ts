@@ -89,7 +89,7 @@ const match = (m: Partial<PublicFinalMatch> & Pick<PublicFinalMatch, "id" | "idx
 
 const finalsOf = (categories: PublicFinalsCategory[]): PublicFinals => ({
   seeding: "ranking",
-  versus: { win: 4, draw: 2, loss: 2 },
+  versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false },
   categories,
 });
 

@@ -1377,20 +1377,46 @@ as $$
 declare
   v_id uuid;
   v_seeding text;
+  v_templates jsonb;
+  v_rule jsonb;
 begin
-  select t.id, case when t.finals ->> 'seeding' = 'draw' then 'draw' else 'ranking' end
-  into v_id, v_seeding
+  select t.id, case when t.finals ->> 'seeding' = 'draw' then 'draw' else 'ranking' end,
+    t.finals -> 'templates'
+  into v_id, v_seeding, v_templates
   from public.tournaments t
   join public.schedules s on s.tournament_id = t.id
   where t.slug = p_slug and t.status <> 'draft' and s.published_snapshot is not null;
   if v_id is null then
     return null;
   end if;
-  -- versus : barème d'un affrontement (défaut du livret UFOSTREET, comme REST_POINTS côté navigateur) ;
-  -- le tournoi n'a pas de barème propre pour la poule finale.
+  -- versus : barème de la poule finale, le même qu'en phase préliminaire. Atelier « versus » de la
+  -- première période des gabarits (main puis final), sinon premier atelier « versus » du tournoi,
+  -- sinon défaut du livret UFOSTREET. Une règle sans ses trois valeurs est ignorée.
+  select w.rule into v_rule
+  from public.workshops w
+  left join lateral (
+    select min(p.ord) as ord
+    from jsonb_array_elements(
+      case when jsonb_typeof(v_templates -> 'main') = 'array' then v_templates -> 'main' else '[]'::jsonb end
+      || case when jsonb_typeof(v_templates -> 'final') = 'array' then v_templates -> 'final' else '[]'::jsonb end
+    ) with ordinality as p(value, ord)
+    where p.value ->> 'workshopId' = w.id::text
+  ) tpl on true
+  where w.tournament_id = v_id and w.rule ->> 'type' = 'versus'
+    and jsonb_typeof(w.rule -> 'win') = 'number'
+    and jsonb_typeof(w.rule -> 'draw') = 'number'
+    and jsonb_typeof(w.rule -> 'loss') = 'number'
+  order by tpl.ord nulls last, w.sort_order, w.id
+  limit 1;
+  v_rule := coalesce(v_rule, '{"win":4,"draw":2,"loss":2}'::jsonb);
   return jsonb_build_object(
     'seeding', v_seeding,
-    'versus', jsonb_build_object('win', 4, 'draw', 2, 'loss', 2),
+    'versus', jsonb_build_object(
+      'win', v_rule -> 'win',
+      'draw', v_rule -> 'draw',
+      'loss', v_rule -> 'loss',
+      'tieCountsAsWin', coalesce(v_rule -> 'tieCountsAsWin' = 'true'::jsonb, false)
+    ),
     'categories', coalesce((
     select jsonb_agg(jsonb_build_object(
         'categoryId', fb.category_id,

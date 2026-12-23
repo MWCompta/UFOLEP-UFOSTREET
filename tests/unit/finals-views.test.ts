@@ -73,7 +73,7 @@ function semis(plays: Record<number, Played> = {}, prelimRanks = [1, 2, 3, 4]): 
   };
 }
 
-const ctx = { seeding: "ranking" as const, versus: { win: 4, draw: 2, loss: 2 } };
+const ctx = { seeding: "ranking" as const, versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false } };
 
 const prelim = (ids: string[]): StandingRow[] =>
   ids.map((teamId, i) => ({ teamId, rank: i + 1, points: 10 - i, bonus: 0 }) as unknown as StandingRow);
@@ -213,7 +213,7 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
 
 describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
   // Barème où la défaite rapporte des points : le forfait, lui, n'en rapporte aucun.
-  const versus = { win: 3, draw: 2, loss: 1 };
+  const versus = { win: 3, draw: 2, loss: 1, tieCountsAsWin: false };
   const m = (r: Partial<PublicFinalsCategory["matches"][number]>): PublicFinalsCategory["matches"][number] => ({
     id: "p0",
     idx: 0,
@@ -250,6 +250,44 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
     expect(poolMatchPoints(m({ winner: "t1", decidedBy: "forfeit", forfeitTeam: null }), versus)).toEqual({ a: 0, b: 0 });
   });
 
+  it("égalité comptée comme victoire (tieCountsAsWin)", () => {
+    expect(poolMatchPoints(m({ winner: null }), { ...versus, tieCountsAsWin: true })).toEqual({ a: 3, b: 3 });
+  });
+
+  it("classement de la poule au barème du tournoi (3/1/0, égalité comptée ou non comme victoire)", () => {
+    const pm = (idx: number, a: string, b: string, winner: string | null) =>
+      m({
+        id: `p${idx}`,
+        idx,
+        round: idx + 1,
+        teamA: a,
+        teamB: b,
+        sourceA: { kind: "seed", seed: Number(a.slice(1)) },
+        sourceB: { kind: "seed", seed: Number(b.slice(1)) },
+        winner,
+      });
+    const cat: PublicFinalsCategory = {
+      categoryId: "c1",
+      seeds: ["t1", "t2", "t3", "t4"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      matches: [
+        pm(0, "t1", "t2", null),
+        pm(1, "t1", "t3", null),
+        pm(2, "t1", "t4", null),
+        pm(3, "t2", "t3", "t2"),
+        pm(4, "t2", "t4", "t4"),
+        pm(5, "t3", "t4", "t3"),
+      ],
+    };
+    const order = (tieCountsAsWin: boolean) =>
+      categoryFinalStandings(prelim(["t1", "t2", "t3", "t4"]), cat, {
+        versus: { win: 3, draw: 1, loss: 0, tieCountsAsWin },
+      }).map((r) => r.teamId);
+    // Nul à 1 point : t1 3, t2 4, t3 4, t4 4.
+    expect(order(false)).toEqual(["t2", "t3", "t4", "t1"]);
+    // Nul = victoire : t1 9, t2 6, t3 6, t4 6.
+    expect(order(true)).toEqual(["t1", "t2", "t3", "t4"]);
+  });
+
   it("classement de la poule : le forfait pèse 0 point", () => {
     // t1 forfait contre t2, puis bat t3 ; t3 bat t2. Barème défaite = 2 : avec la défaite au
     // forfait, t1 aurait 5 points comme t2 et t3 et passerait devant au rang préliminaire.
@@ -274,7 +312,7 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
       ],
     };
     const rows = categoryFinalStandings(prelim(["t1", "t2", "t3"]), cat, {
-      versus: { win: 3, draw: 2, loss: 2 },
+      versus: { win: 3, draw: 2, loss: 2, tieCountsAsWin: false },
     });
     // t1 : 0 + 3 = 3 ; t2 : 3 + 2 = 5 ; t3 : 2 + 3 = 5.
     expect(rows.map((r) => r.teamId)).toEqual(["t2", "t3", "t1"]);

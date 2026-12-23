@@ -135,8 +135,8 @@ export function finalsState(cat: PublicFinalsCategory | undefined): "none" | "in
 }
 
 /**
- * Points d'une rencontre de poule finale au barème d'un affrontement (`versus`) : victoire, nul,
- * défaite ; forfait : 0 pour l'équipe forfait (pas la défaite) et la victoire pour l'adversaire ;
+ * Points d'une rencontre de poule finale au barème d'un affrontement (`versus`) : victoire, nul
+ * (compté comme une victoire sous `tieCountsAsWin`), défaite ; forfait : 0 pour l'équipe forfait (pas la défaite) et la victoire pour l'adversaire ;
  * double forfait : 0 pour les deux.
  */
 export function poolMatchPoints(m: PublicFinalMatch, versus: FinalsContext["versus"]): { a: number; b: number } {
@@ -144,7 +144,10 @@ export function poolMatchPoints(m: PublicFinalMatch, versus: FinalsContext["vers
     if (m.forfeitTeam === null) return { a: 0, b: 0 };
     return m.forfeitTeam === m.teamA ? { a: 0, b: versus.win } : { a: versus.win, b: 0 };
   }
-  if (m.done && m.winner === null) return { a: versus.draw, b: versus.draw };
+  if (m.done && m.winner === null) {
+    const tie = versus.tieCountsAsWin ? versus.win : versus.draw;
+    return { a: tie, b: tie };
+  }
   const aWon = m.winner !== null && m.winner === m.teamA;
   return { a: aWon ? versus.win : versus.loss, b: aWon ? versus.loss : versus.win };
 }

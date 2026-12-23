@@ -1790,6 +1790,47 @@ describe("verrou du classement préliminaire (CATEGORY_QUALIFIED)", () => {
 });
 
 describe("public_finals et bonus", () => {
+  it("versus : barème de l'atelier des gabarits, sinon du premier atelier en duel, sinon 4/2/2", async () => {
+    const s = await seed();
+    const versus = async () =>
+      (
+        await one<{ p: { versus: unknown } }>(
+          "select public.public_finals($1) p",
+          [s.slug],
+        )
+      ).p.versus;
+    const setRule = (id: string, rule: object, sortOrder: number) =>
+      db.query(
+        "update workshops set rule = $2, sort_order = $3 where id = $1",
+        [id, JSON.stringify(rule), sortOrder],
+      );
+    await setRule(s.w2, { type: "versus", win: 5, draw: 2, loss: 1, tieCountsAsWin: true }, 2);
+    await setRule(s.w1, { type: "versus", win: 3, draw: 1, loss: 0 }, 1);
+    expect(await versus()).toEqual({ win: 3, draw: 1, loss: 0, tieCountsAsWin: false });
+
+    // Gabarits : la première période dont l'atelier est un duel du tournoi l'emporte.
+    const period = (workshopId: string | null) => ({
+      label: "Période",
+      minutes: 5,
+      mode: "score",
+      workshopId,
+    });
+    const templates = {
+      main: [period(null), period(crypto.randomUUID()), period(s.wf)],
+      final: [period(s.w2), period(s.w1)],
+    };
+    await db.query(
+      "update tournaments set finals = finals || jsonb_build_object('templates', $2::jsonb) where id = $1",
+      [s.id, JSON.stringify(templates)],
+    );
+    expect(await versus()).toEqual({ win: 5, draw: 2, loss: 1, tieCountsAsWin: true });
+
+    // Aucun atelier en duel.
+    await setRule(s.w1, { type: "cooperation", success: 4, failure: 2 }, 1);
+    await setRule(s.w2, { type: "cooperation", success: 4, failure: 2 }, 2);
+    expect(await versus()).toEqual({ win: 4, draw: 2, loss: 2, tieCountsAsWin: false });
+  });
+
   it("forme ; ni motif ni auteur ; null pour un planning non publié ou un slug inconnu", async () => {
     const s = await seed({ finals: { format: "semis", thirdPlace: true } });
     expect(
@@ -1800,7 +1841,7 @@ describe("public_finals et bonus", () => {
       {
         p: {
           seeding: "ranking",
-          versus: { win: 4, draw: 2, loss: 2 },
+          versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false },
           categories: [],
         },
       },

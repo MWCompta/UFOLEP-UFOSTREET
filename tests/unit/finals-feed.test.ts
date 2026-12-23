@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFinalsFeed, type FinalsFeedState } from "@/lib/finals/live";
 
 const doc = { hidden: false, addEventListener: () => {}, removeEventListener: () => {} };
-const empty = { seeding: "ranking", versus: { win: 4, draw: 2, loss: 2 }, categories: [] };
+const empty = { seeding: "ranking", versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false }, categories: [] };
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("startFinalsFeed", () => {

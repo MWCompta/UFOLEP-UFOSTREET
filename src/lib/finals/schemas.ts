@@ -57,8 +57,8 @@ const categorySchema = z.object({
 export const publicFinalsSchema = z.object({
   /** Appariements du tournoi : sous tirage au sort, le numéro de tête de série n'est pas le rang préliminaire. */
   seeding: z.enum(["ranking", "draw"]),
-  /** Barème d'un affrontement (points de la poule finale). */
-  versus: z.object({ win: count, draw: count, loss: count }),
+  /** Barème d'un affrontement du tournoi (points de la poule finale). */
+  versus: z.object({ win: count, draw: count, loss: count, tieCountsAsWin: z.boolean().default(false) }),
   categories: z.array(categorySchema),
 });
 export type PublicFinals = z.infer<typeof publicFinalsSchema>;

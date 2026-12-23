@@ -217,7 +217,7 @@ describe("phase finale à l'écran", () => {
   });
   const finals = (categories: PublicFinalsCategory[]): PublicFinals => ({
     seeding: "ranking",
-    versus: { win: 3, draw: 1, loss: 0 },
+    versus: { win: 3, draw: 1, loss: 0, tieCountsAsWin: false },
     categories,
   });
   const live = (state: Partial<PublicLive["state"]>): PublicLive =>
