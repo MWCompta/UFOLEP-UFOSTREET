@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExportButtons } from "@/components/closure/ExportButtons";
-import { NationalQualification } from "@/components/closure/NationalQualification";
+import { ClosureTools } from "@/components/closure/ClosureTools";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
 import { isClosed } from "@/domain/tournament/status";
 import { PARTICIPATING_STATUSES } from "@/lib/closure/excel";
 import {
@@ -35,7 +36,7 @@ export default async function ResultsPage({
   const archived = t.status === "archived";
 
   const supabase = await createServerSupabase();
-  const [{ data: rows, error }, decisionsRes, teamsRes, theme] = await Promise.all([
+  const [{ data: rows, error }, decisionsRes, teamsRes, workshopsRes, theme] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
     supabase.from("national_qualifications").select(DECISION_SELECT).eq("tournament_id", id),
     supabase
@@ -44,6 +45,7 @@ export default async function ResultsPage({
       .eq("tournament_id", id)
       .in("status", [...PARTICIPATING_STATUSES])
       .order("name"),
+    supabase.from("workshops").select("id, rule").eq("tournament_id", id),
     loadSiteTheme(),
   ]);
   if (error) console.error("tournament_categories", error.message);
@@ -52,6 +54,13 @@ export default async function ResultsPage({
   if (teamsRes.error) console.error("teams", teamsRes.error.message);
   const decisions = decisionsRes.error ? null : toDecisions(decisionsRes.data);
   const teams = teamsRes.error ? null : toQualificationTeams(teamsRes.data);
+  if (workshopsRes.error) console.error("workshops", workshopsRes.error.message);
+  // Barèmes des ateliers (correction) ; illisible : la rencontre le signale.
+  const rules: Record<string, ScoringRule | null> = {};
+  for (const w of (workshopsRes.data ?? []) as { id: string; rule: unknown }[]) {
+    const rule = scoringRuleSchema.safeParse(w.rule);
+    rules[w.id] = rule.success ? rule.data : null;
+  }
 
   return (
     <>
@@ -84,24 +93,39 @@ export default async function ResultsPage({
         </p>
       )}
 
-      {categories && decisions && teams ? (
-        <NationalQualification
-          tournamentId={t.id}
-          slug={t.slug}
-          finalsFormat={t.finals.format}
-          categories={categories}
-          decisions={decisions}
-          teams={teams}
-          archived={archived}
-        />
-      ) : (
-        categories && (
-          // Décisions ou équipes illisibles : aucune qualification (propositions et confirmations fausses).
-          <p role="alert" className="rounded border border-primary p-3">
-            La qualification nationale ne peut pas être chargée pour le moment. Réessayez plus tard.
-          </p>
-        )
-      )}
+      <ClosureTools
+        qualification={
+          !categories
+            ? undefined
+            : decisions && teams
+              ? {
+                  tournamentId: t.id,
+                  slug: t.slug,
+                  finalsFormat: t.finals.format,
+                  categories,
+                  decisions,
+                  teams,
+                  archived,
+                }
+              : null
+        }
+        correction={
+          // Archivé : plus aucune correction. Ateliers illisibles : aucune correction (barèmes inconnus).
+          archived || workshopsRes.error
+            ? null
+            : {
+                tournamentId: t.id,
+                slug: t.slug,
+                settings: {
+                  forfeitPoints: t.settings.forfeitPoints,
+                  forfeitScore: t.settings.forfeitScore,
+                  coachCards: t.settings.coachCards,
+                },
+                rules,
+                tieBreak: t.finals.tieBreak,
+              }
+        }
+      />
     </>
   );
 }

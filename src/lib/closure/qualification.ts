@@ -81,6 +81,26 @@ const decisionsSchema = z.array(
 );
 
 /** Colonnes lues de `national_qualifications`. */
+export const PROPOSAL_UNAVAILABLE = "Proposition indisponible";
+
+/**
+ * Propositions en cours de calcul ou illisibles : les décisions enregistrées seules, dans l'ordre des
+ * catégories (les autres à la fin), sans proposition ni écart (rien à comparer), toujours annulables.
+ */
+export function savedDecisionRows(decisions: QualificationDecision[], categoryIds: string[]): QualificationRow[] {
+  const order = new Map(categoryIds.map((id, i) => [id, i]));
+  const rank = (d: QualificationDecision) => order.get(d.categoryId) ?? categoryIds.length;
+  return [...decisions]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((d) => ({
+      categoryId: d.categoryId,
+      proposed: null,
+      why: null,
+      decision: { teamId: d.teamId, designated: d.designated, reason: d.reason },
+      drift: false,
+    }));
+}
+
 export const DECISION_SELECT = "category_id, team_id, designated, reason";
 
 /** Lignes lues (`DECISION_SELECT`) en décisions ; null si leur forme est invalide. */

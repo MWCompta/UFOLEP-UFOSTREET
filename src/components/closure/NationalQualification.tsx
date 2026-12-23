@@ -10,9 +10,11 @@ import { ExportError } from "@/lib/closure/export-error";
 import { fetchClosure } from "@/lib/closure/fetch";
 import {
   DRIFT_WARNING,
+  PROPOSAL_UNAVAILABLE,
   proposalNote,
   QUALIFIED_SELECT,
   qualificationRows,
+  savedDecisionRows,
   toQualifiedRows,
   type QualificationDecision,
   type QualificationRow,
@@ -37,6 +39,8 @@ type Props = {
   teams: QualificationTeam[];
   /** Tournoi archivé : lecture seule. */
   archived: boolean;
+  /** Change après chaque correction de score de l'onglet : les propositions sont recalculées. */
+  version?: number;
 };
 
 /** null : calcul en cours ; `no_schedule` : aucun planning publié ; `error` : résultats illisibles. */
@@ -47,7 +51,16 @@ type Proposals = NationalProposal[] | "no_schedule" | "error" | null;
  * navigateur, limite CPU des Workers), sa confirmation ou la désignation d'une autre équipe avec motif,
  * l'annulation ; export des qualifiées. Tournoi archivé : lecture seule (l'export reste possible).
  */
-export function NationalQualification({ tournamentId, slug, finalsFormat, categories, decisions, teams, archived }: Props) {
+export function NationalQualification({
+  tournamentId,
+  slug,
+  finalsFormat,
+  categories,
+  decisions,
+  teams,
+  archived,
+  version = 0,
+}: Props) {
   const [proposals, setProposals] = useState<Proposals>(null);
   const request = useRef(0);
 
@@ -69,7 +82,7 @@ export function NationalQualification({ tournamentId, slug, finalsFormat, catego
     // Lecture au montage (navigateur) : l'état est mis à jour à la réponse.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [load]);
+  }, [load, version]);
 
   async function exportQualified() {
     const ids = decisions.map((d) => d.teamId);
@@ -97,7 +110,13 @@ export function NationalQualification({ tournamentId, slug, finalsFormat, catego
       : Array.isArray(proposals)
         ? proposals
         : null;
-  const rows = known ? qualificationRows(known, decisions, teams) : [];
+  // Propositions en calcul ou illisibles : décisions enregistrées seules, toujours annulables.
+  const rows = known
+    ? qualificationRows(known, decisions, teams)
+    : savedDecisionRows(
+        decisions,
+        categories.map((c) => c.id),
+      );
 
   return (
     <section aria-labelledby="qualification" className="flex min-w-0 flex-col gap-3">
@@ -130,6 +149,7 @@ export function NationalQualification({ tournamentId, slug, finalsFormat, catego
               names={names}
               candidates={teams.filter((t) => t.categoryId === row.categoryId && t.id !== row.proposed)}
               archived={archived}
+              unavailable={known === null}
             />
           ))}
         </ul>
@@ -147,6 +167,7 @@ function CategoryQualification({
   names,
   candidates,
   archived,
+  unavailable,
 }: {
   tournamentId: string;
   row: QualificationRow;
@@ -155,6 +176,8 @@ function CategoryQualification({
   /** Équipes de la catégorie ayant pris part, hors équipe proposée. */
   candidates: QualificationTeam[];
   archived: boolean;
+  /** Propositions en calcul ou illisibles : décision affichée et annulable seulement. */
+  unavailable: boolean;
 }) {
   const [designating, setDesignating] = useState(false);
   const [teamId, setTeamId] = useState("");
@@ -163,14 +186,25 @@ function CategoryQualification({
   const [pending, startTransition] = useTransition();
   const select = useRef<HTMLSelectElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const wasDesignating = useRef(false);
+  const actions = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  /**
+   * Focus à rendre une fois l'envoi terminé (boutons de nouveau actifs, décision relue) : le bouton
+   * « Désigner… » après le formulaire, sinon le premier bouton de la catégorie, sinon son état.
+   */
+  const refocus = useRef<"trigger" | "row" | null>(null);
   const id = useId();
 
   useEffect(() => {
-    if (designating) select.current?.focus();
-    else if (wasDesignating.current) trigger.current?.focus();
-    wasDesignating.current = designating;
-  }, [designating]);
+    if (designating) {
+      select.current?.focus();
+      return;
+    }
+    if (pending || refocus.current === null) return;
+    const preferred = refocus.current === "trigger" ? trigger.current : null;
+    refocus.current = null;
+    (preferred ?? actions.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? status.current)?.focus();
+  }, [designating, pending, row]);
 
   const { decision, proposed } = row;
   const teamName = (tid: string) => names.get(tid) ?? "Équipe inconnue";
@@ -181,7 +215,10 @@ function CategoryQualification({
     startTransition(async () => {
       const r = await action();
       if (!r.ok) setMessage(r.message);
-      else after?.();
+      else {
+        refocus.current = "row";
+        after?.();
+      }
     });
   }
 
@@ -192,6 +229,7 @@ function CategoryQualification({
     run(
       () => confirmQualification(tournamentId, row.categoryId, teamId, true, reason),
       () => {
+        refocus.current = "trigger";
         setDesignating(false);
         setTeamId("");
         setReason("");
@@ -203,7 +241,9 @@ function CategoryQualification({
     <li className="flex min-w-0 flex-col gap-2 rounded border border-muted bg-surface p-3">
       <h3 className="break-words font-semibold">{label}</h3>
       <p className="break-words text-sm">
-        {proposed ? (
+        {unavailable ? (
+          PROPOSAL_UNAVAILABLE
+        ) : proposed ? (
           <>
             Équipe proposée : <strong>{teamName(proposed)}</strong>
           </>
@@ -211,7 +251,7 @@ function CategoryQualification({
           proposalNote(row.why)
         )}
       </p>
-      <p className="break-words text-sm">
+      <p ref={status} tabIndex={-1} className="break-words text-sm">
         {decision ? (
           <>
             Qualifiée : <strong>{teamName(decision.teamId)}</strong>{" "}
@@ -227,7 +267,7 @@ function CategoryQualification({
       )}
 
       {!archived && !designating && (
-        <div className="flex flex-wrap gap-2">
+        <div ref={actions} className="flex flex-wrap gap-2">
           {proposed && !confirmed && (
             <Button
               type="button"
@@ -237,7 +277,7 @@ function CategoryQualification({
               Confirmer
             </Button>
           )}
-          {candidates.length > 0 && (
+          {!unavailable && candidates.length > 0 && (
             <Button ref={trigger} type="button" variant="secondary" disabled={pending} onClick={() => setDesignating(true)}>
               {proposed ? "Désigner une autre équipe" : "Désigner une équipe"}
             </Button>
@@ -297,6 +337,7 @@ function CategoryQualification({
               disabled={pending}
               onClick={() => {
                 setMessage(null);
+                refocus.current = "trigger";
                 setDesignating(false);
               }}
             >

@@ -577,3 +577,40 @@ describe("qualification nationale", () => {
     expect(await pub(s.slug)).toHaveLength(1);
   });
 });
+
+describe("architecte", () => {
+  it("corrige avec motif, décide la qualification et lit les joueur·ses (exports) comme le chargé", async () => {
+    const architect = await createUser();
+    await db.query("insert into role_assignments (user_id, role) values ($1, 'architect')", [architect]);
+    const s = await seed();
+
+    expect(await correct(architect, s.femMatch, 1, duel(s.w[0], s.w[1], 0, 1, { a: "cheh" }), "Erreur de saisie")).toBe(2);
+    await callAs(architect, CORRECT_PERIOD, [s.semi.id, 0, 4, 1, null, "Erreur de saisie"]);
+    expect(
+      await db.query("select author from result_corrections where match_id = $1", [s.femMatch]),
+    ).toEqual([{ author: architect }]);
+
+    await callAs(architect, CONFIRM, [s.id, s.feminine, s.w[1], true, "Désistement"]);
+    expect(
+      await db.query("select team_id, decided_by from national_qualifications where tournament_id = $1", [s.id]),
+    ).toEqual([{ team_id: s.w[1], decided_by: architect }]);
+    await callAs(architect, CANCEL, [s.id, s.feminine]);
+    expect(await db.query("select 1 from national_qualifications where tournament_id = $1", [s.id])).toEqual([]);
+
+    // Exports Participants / Qualifiées : joueur·ses lu·es sous RLS.
+    await db.query(
+      `insert into players (team_id, last_name, first_name, birth_date, street, postal_code, city, parental_consent, image_consent)
+       values ($1, 'Martin', 'Lina', '2014-05-12', 'rue des Lilas', '54000', 'Nancy', true, true)`,
+      [s.w[0]],
+    );
+    const read = (userId: string) =>
+      callAs<{ last_name: string }>(
+        userId,
+        "select p.last_name from players p join teams t on t.id = p.team_id where t.tournament_id = $1",
+        [s.id],
+      );
+    expect(await read(architect)).toEqual([{ last_name: "Martin" }]);
+    expect(await read(f.manager54)).toEqual([{ last_name: "Martin" }]);
+    expect(await read(await createUser())).toEqual([]);
+  });
+});

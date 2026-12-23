@@ -207,6 +207,7 @@ async function saveWithContext(
   supabase: SupabaseClient,
   ctx: ResultsContext,
   input: z.infer<typeof saveInputSchema>,
+  rpc: "save_match_result" | "correct_closed_match_result" = "save_match_result",
 ): Promise<SaveResult> {
   // Rencontre inconnue : même code que la base.
   const match = staffMatchOf(ctx.staff, input.matchId);
@@ -215,11 +216,21 @@ async function saveWithContext(
   if (!rule) return failure("RESULT_INVALID");
   const payload = buildResultPayload(rule, match.teamIds, input.entries, ctx.settings);
   if (!payload.ok) return failure(payload.code);
+  let teams = payload.teams;
+  if (rpc === "correct_closed_match_result") {
+    // Cartes coachs figées après la fin : celles enregistrées, issue du duel comprise, renvoyées
+    // exactement (la base compare strictement, CORRECTION_CARDS_LOCKED).
+    const stored = new Map((staffResultOf(ctx.staff, input.matchId)?.teams ?? []).map((t) => [t.teamId, t]));
+    teams = teams.map((t) => {
+      const s = stored.get(t.teamId);
+      return s && s.card === t.card ? { ...t, coachDuelWon: s.coachDuelWon } : t;
+    });
+  }
 
-  const { data, error } = await supabase.rpc("save_match_result", {
+  const { data, error } = await supabase.rpc(rpc, {
     p_match_id: input.matchId,
     p_expected_version: input.expectedVersion,
-    p_teams: payload.teams,
+    p_teams: teams,
     p_reason: input.reason?.trim() || null,
   });
   if (error) {
@@ -239,6 +250,27 @@ export async function saveResult(supabase: SupabaseClient, input: unknown): Prom
   const loaded = await loadResultsContext(supabase, parsed.data.tournamentId);
   if (!loaded.ok) return loaded;
   return saveWithContext(supabase, loaded.ctx, parsed.data);
+}
+
+/**
+ * Correction avec motif d'une rencontre préliminaire d'un tournoi terminé (spec module 6a § 5.4) :
+ * mêmes contrôles et calcul que la saisie, cartes coachs reprises du résultat enregistré (non
+ * corrigeables), puis `correct_closed_match_result` (droits, tournoi terminé, verrous : la base fait foi).
+ */
+export async function correctClosedResult(supabase: SupabaseClient, input: unknown): Promise<SaveResult> {
+  const parsed = saveInputSchema.safeParse(input);
+  if (!parsed.success) return failure("RESULT_INVALID");
+  if (!parsed.data.reason?.trim()) return failure("CORRECTION_REASON_REQUIRED");
+  const loaded = await loadResultsContext(supabase, parsed.data.tournamentId);
+  if (!loaded.ok) return loaded;
+  const stored = new Map(
+    (staffResultOf(loaded.ctx.staff, parsed.data.matchId)?.teams ?? []).map((t) => [t.teamId, t]),
+  );
+  const entries = parsed.data.entries.map((e) => {
+    const s = stored.get(e.teamId);
+    return { ...e, card: s?.card ?? null, coachDuelWon: s?.coachDuelWon ?? null };
+  });
+  return saveWithContext(supabase, loaded.ctx, { ...parsed.data, entries }, "correct_closed_match_result");
 }
 
 /**

@@ -138,7 +138,7 @@ begin
     select 1
     from jsonb_array_elements(p_teams) e
     left join public.match_result_teams r
-      on r.match_id = p_match_id and r.team_id::text = e.value ->> 'teamId'
+      on r.match_id = p_match_id and r.team_id = (e.value ->> 'teamId')::uuid
     where jsonb_typeof(e.value) = 'object'
       and (
         r.card is distinct from e.value ->> 'card'

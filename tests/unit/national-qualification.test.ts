@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   NO_PROPOSAL,
   proposalNote,
+  PROPOSAL_UNAVAILABLE,
   qualificationRows,
+  savedDecisionRows,
   toDecisions,
   toQualificationTeams,
   toQualifiedRows,
@@ -95,6 +97,19 @@ describe("qualificationRows", () => {
         drift: false,
       },
     ]);
+  });
+});
+
+describe("savedDecisionRows", () => {
+  it("décisions seules, ordre des catégories, sans proposition ni écart", () => {
+    const decisions = [confirmed("cB", "t3"), confirmed("cZ", "t9"), confirmed("cA", "t2", { designated: true, reason: "Désistement" })];
+    expect(savedDecisionRows(decisions, ["cA", "cB"])).toEqual([
+      { categoryId: "cA", proposed: null, why: null, decision: { teamId: "t2", designated: true, reason: "Désistement" }, drift: false },
+      { categoryId: "cB", proposed: null, why: null, decision: { teamId: "t3", designated: false, reason: null }, drift: false },
+      { categoryId: "cZ", proposed: null, why: null, decision: { teamId: "t9", designated: false, reason: null }, drift: false },
+    ]);
+    expect(savedDecisionRows([], ["cA"])).toEqual([]);
+    expect(PROPOSAL_UNAVAILABLE).toBe("Proposition indisponible");
   });
 });
 
