@@ -1,3 +1,4 @@
+import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { PublicLink } from "@/components/espace/PublicLink";
@@ -7,9 +8,17 @@ import {
   STATUS_LABELS,
   TOURNAMENT_STATUSES,
 } from "@/domain/tournament/status";
+import { loadClosure } from "@/lib/closure/load";
+import { finishWarnings } from "@/lib/closure/results";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { EVENT_TYPE_OPTIONS } from "../../event-types";
-import { changeTournamentStatus, updateTournamentInfos } from "../actions";
+import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
+
+/** Avertissements de fin de tournoi (rien n'est bloqué). */
+async function closureWarnings(slug: string): Promise<string[]> {
+  const { closure } = await loadClosure(slug);
+  return closure ? finishWarnings(closure.units) : ["Aucun planning publié : aucun résultat ne sera affiché."];
+}
 
 export default async function InfosPage({
   params,
@@ -21,7 +30,12 @@ export default async function InfosPage({
   const { id } = await params;
   const { erreur, ok } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
-  const nextStatuses = TOURNAMENT_STATUSES.filter((s) => canTransition(t.status, s));
+  // En cours : « Terminé » passe par le bouton avec avertissement, pas par le choix de statut.
+  const running = t.status === "in_progress";
+  const nextStatuses = TOURNAMENT_STATUSES.filter(
+    (s) => canTransition(t.status, s) && !(running && s === "finished"),
+  );
+  const warnings = running ? await closureWarnings(t.slug) : null;
 
   return (
     <>
@@ -32,8 +46,9 @@ export default async function InfosPage({
         <p>
           Statut actuel : <strong>{STATUS_LABELS[t.status]}</strong>
         </p>
+        {warnings && <FinishTournament tournamentId={t.id} warnings={warnings} finishTournament={finishTournament} />}
         {nextStatuses.length === 0 ? (
-          <p className="text-sm text-muted">Aucun changement de statut possible.</p>
+          !warnings && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
         ) : (
           <form action={changeTournamentStatus} className="flex flex-wrap gap-2">
             <input type="hidden" name="id" value={t.id} />

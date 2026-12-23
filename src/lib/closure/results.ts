@@ -106,6 +106,25 @@ export type ClosureInput = {
 
 type Result = PublicResults["results"][number];
 
+/**
+ * Ce qui n'est pas terminé, par unité, pour l'avertissement de fin de tournoi (spec module 6a § 5.0) ;
+ * vide si tout est joué. Une unité incomplète sans autre manque n'a aucune rencontre.
+ */
+export function finishWarnings(units: ClosureUnit[]): string[] {
+  return units.flatMap((u) => {
+    if (u.complete) return [];
+    const { missingMatches, finals } = u.gaps;
+    const gaps: string[] = [];
+    if (missingMatches > 0) {
+      gaps.push(`${missingMatches} ${missingMatches > 1 ? "rencontres" : "rencontre"} sans résultat`);
+    }
+    if (finals === "not_qualified") gaps.push("phase finale non qualifiée");
+    if (finals === "in_progress") gaps.push("phase finale non terminée");
+    if (gaps.length === 0) gaps.push("aucune rencontre");
+    return gaps.map((gap) => `${u.label} : ${gap}`);
+  });
+}
+
 /** Résultats, unités, podiums, propositions et rencontres d'un tournoi terminé. */
 export function buildClosure(input: ClosureInput): Closure {
   const { snapshot, results, finals, tieBreakers } = input;
