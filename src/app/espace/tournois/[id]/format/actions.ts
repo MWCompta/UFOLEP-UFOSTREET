@@ -27,6 +27,8 @@ export async function saveFormat(formData: FormData) {
       thirdPlace: v.thirdPlace,
       placementMatches: v.placementMatches,
       tieBreak: v.tieBreak,
+      // Les gabarits ne se modifient pas encore ici : on conserve ceux du tournoi.
+      templates: tournament.finals.templates,
     }),
   );
   const merged = mergeSettings(tournament, {

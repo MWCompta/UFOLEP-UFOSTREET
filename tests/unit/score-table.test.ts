@@ -207,6 +207,7 @@ describe("tiedGroups", () => {
     wins: 0,
     draws: 0,
     losses: 0,
+    bonus: 0,
     goalDiff: 0,
     goalsFor: 0,
     forfeit: false,

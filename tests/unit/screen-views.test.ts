@@ -14,6 +14,7 @@ const row = (rank: number, i: number): StandingRow => ({
   number: i,
   name: `Équipe ${i}`,
   points: 0,
+  bonus: 0,
   played: 0,
   wins: 0,
   draws: 0,
