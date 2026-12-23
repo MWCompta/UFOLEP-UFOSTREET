@@ -35,6 +35,8 @@ function snapshotOf(opts: {
   teams: TeamRef[];
   groups: PlayGroup[];
   pairings: Pairing[];
+  breaks?: ScheduleDraft["breaks"];
+  extraMatches?: ScheduleDraft["matches"];
 }) {
   const groupOf = new Map(opts.teams.map((t) => [t.id, t.groupId]));
   const matches: ScheduleDraft["matches"] = opts.pairings.map(([round, w, a, b]) => ({
@@ -47,6 +49,7 @@ function snapshotOf(opts: {
       { teamId: `t${b}`, position: 2 },
     ],
   }));
+  matches.push(...(opts.extraMatches ?? []));
   const rounds = Math.max(...opts.pairings.map((p) => p[0]));
   return buildSnapshot(
     {
@@ -55,13 +58,15 @@ function snapshotOf(opts: {
       days: [
         { dayIndex: 1, date: "2026-06-20", startTime: "09:00", targetEndTime: null, roundCount: rounds, categoryIds: null },
       ],
-      breaks: [],
+      breaks: opts.breaks ?? [],
       matches,
     },
     {
       tournament: { id: "x", name: "Tournoi", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-20" },
       teams: opts.teams,
-      workshops: [...new Set(opts.pairings.map((p) => p[1]))].map(workshop),
+      workshops: [...new Set([...opts.pairings.map((p) => p[1]), ...(opts.extraMatches ?? []).map((m) => m.workshopId)])].map(
+        workshop,
+      ),
       categories: opts.categories,
       groups: opts.groups,
       generatedAt: "2026-06-14T07:00:00.000Z",
@@ -95,11 +100,16 @@ function duel(groupId: string, [round, w, a, b]: Pairing, sa: number, sb: number
   };
 }
 
-function publicResults(results: Result[], teams: TeamRef[], tieBreakers: TieBreaker[]): PublicResults {
+function publicResults(
+  results: Result[],
+  teams: TeamRef[],
+  tieBreakers: TieBreaker[],
+  status: PublicResults["teamStatus"] = {},
+): PublicResults {
   return {
     results,
     story: [],
-    teamStatus: Object.fromEntries(teams.map((t) => [t.id, "confirmed" as const])),
+    teamStatus: { ...Object.fromEntries(teams.map((t) => [t.id, "confirmed" as const])), ...status },
     forfeitSince: {},
     draws: {},
     forfeits: [],
@@ -268,6 +278,8 @@ describe("buildClosure — catégorie seule", () => {
     });
     expect(c.units[0].complete).toBe(true);
     expect(c.proposals).toEqual([{ categoryId: "A", teamId: null, why: "tie" }]);
+    const draw = c.matches.find((m) => m.round === 1 && m.workshop === "Atelier w1");
+    expect(draw?.winner).toBeNull();
   });
 
   it("phase finale prévue, pas encore qualifiée : incomplète", () => {
@@ -344,7 +356,10 @@ describe("buildClosure — catégorie seule", () => {
         { name: "Équipe 1", score: 1, forfeit: false },
         { name: "Équipe 2", score: 2, forfeit: false },
       ],
+      winner: 1,
+      decidedBy: "score",
     });
+    expect(c.matches[0]).toMatchObject({ phase: "preliminary", winner: 0, decidedBy: null });
   });
 
   it("rencontres : préliminaires triées par tour puis phase finale ; forfait marqué", () => {
@@ -383,6 +398,8 @@ describe("buildClosure — catégorie seule", () => {
       { name: "Équipe 1", score: null, forfeit: false },
       { name: "Équipe 2", score: null, forfeit: true },
     ]);
+    expect(c.matches.at(-1)).toMatchObject({ winner: 0, decidedBy: "forfeit" });
+    expect(forfeit).toMatchObject({ winner: 0, decidedBy: null });
   });
 });
 
@@ -497,5 +514,133 @@ describe("buildClosure — groupes de rencontre", () => {
       ["feminine", 2, false],
     ]);
     expect(c.proposals.map((p) => p.why)).toEqual(["incomplete", "incomplete"]);
+  });
+});
+
+describe("buildClosure — cas particuliers", () => {
+  it("unité sans aucune rencontre ni phase finale : incomplète, aucune proposition", () => {
+    const teams = [...soloTeams, team(5, "B", "B"), team(6, "B", "B")];
+    // Catégorie B sans rencontre au planning (l'instantané ne la porterait pas : ajoutée à la main).
+    const snapshot = {
+      ...soloSnapshot,
+      categories: [...soloSnapshot.categories, { id: "B", label: "15-17 ans", groupId: "B" }],
+      teams: [...soloSnapshot.teams, ...[5, 6].map((n) => ({ teamId: `t${n}`, number: n, name: `Équipe ${n}`, categoryId: "B" }))],
+    };
+    const c = buildClosure({
+      snapshot,
+      results: publicResults(soloAllPlayed, teams, ["points"]),
+      finals: finalsOf([]),
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      now: NOW,
+    });
+    expect(c.units.map((u) => [u.id, u.complete, u.gaps.missingMatches])).toEqual([
+      ["A", true, 0],
+      ["B", false, 0],
+    ]);
+    expect(c.units[1].podium).toEqual([]);
+    expect(c.proposals[1]).toEqual({ categoryId: "B", teamId: null, why: "incomplete" });
+  });
+
+  it("résultat dont les équipes ne sont qu'une partie de la rencontre : non relié", () => {
+    const partial = duel("A", soloPairings[0], 3, 1);
+    partial.teams = partial.teams.slice(0, 1);
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults([partial, ...soloAllPlayed.slice(1)], soloTeams, ["points"]),
+      finals: null,
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      now: NOW,
+    });
+    expect(c.units[0].gaps.missingMatches).toBe(1);
+    expect(c.units[0].complete).toBe(false);
+  });
+
+  it("rupture : rencontre du planning reliée, rencontre libre listée après les tours", () => {
+    const snapshot = snapshotOf({
+      categories: [{ id: "A", label: "11-14 ans" }],
+      teams: soloTeams,
+      groups: [],
+      pairings: soloPairings,
+      breaks: [
+        {
+          dayIndex: 1,
+          afterRound: 3,
+          kind: "rupture",
+          label: "Duels",
+          minutes: 20,
+          workshopId: "wr",
+          ruptureFormat: "duels",
+          sortOrder: 0,
+        },
+      ],
+      extraMatches: [
+        {
+          phase: "rupture",
+          breakIndex: 0,
+          workshopId: "wr",
+          groupId: "A",
+          teams: [
+            { teamId: "t1", position: 1 },
+            { teamId: "t4", position: 2 },
+          ],
+        },
+      ],
+    });
+    const rupture = (a: number, b: number): Result => ({
+      ...duel("A", [0, "wr", a, b], 2, 1),
+      matchId: `r-${a}-${b}`,
+      phase: "rupture",
+      round: null,
+      breakIndex: 0,
+    });
+    const base = { snapshot, finals: null, tieBreakers: ["points"] as TieBreaker[], finalsFormat: "none" as const, now: NOW };
+    const before = buildClosure({ ...base, results: publicResults(soloAllPlayed, soloTeams, ["points"]) });
+    expect(before.units[0].gaps.missingMatches).toBe(1);
+    const c = buildClosure({
+      ...base,
+      results: publicResults([rupture(2, 3), rupture(1, 4), ...soloAllPlayed], soloTeams, ["points"]),
+    });
+    expect(c.units[0].gaps.missingMatches).toBe(0);
+    expect(c.units[0].complete).toBe(true);
+    expect(c.matches.map((m) => [m.phase, m.round, m.label, m.teams.map((t) => t.name).join("-")]).slice(-3)).toEqual([
+      ["preliminary", 3, null, "Équipe 2-Équipe 3"],
+      ["preliminary", null, "Duels", "Équipe 1-Équipe 4"],
+      ["preliminary", null, "Duels", "Équipe 2-Équipe 3"],
+    ]);
+  });
+
+  it("atelier fermé : ses rencontres ne manquent pas, ne sont pas listées et ne comptent pas", () => {
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      // w2 fermé : son résultat saisi (t3 bat t4) est neutralisé.
+      results: publicResults(
+        soloAllPlayed.filter((r) => r.workshopId === "w1" || r.round === 1),
+        soloTeams,
+        ["points"],
+      ),
+      finals: null,
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      live: { delays: [], closedWorkshopIds: ["w2"] },
+      now: NOW,
+    });
+    expect(c.units[0]).toMatchObject({ complete: true, gaps: { missingMatches: 0, finals: "none" } });
+    expect(c.matches.every((m) => m.workshop === "Atelier w1")).toBe(true);
+    expect(c.units[0].finalRows.find((r) => r.teamId === "t3")?.points).toBe(0);
+  });
+
+  it("équipe forfait exclue de la proposition nationale", () => {
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults(soloAllPlayed, soloTeams, ["points"], { t1: "forfeit" }),
+      finals: finalsOf([]),
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      now: NOW,
+    });
+    expect(c.units[0].finalRows[0]).toMatchObject({ teamId: "t1", forfeit: true });
+    expect(c.proposals).toEqual([{ categoryId: "A", teamId: "t2", why: null }]);
   });
 });

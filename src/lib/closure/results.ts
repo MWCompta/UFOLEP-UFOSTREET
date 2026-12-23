@@ -15,7 +15,7 @@ import {
   type TieBreaker,
 } from "@/domain/ranking/standings";
 import type { FinalsFormat } from "@/domain/tournament/finals";
-import type { PublicFinals } from "@/lib/finals/schemas";
+import type { PublicFinalMatch, PublicFinals } from "@/lib/finals/schemas";
 import { bracketView, finalsState, qualificationUnits } from "@/lib/finals/views";
 import { podiumRows, type PodiumRow } from "@/lib/live/screen-views";
 import { shiftStandingsSnapshot, standingsSnapshot } from "@/lib/results/public-standings";
@@ -76,6 +76,16 @@ export type ClosureMatch = {
   label: string | null;
   /** `score` : score saisi (null : atelier sans score chiffré, ou phase finale sans période saisie). */
   teams: { name: string; score: number | null; forfeit: boolean }[];
+  /**
+   * Index dans `teams` de l'équipe gagnante ; null sans vainqueur (nul, atelier à places ou à contrat,
+   * phase finale non décidée).
+   */
+  winner: number | null;
+  /**
+   * Phase finale : manière dont la rencontre a été décidée (`public_finals.decidedBy` : score, rang
+   * préliminaire, table, forfait) ; null pour une rencontre préliminaire ou non décidée.
+   */
+  decidedBy: PublicFinalMatch["decidedBy"];
 };
 
 export type Closure = { units: ClosureUnit[]; proposals: NationalProposal[]; matches: ClosureMatch[] };
@@ -152,7 +162,8 @@ export function buildClosure(input: ClosureInput): Closure {
       id: u.id,
       label: u.label,
       categoryIds: u.categoryIds,
-      complete: missingMatches === 0 && (finalsGap === "none" || finalsGap === "done"),
+      // Au moins une rencontre jouée : une unité sans rencontre ni phase finale n'est pas terminée.
+      complete: played && missingMatches === 0 && (finalsGap === "none" || finalsGap === "done"),
       gaps: { missingMatches, finals: finalsGap },
       podium: played ? (podiums[u.id] ?? []) : [],
       finalRows: view.rows,
@@ -208,6 +219,7 @@ function linkResults(
         (r.phase === "rotation" || m.breakIndex === r.breakIndex) &&
         m.workshopId === r.workshopId &&
         m.groupId === r.groupId &&
+        ids.length === m.teams.length &&
         ids.every((id) => m.teams.some((t) => t.teamId === id)),
     );
     if (i >= 0) linked.set(i, r);
@@ -249,6 +261,8 @@ function closureMatches(
       group: groupLabel.get(r.groupId) ?? "",
       label: r.phase === "rupture" ? (snapshot.timeline[s]?.label ?? null) : null,
       teams: r.teams.map((t) => ({ name: teamName.get(t.teamId) ?? "Équipe", score: t.score, forfeit: t.forfeit })),
+      winner: prelimWinner(r),
+      decidedBy: null,
     }));
 
   const final: ClosureMatch[] = [];
@@ -271,9 +285,17 @@ function closureMatches(
             { name: teamName.get(m.teamA) ?? "Équipe", score: entered ? m.score.a : null, forfeit: m.forfeitTeam === m.teamA },
             { name: teamName.get(m.teamB) ?? "Équipe", score: entered ? m.score.b : null, forfeit: m.forfeitTeam === m.teamB },
           ],
+          winner: m.winner === m.teamA ? 0 : m.winner === m.teamB ? 1 : null,
+          decidedBy: cat.matches.find((x) => x.id === m.id)?.decidedBy ?? null,
         });
       }
     }
   }
   return [...prelim, ...final];
+}
+
+/** Gagnante d'une rencontre préliminaire : la seule équipe au résultat « victoire », sinon null. */
+function prelimWinner(r: Result): number | null {
+  const wins = r.teams.flatMap((t, i) => (t.outcome === "win" ? [i] : []));
+  return wins.length === 1 ? wins[0] : null;
 }
