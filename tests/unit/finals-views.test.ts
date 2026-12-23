@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBracket, type Source } from "@/domain/finals/bracket";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { publicFinalsSchema, type PublicFinalPeriod, type PublicFinalsCategory } from "@/lib/finals/schemas";
-import { bracketView, categoryFinalStandings, finalsState } from "@/lib/finals/views";
+import { bracketView, categoryFinalStandings, finalsState, placeLabel } from "@/lib/finals/views";
 
 const period = (idx: number, p: Partial<PublicFinalPeriod> = {}): PublicFinalPeriod => ({
   idx,
@@ -208,5 +208,15 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
     };
     const rows = categoryFinalStandings(prelim(["t2", "t3", "t1"]), cat, ctx);
     expect(rows.map((r) => r.teamId)).toEqual(["t2", "t3", "t1"]);
+  });
+});
+
+describe("placeLabel", () => {
+  it("formate les places finales", () => {
+    expect(placeLabel(1, false)).toBe("1er");
+    expect(placeLabel(2, false)).toBe("2e");
+    expect(placeLabel(3, true)).toBe("3e ex æquo");
+    expect(placeLabel(1, true)).toBe("1er ex æquo");
+    expect(placeLabel(11, false)).toBe("11e");
   });
 });

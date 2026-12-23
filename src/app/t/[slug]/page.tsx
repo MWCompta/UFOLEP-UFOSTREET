@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FinalsLink } from "@/components/finals/FinalsLink";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import { isRegistrationOpen } from "@/lib/registration/open";
@@ -78,6 +79,10 @@ export default async function PublicTournamentPage({ params }: { params: Promise
             >
               Classement
             </Link>
+            <FinalsLink
+              slug={t.slug}
+              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface sm:col-span-2"
+            />
             <Link
               href={`/t/${t.slug}/ecran`}
               className="text-sm text-muted underline sm:col-span-2 sm:justify-self-end"

@@ -42,6 +42,11 @@ export type FinalRoundView = { round: number; label: string; matches: FinalMatch
 
 const ordinalRank = (n: number) => (n === 1 ? "1er" : `${n}e`);
 
+/** Place du classement final : « 1er », « 2e », « 3e ex æquo »… */
+export function placeLabel(place: number, tied: boolean): string {
+  return tied ? `${ordinalRank(place)} ex æquo` : ordinalRank(place);
+}
+
 const PLURAL: Record<string, string> = {
   "Demi-finale": "Demi-finales",
   "Quart de finale": "Quarts de finale",
