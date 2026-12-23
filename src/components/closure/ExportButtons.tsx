@@ -20,7 +20,7 @@ import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
-const PERSONAL_DATA_WARNING =
+export const PERSONAL_DATA_WARNING =
   "Ce fichier contient des données personnelles de mineur·es : ne le transmettez qu'aux personnes qui en ont besoin.";
 
 const qualifiedSchema = z.array(z.object({ categoryId: z.string(), teamName: z.string() }));
@@ -106,7 +106,7 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
 }
 
 /** Bouton d'export ; avec `warning`, un panneau à confirmer avant le téléchargement. */
-function ExportAction({ label, run, warning }: { label: string; run: () => Promise<void>; warning?: string }) {
+export function ExportAction({ label, run, warning }: { label: string; run: () => Promise<void>; warning?: string }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

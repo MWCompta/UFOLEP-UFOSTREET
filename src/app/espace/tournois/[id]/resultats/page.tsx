@@ -1,8 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExportButtons } from "@/components/closure/ExportButtons";
+import { NationalQualification } from "@/components/closure/NationalQualification";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { isClosed } from "@/domain/tournament/status";
+import { PARTICIPATING_STATUSES } from "@/lib/closure/excel";
+import {
+  DECISION_SELECT,
+  QUALIFICATION_TEAM_SELECT,
+  toDecisions,
+  toQualificationTeams,
+} from "@/lib/closure/qualification";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadSiteTheme } from "@/lib/theme/program-theme";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -27,12 +35,23 @@ export default async function ResultsPage({
   const archived = t.status === "archived";
 
   const supabase = await createServerSupabase();
-  const [{ data: rows, error }, theme] = await Promise.all([
+  const [{ data: rows, error }, decisionsRes, teamsRes, theme] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
+    supabase.from("national_qualifications").select(DECISION_SELECT).eq("tournament_id", id),
+    supabase
+      .from("teams")
+      .select(QUALIFICATION_TEAM_SELECT)
+      .eq("tournament_id", id)
+      .in("status", [...PARTICIPATING_STATUSES])
+      .order("name"),
     loadSiteTheme(),
   ]);
   if (error) console.error("tournament_categories", error.message);
   const categories = error ? null : rows;
+  if (decisionsRes.error) console.error("national_qualifications", decisionsRes.error.message);
+  if (teamsRes.error) console.error("teams", teamsRes.error.message);
+  const decisions = decisionsRes.error ? null : toDecisions(decisionsRes.data);
+  const teams = teamsRes.error ? null : toQualificationTeams(teamsRes.data);
 
   return (
     <>
@@ -65,7 +84,24 @@ export default async function ResultsPage({
         </p>
       )}
 
-      {/* Qualification nationale (Task 6) : section à insérer ici, lecture seule si `archived`. */}
+      {categories && decisions && teams ? (
+        <NationalQualification
+          tournamentId={t.id}
+          slug={t.slug}
+          finalsFormat={t.finals.format}
+          categories={categories}
+          decisions={decisions}
+          teams={teams}
+          archived={archived}
+        />
+      ) : (
+        categories && (
+          // Décisions ou équipes illisibles : aucune qualification (propositions et confirmations fausses).
+          <p role="alert" className="rounded border border-primary p-3">
+            La qualification nationale ne peut pas être chargée pour le moment. Réessayez plus tard.
+          </p>
+        )
+      )}
     </>
   );
 }

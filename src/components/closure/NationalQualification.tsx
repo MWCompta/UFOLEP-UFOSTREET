@@ -1,0 +1,316 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { cancelQualification, confirmQualification } from "@/app/espace/tournois/[id]/resultats/actions";
+import { ExportAction, PERSONAL_DATA_WARNING } from "@/components/closure/ExportButtons";
+import { Button } from "@/components/ui/Button";
+import type { FinalsFormat } from "@/domain/tournament/finals";
+import { qualifiedWorkbook } from "@/lib/closure/excel";
+import { ExportError } from "@/lib/closure/export-error";
+import { fetchClosure } from "@/lib/closure/fetch";
+import {
+  DRIFT_WARNING,
+  proposalNote,
+  QUALIFIED_SELECT,
+  qualificationRows,
+  toQualifiedRows,
+  type QualificationDecision,
+  type QualificationRow,
+  type QualificationTeam,
+} from "@/lib/closure/qualification";
+import type { NationalProposal } from "@/lib/closure/results";
+import { downloadWorkbook } from "@/lib/registration/load-exceljs";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
+import { createBrowserSupabase } from "@/lib/supabase/browser";
+
+type Category = { id: string; label: string };
+
+type Props = {
+  tournamentId: string;
+  slug: string;
+  finalsFormat: FinalsFormat;
+  /** Catégories du tournoi, dans l'ordre. */
+  categories: Category[];
+  /** Décisions enregistrées (`national_qualifications`). */
+  decisions: QualificationDecision[];
+  /** Équipes ayant pris part au tournoi. */
+  teams: QualificationTeam[];
+  /** Tournoi archivé : lecture seule. */
+  archived: boolean;
+};
+
+/** null : calcul en cours ; `no_schedule` : aucun planning publié ; `error` : résultats illisibles. */
+type Proposals = NationalProposal[] | "no_schedule" | "error" | null;
+
+/**
+ * Qualification nationale (spec module 6a § 5.3) : par catégorie, l'équipe proposée (calculée dans le
+ * navigateur, limite CPU des Workers), sa confirmation ou la désignation d'une autre équipe avec motif,
+ * l'annulation ; export des qualifiées. Tournoi archivé : lecture seule (l'export reste possible).
+ */
+export function NationalQualification({ tournamentId, slug, finalsFormat, categories, decisions, teams, archived }: Props) {
+  const [proposals, setProposals] = useState<Proposals>(null);
+  const request = useRef(0);
+
+  const load = useCallback(async () => {
+    const current = ++request.current;
+    setProposals(null);
+    let next: Proposals;
+    try {
+      const fetched = await fetchClosure(createBrowserSupabase(), slug, finalsFormat);
+      next = fetched.ok ? fetched.closure.proposals : fetched.reason === "no_schedule" ? "no_schedule" : "error";
+    } catch (error) {
+      console.error("fetchClosure", error);
+      next = "error";
+    }
+    if (request.current === current) setProposals(next);
+  }, [slug, finalsFormat]);
+
+  useEffect(() => {
+    // Lecture au montage (navigateur) : l'état est mis à jour à la réponse.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  async function exportQualified() {
+    const ids = decisions.map((d) => d.teamId);
+    if (ids.length === 0) throw new ExportError("Aucune équipe qualifiée confirmée : rien à exporter.");
+    const { data, error } = await createBrowserSupabase()
+      .from("teams")
+      .select(QUALIFIED_SELECT)
+      .eq("tournament_id", tournamentId)
+      .in("id", ids)
+      .order("name")
+      .order("last_name", { referencedTable: "players" })
+      .order("first_name", { referencedTable: "players" });
+    if (error) console.error("teams", error.message);
+    const rows = error ? null : toQualifiedRows(data, categories);
+    if (!rows) throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
+    await downloadWorkbook(await qualifiedWorkbook(rows), `qualifiees-${slug}.xlsx`);
+  }
+
+  const labels = new Map(categories.map((c) => [c.id, c.label]));
+  const names = new Map(teams.map((t) => [t.id, t.name]));
+  // Aucun planning publié : aucun résultat, aucune équipe proposée.
+  const known: NationalProposal[] | null =
+    proposals === "no_schedule"
+      ? categories.map((c) => ({ categoryId: c.id, teamId: null, why: "incomplete" }))
+      : Array.isArray(proposals)
+        ? proposals
+        : null;
+  const rows = known ? qualificationRows(known, decisions, teams) : [];
+
+  return (
+    <section aria-labelledby="qualification" className="flex min-w-0 flex-col gap-3">
+      <h2 id="qualification" className="font-heading text-2xl">
+        Qualification nationale
+      </h2>
+      <p className="text-sm">Une équipe qualifiée par catégorie : confirmez la proposition ou désignez une autre équipe avec un motif.</p>
+
+      {proposals === null && (
+        <p role="status" className="text-sm">
+          Chargement…
+        </p>
+      )}
+      {proposals === "error" && (
+        <div role="alert" className="flex flex-col gap-2 rounded border border-primary p-3">
+          <p>Les propositions ne peuvent pas être calculées pour le moment.</p>
+          <Button type="button" variant="secondary" className="w-fit" onClick={() => void load()}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <ul className="flex min-w-0 flex-col gap-3">
+          {rows.map((row) => (
+            <CategoryQualification
+              key={row.categoryId}
+              tournamentId={tournamentId}
+              row={row}
+              label={labels.get(row.categoryId) ?? "Catégorie"}
+              names={names}
+              candidates={teams.filter((t) => t.categoryId === row.categoryId && t.id !== row.proposed)}
+              archived={archived}
+            />
+          ))}
+        </ul>
+      )}
+
+      <ExportAction label="Exporter la liste des qualifiées" run={exportQualified} warning={PERSONAL_DATA_WARNING} />
+    </section>
+  );
+}
+
+function CategoryQualification({
+  tournamentId,
+  row,
+  label,
+  names,
+  candidates,
+  archived,
+}: {
+  tournamentId: string;
+  row: QualificationRow;
+  label: string;
+  names: Map<string, string>;
+  /** Équipes de la catégorie ayant pris part, hors équipe proposée. */
+  candidates: QualificationTeam[];
+  archived: boolean;
+}) {
+  const [designating, setDesignating] = useState(false);
+  const [teamId, setTeamId] = useState("");
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const select = useRef<HTMLSelectElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasDesignating = useRef(false);
+  const id = useId();
+
+  useEffect(() => {
+    if (designating) select.current?.focus();
+    else if (wasDesignating.current) trigger.current?.focus();
+    wasDesignating.current = designating;
+  }, [designating]);
+
+  const { decision, proposed } = row;
+  const teamName = (tid: string) => names.get(tid) ?? "Équipe inconnue";
+  const confirmed = decision !== null && !decision.designated && decision.teamId === proposed;
+
+  function run(action: () => Promise<{ ok: true } | { ok: false; message: string }>, after?: () => void) {
+    setMessage(null);
+    startTransition(async () => {
+      const r = await action();
+      if (!r.ok) setMessage(r.message);
+      else after?.();
+    });
+  }
+
+  function designate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!teamId) return setMessage("Choisissez l'équipe désignée.");
+    if (!reason.trim()) return setMessage(tournamentErrorMessage("QUALIFICATION_REASON_REQUIRED"));
+    run(
+      () => confirmQualification(tournamentId, row.categoryId, teamId, true, reason),
+      () => {
+        setDesignating(false);
+        setTeamId("");
+        setReason("");
+      },
+    );
+  }
+
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded border border-muted bg-surface p-3">
+      <h3 className="break-words font-semibold">{label}</h3>
+      <p className="break-words text-sm">
+        {proposed ? (
+          <>
+            Équipe proposée : <strong>{teamName(proposed)}</strong>
+          </>
+        ) : (
+          proposalNote(row.why)
+        )}
+      </p>
+      <p className="break-words text-sm">
+        {decision ? (
+          <>
+            Qualifiée : <strong>{teamName(decision.teamId)}</strong>{" "}
+            {decision.designated ? "(désignée)" : "(proposition confirmée)"}
+          </>
+        ) : (
+          "Aucune équipe confirmée."
+        )}
+      </p>
+      {decision?.designated && decision.reason && <p className="break-words text-sm">Motif : {decision.reason}</p>}
+      {row.drift && (
+        <p className="rounded border border-primary p-2 text-sm font-semibold">{DRIFT_WARNING}</p>
+      )}
+
+      {!archived && !designating && (
+        <div className="flex flex-wrap gap-2">
+          {proposed && !confirmed && (
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => confirmQualification(tournamentId, row.categoryId, proposed, false))}
+            >
+              Confirmer
+            </Button>
+          )}
+          {candidates.length > 0 && (
+            <Button ref={trigger} type="button" variant="secondary" disabled={pending} onClick={() => setDesignating(true)}>
+              {proposed ? "Désigner une autre équipe" : "Désigner une équipe"}
+            </Button>
+          )}
+          {decision && (
+            <Button
+              type="button"
+              variant="danger"
+              disabled={pending}
+              onClick={() => run(() => cancelQualification(tournamentId, row.categoryId))}
+            >
+              Annuler la confirmation
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!archived && designating && (
+        <form onSubmit={designate} aria-label={`Désigner l'équipe qualifiée : ${label}`} className="flex min-w-0 flex-col gap-2">
+          <label htmlFor={`${id}-team`} className="text-sm font-semibold">
+            Équipe désignée
+          </label>
+          <select
+            ref={select}
+            id={`${id}-team`}
+            value={teamId}
+            onChange={(e) => setTeamId(e.target.value)}
+            required
+            className="w-full min-w-0 rounded border border-muted bg-surface p-2"
+          >
+            <option value="">Choisir une équipe</option>
+            {candidates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.status === "forfeit" ? `${t.name} (forfait)` : t.name}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={`${id}-reason`} className="text-sm font-semibold">
+            Motif (obligatoire)
+          </label>
+          <textarea
+            id={`${id}-reason`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            required
+            maxLength={500}
+            rows={2}
+            className="w-full min-w-0 rounded border border-muted bg-surface p-2"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={pending} aria-busy={pending}>
+              Désigner
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => {
+                setMessage(null);
+                setDesignating(false);
+              }}
+            >
+              Annuler
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {message && (
+        <p role="alert" className="text-sm">
+          {message}
+        </p>
+      )}
+    </li>
+  );
+}
