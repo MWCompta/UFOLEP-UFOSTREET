@@ -49,9 +49,10 @@ export function frozenBreakIndexes(draft: ScheduleDraft, state: FrozenState): Se
 
 /**
  * Écart entre le planning enregistré et la liste des équipes. Les équipes
- * d'une catégorie qualifiée ne changent pas : la catégorie est seulement
- * signalée dans `qualifiedTouched` (ajout, départ ou retour, même quand tous
- * les tours sont figés).
+ * d'un groupe qualifié (`qualifiedGroupIds` : une unité du groupe a un tableau
+ * final) ne changent pas : le groupe est seulement signalé dans
+ * `qualifiedTouched` (ajout, départ ou retour, même quand tous les tours sont
+ * figés).
  *
  * `fromRound` : premier tour recalculable (`firstRecalculableRound`) ; une
  * équipe partie qui ne joue plus que des tours figés n'est plus signalée.
@@ -63,7 +64,7 @@ export function frozenBreakIndexes(draft: ScheduleDraft, state: FrozenState): Se
 export function rosterChanges(
   saved: ScheduleDraft,
   teams: TeamRef[],
-  qualifiedCategoryIds: string[],
+  qualifiedGroupIds: string[],
   fromRound: number | null = 1,
   previousTeamIds: Iterable<string> = [],
 ): {
@@ -89,17 +90,17 @@ export function rosterChanges(
   // Seule dans son groupe de rencontre (pas seulement dans sa catégorie).
   const alone = eligible.filter((t) => eligible.every((o) => o === t || o.groupId !== t.groupId));
 
-  const qualified = new Set(qualifiedCategoryIds);
-  const open = (t: TeamRef) => !qualified.has(t.categoryId);
-  // Catégorie qualifiée : un départ compte quel que soit son tour.
+  const qualified = new Set(qualifiedGroupIds);
+  const open = (t: TeamRef) => !qualified.has(t.groupId);
+  // Groupe qualifié : un départ compte quel que soit son tour.
   const left = teams.filter((t) => !ELIGIBLE.has(t.status) && scheduled.has(t.id));
-  const changed = new Set([...added, ...left, ...returned].map((t) => t.categoryId));
+  const changed = new Set([...added, ...left, ...returned].map((t) => t.groupId));
   return {
     added: added.filter(open),
     removed: removed.filter(open),
     returned: returned.filter(open),
     alone: alone.filter(open),
-    qualifiedTouched: qualifiedCategoryIds.filter((c) => changed.has(c)),
+    qualifiedTouched: qualifiedGroupIds.filter((g) => changed.has(g)),
   };
 }
 

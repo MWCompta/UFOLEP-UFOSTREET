@@ -1844,6 +1844,7 @@ describe("public_finals et bonus", () => {
         p: {
           seeding: "ranking",
           versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false },
+          groups: [],
           categories: [],
         },
       },
@@ -1860,7 +1861,9 @@ describe("public_finals et bonus", () => {
     type Pub = {
       categories: {
         categoryId: string;
-        seeds: { seed: number; teamId: string; prelimRank: number }[];
+        unitId: string;
+        label: string;
+        seeds: { seed: number; teamId: string; prelimRank: number; categoryId: string }[];
         matches: (Record<string, unknown> & {
           periods: Record<string, unknown>[];
         })[];
@@ -1871,7 +1874,8 @@ describe("public_finals et bonus", () => {
         s.slug,
       ])
     )[0].p;
-    expect(Object.keys(pub).sort()).toEqual(["categories", "seeding", "versus"]);
+    // Unités de qualification (20261225001500) : groups ajouté, le reste inchangé.
+    expect(Object.keys(pub).sort()).toEqual(["categories", "groups", "seeding", "versus"]);
     // Tirage au sort : seeding "draw" lu dans la configuration du tournoi.
     await db.query(
       "update tournaments set finals = jsonb_set(finals, '{seeding}', '\"draw\"') where id = $1",
@@ -1887,8 +1891,10 @@ describe("public_finals et bonus", () => {
     expect(pub.categories).toHaveLength(1);
     const c = pub.categories[0];
     expect(c.categoryId).toBe(s.catA);
+    expect(c.unitId).toBe(s.catA);
+    expect(c.label).toBe("11-14 ans");
     expect(c.seeds).toEqual(
-      s.a.map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      s.a.map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: s.catA })),
     );
     expect(c.matches.map((m) => m.label)).toEqual([
       "Demi-finale 1",

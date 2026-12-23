@@ -213,12 +213,15 @@ describe("phase finale à l'écran", () => {
   });
   const cat = (categoryId: string, matches: PublicFinalMatch[]): PublicFinalsCategory => ({
     categoryId,
+    unitId: categoryId,
+    label: categoryId,
     seeds: [],
     matches,
   });
   const finals = (categories: PublicFinalsCategory[]): PublicFinals => ({
     seeding: "ranking",
     versus: { win: 3, draw: 1, loss: 0, tieCountsAsWin: false },
+    groups: [],
     categories,
   });
   const live = (state: Partial<PublicLive["state"]>): PublicLive =>
@@ -311,7 +314,7 @@ describe("phase finale à l'écran", () => {
       m(1, { teamA: "t2", teamB: "t3", winner: "t2", round: 1 }),
       m(2, { teamA: "t1", teamB: "t2", winner: "t1", round: 2, places: [1, 2] }),
     ]);
-    done.seeds = [1, 2, 3, 4].map((n) => ({ seed: n, teamId: `t${n}`, prelimRank: n }));
+    done.seeds = [1, 2, 3, 4].map((n) => ({ seed: n, teamId: `t${n}`, prelimRank: n, categoryId: done.categoryId }));
     const final = podiumRows({ A: prelim }, finals([done]));
     expect(final.A.map((r) => r.label)).toEqual(["1er", "2e", "3e ex æquo", "3e ex æquo"]);
     expect(final.A.map((r) => r.teamId)).toEqual(["t1", "t2", "t3", "t4"]);

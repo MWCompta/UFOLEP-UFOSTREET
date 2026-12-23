@@ -37,27 +37,29 @@ async function call(rpc: string, args: Record<string, unknown>): Promise<Ok | Ac
 }
 
 /**
- * Qualifie une catégorie : `rankedTeamIds` = qualifiés dans l'ordre du classement
- * préliminaire calculé par la table (équipes forfait exclues), `teamCount` = nombre
- * d'équipes classées non forfait de la catégorie vues par la table. L'ordre doit compter
+ * Qualifie une unité de qualification (`unitId` : groupe fusionné jusqu'à la fin, sinon
+ * catégorie ; `p_category_id` de `final_qualify`) : `rankedTeamIds` = qualifiés dans l'ordre
+ * du classement préliminaire de l'unité calculé par la table (`qualificationRanking`, équipes
+ * forfait exclues), `teamCount` = nombre d'équipes classées non forfait de l'unité vues par
+ * la table. L'ordre doit compter
  * exactement `qualifiersFor(finals, teamCount)` équipes (sinon FINALS_INVALID_TEAMS sans
  * appel) ; la base recompte les équipes confirmées ou présentes du planning publié (celles
  * que la table classe) et refuse tout écart.
  */
 export async function qualifyCategory(
   tournamentId: string,
-  categoryId: string,
+  unitId: string,
   rankedTeamIds: string[],
   teamCount: number,
 ): Promise<Ok | ActionFailure> {
   const parsed = z
     .object({
       tournamentId: uuid,
-      categoryId: uuid,
+      unitId: uuid,
       rankedTeamIds: z.array(uuid).max(200),
       teamCount: z.number().int().min(0).max(1000),
     })
-    .safeParse({ tournamentId, categoryId, rankedTeamIds, teamCount });
+    .safeParse({ tournamentId, unitId, rankedTeamIds, teamCount });
   if (!parsed.success || new Set(rankedTeamIds).size !== rankedTeamIds.length) return failure("FINALS_INVALID_TEAMS");
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from("tournaments").select("finals").eq("id", tournamentId).maybeSingle();
@@ -74,17 +76,17 @@ export async function qualifyCategory(
   });
   const { error: rpcError } = await supabase.rpc("final_qualify", {
     p_tournament_id: tournamentId,
-    p_category_id: categoryId,
+    p_category_id: unitId,
     p_ranked: rankedTeamIds,
     p_matches: plan,
   });
   return rpcError ? rpcFailure(rpcError) : { ok: true };
 }
 
-/** Annule la qualification (tableau supprimé) tant qu'aucune période n'est lancée ni saisie. */
-export async function cancelQualification(tournamentId: string, categoryId: string): Promise<Ok | ActionFailure> {
-  if (!uuid.safeParse(tournamentId).success || !uuid.safeParse(categoryId).success) return failure("FORBIDDEN");
-  return call("final_cancel", { p_tournament_id: tournamentId, p_category_id: categoryId });
+/** Annule la qualification d'une unité (tableau supprimé) tant qu'aucune période n'est lancée ni saisie. */
+export async function cancelQualification(tournamentId: string, unitId: string): Promise<Ok | ActionFailure> {
+  if (!uuid.safeParse(tournamentId).success || !uuid.safeParse(unitId).success) return failure("FORBIDDEN");
+  return call("final_cancel", { p_tournament_id: tournamentId, p_category_id: unitId });
 }
 
 /** Composition d'une rencontre (1 à 6 périodes) tant que sa première période n'est ni lancée ni saisie. */

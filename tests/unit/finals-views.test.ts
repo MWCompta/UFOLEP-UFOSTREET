@@ -68,7 +68,9 @@ function semis(plays: Record<number, Played> = {}, prelimRanks = [1, 2, 3, 4]): 
   });
   return {
     categoryId: "c1",
-    seeds: [1, 2, 3, 4].map((s) => ({ seed: s, teamId: `t${s}`, prelimRank: prelimRanks[s - 1] })),
+    unitId: "c1",
+    label: "11-14 ans",
+    seeds: [1, 2, 3, 4].map((s) => ({ seed: s, teamId: `t${s}`, prelimRank: prelimRanks[s - 1], categoryId: "c1" })),
     matches: out,
   };
 }
@@ -81,6 +83,11 @@ const prelim = (ids: string[]): StandingRow[] =>
 describe("publicFinalsSchema", () => {
   it("accepte la forme de public_finals", () => {
     expect(publicFinalsSchema.safeParse({ ...ctx, categories: [semis()] }).success).toBe(true);
+  });
+  it("groupes de plusieurs catégories : lus, vides par défaut", () => {
+    expect(publicFinalsSchema.parse({ ...ctx, categories: [] }).groups).toEqual([]);
+    const groups = [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }];
+    expect(publicFinalsSchema.parse({ ...ctx, groups, categories: [] }).groups).toEqual(groups);
   });
   it("refuse une forme illisible", () => {
     expect(publicFinalsSchema.safeParse({ categories: [semis()] }).success).toBe(false); // seeding et versus requis
@@ -198,11 +205,13 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
     });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
+      unitId: "c1",
+      label: "11-14 ans",
       // Tirage : la tête de série 1 est la 3e du préliminaire.
       seeds: [
-        { seed: 1, teamId: "t1", prelimRank: 3 },
-        { seed: 2, teamId: "t2", prelimRank: 1 },
-        { seed: 3, teamId: "t3", prelimRank: 2 },
+        { seed: 1, teamId: "t1", prelimRank: 3, categoryId: "c1" },
+        { seed: 2, teamId: "t2", prelimRank: 1, categoryId: "c1" },
+        { seed: 3, teamId: "t3", prelimRank: 2, categoryId: "c1" },
       ],
       matches: [pm(0, "t1", "t2"), pm(1, "t1", "t3"), pm(2, "t2", "t3")],
     };
@@ -268,7 +277,9 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
       });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
-      seeds: ["t1", "t2", "t3", "t4"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      unitId: "c1",
+      label: "11-14 ans",
+      seeds: ["t1", "t2", "t3", "t4"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: "c1" })),
       matches: [
         pm(0, "t1", "t2", null),
         pm(1, "t1", "t3", null),
@@ -304,7 +315,9 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
       });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
-      seeds: ["t1", "t2", "t3"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      unitId: "c1",
+      label: "11-14 ans",
+      seeds: ["t1", "t2", "t3"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: "c1" })),
       matches: [
         pm(0, "t1", "t2", { winner: "t2", decidedBy: "forfeit", forfeitTeam: "t1", periods: [period(0)] }),
         pm(1, "t1", "t3", { winner: "t1" }),

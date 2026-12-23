@@ -559,6 +559,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           saved={props.draft}
           teams={props.teams}
           categories={categories}
+          groups={groups}
           absences={props.rest.absences}
           dirty={dirty}
           onCancel={() => setConfirmingRest(false)}

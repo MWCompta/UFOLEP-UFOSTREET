@@ -111,16 +111,18 @@ describe("restPlan", () => {
   it("catégorie qualifiée : ses équipes hors du calcul et ses blocs figés", () => {
     const draft = saved([...base.matches, rup(0, "cq", "q1", "q2")], [brk(3)]);
     const teams = [...four, team("q1", "cq"), team("q2", "cq")];
-    const plan = restPlan(draft, teams, data({ ...started, qualifiedCategoryIds: ["cq"] }));
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedGroupIds: ["cq"] }));
     expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
     expect(plan.frozenBreaks.has(0)).toBe(true);
   });
 
-  it("groupe fusionné dont une catégorie est qualifiée : ses blocs figés", () => {
+  it("groupe fusionné dont une catégorie est qualifiée : tout le groupe hors du calcul, ses blocs figés", () => {
     const draft = saved([...base.matches, rup(0, "g", "q1", "m1")], [brk(3)]);
     const teams = [...four, { ...team("q1", "cq"), groupId: "g" }, { ...team("m1", "cm"), groupId: "g" }];
-    const plan = restPlan(draft, teams, data({ ...started, qualifiedCategoryIds: ["cq"] }));
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedGroupIds: ["g"] }));
     expect(plan.frozenBreaks.has(0)).toBe(true);
+    // Équipes de l'autre catégorie du groupe comprises (déduit des groupes, pas des équipes listées).
+    expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
     expect(restPlan(draft, teams, data(started)).frozenBreaks.has(0)).toBe(false);
   });
 
@@ -316,7 +318,11 @@ describe("toRestData", () => {
         { id: "w1", closed_at: null },
         { id: "w2", closed_at: "2027-04-10T10:00:00Z" },
       ],
-      qualifiedCategoryIds: ["cq"],
+      qualifiedUnitIds: ["cq", "cf", "g2"],
+      groups: [
+        { id: "g", categoryIds: ["cm", "cf"], finalsMerged: false },
+        { id: "g2", categoryIds: ["ca", "cb"], finalsMerged: true },
+      ],
       teams: [
         { id: "t1", schedule_from_round: null, schedule_absences: [[2, 5], [6, null]] },
         { id: "t2", schedule_from_round: 4, schedule_absences: [] },
@@ -328,7 +334,8 @@ describe("toRestData", () => {
       lockedRounds: [2],
       lockedBreakIndexes: [1],
       closedWorkshopIds: ["w2"],
-      qualifiedCategoryIds: ["cq"],
+      // Catégorie seule, catégorie d'un groupe « première phase seulement », groupe fusionné jusqu'à la fin.
+      qualifiedGroupIds: ["cq", "g", "g2"],
       fromRounds: { t2: 4 },
       absences: { t1: [[2, 5], [6, null]] },
       publishedTeamIds: ["t1"],

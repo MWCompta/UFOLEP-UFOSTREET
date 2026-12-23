@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { cancelQualification, qualifyCategory } from "@/app/staff/table/finals-actions";
 import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
+import { groupLabel, groupOf, unitOf, type PlayGroup } from "@/domain/schedule/groups";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
 import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
 import { bracketView, finalsState, qualificationOrder } from "@/lib/finals/views";
@@ -17,14 +18,17 @@ export type FinalsPanelProps = {
   loaded: boolean;
   /** Configuration `finals` du tournoi (format, règle d'égalité) ; null si illisible : pas de qualification. */
   config: FinalsConfig | null;
+  /** Catégories du planning publié, dans l'ordre d'affichage (elles fixent le nom des groupes). */
   categories: { id: string; label: string }[];
-  /** Classement préliminaire par catégorie calculé dans le navigateur ; null tant qu'il n'est pas lu. */
+  /** Filtre de la table (« all » ou une catégorie) : unités qui contiennent cette catégorie. */
+  categoryFilter: string;
+  /** Classement préliminaire par groupe de rencontre calculé dans le navigateur ; null tant qu'il n'est pas lu. */
   standings: Record<string, StandingRow[]> | null;
   /** Égalités non départagées à trancher par tirage au sort (`tiedGroups`). */
   ties: TiedGroup[];
   /** Groupes « réglés » (`settledGroups`). */
   settled: Set<string>;
-  /** Rencontres préliminaires encore à saisir, par catégorie (ateliers fermés exclus). */
+  /** Rencontres préliminaires encore à saisir, par groupe (ateliers fermés exclus). */
   openMatches: Map<string, number>;
   teamLabel: (teamId: string) => string;
   workshops: { id: string; label: string }[];
@@ -40,8 +44,31 @@ const secondary = `${button} border-primary text-primary`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
+type Unit = { id: string; label: string; groupId: string; isGroup: boolean };
+
 /**
- * Bloc « Phase finale » de la table de marque (spec § 5.1, 5.3–5.5, 5.7) : par catégorie, état (non
+ * Unités de qualification des catégories (`unitOf` : groupe fusionné jusqu'à la fin, sinon
+ * catégorie), dans l'ordre des catégories, avec leur groupe de rencontre (classement, tirage,
+ * rencontres à saisir).
+ */
+function qualificationUnits(categories: { id: string; label: string }[], groups: PlayGroup[]): Unit[] {
+  const units = new Map<string, Unit>();
+  for (const c of categories) {
+    const id = unitOf(groups, c.id);
+    if (units.has(id)) continue;
+    const group = groups.find((g) => g.id === id);
+    units.set(id, {
+      id,
+      label: group ? groupLabel(group, categories) : c.label,
+      groupId: groupOf(groups, c.id),
+      isGroup: group !== undefined,
+    });
+  }
+  return [...units.values()];
+}
+
+/**
+ * Bloc « Phase finale » de la table de marque (spec § 5.1, 5.3–5.5, 5.7) : par unité de qualification, état (non
  * qualifiable avec ce qui manque, qualifiable, qualifiée, terminée), « Qualifier » avec l'ordre du
  * classement préliminaire calculé ici (équipes forfait exclues ; une égalité à tirer au sort qui touche
  * les qualifiés bloque), tableau et saisie des rencontres, « Annuler la qualification » tant que rien
@@ -63,25 +90,28 @@ export function FinalsPanel(props: FinalsPanelProps) {
       if (r.ok) props.refresh();
     });
 
-  const categoryBlock = (c: { id: string; label: string }) => {
+  const groups = finals?.groups ?? [];
+
+  const unitBlock = (c: Unit) => {
     const cat: PublicFinalsCategory | undefined = finals?.categories.find((x) => x.categoryId === c.id);
     const state = finalsState(cat);
     if (cat && state !== "none") return qualified(c, cat, state);
     if (!supported || !config || !loaded || !standings) return null;
 
-    // Groupes de rencontre pas encore lus ici : chaque catégorie est son propre groupe.
+    // Classement de l'unité : le groupe fusionné jusqu'à la fin, sinon le groupe filtré sur la catégorie ;
+    // égalités, rencontres à saisir et « réglé » : celles du groupe de rencontre.
     const order = qualificationOrder(
-      qualificationRanking(standings, [], c.id),
+      qualificationRanking(standings, groups, c.id),
       config,
-      props.ties.filter((g) => g.groupId === c.id),
+      props.ties.filter((g) => g.groupId === c.groupId),
     );
-    const open = props.openMatches.get(c.id) ?? 0;
+    const open = props.openMatches.get(c.groupId) ?? 0;
     let blocker: string | null = null;
-    if (!props.settled.has(c.id))
+    if (!props.settled.has(c.groupId))
       blocker =
         open > 0
           ? `Non qualifiable : ${plural(open, "rencontre")} du classement préliminaire à saisir.`
-          : "Non qualifiable : aucune rencontre de cette catégorie dans le planning publié.";
+          : `Non qualifiable : aucune rencontre ${c.isGroup ? "de ce groupe" : "de cette catégorie"} dans le planning publié.`;
     else if (order.ranked.length < 2)
       blocker = "Moins de 2 équipes classées (hors forfaits) : pas de phase finale, le classement préliminaire est final.";
     else if (order.tie)
@@ -116,7 +146,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
             onClick={() => {
               if (
                 !window.confirm(
-                  `Qualifier ${c.label} (${plural(order.ranked.length, "équipe")}) ? Le classement préliminaire de la catégorie sera verrouillé jusqu'à l'annulation de la qualification.`,
+                  `Qualifier ${c.label} (${plural(order.ranked.length, "équipe")}) ? Le classement préliminaire ${c.isGroup ? "du groupe" : "de la catégorie"} sera verrouillé jusqu'à l'annulation de la qualification.`,
                 )
               )
                 return;
@@ -133,7 +163,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
     );
   };
 
-  const qualified = (c: { id: string; label: string }, cat: PublicFinalsCategory, state: "in_progress" | "done") => {
+  const qualified = (c: Unit, cat: PublicFinalsCategory, state: "in_progress" | "done") => {
     const started = cat.matches.some((m) => m.done || m.periods.some((p) => p.launchedAt !== null || p.entered));
     const prelimRank = new Map(cat.seeds.map((s) => [s.teamId, s.prelimRank]));
     const { rounds } = bracketView(cat, finals!);
@@ -187,7 +217,15 @@ export function FinalsPanel(props: FinalsPanelProps) {
     );
   };
 
-  const blocks = props.categories.map(categoryBlock).filter((b) => b !== null);
+  const blocks = qualificationUnits(props.categories, groups)
+    .filter(
+      (u) =>
+        props.categoryFilter === "all" ||
+        u.id === props.categoryFilter ||
+        groups.some((g) => g.id === u.id && g.categoryIds.includes(props.categoryFilter)),
+    )
+    .map(unitBlock)
+    .filter((b) => b !== null);
 
   return (
     <section aria-label="Phase finale" className="flex flex-col gap-3 rounded border-2 border-primary p-3">

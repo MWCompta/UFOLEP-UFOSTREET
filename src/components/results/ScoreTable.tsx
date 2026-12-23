@@ -376,7 +376,8 @@ export function ScoreTable(props: ScoreTableProps) {
             finals={finalsFeed.finals}
             loaded={finalsFeed.loaded}
             config={props.finals}
-            categories={snapshot.categories.filter((c) => inCategory(c.id))}
+            categories={snapshot.categories}
+            categoryFilter={category}
             standings={standings}
             ties={ties}
             settled={settled}

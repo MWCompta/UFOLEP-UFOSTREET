@@ -1,5 +1,5 @@
 import "server-only";
-import { groupOf, type PlayGroup } from "@/domain/schedule/groups";
+import { groupOf, groupOfUnit, type PlayGroup } from "@/domain/schedule/groups";
 import { toParisIso } from "@/domain/schedule/timeline";
 import type {
   BreakKind,
@@ -219,7 +219,7 @@ function absenceList(value: unknown): Absence[] {
 /**
  * État figé et liste précédente pour le recalcul de la suite du planning :
  * créneaux lancés, tours et blocs avec un résultat, ateliers fermés,
- * catégories qualifiées, premiers tours des équipes ajoutées, absences des
+ * groupes qualifiés, premiers tours des équipes ajoutées, absences des
  * équipes parties, équipes de l'instantané publié et forfaits déclarés d'avance.
  */
 export function toRestData(input: {
@@ -227,7 +227,9 @@ export function toRestData(input: {
   matches: MatchRow[];
   launched: unknown;
   workshops: { id: string; closed_at?: string | null }[];
-  qualifiedCategoryIds: string[];
+  /** Unités qualifiées (`final_brackets.category_id`) et groupes fusionnés : groupes qualifiés. */
+  qualifiedUnitIds: string[];
+  groups: PlayGroup[];
   teams: { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[];
   snapshotTeams: unknown;
 }): RestData {
@@ -257,7 +259,7 @@ export function toRestData(input: {
     lockedRounds: [...lockedRounds].sort((a, b) => a - b),
     lockedBreakIndexes: [...lockedBreakIndexes].sort((a, b) => a - b),
     closedWorkshopIds: input.workshops.filter((w) => w.closed_at).map((w) => w.id),
-    qualifiedCategoryIds: input.qualifiedCategoryIds,
+    qualifiedGroupIds: [...new Set(input.qualifiedUnitIds.map((u) => groupOfUnit(input.groups, u)))],
     fromRounds: Object.fromEntries(
       input.teams.flatMap((t) =>
         typeof t.schedule_from_round === "number" ? [[t.id, t.schedule_from_round] as const] : [],
@@ -518,7 +520,8 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       matches: (matches.data ?? []) as MatchRow[],
       launched: (live.data as { launched?: unknown } | null)?.launched,
       workshops: (workshops.data ?? []) as { id: string; closed_at?: string | null }[],
-      qualifiedCategoryIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
+      qualifiedUnitIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
+      groups,
       teams: (teams.data ?? []) as { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[],
       snapshotTeams: (snapshotTeams.data as { teams?: unknown } | null)?.teams,
     }),

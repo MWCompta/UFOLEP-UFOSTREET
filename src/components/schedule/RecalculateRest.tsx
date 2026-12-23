@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
+import { groupLabel, type PlayGroup } from "@/domain/schedule/groups";
 import type { Absence } from "@/domain/schedule/rest";
 import type { ScheduleDraft, TeamRef } from "@/domain/schedule/types";
 import { teamStatusLabel } from "@/domain/tournament/team-status";
@@ -93,6 +94,7 @@ export function RestConfirmation({
   saved,
   teams,
   categories,
+  groups = [],
   absences,
   dirty,
   onCancel,
@@ -105,6 +107,8 @@ export function RestConfirmation({
   /** Absences enregistrées (`teams.schedule_absences`). */
   absences: Record<string, Absence[]>;
   categories: { id: string; label: string }[];
+  /** Groupes fusionnés (une catégorie absente forme un groupe seul de même identifiant). */
+  groups?: PlayGroup[];
   dirty: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -186,11 +190,16 @@ export function RestConfirmation({
         {plan.alone.map((t) => (
           <p key={t.id}>⚠ {name(t)} est seule dans sa catégorie : aucune rencontre possible.</p>
         ))}
-        {plan.qualifiedTouched.map((c) => (
-          <p key={c}>
-            ⚠ La catégorie {categoryLabel.get(c) ?? "inconnue"} est qualifiée pour la phase finale : elle ne change pas.
-          </p>
-        ))}
+        {plan.qualifiedTouched.map((id) => {
+          const group = groups.find((g) => g.id === id);
+          return (
+            <p key={id}>
+              {group
+                ? `⚠ Le groupe ${groupLabel(group, categories)} a une catégorie qualifiée pour la phase finale : il ne change pas.`
+                : `⚠ La catégorie ${categoryLabel.get(id) ?? "inconnue"} est qualifiée pour la phase finale : elle ne change pas.`}
+            </p>
+          );
+        })}
         {plan.lostForfeits.length > 0 && (
           <div>
             <p className="font-semibold">⚠ Forfaits déclarés d&apos;avance qui disparaissent avec leur rencontre :</p>

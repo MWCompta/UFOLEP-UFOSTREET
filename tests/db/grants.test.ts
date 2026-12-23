@@ -487,6 +487,12 @@ describe("droits de table explicites", () => {
       "public._final_default_templates()",
       "public._final_write_periods(uuid, jsonb, boolean)",
       "public._final_check_plan(jsonb, int, text)",
+      // Unités de qualification (20261225001500).
+      "public._unit_of_category(uuid)",
+      "public._unit_categories(uuid, uuid)",
+      "public._final_bracket_unit()",
+      "public._final_bracket_unit_cleanup()",
+      "public._group_qualified(uuid, uuid)",
     ]) {
       const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
         `select has_function_privilege('anon', $1, 'execute') anon,

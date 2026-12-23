@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBracket } from "@/domain/finals/bracket";
-import type { StandingRow } from "@/domain/ranking/standings";
+import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { DEFAULT_FINALS, type FinalsConfig } from "@/domain/tournament/finals";
 import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
 import {
@@ -90,13 +91,16 @@ const match = (m: Partial<PublicFinalMatch> & Pick<PublicFinalMatch, "id" | "idx
 const finalsOf = (categories: PublicFinalsCategory[]): PublicFinals => ({
   seeding: "ranking",
   versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false },
+  groups: [],
   categories,
 });
 
 /** Catégorie c1 : demi-finales à jouer (aucune période lancée), finale et petite finale en attente. */
 const freshSemis: PublicFinalsCategory = {
   categoryId: "c1",
-  seeds: [1, 2, 3, 4].map((seed) => ({ seed, teamId: `a${seed}`, prelimRank: seed })),
+  unitId: "c1",
+  label: "11-14 ans",
+  seeds: [1, 2, 3, 4].map((seed) => ({ seed, teamId: `a${seed}`, prelimRank: seed, categoryId: "c1" })),
   matches: [
     match({ id: "s1", idx: 0, round: 1, teamA: "a1", teamB: "a4" }),
     match({ id: "s2", idx: 1, round: 1, teamA: "a2", teamB: "a3" }),
@@ -108,7 +112,9 @@ const freshSemis: PublicFinalsCategory = {
 /** Catégorie c2 : demi-finales terminées, finale à sa 2e période, petite finale en prolongation à lancer. */
 const finalRound: PublicFinalsCategory = {
   categoryId: "c2",
-  seeds: [1, 2, 3, 4].map((seed) => ({ seed, teamId: `b${seed}`, prelimRank: seed })),
+  unitId: "c2",
+  label: "15-17 ans",
+  seeds: [1, 2, 3, 4].map((seed) => ({ seed, teamId: `b${seed}`, prelimRank: seed, categoryId: "c2" })),
   matches: [
     match({
       id: "t1",
@@ -253,6 +259,52 @@ describe("qualificationOrder", () => {
     expect(qualificationOrder(rows, semis, [{ groupId: "c", rank: 5, teamIds: ["x5", "x6"] }]).tie).toBeNull();
     const withForfeit = [row("x1", 1), row("x2", 1, true), row("x3", 3)];
     expect(qualificationOrder(withForfeit, semis, [{ groupId: "c", rank: 1, teamIds: ["x1", "x2"] }]).tie).toBeNull();
+  });
+
+  describe("groupe Mixte + Féminine « première phase seulement » : unité Féminine", () => {
+    const group: PlayGroup = { id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: false };
+    const r = (teamId: string, rank: number, categoryId: string) => ({ teamId, rank, categoryId, forfeit: false }) as StandingRow;
+    // Classement du groupe : égalités au rang 3 (Mixte + Féminine) et au rang 6 (deux Féminine + une Mixte).
+    const standings = {
+      g: [
+        r("m1", 1, "mixte"),
+        r("f1", 2, "feminine"),
+        r("m2", 3, "mixte"),
+        r("f2", 3, "feminine"),
+        r("f3", 5, "feminine"),
+        r("m3", 6, "mixte"),
+        r("f4", 6, "feminine"),
+        r("f5", 6, "feminine"),
+      ],
+    };
+
+    it("égalité du groupe entre deux catégories : seule l'équipe de l'unité compte, ordre du groupe gardé", () => {
+      const rows = qualificationRanking(standings, [group], "feminine");
+      expect(rows.map((x) => [x.teamId, x.rank])).toEqual([
+        ["f1", 1],
+        ["f2", 2],
+        ["f3", 3],
+        ["f4", 4],
+        ["f5", 4],
+      ]);
+      const ties = [{ groupId: "g", rank: 3, teamIds: ["m2", "f2"] }];
+      // f2 n'est à égalité qu'avec une équipe Mixte : pas de tirage pour Féminine.
+      expect(qualificationOrder(rows.slice(0, 4), semis, ties)).toEqual({
+        teamCount: 4,
+        ranked: ["f1", "f2", "f3", "f4"],
+        tie: null,
+      });
+    });
+
+    it("égalité à la frontière entre deux Féminine (et une Mixte) : tirage des seules Féminine", () => {
+      const rows = qualificationRanking(standings, [group], "feminine");
+      const ties = [{ groupId: "g", rank: 6, teamIds: ["m3", "f4", "f5"] }];
+      expect(qualificationOrder(rows, semis, ties)).toEqual({
+        teamCount: 5,
+        ranked: ["f1", "f2", "f3", "f4"],
+        tie: ["f4", "f5"],
+      });
+    });
   });
 });
 

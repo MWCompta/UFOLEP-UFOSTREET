@@ -47,18 +47,42 @@ const matchSchema = z.object({
   periods: z.array(periodSchema),
 });
 
+/**
+ * Tableau d'une unité de qualification (groupe fusionné jusqu'à la fin, sinon catégorie). `categoryId`
+ * = `unitId` (nom gardé pour les lecteurs antérieurs aux groupes : c'est l'identifiant de la catégorie
+ * pour une catégorie seule).
+ */
 const categorySchema = z.object({
   categoryId: z.string(),
-  /** Têtes de série figées à la qualification (`seed` = 1..N ; `prelimRank` = rang préliminaire). */
-  seeds: z.array(z.object({ seed: z.number().int().min(1), teamId: z.string(), prelimRank: z.number().int().min(1) })),
+  unitId: z.string(),
+  /** Nom de la catégorie, ou du groupe (libellés de ses catégories joints par « + »). */
+  label: z.string(),
+  /**
+   * Têtes de série figées à la qualification (`seed` = 1..N ; `prelimRank` = rang préliminaire dans
+   * l'unité ; `categoryId` = catégorie de l'équipe).
+   */
+  seeds: z.array(
+    z.object({
+      seed: z.number().int().min(1),
+      teamId: z.string(),
+      prelimRank: z.number().int().min(1),
+      categoryId: z.string(),
+    }),
+  ),
   matches: z.array(matchSchema),
 });
+
+/** Groupe de rencontre de plusieurs catégories (même forme que `PlayGroup`). */
+const groupSchema = z.object({ id: z.string(), categoryIds: z.array(z.string()), finalsMerged: z.boolean() });
 
 export const publicFinalsSchema = z.object({
   /** Appariements du tournoi : sous tirage au sort, le numéro de tête de série n'est pas le rang préliminaire. */
   seeding: z.enum(["ranking", "draw"]),
   /** Barème d'un affrontement du tournoi (points de la poule finale). */
   versus: z.object({ win: count, draw: count, loss: count, tieCountsAsWin: z.boolean().default(false) }),
+  /** Groupes de plusieurs catégories : ils fixent les unités de qualification (`unitOf`). */
+  groups: z.array(groupSchema).default([]),
+  /** Une entrée par unité qualifiée. */
   categories: z.array(categorySchema),
 });
 export type PublicFinals = z.infer<typeof publicFinalsSchema>;

@@ -26,6 +26,14 @@ export function unitOf(groups: PlayGroup[], categoryId: string): string {
   return group && group.finalsMerged && group.categoryIds.length > 1 ? group.id : categoryId;
 }
 
+/**
+ * Groupe de rencontre d'une unité de qualification : le groupe lui-même (fusionné jusqu'à la fin),
+ * sinon celui de la catégorie.
+ */
+export function groupOfUnit(groups: PlayGroup[], unitId: string): string {
+  return groups.some((g) => g.id === unitId) ? unitId : groupOf(groups, unitId);
+}
+
 /** Nom du groupe : libellés de ses catégories joints par « + », dans l'ordre `sortOrder`. */
 export function groupLabel(
   group: PlayGroup,

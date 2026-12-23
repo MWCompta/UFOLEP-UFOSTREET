@@ -352,9 +352,10 @@ describe("set_play_groups : composition", () => {
     expect(await one("select finals_merged from play_groups where id = $1", [g])).toEqual({ finals_merged: true });
     expect(await db.query("select 1 from matches where tournament_id = $1", [s.id])).toHaveLength(3);
 
+    // Fusionné jusqu'à la fin : l'unité qualifiée est le groupe (20261225001500).
     await db.query(
       "insert into final_brackets (tournament_id, category_id, seeds, prelim_ranks) values ($1, $2, $3, '{1,2}')",
-      [s.id, s.feminine, [s.w[0], s.w[1]]],
+      [s.id, g, [s.w[0], s.w[1]]],
     );
     await expectRaise(callAs(f.manager54, SET, [s.id, JSON.stringify(merged(s, false)), false]), "PLAY_GROUPS_QUALIFIED");
     // Option inchangée : accepté.

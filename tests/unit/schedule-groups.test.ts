@@ -135,6 +135,15 @@ describe("capacité et équipe seule, par groupe", () => {
     expect(rosterChanges(saved, teams([], 3, 1), []).alone.map((t) => t.id)).toEqual(["f1"]);
     expect(rosterChanges(saved, teams([MERGED], 3, 1), []).alone).toEqual([]);
   });
+
+  it("groupe qualifié (Féminine qualifiée) : une équipe Mixte ajoutée ne change rien, le groupe est signalé", () => {
+    const saved = draft({ breaks: [] });
+    const roster = teams([MERGED], 3, 2);
+    const added = { ...roster[0], id: "m9", number: 99 };
+    const changes = rosterChanges(saved, [...roster, added], [MERGED.id]);
+    expect(changes.added).toEqual([]);
+    expect(changes.qualifiedTouched).toEqual([MERGED.id]);
+  });
 });
 
 describe("detectConflicts par groupe", () => {
