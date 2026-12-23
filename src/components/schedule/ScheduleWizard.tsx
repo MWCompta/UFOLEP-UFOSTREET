@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { capacityNotice } from "@/domain/schedule/capacity";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { roundsOf } from "@/domain/schedule/conflicts";
 import { buildDays, scenarioAvailable } from "@/domain/schedule/scenarios";
 import { computeTimeline, defaultRoundMinutes } from "@/domain/schedule/timeline";
 import type { Scenario, ScheduleBreak, ScheduleDay, ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import { defaultBreaks, hasOddGroup, normalizeBreaks, setDayRoundCount } from "@/lib/schedule/build";
+import { allGroups, dayCategoriesLabel, expandGroupDays } from "@/lib/tournaments/play-groups";
 import { BreaksEditor, formatDay, hhmm } from "./TimelineEditor";
 
 export const SCENARIOS: { id: Scenario; title: string; description: string }[] = [
@@ -76,6 +78,7 @@ export function ScheduleWizard({
   teams,
   workshops,
   categories,
+  groups = [],
   initial,
   generating,
   onGenerate,
@@ -86,6 +89,8 @@ export function ScheduleWizard({
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes fusionnés (une catégorie absente forme un groupe seul de même identifiant). */
+  groups?: PlayGroup[];
   /** Réponses précédentes (planning existant), sinon valeurs proposées. */
   initial: ScheduleDraft | null;
   generating: boolean;
@@ -95,15 +100,21 @@ export function ScheduleWizard({
 }) {
   const nDays = tournamentDays(tournament.startsOn, tournament.endsOn);
   const rotationCount = workshops.filter((w) => w.inRotation).length;
-  const categoryIds = categories.map((c) => c.id);
+  // « Une catégorie par jour » : le choix porte sur les groupes ; une journée reçoit
+  // toutes les catégories de ses groupes (les catégories d'un groupe jouent les mêmes jours).
+  const groupIds = allGroups(categories, groups).map((g) => g.id);
 
   const daysFor = (scenario: Scenario): ScheduleDay[] =>
-    buildDays(scenario, {
-      startsOn: tournament.startsOn,
-      endsOn: tournament.endsOn,
-      categoryIds,
-      rotationWorkshops: rotationCount,
-    });
+    expandGroupDays(
+      buildDays(scenario, {
+        startsOn: tournament.startsOn,
+        endsOn: tournament.endsOn,
+        categoryIds: groupIds,
+        rotationWorkshops: rotationCount,
+      }),
+      categories,
+      groups,
+    );
   const breaksFor = (scenario: Scenario, days: ScheduleDay[]): ScheduleBreak[] =>
     defaultBreaks({
       days,
@@ -165,7 +176,6 @@ export function ScheduleWizard({
       ? capacityNotice({ rounds, teams, workshops, oddTeamMode: answers.settings.oddTeamMode })
       : null;
   const trioPossible = workshops.some((w) => w.inRotation && w.ruleType !== "versus");
-  const categoryLabel = new Map(categories.map((c) => [c.id, c.label]));
 
   function generate() {
     onGenerate({
@@ -209,7 +219,7 @@ export function ScheduleWizard({
           </legend>
           <div className="grid gap-2 md:grid-cols-2">
             {SCENARIOS.map((s) => {
-              const available = scenarioAvailable(s.id, nDays, categories.length);
+              const available = scenarioAvailable(s.id, nDays, groupIds.length);
               const checked = answers.settings.scenario === s.id;
               return (
                 <label
@@ -230,7 +240,13 @@ export function ScheduleWizard({
                   <span className="flex flex-col">
                     <span className="font-semibold">{s.title}</span>
                     <span className="text-sm">{s.description}</span>
-                    {!available && <span className="text-xs text-muted">Il faut au moins deux catégories.</span>}
+                    {!available && (
+                      <span className="text-xs text-muted">
+                        {groupIds.length < categories.length
+                          ? "Il faut au moins deux groupes de catégories qui jouent séparément."
+                          : "Il faut au moins deux catégories."}
+                      </span>
+                    )}
                   </span>
                 </label>
               );
@@ -245,7 +261,7 @@ export function ScheduleWizard({
             <fieldset key={d.dayIndex} className="grid gap-2 rounded border border-muted p-3 md:grid-cols-2">
               <legend className="px-1 font-semibold">
                 Jour {d.dayIndex} — {formatDay(d.date)}
-                {d.categoryIds ? ` (${d.categoryIds.map((c) => categoryLabel.get(c) ?? c).join(", ")})` : ""}
+                {d.categoryIds ? ` (${dayCategoriesLabel(d.categoryIds, categories, groups)})` : ""}
               </legend>
               <Field label="Heure de début">
                 <TextInput

@@ -1,9 +1,11 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import type { Conflict } from "@/domain/schedule/conflicts";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import {
   clickGrid,
@@ -20,6 +22,7 @@ import {
   type MarkLevel,
 } from "@/lib/schedule/grid";
 import { timelineEntryTitle } from "@/lib/schedule/labels";
+import { groupByCategory, groupNames } from "@/lib/tournaments/play-groups";
 import { formatDay, hhmm } from "./TimelineEditor";
 
 const LEVEL_TEXT: Record<MarkLevel, string> = { blocking: "bloquant", warning: "attention" };
@@ -48,6 +51,7 @@ export function RotationGrid({
   allTeams,
   workshops,
   categories,
+  groups = [],
   conflicts,
   canUndo,
   canRedo,
@@ -62,6 +66,8 @@ export function RotationGrid({
   allTeams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes fusionnés (une catégorie absente forme un groupe seul de même identifiant). */
+  groups?: PlayGroup[];
   conflicts: Conflict[];
   canUndo: boolean;
   canRedo: boolean;
@@ -80,7 +86,16 @@ export function RotationGrid({
   const rows = useMemo(() => gridRows(draft), [draft]);
   const marks = useMemo(() => conflictMarks(conflicts), [conflicts]);
   const teamById = useMemo(() => new Map([...allTeams, ...teams].map((t) => [t.id, t])), [allTeams, teams]);
-  const categoryLabel = useMemo(() => new Map(categories.map((c) => [c.id, c.label])), [categories]);
+  // Nom du groupe d'une rencontre : la catégorie, ou « Mixte + Féminine » pour un groupe fusionné.
+  const groupLabel = useMemo(() => groupNames(categories, groups), [categories, groups]);
+  const groupOfCategory = useMemo(() => groupByCategory(groups), [groups]);
+  // Badge de catégorie : seulement pour une équipe d'un groupe fusionné.
+  const categoryTag = useMemo(() => {
+    const merged = new Set(groups.filter((g) => g.categoryIds.length > 1).flatMap((g) => g.categoryIds));
+    return new Map(
+      categories.flatMap((c, colorIndex) => (merged.has(c.id) ? [[c.id, { label: c.label, colorIndex }] as const] : [])),
+    );
+  }, [categories, groups]);
   const workshopLabel = useMemo(() => new Map(workshops.map((w) => [w.id, w.label])), [workshops]);
 
   // Ateliers en rotation, plus tout atelier encore utilisé en rotation (pour voir et corriger l'erreur).
@@ -119,6 +134,9 @@ export function RotationGrid({
   const isSelectedMatch = (round: number, workshopId: string) =>
     selection?.kind === "match" && selection.round === round && selection.workshopId === workshopId;
   const shown = (teamCategory: string | undefined) => categoryId === "" || teamCategory === categoryId;
+  // Rencontre d'un groupe fusionné : affichée pour chacune de ses catégories.
+  const matchShown = (groupId: string) =>
+    categoryId === "" || (groupOfCategory.get(categoryId) ?? categoryId) === groupId;
 
   const selectedTeamPlays =
     selection?.kind === "team" &&
@@ -145,13 +163,14 @@ export function RotationGrid({
 
   const teamButton = (round: number, id: string, level: MarkLevel | undefined, label: string) => {
     const pressed = isSelectedTeam(round, id);
+    const tag = categoryTag.get(teamById.get(id)?.categoryId ?? "");
     return (
       <button
         key={id}
         id={teamId(prefix, round, id)}
         type="button"
         aria-pressed={pressed}
-        aria-label={`${label}, tour ${round}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}`}
+        aria-label={`${label}${tag ? ` (${tag.label})` : ""}, tour ${round}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}`}
         onClick={() => click({ kind: "team", round, teamId: id })}
         className={`w-full rounded px-1.5 py-1 text-left text-xs leading-tight focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-accent ${
           pressed ? "bg-primary text-on-primary" : "bg-background"
@@ -163,6 +182,7 @@ export function RotationGrid({
           </span>
         )}
         {label}
+        {tag && <CategoryBadge {...tag} />}
       </button>
     );
   };
@@ -311,11 +331,11 @@ export function RotationGrid({
                     const match = matchAt(draft, round, col.id);
                     const level = marks.cell(`${round}|${col.id}`);
                     const where = `Tour ${round}, ${workshopLabel.get(col.id) ?? col.label}`;
-                    if (match && !shown(match.groupId))
+                    if (match && !matchShown(match.groupId))
                       return (
                         <td key={col.id} className="p-1">
                           <span className="block rounded border border-dashed border-muted p-1 text-xs text-muted">
-                            Occupé ({categoryLabel.get(match.groupId) ?? "autre catégorie"})
+                            Occupé ({groupLabel.get(match.groupId) ?? "autre catégorie"})
                           </span>
                         </td>
                       );
@@ -341,13 +361,13 @@ export function RotationGrid({
                             id={cellId(prefix, round, col.id)}
                             type="button"
                             aria-pressed={pressed}
-                            aria-label={`Rencontre — ${where}, ${categoryLabel.get(match.groupId) ?? ""}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}. Sélectionner pour déplacer.`}
+                            aria-label={`Rencontre — ${where}, ${groupLabel.get(match.groupId) ?? ""}${level ? `, conflit ${LEVEL_TEXT[level]}` : ""}. Sélectionner pour déplacer.`}
                             onClick={() => click({ kind: "cell", round, workshopId: col.id })}
                             className={`flex items-center justify-between gap-1 rounded px-1 py-0.5 text-left text-xs font-semibold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-accent ${
                               pressed ? "bg-primary text-on-primary" : "bg-surface"
                             }`}
                           >
-                            <span>{categoryLabel.get(match.groupId) ?? "Rencontre"}</span>
+                            <span>{groupLabel.get(match.groupId) ?? "Rencontre"}</span>
                             {level && (
                               <span aria-hidden="true" className={`rounded px-1 ${LEVEL_BADGE[level]}`}>
                                 {LEVEL_TEXT[level]}

@@ -2,11 +2,12 @@
  * Planning global : grille tours x ateliers de toutes les équipes, A4 paysage.
  * Un intertitre par jour ; au-delà de 8 ateliers les colonnes sont réparties
  * sur plusieurs tableaux successifs (colonne « Tour / Horaire » répétée) ;
- * avec `perCategory`, une grille par catégorie, un saut de page entre elles.
+ * avec `perCategory`, une grille par groupe de rencontre (la catégorie, ou les
+ * catégories regroupées : « Mixte + Féminine »), un saut de page entre elles.
  * Définition pdfmake pure ; aucune donnée de joueur·se.
  */
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { globalGrid, versionLabel } from "@/lib/schedule/views";
+import { globalGrid, groupOfCategory, versionLabel, type GridMatch } from "@/lib/schedule/views";
 import { FILL_BREAK, baseDoc, dayTitle, eventLines, timeRange, type PdfTournament, type Snapshot } from "./common";
 
 export const MAX_WORKSHOP_COLUMNS = 8;
@@ -18,12 +19,22 @@ export type GlobalGridInput = {
   tournament: PdfTournament;
   /** null : toutes les catégories. */
   categoryId: string | null;
-  /** Une grille par catégorie (ou seulement `categoryId` si renseigné). */
+  /** Une grille par groupe de rencontre (ou seulement celui de `categoryId` si renseigné). */
   perCategory: boolean;
 };
 
 type Grid = ReturnType<typeof globalGrid>;
 type Workshop = Grid["days"][number]["workshops"][number];
+
+/** Texte d'une case : nom du groupe fusionné, puis une équipe par ligne (catégorie entre parenthèses). */
+function cellText(matches: GridMatch[]): string {
+  return matches
+    .flatMap((m) => [
+      ...(m.groupLabel ? [m.groupLabel] : []),
+      ...m.teams.map((t) => (t.category ? `${t.label} (${t.category.label})` : t.label)),
+    ])
+    .join("\n");
+}
 
 /** Répartit les ateliers en groupes de taille proche, de 8 au plus. */
 export function chunkWorkshops<T>(items: T[]): T[][] {
@@ -52,7 +63,7 @@ function dayTable(day: Grid["days"][number], workshops: Workshop[]): Content {
         ...Array.from({ length: span - 1 }, () => ({})),
       ]);
     } else {
-      body.push([first, ...workshops.map((w) => ({ text: (r.cells[w.id] ?? []).join("\n"), fontSize: 9 }))]);
+      body.push([first, ...workshops.map((w) => ({ text: cellText(r.cells[w.id] ?? []), fontSize: 9 }))]);
     }
   }
   return {
@@ -94,12 +105,16 @@ export function globalGridDoc(input: GlobalGridInput): TDocumentDefinitions {
     const cat = input.categoryId ? snapshot.categories.find((c) => c.id === input.categoryId)?.label : undefined;
     content.push(...heading(cat), ...gridContent(snapshot, input.categoryId));
   } else {
-    const cats = snapshot.categories.filter((c) => input.categoryId === null || c.id === input.categoryId);
-    for (const c of cats) {
-      if (!snapshot.matches.some((m) => m.categoryId === c.id)) continue;
+    // Un groupe par grille, dans l'ordre de sa première catégorie.
+    const only = input.categoryId === null ? null : groupOfCategory(snapshot, input.categoryId);
+    const groupIds = [...new Set(snapshot.categories.map((c) => c.groupId))].filter((g) => only === null || g === only);
+    for (const groupId of groupIds) {
+      const cats = snapshot.categories.filter((c) => c.groupId === groupId);
+      const match = snapshot.matches.find((m) => m.groupId === groupId);
+      if (!match) continue;
       content.push({
         ...(content.length > 0 ? { pageBreak: "before" as const } : {}),
-        stack: [...heading(c.label), ...gridContent(snapshot, c.id)],
+        stack: [...heading(cats.length > 1 ? match.groupLabel : cats[0].label), ...gridContent(snapshot, cats[0].id)],
       });
     }
   }

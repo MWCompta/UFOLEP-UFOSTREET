@@ -1,3 +1,4 @@
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { ClosedWorkshop } from "@/components/live/ClosedWorkshop";
 import { ShiftedRange } from "@/components/live/ShiftedTime";
 import { globalGrid } from "@/lib/schedule/views";
@@ -67,11 +68,19 @@ export function ScheduleGrid({
                           {(row.cells[w.id] ?? []).length === 0 ? (
                             <span aria-label="aucune rencontre">-</span>
                           ) : (
-                            <ul className="flex flex-col gap-0.5">
-                              {row.cells[w.id].map((t, j) => (
-                                <li key={j}>{t}</li>
-                              ))}
-                            </ul>
+                            row.cells[w.id].map((m, j) => (
+                              <div key={j}>
+                                {m.groupLabel && <span className="block text-xs font-semibold text-muted">{m.groupLabel}</span>}
+                                <ul className="flex flex-col gap-0.5">
+                                  {m.teams.map((t, k) => (
+                                    <li key={k}>
+                                      {t.label}
+                                      {t.category && <CategoryBadge {...t.category} />}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ))
                           )}
                         </td>
                       ))}

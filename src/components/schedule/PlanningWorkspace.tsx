@@ -539,6 +539,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           teams={teams}
           workshops={workshops}
           categories={categories}
+          groups={groups}
           initial={draft}
           generating={generating}
           onGenerate={generate}
@@ -777,6 +778,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           allTeams={props.teams}
           workshops={workshops}
           categories={categories}
+          groups={groups}
           conflicts={gridConflicts}
           canUndo={(history?.past.length ?? 0) > 0}
           canRedo={(history?.future.length ?? 0) > 0}
@@ -806,6 +808,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             teams={teams}
             workshops={workshops}
             categories={categories}
+            groups={groups}
             overruns={overruns}
             onChange={edit}
             onRemoveRounds={(dayIndex, roundCount) => {

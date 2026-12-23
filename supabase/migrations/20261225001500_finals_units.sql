@@ -337,8 +337,8 @@ begin
   -- rencontres saisies ; les rangs des qualifiés restent alors figés. Rencontres enregistrées
   -- (matches) et non celles de l'instantané publié : _finals_guard exige un planning publié à
   -- jour (_results_open : schedules.status 'published'), les deux listes sont alors les mêmes,
-  -- rencontres libres de la table comprises (créées avec leur résultat). Ateliers fermés
-  -- exclus, comme le panneau (settledGroups).
+  -- rencontres libres de la table comprises : sans résultat, elles bloquent ici comme dans le
+  -- panneau. Ateliers fermés exclus, comme le panneau (settledGroups).
   select c.play_group_id into v_group from public.tournament_categories c where c.id = p_category_id;
   if v_group is not null
      and (select count(*) from public.tournament_categories c where c.play_group_id = v_group) > 1

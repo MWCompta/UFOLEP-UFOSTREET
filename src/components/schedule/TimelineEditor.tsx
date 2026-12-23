@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { computeTimeline, dayOverrun } from "@/domain/schedule/timeline";
 import type {
   BreakKind,
@@ -15,6 +16,7 @@ import type {
 } from "@/domain/schedule/types";
 import { dayRoundRanges, normalizeBreaks, normalizeBreaksWithOrder, type RuptureOverrun } from "@/lib/schedule/build";
 import { BREAK_KIND_LABELS, RUPTURE_FORMAT_LABELS, timelineEntryTitle } from "@/lib/schedule/labels";
+import { dayCategoriesLabel, groupNames } from "@/lib/tournaments/play-groups";
 
 const DEFAULT_MINUTES: Record<BreakKind, number> = {
   rupture: 15,
@@ -316,6 +318,7 @@ export function TimelineEditor({
   teams,
   workshops,
   categories,
+  groups = [],
   overruns,
   onChange,
   onRemoveRounds,
@@ -326,6 +329,8 @@ export function TimelineEditor({
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes fusionnés (une catégorie absente forme un groupe seul de même identifiant). */
+  groups?: PlayGroup[];
   overruns: RuptureOverrun[];
   onChange: (draft: ScheduleDraft) => void;
   /** Retire des tours d'un jour : la rotation doit être régénérée. */
@@ -333,7 +338,8 @@ export function TimelineEditor({
 }) {
   const timeline = computeTimeline(draft);
   const teamById = new Map(teams.map((t) => [t.id, t]));
-  const categoryLabel = new Map(categories.map((c) => [c.id, c.label]));
+  // Nom du groupe d'une rencontre : la catégorie, ou « Mixte + Féminine » pour un groupe fusionné.
+  const groupLabel = groupNames(categories, groups);
   const teamLabel = (id: string) => {
     const t = teamById.get(id);
     return t ? (t.number !== null ? `n° ${t.number} ${t.name}` : t.name) : "Équipe inconnue";
@@ -397,7 +403,7 @@ export function TimelineEditor({
             </div>
             <p className="text-sm">
               {day.roundCount} tour{day.roundCount > 1 ? "s" : ""} de rotation
-              {day.categoryIds ? ` · catégories : ${day.categoryIds.map((c) => categoryLabel.get(c) ?? c).join(", ")}` : ""} · fin
+              {day.categoryIds ? ` · catégories : ${dayCategoriesLabel(day.categoryIds, categories, groups)}` : ""} · fin
               prévue à <strong>{end}</strong>
             </p>
             {overrun && (
@@ -472,7 +478,7 @@ export function TimelineEditor({
                         )}
                         {passages.map((m) => (
                           <ul key={m.groupId} className="mt-1 flex flex-col text-xs">
-                            <li className="font-semibold">{categoryLabel.get(m.groupId) ?? ""}</li>
+                            <li className="font-semibold">{groupLabel.get(m.groupId) ?? ""}</li>
                             {m.teams.map((t) => (
                               <li key={t.teamId}>
                                 {t.plannedAt ? hhmm(t.plannedAt) : "—"} · {teamLabel(t.teamId)}

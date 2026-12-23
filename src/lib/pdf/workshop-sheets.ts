@@ -74,12 +74,16 @@ function stepRows(st: Step): TableCell[][] {
   }
   const rows: TableCell[][] = [];
   for (const m of st.matches) {
+    // Groupe fusionné : son nom sous le tour.
+    const title: TableCell = m.groupLabel
+      ? { stack: [{ text: st.slot.title, bold: true }, { text: m.groupLabel, fontSize: 8 }] }
+      : { text: st.slot.title, bold: true };
     // Passages (heure prévue par équipe) : une ligne par équipe, une case de score.
     if (m.plannedAt.some((at) => at !== null)) {
       m.teams.forEach((t, i) => {
         const at = m.plannedAt[i];
         rows.push([
-          { text: st.slot.title, bold: true },
+          title,
           { text: at ? hhmm(at) : when, noWrap: true },
           { text: t, colSpan: 3, bold: true },
           {},
@@ -92,7 +96,7 @@ function stepRows(st: Step): TableCell[][] {
     }
     const [a, ...others] = m.teams;
     rows.push([
-      { text: st.slot.title, bold: true },
+      title,
       { text: when, noWrap: true },
       { text: a ?? "", bold: true },
       { text: "contre", alignment: "center" },

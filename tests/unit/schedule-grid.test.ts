@@ -125,6 +125,16 @@ describe("clickGrid : éditions", () => {
     expect(step.selection).toBeNull();
   });
 
+  it("deux équipes au repos de catégories différentes d'un même groupe → elles jouent ensemble", () => {
+    const merged: GridContext = {
+      ...ctx,
+      teams: ctx.teams.map((t) => ({ ...t, groupId: "g12" })),
+    };
+    const step = clickGrid(base(), teamTarget(1, 5), teamTarget(1, 7), merged);
+    expect(ids(at(step.draft, 1, 3))).toEqual(["t5", "t7"]);
+    expect(at(step.draft, 1, 3)?.groupId).toBe("g12");
+  });
+
   it("une rencontre puis une case libre du même tour → déplacement", () => {
     const step = clickGrid(base(), { kind: "match", round: 1, workshopId: "w1" }, cellTarget(1, 4), ctx);
     expect(at(step.draft, 1, 1)).toBeUndefined();

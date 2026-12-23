@@ -58,6 +58,7 @@ function Step({ st }: { st: ItineraryStep }) {
       </span>
       <span className={st.status === "match" ? "font-semibold" : undefined}>
         {st.slot.kind === "round" && <span className="block text-xs font-normal text-muted">{st.slot.title}</span>}
+        {st.groupLabel && <span className="block text-xs font-normal text-muted">{st.groupLabel}</span>}
         <StepDescription st={st} />
       </span>
     </li>

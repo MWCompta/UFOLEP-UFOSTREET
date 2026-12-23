@@ -27,6 +27,24 @@ function make(workshopCount: number) {
     const [a, b, cat] = i % 2 ? [1, 2, "cA"] : [3, 4, "cB"];
     matches.push({ phase: "rotation", round: 1, workshopId: `w${i}`, groupId: cat, teams: [pt(a, 1), pt(b, 2)] });
   }
+  return snapshotOf(workshopCount, matches, []);
+}
+
+/** cA et cB regroupées (g-ab) : une rencontre mêle les équipes 1 (cA) et 3 (cB). */
+function makeMerged() {
+  return snapshotOf(
+    2,
+    [{ phase: "rotation", round: 1, workshopId: "w1", groupId: "g-ab", teams: [pt(1, 1), pt(3, 2)] }],
+    [{ id: "g-ab", categoryIds: ["cA", "cB"], finalsMerged: false }],
+  );
+}
+
+function snapshotOf(
+  workshopCount: number,
+  matches: ScheduleDraft["matches"],
+  groups: { id: string; categoryIds: string[]; finalsMerged: boolean }[],
+) {
+  const groupOf = (c: string) => groups.find((g) => g.categoryIds.includes(c))?.id ?? c;
   const draft: ScheduleDraft = {
     settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
     roundMinutes: 10,
@@ -36,7 +54,7 @@ function make(workshopCount: number) {
     breaks: [{ dayIndex: 1, afterRound: 1, kind: "snack", label: "Goûter", minutes: 15, sortOrder: 0 }],
     matches: [
       ...matches,
-      { phase: "rotation", round: 2, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2)] },
+      { phase: "rotation", round: 2, workshopId: "w1", groupId: groupOf("cA"), teams: [pt(1, 1), pt(2, 2)] },
     ],
   };
   return publishedScheduleSchema.parse({
@@ -44,13 +62,16 @@ function make(workshopCount: number) {
     publishedAt: "2026-06-14T07:05:00Z",
     snapshot: buildSnapshot(draft, {
       tournament: { id: "x", name: "T", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-20" },
-      teams: [team(1, "cA"), team(2, "cA"), team(3, "cB"), team(4, "cB")],
+      teams: [team(1, "cA"), team(2, "cA"), team(3, "cB"), team(4, "cB")].map((t) => ({
+        ...t,
+        groupId: groupOf(t.categoryId),
+      })),
       workshops: Array.from({ length: workshopCount }, (_, i) => workshop(i + 1)),
       categories: [
         { id: "cA", label: "Cat A" },
         { id: "cB", label: "Cat B" },
       ],
-      groups: [],
+      groups,
       generatedAt: "2026-06-14T07:00:00.000Z",
     }),
   }).snapshot;
@@ -115,6 +136,16 @@ describe("globalGridDoc", () => {
     expect(text).toContain("Equipe1");
     expect(text).not.toContain("Equipe3");
     expect(text).not.toContain("Equipe4");
+  });
+
+  it("groupe fusionné : nom du groupe et catégorie de chaque équipe dans la case, une grille pour le groupe", () => {
+    const text = JSON.stringify(globalGridDoc(input(makeMerged())).content);
+    expect(text).toContain("Cat A + Cat B\\nn° 1 Equipe1 (Cat A)\\nn° 3 Equipe3 (Cat B)");
+    const blocks = globalGridDoc(input(makeMerged(), { perCategory: true })).content as Content[];
+    expect(blocks).toHaveLength(1);
+    expect(JSON.stringify(blocks[0])).toContain("Planning global · Cat A + Cat B");
+    // Filtre sur une catégorie du groupe : la rencontre du groupe reste.
+    expect(JSON.stringify(globalGridDoc(input(makeMerged(), { categoryId: "cB" })).content)).toContain("Equipe1 (Cat A)");
   });
 
   it("pied : version ou BROUILLON", () => {
