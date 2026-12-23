@@ -133,7 +133,15 @@ const MESSAGES: Record<string, string> = {
     "Prolongation impossible : elle n'est prévue qu'en cas d'égalité au cumul, une fois toutes les périodes saisies, et une seule fois.",
   FINAL_WINNER_REQUIRED:
     "Égalité au cumul : appliquez la règle d'égalité du tournoi (ajoutez la prolongation si elle est prévue, sinon désignez le vainqueur).",
-  CORRECTION_REASON_REQUIRED: "Cette rencontre est terminée : indiquez le motif de la correction.",
+  CORRECTION_REASON_REQUIRED: "Indiquez le motif de la correction.",
+  // Clôture du tournoi (module 6a)
+  TOURNAMENT_FINISHED:
+    "Le tournoi est terminé : le classement ne peut plus changer (seule la correction d'un score avec motif reste possible, onglet Résultats).",
+  CORRECTION_NOT_FINISHED: "La correction avec motif ne concerne qu'un tournoi terminé.",
+  CORRECTION_CARDS_LOCKED: "Les cartes coachs ne se corrigent pas après la fin du tournoi.",
+  QUALIFICATION_REASON_REQUIRED: "Indiquez le motif : l'équipe désignée n'est pas celle proposée.",
+  QUALIFICATION_INVALID_TEAM: "Cette équipe n'appartient pas à la catégorie ou n'a pas pris part au tournoi.",
+  QUALIFICATION_CLOSED: "La qualification nationale se décide sur un tournoi terminé, non archivé.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:
