@@ -1,9 +1,12 @@
 import {
   categoriesOf,
+  historyRounds,
+  historyTeams,
   roundCategories,
   rotationWorkshops,
   TRIO_RULE_EXCLUDED,
   visitSegments,
+  type RotationHistory,
   type RotationRound,
 } from "./rotation-utils";
 import type { PlannedMatch, TeamRef, WorkshopRef } from "./types";
@@ -27,6 +30,13 @@ type EvaluationInput = {
   rounds: RotationRound[];
   teams: TeamRef[];
   workshops: WorkshopRef[];
+  /**
+   * Passé figé (tours avant `rounds`) : compté dans les visites, les
+   * adversaires et les repos de la journée, sans contrôle de ses rencontres.
+   * Seules comptent les équipes de `teams` ; une équipe absente du passé
+   * n'y a ni visite ni repos.
+   */
+  history?: RotationHistory;
 };
 
 const teamLabel = (t: TeamRef | undefined, id: string) =>
@@ -48,8 +58,15 @@ export function evaluateRotation(
       (sizeByCategory.get(t.categoryId) ?? 0) + 1,
     );
 
-  const roundIndex = new Map(input.rounds.map((r, i) => [r.round, i]));
-  const segments = visitSegments(input.rounds);
+  // Tours de la journée : le passé figé (indices < past.length), puis `rounds`.
+  const past = historyRounds(input.history);
+  const allRounds = [...past, ...input.rounds];
+  const presentInPast = historyTeams(input.history);
+  const pastIndex = new Map(past.map((r, i) => [r.round, i]));
+  const roundIndex = new Map(
+    input.rounds.map((r, i) => [r.round, past.length + i]),
+  );
+  const segments = visitSegments(allRounds);
   const segmentCount = segments.length ? segments[segments.length - 1] + 1 : 0;
 
   // visits[seg] : teamId -> workshopId -> passages
@@ -58,8 +75,35 @@ export function evaluateRotation(
     () => new Map<string, Map<string, number>>(),
   );
   const pairCount = new Map<string, number>();
-  const playedIn = input.rounds.map(() => new Set<string>());
-  const workshopUsedIn = input.rounds.map(() => new Set<string>());
+  const playedIn = allRounds.map(() => new Set<string>());
+  const workshopUsedIn = allRounds.map(() => new Set<string>());
+
+  const count = (ri: number, workshopId: string, ids: string[]) => {
+    for (const id of ids) {
+      playedIn[ri].add(id);
+      const byTeam = visits[segments[ri]];
+      const perWorkshop = byTeam.get(id) ?? new Map<string, number>();
+      perWorkshop.set(workshopId, (perWorkshop.get(workshopId) ?? 0) + 1);
+      byTeam.set(id, perWorkshop);
+    }
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const key =
+          ids[i] < ids[j] ? `${ids[i]}|${ids[j]}` : `${ids[j]}|${ids[i]}`;
+        pairCount.set(key, (pairCount.get(key) ?? 0) + 1);
+      }
+  };
+
+  for (const m of input.history?.matches ?? []) {
+    if (m.phase !== "rotation" || m.round === undefined) continue;
+    const ri = pastIndex.get(m.round);
+    if (ri === undefined) continue;
+    count(
+      ri,
+      m.workshopId,
+      m.teams.map((t) => t.teamId).filter((id) => teamById.has(id)),
+    );
+  }
 
   for (const m of matches) {
     if (m.phase !== "rotation" || m.round === undefined) continue;
@@ -76,7 +120,7 @@ export function evaluateRotation(
       );
     else if (!w.inRotation)
       hardViolations.push(`Tour ${m.round} : ${wLabel} n'est pas en rotation`);
-    if (!roundCategories(input.rounds[ri], categories).includes(m.categoryId))
+    if (!roundCategories(allRounds[ri], categories).includes(m.categoryId))
       hardViolations.push(
         `Tour ${m.round} : la catégorie de la rencontre sur ${wLabel} ne joue pas à ce tour`,
       );
@@ -108,32 +152,24 @@ export function evaluateRotation(
       hardViolations.push(
         `Tour ${m.round} : rencontre entre catégories différentes sur ${wLabel}`,
       );
-    for (const id of ids) {
+    for (const id of ids)
       if (playedIn[ri].has(id))
         hardViolations.push(
           `Tour ${m.round} : ${teamLabel(teamById.get(id), id)} joue plusieurs rencontres`,
         );
-      playedIn[ri].add(id);
-      const byTeam = visits[segments[ri]];
-      const perWorkshop = byTeam.get(id) ?? new Map<string, number>();
-      perWorkshop.set(m.workshopId, (perWorkshop.get(m.workshopId) ?? 0) + 1);
-      byTeam.set(id, perWorkshop);
-    }
-    for (let i = 0; i < ids.length; i++)
-      for (let j = i + 1; j < ids.length; j++) {
-        const key =
-          ids[i] < ids[j] ? `${ids[i]}|${ids[j]}` : `${ids[j]}|${ids[i]}`;
-        pairCount.set(key, (pairCount.get(key) ?? 0) + 1);
-      }
+    count(ri, m.workshopId, ids);
   }
 
   let repeatedPairs = 0;
   for (const c of pairCount.values()) repeatedPairs += c - 1;
 
   // Visites et repos : seulement les équipes d'une catégorie d'au moins
-  // deux équipes, sur les tours où leur catégorie joue.
+  // deux équipes, sur les tours où leur catégorie joue et où elles sont là
+  // (une équipe absente du passé n'arrive qu'aux tours de `rounds`).
   const schedulable = (t: TeamRef) =>
     (sizeByCategory.get(t.categoryId) ?? 0) >= 2;
+  const presentAt = (t: TeamRef, ri: number) =>
+    ri >= past.length || presentInPast.has(t.id);
   const unvisitedKeys = new Set<string>();
   const unvisited: QualityReport["unvisited"] = [];
   let visitsMin = Infinity;
@@ -142,14 +178,17 @@ export function evaluateRotation(
   let restsPerRound = 0;
 
   for (let seg = 0; seg < segmentCount; seg++) {
-    const playingCategories = new Set<string>();
-    input.rounds.forEach((r, ri) => {
+    // Catégorie -> tour le plus tardif de la période où elle joue.
+    const playingCategories = new Map<string, number>();
+    allRounds.forEach((r, ri) => {
       if (segments[ri] === seg)
         for (const c of roundCategories(r, categories))
-          playingCategories.add(c);
+          playingCategories.set(c, ri);
     });
     for (const t of input.teams) {
-      if (!schedulable(t) || !playingCategories.has(t.categoryId)) continue;
+      const last = playingCategories.get(t.categoryId);
+      if (!schedulable(t) || last === undefined || !presentAt(t, last))
+        continue;
       const perWorkshop = visits[seg].get(t.id);
       for (const w of workshops) {
         const v = perWorkshop?.get(w.id) ?? 0;
@@ -164,11 +203,12 @@ export function evaluateRotation(
     }
   }
 
-  input.rounds.forEach((r, ri) => {
+  allRounds.forEach((r, ri) => {
     const playing = new Set(roundCategories(r, categories));
     let resting = 0;
     for (const t of input.teams) {
-      if (!schedulable(t) || !playing.has(t.categoryId)) continue;
+      if (!schedulable(t) || !playing.has(t.categoryId) || !presentAt(t, ri))
+        continue;
       rests.set(t.id, rests.get(t.id) ?? 0);
       if (!playedIn[ri].has(t.id)) {
         resting++;

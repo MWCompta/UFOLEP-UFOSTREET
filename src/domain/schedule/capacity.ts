@@ -98,12 +98,20 @@ export function plan(input: CapacityInput): Plan {
 
 /**
  * Par période de visites et par catégorie (d'au moins deux équipes) :
- * places en rencontre sur l'ensemble des tours ; par catégorie : nombre de
+ * places en rencontre et nombre de tours joués ; par catégorie : nombre de
  * paires d'adversaires formées (une rencontre à trois en forme trois).
  */
 export function categoryLoads(p: Plan) {
-  const placements = new Map<string, { size: number; placed: number }>();
-  const meetings = new Map<string, { size: number; count: number }>();
+  type Placement = {
+    segment: number;
+    categoryId: string;
+    size: number;
+    placed: number;
+    rounds: number;
+  };
+  type Meeting = { categoryId: string; size: number; count: number };
+  const placements = new Map<string, Placement>();
+  const meetings = new Map<string, Meeting>();
   const restingPerRound = p.allocations.map((alloc, r) => {
     let resting = 0;
     for (const a of alloc) {
@@ -112,10 +120,21 @@ export function categoryLoads(p: Plan) {
       const placed = 2 * a.matches + (a.trio ? 1 : 0);
       resting += size - placed;
       const key = `${p.segments[r]}|${a.categoryId}`;
-      const pl = placements.get(key) ?? { size, placed: 0 };
+      const pl = placements.get(key) ?? {
+        segment: p.segments[r],
+        categoryId: a.categoryId,
+        size,
+        placed: 0,
+        rounds: 0,
+      };
       pl.placed += placed;
+      if (placed > 0) pl.rounds++;
       placements.set(key, pl);
-      const m = meetings.get(a.categoryId) ?? { size, count: 0 };
+      const m = meetings.get(a.categoryId) ?? {
+        categoryId: a.categoryId,
+        size,
+        count: 0,
+      };
       m.count += a.matches + (a.trio ? 2 : 0);
       meetings.set(a.categoryId, m);
     }

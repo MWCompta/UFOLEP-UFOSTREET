@@ -8,10 +8,18 @@ import {
 import { hungarian } from "./hungarian";
 import { evaluateRotation } from "./quality";
 import { createRng, randomInt, shuffle } from "./random";
-import { TRIO_RULE_EXCLUDED } from "./rotation-utils";
+import {
+  historyRounds,
+  historyTeams,
+  roundCategories,
+  TRIO_RULE_EXCLUDED,
+  visitSegments,
+  type RotationHistory,
+} from "./rotation-utils";
 import type { PlannedMatch } from "./types";
 
 export { capacityNotice };
+export type { RotationHistory };
 
 export type RotationInput = CapacityInput & {
   /** Paires d'équipes à ne pas faire se rencontrer (si possible). */
@@ -24,6 +32,11 @@ export type RotationInput = CapacityInput & {
   effort?: number;
   /** Coupure de sécurité en millisecondes (voir RotationResult.truncated). */
   timeBudgetMs?: number;
+  /**
+   * Passé figé (recalcul de la suite) : `rounds` ne contient alors que les
+   * tours à placer. Le coût compte la journée entière, passé compris.
+   */
+  history?: RotationHistory;
 };
 
 /**
@@ -139,11 +152,14 @@ export type RotationResult = {
 };
 
 export function generateRotation(input: RotationInput): RotationResult {
-  const p = plan(input);
-  if (p.workshops.length === 0) throw new Error("NO_ROTATION_WORKSHOP");
+  const planned = plan(input);
+  if (planned.workshops.length === 0) throw new Error("NO_ROTATION_WORKSHOP");
+  const past = pastCounts(input, planned);
+  // Périodes de visites numérotées sur la journée entière (passé compris).
+  const p: Plan = { ...planned, segments: past.segments };
   const rng = createRng(input.seed);
   const deadline = Date.now() + (input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
-  const lowerBound = costLowerBound(p);
+  const lowerBound = costLowerBound(p, past, input.teams);
   const loads = categoryLoads(p);
   // Places équipe × tour des catégories d'au moins deux équipes.
   const placements =
@@ -173,7 +189,7 @@ export function generateRotation(input: RotationInput): RotationResult {
       annealIterations = Math.min(annealIterations, escalationLeft);
       escalationLeft -= annealIterations;
     }
-    const result = solveOnce(input, p, rng, {
+    const result = solveOnce(input, p, past, rng, {
       deadline,
       lowerBound,
       withAnnealing,
@@ -234,6 +250,7 @@ export function generateRotation(input: RotationInput): RotationResult {
  */
 function lowerBoundPresumedTight(input: RotationInput, p: Plan): boolean {
   if (input.avoidOpponents?.length) return false;
+  if (input.history?.matches.length) return false;
   const roundsPlayed = new Map<string, number>();
   for (const alloc of p.allocations) {
     const playing = alloc.filter(
@@ -252,18 +269,118 @@ function lowerBoundPresumedTight(input: RotationInput, p: Plan): boolean {
 }
 
 /**
+ * Compteurs du passé figé, point de départ du coût : passages par période
+ * de visites, paires d'adversaires, repos. Tableaux vides sans passé.
+ * `segments` : période de visites de chaque tour à placer, numérotée sur la
+ * journée entière (passé compris).
+ */
+type PastCounts = {
+  segments: number[];
+  segmentCount: number;
+  visits: Int32Array; // [période][équipe][atelier]
+  pairs: Int32Array; // [équipe min][équipe max]
+  rests: Int32Array;
+};
+
+function pastCounts(input: RotationInput, p: Plan): PastCounts {
+  const N = input.teams.length;
+  const W = p.workshops.length;
+  const rounds = historyRounds(input.history);
+  const all = visitSegments([...rounds, ...input.rounds]);
+  const segmentCount = all.length ? all[all.length - 1] + 1 : 0;
+  const counts: PastCounts = {
+    segments: all.slice(rounds.length),
+    segmentCount,
+    visits: new Int32Array(segmentCount * N * W),
+    pairs: new Int32Array(N * N),
+    rests: new Int32Array(N),
+  };
+  if (!rounds.length) return counts;
+  const teamIndex = new Map(input.teams.map((t, i) => [t.id, i]));
+  const workshopIndex = new Map(p.workshops.map((w, i) => [w.id, i]));
+  const roundIndex = new Map(rounds.map((r, i) => [r.round, i]));
+  const played = rounds.map(() => new Set<number>());
+  for (const m of input.history!.matches) {
+    if (m.phase !== "rotation" || m.round === undefined) continue;
+    const ri = roundIndex.get(m.round);
+    if (ri === undefined) continue;
+    // Équipes forfait (absentes de input.teams) : ignorées.
+    const ids = m.teams
+      .map((t) => teamIndex.get(t.teamId))
+      .filter((t): t is number => t !== undefined);
+    const w = workshopIndex.get(m.workshopId); // atelier fermé : ignoré
+    for (let i = 0; i < ids.length; i++) {
+      played[ri].add(ids[i]);
+      if (w !== undefined) counts.visits[(all[ri] * N + ids[i]) * W + w]++;
+      for (let j = i + 1; j < ids.length; j++)
+        counts.pairs[
+          Math.min(ids[i], ids[j]) * N + Math.max(ids[i], ids[j])
+        ]++;
+    }
+  }
+  // Repos : tours où la catégorie jouait, pour les équipes déjà là.
+  const present = historyTeams(input.history);
+  rounds.forEach((r, ri) => {
+    for (const c of roundCategories(r, p.categories)) {
+      const members = p.teamsByCategory.get(c)!;
+      if (members.length < 2) continue;
+      for (const t of members) {
+        const i = teamIndex.get(t.id)!;
+        if (present.has(t.id) && !played[ri].has(i)) counts.rests[i]++;
+      }
+    }
+  });
+  return counts;
+}
+
+/**
  * Minorant du coût (LEX_WEIGHTS) : ateliers forcément non visités faute de
  * passages, adversaires forcément répétés faute d'adversaires différents.
  * La recherche s'arrête dès qu'elle l'atteint.
+ *
+ * Avec un passé figé : par période et par catégorie, il manque à chaque
+ * équipe au moins (ateliers non visités au passé − tours restants), et à
+ * l'ensemble au moins (ateliers non visités au passé − places restantes).
+ * Une équipe arrivée tard n'est donc comptée que pour les ateliers qu'elle
+ * ne peut plus visiter. Les répétitions du passé sont acquises, et la suite
+ * en ajoute au moins (rencontres restantes − paires jamais formées).
  */
-function costLowerBound(p: Plan): number {
+function costLowerBound(
+  p: Plan,
+  past: PastCounts,
+  teams: RotationInput["teams"],
+): number {
   const loads = categoryLoads(p);
+  const N = teams.length;
+  const W = p.workshops.length;
+  const index = new Map(teams.map((t, i) => [t.id, i]));
+  const members = (categoryId: string) =>
+    p.teamsByCategory.get(categoryId)!.map((t) => index.get(t.id)!);
   let unvisited = 0;
-  for (const l of loads.placements)
-    unvisited += Math.max(0, p.workshops.length * l.size - l.placed);
+  for (const l of loads.placements) {
+    let total = 0;
+    let perTeam = 0;
+    for (const t of members(l.categoryId)) {
+      let zeros = 0;
+      const base = (l.segment * N + t) * W;
+      for (let w = 0; w < W; w++) if (past.visits[base + w] === 0) zeros++;
+      total += zeros;
+      perTeam += Math.max(0, zeros - l.rounds);
+    }
+    unvisited += Math.max(0, total - l.placed, perTeam);
+  }
   let repeats = 0;
-  for (const m of loads.meetings)
-    repeats += Math.max(0, m.count - (m.size * (m.size - 1)) / 2);
+  for (let k = 0; k < past.pairs.length; k++)
+    repeats += Math.max(0, past.pairs[k] - 1);
+  for (const m of loads.meetings) {
+    const ids = members(m.categoryId);
+    let met = 0;
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++)
+        if (past.pairs[Math.min(ids[i], ids[j]) * N + Math.max(ids[i], ids[j])])
+          met++;
+    repeats += Math.max(0, m.count - ((m.size * (m.size - 1)) / 2 - met));
+  }
   return unvisited * LEX_WEIGHTS[0] + repeats * LEX_WEIGHTS[3];
 }
 
@@ -276,6 +393,7 @@ function costLowerBound(p: Plan): number {
 function solveOnce(
   input: RotationInput,
   p: Plan,
+  past: PastCounts,
   rng: () => number,
   {
     deadline,
@@ -299,17 +417,24 @@ function solveOnce(
   const N = teams.length;
   const teamIndex = new Map(teams.map((t, i) => [t.id, i]));
   const categoryIndex = new Map(p.categories.map((c, i) => [c, i]));
-  const segmentCount = R ? p.segments[R - 1] + 1 : 0;
+  const segmentCount = past.segmentCount;
 
-  const visits = new Int32Array(segmentCount * N * W);
-  const pairs = new Int32Array(N * N);
+  // Compteurs initialisés au passé figé (à zéro sans passé).
+  const visits = past.visits.slice();
+  const pairs = past.pairs.slice();
   const avoid = new Uint8Array(N * N);
-  const rests = new Int32Array(N);
+  const rests = past.rests.slice();
   for (const [a, b] of input.avoidOpponents ?? []) {
     const i = teamIndex.get(a);
     const j = teamIndex.get(b);
     if (i === undefined || j === undefined || i === j) continue;
     avoid[Math.min(i, j) * N + Math.max(i, j)] = 1;
+  }
+  let pastRepeats = 0;
+  let pastAvoidHits = 0;
+  for (let k = 0; k < past.pairs.length; k++) {
+    pastRepeats += Math.max(0, past.pairs[k] - 1);
+    if (avoid[k]) pastAvoidHits += past.pairs[k];
   }
 
   // ----- Construction -----
@@ -498,11 +623,11 @@ function solveOnce(
 
   /** Recalcule tous les compteurs à partir des slots. */
   function rebuild() {
-    visits.fill(0);
-    pairs.fill(0);
-    rests.fill(0);
-    avoidHits = 0;
-    repeats = 0;
+    visits.set(past.visits);
+    pairs.set(past.pairs);
+    rests.set(past.rests);
+    avoidHits = pastAvoidHits;
+    repeats = pastRepeats;
     for (const occ of occupant) occ.fill(-1);
     for (const slot of slots) {
       const seg = p.segments[slot.round];
