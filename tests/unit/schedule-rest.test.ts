@@ -126,6 +126,11 @@ describe("rosterChanges", () => {
     expect(changes.added.map((t) => t.id)).toEqual(["a4"]);
   });
 
+  it("ne tient pas pour ajoutée une équipe de la liste précédente", () => {
+    const changes = rosterChanges(saved, [...roster, team("a4"), team("a5")], [], 1, ["a4"]);
+    expect(changes.added.map((t) => t.id)).toEqual(["a5"]);
+  });
+
   it("liste les équipes forfait placées dans un tour recalculé", () => {
     const teams = roster.map((t) => (t.id === "a3" ? { ...t, status: "forfeit" } : t));
     expect(rosterChanges(saved, teams, [], 5).removed.map((t) => t.id)).toEqual(["a3"]);
@@ -150,14 +155,30 @@ describe("rosterChanges", () => {
 });
 
 describe("addedTeamFromRounds", () => {
-  const frozen = [rot(1, "cA", "a1", "a2"), rot(5, "cA", "a3", "a4")];
+  const previous = ["a1", "a2"];
   const next = [rot(5, "cA", "a1", "a4"), rot(6, "cA", "a2", "a3")];
 
-  it("donne le premier tour recalculé aux équipes absentes des tours figés", () => {
-    expect(addedTeamFromRounds(frozen, next, 5)).toEqual({ a3: 5, a4: 5 });
+  it("donne le premier tour recalculé aux équipes absentes du planning précédent", () => {
+    expect(addedTeamFromRounds(previous, next, 5)).toEqual({ a3: 5, a4: 5 });
+  });
+
+  it("ne signale pas l'équipe d'une catégorie impaire au repos pendant tout le passé", () => {
+    // F = 2 : a3 était au repos au tour 1 et joue au tour 2 du planning précédent.
+    const saved = [rot(1, "cA", "a1", "a2"), rot(2, "cA", "a3", "a1")];
+    const ids = saved.flatMap((m) => m.teams.map((t) => t.teamId));
+    expect(addedTeamFromRounds(ids, [rot(2, "cA", "a3", "a2")], 2)).toEqual({});
+  });
+
+  it("garde le premier tour déjà enregistré, même sans rencontre recalculée", () => {
+    const existing = { a2: 3, a9: 4 };
+    expect(addedTeamFromRounds([...previous, "a9"], next, 5, existing)).toEqual({ a2: 3, a9: 4, a3: 5, a4: 5 });
+  });
+
+  it("avance un premier tour enregistré si l'équipe rejoue plus tôt", () => {
+    expect(addedTeamFromRounds(previous, next, 5, { a1: 7 })).toEqual({ a1: 5, a3: 5, a4: 5 });
   });
 
   it("ne donne rien quand tout est recalculé", () => {
-    expect(addedTeamFromRounds(frozen, next, 1)).toEqual({});
+    expect(addedTeamFromRounds(previous, next, 1, { a2: 3 })).toEqual({});
   });
 });

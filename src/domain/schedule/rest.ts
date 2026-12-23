@@ -54,12 +54,15 @@ export function frozenBreakIndexes(draft: ScheduleDraft, state: FrozenState): Se
  *
  * `fromRound` : premier tour recalculable (`firstRecalculableRound`) ; une
  * équipe partie qui ne joue plus que des tours figés n'est plus signalée.
+ * `previousTeamIds` : liste précédente (instantané publié) ; une équipe qui y
+ * figure, ou dans une rencontre enregistrée, n'est pas une équipe ajoutée.
  */
 export function rosterChanges(
   saved: ScheduleDraft,
   teams: TeamRef[],
   qualifiedCategoryIds: string[],
   fromRound: number | null = 1,
+  previousTeamIds: Iterable<string> = [],
 ): { added: TeamRef[]; removed: TeamRef[]; alone: TeamRef[]; qualifiedTouched: string[] } {
   const scheduled = new Set(saved.matches.flatMap((m) => m.teams.map((t) => t.teamId)));
   const stillToPlay = new Set(
@@ -68,7 +71,8 @@ export function rosterChanges(
       .flatMap((m) => m.teams.map((t) => t.teamId)),
   );
   const eligible = teams.filter((t) => ELIGIBLE.has(t.status));
-  const added = eligible.filter((t) => !scheduled.has(t.id));
+  const previous = new Set([...previousTeamIds, ...scheduled]);
+  const added = eligible.filter((t) => !previous.has(t.id));
   const removed = teams.filter((t) => !ELIGIBLE.has(t.status) && stillToPlay.has(t.id));
   const alone = eligible.filter((t) => eligible.every((o) => o === t || o.categoryId !== t.categoryId));
 
@@ -83,24 +87,32 @@ export function rosterChanges(
 }
 
 /**
- * Premier tour des équipes ajoutées par un recalcul à partir de `fromRound` :
- * celles qui jouent un tour recalculé sans figurer dans aucun tour figé. Vide
- * quand tout est recalculé (`fromRound` = 1).
+ * Premier tour des équipes ajoutées, après un recalcul à partir de `fromRound`.
+ *
+ * - `previousTeamIds` : toutes les équipes du planning avant ce recalcul, soit
+ *   la liste de l'instantané publié ET les équipes de chaque rencontre
+ *   enregistrée (tous tours, ruptures comprises). Une équipe au repos pendant
+ *   tous les tours figés n'est donc pas « ajoutée ».
+ * - `existing` : premiers tours déjà enregistrés, conservés ; avancés à
+ *   `fromRound` si l'équipe rejoue avant.
+ *
+ * Vide quand tout est recalculé (`fromRound` = 1) : plus aucun handicap.
  */
 export function addedTeamFromRounds(
-  frozenMatches: PlannedMatch[],
+  previousTeamIds: Iterable<string>,
   newMatches: PlannedMatch[],
   fromRound: number,
+  existing: Record<string, number> = {},
 ): Record<string, number> {
   if (fromRound <= 1) return {};
-  const idsOf = (matches: PlannedMatch[], keep: (round: number) => boolean) =>
-    matches
-      .filter((m) => m.phase === "rotation" && m.round !== undefined && keep(m.round))
-      .flatMap((m) => m.teams.map((t) => t.teamId));
-  const before = new Set(idsOf(frozenMatches, (r) => r < fromRound));
-  return Object.fromEntries(
-    idsOf(newMatches, (r) => r >= fromRound)
-      .filter((id) => !before.has(id))
-      .map((id) => [id, fromRound]),
-  );
+  const previous = new Set(previousTeamIds);
+  const result = { ...existing };
+  for (const m of newMatches) {
+    if (m.phase !== "rotation" || m.round === undefined || m.round < fromRound) continue;
+    for (const { teamId } of m.teams) {
+      if (teamId in result) result[teamId] = Math.min(result[teamId], fromRound);
+      else if (!previous.has(teamId)) result[teamId] = fromRound;
+    }
+  }
+  return result;
 }
