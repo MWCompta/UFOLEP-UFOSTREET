@@ -239,7 +239,7 @@ async function openStaffLink(browser: Browser, link: string, name: string) {
 
 /** La page tient dans la largeur de l'écran : aucun défilement horizontal. */
 async function expectNoHorizontalScroll(page: Page, what: string) {
-  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(fits, `${what} tient dans la largeur d'un téléphone`).toBe(true);
 }
 

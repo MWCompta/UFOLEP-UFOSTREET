@@ -648,7 +648,7 @@ test("phase finale : qualification, annulation, périodes au chrono, classement 
     const mobile = await mobileCtx.newPage();
     await mobile.goto(`/t/${slug}/finale`);
     await expect(mobile.getByRole("article", { name: "Finale", exact: true })).toBeVisible({ timeout: REREAD });
-    const fits = await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    const fits = await mobile.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     expect(fits, "/finale tient dans la largeur d'un téléphone").toBe(true);
   } finally {
     for (const c of contexts.reverse()) await c.close();
