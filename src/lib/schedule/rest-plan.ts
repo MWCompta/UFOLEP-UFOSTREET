@@ -4,7 +4,7 @@
  * (save_schedule_rest) et les équipes ajoutées de l'instantané publié.
  * Fonctions pures, sans le générateur (chargé par le seul Web Worker).
  */
-import { roundsOf } from "@/domain/schedule/conflicts";
+import { detectConflicts, roundsOf, type Conflict } from "@/domain/schedule/conflicts";
 import {
   addedTeamFromRounds,
   firstRecalculableRound,
@@ -156,6 +156,44 @@ export function restPayload(draft: ScheduleDraft, fromRound: number, frozenBreak
 function frozenMatches(draft: ScheduleDraft, fromRound: number, frozenBreaks: Set<number>): PlannedMatch[] {
   const kept = new Set(restPayload(draft, fromRound, frozenBreaks));
   return draft.matches.filter((m) => !kept.has(m));
+}
+
+/**
+ * Brouillon de l'instantané publié avec save_schedule_rest : rencontres figées
+ * du planning enregistré (`saved`, ce que garde la base) et rencontres
+ * envoyées ; jours, blocs et réglages enregistrés (le serveur ne les change pas).
+ */
+export function restSnapshotDraft(
+  saved: ScheduleDraft,
+  draft: ScheduleDraft,
+  fromRound: number,
+  frozenBreaks: Set<number>,
+): ScheduleDraft {
+  const matches = [...frozenMatches(saved, fromRound, frozenBreaks), ...restPayload(draft, fromRound, frozenBreaks)];
+  const rotation = matches
+    .filter((m) => m.phase === "rotation")
+    .sort((a, b) => (a.round ?? 0) - (b.round ?? 0));
+  const ruptures = matches
+    .filter((m) => m.phase === "rupture")
+    .sort((a, b) => (a.breakIndex ?? 0) - (b.breakIndex ?? 0));
+  return { ...saved, matches: [...rotation, ...ruptures] };
+}
+
+/**
+ * Conflits bloquants de la suite du planning : ceux des seules rencontres
+ * envoyées (et du déroulé). Un conflit entièrement dans un tour ou un bloc
+ * figé (équipe refusée après avoir joué le tour 1) ne bloque pas : rien n'y
+ * change.
+ */
+export function restBlockingConflicts(
+  draft: ScheduleDraft,
+  ctx: Parameters<typeof detectConflicts>[1],
+  fromRound: number,
+  frozenBreaks: Set<number>,
+): Conflict[] {
+  return detectConflicts({ ...draft, matches: restPayload(draft, fromRound, frozenBreaks) }, ctx).filter(
+    (c) => c.level === "blocking",
+  );
 }
 
 /** Vrai si `next` garde à l'identique les rencontres figées de `current`. */

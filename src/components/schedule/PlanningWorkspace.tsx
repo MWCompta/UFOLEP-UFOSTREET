@@ -24,9 +24,11 @@ import { clearLocalDraft, readLocalDraft, sessionStore, writeLocalDraft } from "
 import {
   keepsFrozen,
   rebuildRestRuptures,
+  restBlockingConflicts,
   restFromRounds,
   restPayload,
   restPlan,
+  restSnapshotDraft,
   withFromRounds,
   type RestData,
 } from "@/lib/schedule/rest-plan";
@@ -55,6 +57,11 @@ export type PlanningWorkspaceProps = {
   rest: RestData;
 };
 
+const FROZEN_EDIT_MESSAGE =
+  "Modification refusée : elle touche un tour ou un bloc déjà commencé, qui ne change plus.";
+const FROZEN_SAVE_MESSAGE =
+  "Les tours ou blocs déjà commencés ne correspondent plus au planning enregistré (saisie restaurée ou ancienne) : rechargez la page, puis relancez le recalcul.";
+
 /** Tours et blocs figés de la suite du planning en cours d'édition. */
 type RestScope = { fromRound: number; frozenBreaks: Set<number> };
 
@@ -67,7 +74,7 @@ type SaveState =
   | { kind: "idle" }
   | { kind: "saving" }
   | { kind: "saved"; revision: number }
-  | { kind: "error"; message: string }
+  | { kind: "error"; code: string; message: string }
   | { kind: "stale" };
 
 const publishedFormat = new Intl.DateTimeFormat("fr-FR", {
@@ -127,11 +134,14 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   // Recalcul fait dans cet onglet (premier tour et blocs figés du calcul), pas encore enregistré.
   const [restCalc, setRestCalc] = useState<RestScope | null>(null);
   const [confirmingRest, setConfirmingRest] = useState(false);
+  // Retouche refusée parce qu'elle touchait un tour ou un bloc commencé.
+  const [frozenNotice, setFrozenNotice] = useState<string | null>(null);
   const restScope: RestScope | null =
     restCalc ??
     (started && plan ? { fromRound: plan.fromRound ?? plan.totalRounds + 1, frozenBreaks: plan.frozenBreaks } : null);
   // Pendant le tournoi, enregistrer et publier vont ensemble (la table de marque exige un planning publié).
-  const publishWithSave = restScope !== null && restScope.fromRound > 1;
+  // Dès qu'un créneau est lancé ou un résultat saisi, même avec F = 1 : sinon le planning repasse en brouillon.
+  const publishWithSave = restScope !== null && (started || restScope.fromRound > 1);
   // Saisie non enregistrée retrouvée dans l'onglet (rechargement, session expirée) : restauration proposée.
   const [restorable, setRestorable] = useState<ScheduleDraft | null>(() => {
     const local = readLocalDraft(sessionStore(), tournament.id);
@@ -184,7 +194,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
    */
   function edit(next: ScheduleDraft) {
     if (restScope && plan) {
-      if (draft && !keepsFrozen(draft, next, restScope.fromRound, restScope.frozenBreaks)) return;
+      if (draft && !keepsFrozen(draft, next, restScope.fromRound, restScope.frozenBreaks)) {
+        setFrozenNotice(FROZEN_EDIT_MESSAGE);
+        return;
+      }
+      setFrozenNotice(null);
       replace(rebuildRestRuptures(next, plan.calcTeams, restScope.frozenBreaks));
       return;
     }
@@ -272,7 +286,21 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : [],
     [draft, props.teams, workshops, categories, previouslyScheduledTeamIds],
   );
-  const blocking = conflicts.filter((c) => c.level === "blocking");
+  const restFrom = restScope?.fromRound;
+  const restFrozen = restScope?.frozenBreaks;
+  // Suite du planning : un conflit entièrement dans un tour ou un bloc figé ne bloque pas.
+  const blocking = useMemo(
+    () =>
+      draft && restFrom !== undefined && restFrozen
+        ? restBlockingConflicts(
+            draft,
+            { teams: props.teams, workshops, categories, previouslyScheduledTeamIds },
+            restFrom,
+            restFrozen,
+          )
+        : conflicts.filter((c) => c.level === "blocking"),
+    [draft, conflicts, restFrom, restFrozen, props.teams, workshops, categories, previouslyScheduledTeamIds],
+  );
   // Dépassements seuls : les rencontres de rupture sont déjà recalculées à chaque modification.
   const overruns = useMemo(() => (draft ? ruptureOverruns(draft, teams) : []), [draft, teams]);
   // Planning en décalage avec les équipes inscrites (ajout, forfait, retrait).
@@ -288,7 +316,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       result = await saveSchedule(tournament.id, revision, saving);
     } catch {
       // Réseau coupé, serveur indisponible : la saisie reste sur la page (et dans l'onglet).
-      setSave({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
       return;
     }
     if (result.ok) {
@@ -298,7 +326,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     } else if (result.code === "SCHEDULE_STALE") {
       setSave({ kind: "stale" });
     } else {
-      setSave({ kind: "error", message: result.message });
+      setSave({ kind: "error", code: result.code, message: result.message });
     }
   }
 
@@ -329,11 +357,17 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     const fromRound = restScope.fromRound;
     // Un tour a démarré depuis le calcul (données rechargées) : le serveur refuserait.
     if (plan.fromRound === null || plan.fromRound > fromRound) {
-      setSave({ kind: "error", message: tournamentErrorMessage("SCHEDULE_ROUND_STARTED") });
+      setSave({ kind: "error", code: "SCHEDULE_ROUND_STARTED", message: tournamentErrorMessage("SCHEDULE_ROUND_STARTED") });
       return;
     }
+    // Le brouillon doit garder les rencontres figées de la base : sinon l'instantané publié mentirait.
+    if (!props.draft || !keepsFrozen(props.draft, draft, fromRound, restScope.frozenBreaks)) {
+      setSave({ kind: "error", code: "SCHEDULE_FROZEN_MISMATCH", message: FROZEN_SAVE_MESSAGE });
+      return;
+    }
+    const saved = props.draft;
     const payload = restPayload(draft, fromRound, restScope.frozenBreaks);
-    const withPublish = fromRound > 1;
+    const withPublish = publishWithSave;
     const next = lastVersion + 1;
     if (
       withPublish &&
@@ -346,11 +380,14 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     let result: Awaited<ReturnType<typeof saveScheduleRest>>;
     try {
       const snapshot = withPublish
-        ? buildSnapshot(draft, snapshotContext(restFromRounds(plan, payload, fromRound, props.rest.fromRounds)))
+        ? buildSnapshot(
+            restSnapshotDraft(saved, draft, fromRound, restScope.frozenBreaks),
+            snapshotContext(restFromRounds(plan, payload, fromRound, props.rest.fromRounds)),
+          )
         : null;
       result = await saveScheduleRest(tournament.id, revision, fromRound, { ...draft, matches: payload }, snapshot);
     } catch {
-      setSave({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
       return;
     }
     if (result.ok) {
@@ -366,7 +403,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     } else if (result.code === "SCHEDULE_STALE") {
       setSave({ kind: "stale" });
     } else {
-      setSave({ kind: "error", message: result.message });
+      setSave({ kind: "error", code: result.code, message: result.message });
       // Tour commencé pendant le calcul : données rechargées pour relancer le recalcul avec le bon tour.
       if (result.code === "SCHEDULE_ROUND_STARTED") startRefresh(() => router.refresh());
     }
@@ -581,7 +618,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             {save.message}
           </p>
         )}
-        {save.kind === "error" && save.message === tournamentErrorMessage("SCHEDULE_ROUND_STARTED") && plan && (
+        {save.kind === "error" && save.code === "SCHEDULE_ROUND_STARTED" && plan && (
           <RecalculateButton plan={plan} busy={busy} onClick={openRestConfirmation} />
         )}
         {save.kind === "stale" && (
@@ -692,6 +729,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         <h2 id="grille-titre" className="font-heading text-xl">
           Grille de rotation
         </h2>
+        {frozenNotice && restScope && (
+          <p role="alert" className="text-sm font-semibold">
+            {frozenNotice}
+          </p>
+        )}
         <RotationGrid
           draft={draft}
           teams={restScope && plan ? plan.calcTeams : teams}

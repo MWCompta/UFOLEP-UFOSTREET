@@ -3,9 +3,11 @@ import type { PlannedMatch, ScheduleBreak, ScheduleDraft, TeamRef } from "@/doma
 import {
   EMPTY_REST_DATA,
   keepsFrozen,
+  restBlockingConflicts,
   restFromRounds,
   restPayload,
   restPlan,
+  restSnapshotDraft,
   withFromRounds,
   type RestData,
 } from "@/lib/schedule/rest-plan";
@@ -165,6 +167,45 @@ describe("restPayload et instantané", () => {
     expect(restFromRounds({ previousTeamIds: ["t1", "t2"] }, payload, 3, { t9: 2 })).toEqual({ t5: 3, t9: 2 });
     expect(restFromRounds({ previousTeamIds: [] }, payload, 1, { t9: 2 })).toEqual({});
     expect(withFromRounds([team("t5"), team("t1")], { t5: 3 })).toEqual([{ ...team("t5"), fromRound: 3 }, team("t1")]);
+  });
+});
+
+describe("instantané et conflits de la suite du planning", () => {
+  const frozen = new Set<number>([1]);
+  const savedDraft = saved([...base.matches, rup(0, "c1", "t1", "t2"), rup(1, "c1", "t3", "t4")], [brk(2), brk(3)]);
+
+  it("instantané : rencontres figées du planning enregistré, jamais celles du brouillon", () => {
+    // Saisie restaurée : tour 1 et bloc figé modifiés dans l'onglet, tour 3 retouché.
+    const local = {
+      ...savedDraft,
+      matches: savedDraft.matches.map((m) =>
+        m.round === 1 ? rot(1, "t4", "t1") : m.breakIndex === 1 ? rup(1, "c1", "t4", "t3") : m.round === 3 ? rot(3, "t2", "t4") : m,
+      ),
+    };
+    const snap = restSnapshotDraft(savedDraft, local, 3, frozen);
+    const key = (m: PlannedMatch) => `${m.phase === "rotation" ? `r${m.round}` : `b${m.breakIndex}`}:${m.teams.map((t) => t.teamId).join("-")}`;
+    expect(snap.matches.map(key)).toEqual([
+      "r1:t1-t2",
+      "r1:t3-t4",
+      "r2:t1-t3",
+      "r3:t2-t4",
+      "r4:t2-t3",
+      "b0:t1-t2",
+      "b1:t3-t4",
+    ]);
+    expect(snap.breaks).toBe(savedDraft.breaks);
+    expect(keepsFrozen(savedDraft, local, 3, frozen)).toBe(false);
+  });
+
+  it("conflit bloquant dans un tour figé ignoré, dans un tour recalculé gardé", () => {
+    const teams = [team("t1", "c1", "rejected"), ...four.slice(1)];
+    const ctx = { teams, workshops: [{ id: "w1", label: "A", locationLabel: "", ruleType: "versus", durationMinutes: 10, inRotation: true, isRupture: false, ruptureFormat: "together" as const }] };
+    // t1 (refusée) a joué les tours 1 et 2, figés : rien ne bloque.
+    const past = saved([rot(1, "t1", "t2"), rot(2, "t1", "t3"), rot(3, "t2", "t3")]);
+    expect(restBlockingConflicts(past, ctx, 3, new Set())).toEqual([]);
+    // Placée au tour 3, recalculé : bloquant.
+    const future = saved([rot(1, "t1", "t2"), rot(3, "t1", "t3")]);
+    expect(restBlockingConflicts(future, ctx, 3, new Set()).map((c) => c.code)).toEqual(["TEAM_NOT_ELIGIBLE"]);
   });
 });
 
