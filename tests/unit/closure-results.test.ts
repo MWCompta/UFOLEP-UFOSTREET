@@ -643,4 +643,66 @@ describe("buildClosure — cas particuliers", () => {
     expect(c.units[0].finalRows[0]).toMatchObject({ teamId: "t1", forfeit: true });
     expect(c.proposals).toEqual([{ categoryId: "A", teamId: "t2", why: null }]);
   });
+
+  const doubleForfeit = (stage: PublicFinalMatch["stage"]) =>
+    buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults(soloAllPlayed, soloTeams, ["points"]),
+      finals: finalsOf([
+        {
+          categoryId: "A",
+          unitId: "A",
+          label: "11-14 ans",
+          seeds: [
+            { seed: 1, teamId: "t1", prelimRank: 1, categoryId: "A" },
+            { seed: 2, teamId: "t2", prelimRank: 2, categoryId: "A" },
+          ],
+          matches: [
+            finalMatch({ stage, places: stage === "pool" ? null : [1, 2], winner: "t1", decidedBy: "forfeit", forfeitTeam: null, done: true }),
+          ],
+        },
+      ]),
+      tieBreakers: ["points"],
+      finalsFormat: stage === "pool" ? "final_pool" : "final",
+      now: NOW,
+    }).matches.at(-1);
+
+  it("double forfait en poule finale : aucun vainqueur, les deux équipes forfait", () => {
+    expect(doubleForfeit("pool")).toMatchObject({
+      winner: null,
+      decidedBy: "forfeit",
+      teams: [
+        { name: "Équipe 1", forfeit: true },
+        { name: "Équipe 2", forfeit: true },
+      ],
+    });
+  });
+
+  it("double forfait en élimination directe : vainqueur gardé, les deux équipes forfait", () => {
+    expect(doubleForfeit("main")).toMatchObject({
+      winner: 0,
+      decidedBy: "forfeit",
+      teams: [
+        { name: "Équipe 1", forfeit: true },
+        { name: "Équipe 2", forfeit: true },
+      ],
+    });
+  });
+
+  it("atelier à places (plus de deux équipes) : aucun vainqueur", () => {
+    const three = duel("A", soloPairings[0], 3, 1);
+    three.teams = [three.teams[0], three.teams[1], { ...three.teams[1], teamId: "t3", outcome: "loss" }];
+    three.teams[0] = { ...three.teams[0], outcome: "win" };
+    const c = buildClosure({
+      snapshot: soloSnapshot,
+      results: publicResults([three], soloTeams, ["points"]),
+      finals: null,
+      tieBreakers: ["points"],
+      finalsFormat: "none",
+      now: NOW,
+    });
+    expect(c.matches).toHaveLength(1);
+    expect(c.matches[0].teams).toHaveLength(3);
+    expect(c.matches[0].winner).toBeNull();
+  });
 });

@@ -77,8 +77,9 @@ export type ClosureMatch = {
   /** `score` : score saisi (null : atelier sans score chiffré, ou phase finale sans période saisie). */
   teams: { name: string; score: number | null; forfeit: boolean }[];
   /**
-   * Index dans `teams` de l'équipe gagnante ; null sans vainqueur (nul, atelier à places ou à contrat,
-   * phase finale non décidée).
+   * Index dans `teams` de l'équipe gagnante. Préliminaire : duels seulement (deux équipes), null pour
+   * un nul ou un atelier à plus de deux équipes (places, contrat). Phase finale : null tant qu'elle
+   * n'est pas décidée, et pour un double forfait en poule (aucun vainqueur au classement de la poule).
    */
   winner: number | null;
   /**
@@ -275,6 +276,11 @@ function closureMatches(
         const entered = m.periods.some((p) => p.entered);
         if (!entered && !m.done) continue;
         const wid = [...m.periods].sort((a, b) => a.idx - b.idx)[0]?.workshopId ?? null;
+        const decidedBy = cat.matches.find((x) => x.id === m.id)?.decidedBy ?? null;
+        // Double forfait : les deux équipes forfait ; en poule, aucun vainqueur (comme le classement de la poule).
+        const doubleForfeit = decidedBy === "forfeit" && m.forfeitTeam === null;
+        const forfeitOf = (team: string) => doubleForfeit || m.forfeitTeam === team;
+        const winner = doubleForfeit && m.stage === "pool" ? null : m.winner;
         final.push({
           phase: "final",
           round: round.round,
@@ -282,11 +288,11 @@ function closureMatches(
           group: u.label,
           label: m.label,
           teams: [
-            { name: teamName.get(m.teamA) ?? "Équipe", score: entered ? m.score.a : null, forfeit: m.forfeitTeam === m.teamA },
-            { name: teamName.get(m.teamB) ?? "Équipe", score: entered ? m.score.b : null, forfeit: m.forfeitTeam === m.teamB },
+            { name: teamName.get(m.teamA) ?? "Équipe", score: entered ? m.score.a : null, forfeit: forfeitOf(m.teamA) },
+            { name: teamName.get(m.teamB) ?? "Équipe", score: entered ? m.score.b : null, forfeit: forfeitOf(m.teamB) },
           ],
-          winner: m.winner === m.teamA ? 0 : m.winner === m.teamB ? 1 : null,
-          decidedBy: cat.matches.find((x) => x.id === m.id)?.decidedBy ?? null,
+          winner: winner === null ? null : winner === m.teamA ? 0 : winner === m.teamB ? 1 : null,
+          decidedBy,
         });
       }
     }
@@ -294,8 +300,12 @@ function closureMatches(
   return [...prelim, ...final];
 }
 
-/** Gagnante d'une rencontre préliminaire : la seule équipe au résultat « victoire », sinon null. */
+/**
+ * Gagnante d'un duel préliminaire (deux équipes) : celle au résultat « victoire » ; null pour un nul ou
+ * un atelier à plus de deux équipes (places, contrat).
+ */
 function prelimWinner(r: Result): number | null {
+  if (r.teams.length !== 2) return null;
   const wins = r.teams.flatMap((t, i) => (t.outcome === "win" ? [i] : []));
   return wins.length === 1 ? wins[0] : null;
 }
