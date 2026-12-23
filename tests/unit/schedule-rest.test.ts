@@ -118,7 +118,13 @@ describe("rosterChanges", () => {
   const roster = [team("a1"), team("a2"), team("a3"), team("b1", "cB"), team("b2", "cB")];
 
   it("ne signale rien quand la liste n'a pas changé", () => {
-    expect(rosterChanges(saved, roster, [])).toEqual({ added: [], removed: [], alone: [], qualifiedTouched: [] });
+    expect(rosterChanges(saved, roster, [])).toEqual({
+      added: [],
+      removed: [],
+      returned: [],
+      alone: [],
+      qualifiedTouched: [],
+    });
   });
 
   it("liste les équipes ajoutées, sans les équipes en attente", () => {
@@ -140,6 +146,28 @@ describe("rosterChanges", () => {
     const teams = roster.map((t) => (t.id === "a2" ? { ...t, status: "forfeit" } : t));
     expect(rosterChanges(saved, teams, [], 5).removed).toEqual([]);
     expect(rosterChanges(saved, teams, [], null).removed).toEqual([]);
+  });
+
+  it("signale une équipe revenue, absente des tours recalculés où sa catégorie joue", () => {
+    // a2 n'a qu'un match au tour 1 ; au tour 6, cA joue sans elle.
+    expect(rosterChanges(saved, roster, [], 5).returned.map((t) => t.id)).toEqual(["a2"]);
+  });
+
+  it("ne tient pas pour revenue une équipe dont la catégorie ne joue plus", () => {
+    expect(rosterChanges(saved, roster, [], 7).returned).toEqual([]);
+    expect(rosterChanges(saved, roster, [], null).returned).toEqual([]);
+  });
+
+  it("signale une catégorie qualifiée dont une équipe revient, sans la lister", () => {
+    const changes = rosterChanges(saved, roster, ["cA"], 5);
+    expect(changes.returned).toEqual([]);
+    expect(changes.qualifiedTouched).toEqual(["cA"]);
+  });
+
+  it("signale un forfait ou un ajout en catégorie qualifiée quand tous les tours sont figés", () => {
+    const forfeit = roster.map((t) => (t.id === "a3" ? { ...t, status: "forfeit" } : t));
+    expect(rosterChanges(saved, forfeit, ["cA"], null).qualifiedTouched).toEqual(["cA"]);
+    expect(rosterChanges(saved, [...roster, team("b3", "cB")], ["cB"], null).qualifiedTouched).toEqual(["cB"]);
   });
 
   it("signale l'équipe seule dans sa catégorie", () => {
@@ -176,6 +204,17 @@ describe("addedTeamFromRounds", () => {
 
   it("avance un premier tour enregistré si l'équipe rejoue plus tôt", () => {
     expect(addedTeamFromRounds(previous, next, 5, { a1: 7 })).toEqual({ a1: 5, a3: 5, a4: 5 });
+  });
+
+  it("compte l'équipe au repos à tous les tours recalculés mais placée en rupture", () => {
+    const rupture: PlannedMatch = {
+      phase: "rupture",
+      breakIndex: 0,
+      workshopId: "wr",
+      categoryId: "cA",
+      teams: [{ teamId: "a5", position: 1 }],
+    };
+    expect(addedTeamFromRounds(previous, [rot(8, "cA", "a1", "a2"), rupture], 8)).toEqual({ a5: 8 });
   });
 
   it("ne donne rien quand tout est recalculé", () => {

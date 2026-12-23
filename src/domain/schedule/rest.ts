@@ -50,12 +50,15 @@ export function frozenBreakIndexes(draft: ScheduleDraft, state: FrozenState): Se
 /**
  * Écart entre le planning enregistré et la liste des équipes. Les équipes
  * d'une catégorie qualifiée ne changent pas : la catégorie est seulement
- * signalée dans `qualifiedTouched`.
+ * signalée dans `qualifiedTouched` (ajout, départ ou retour, même quand tous
+ * les tours sont figés).
  *
  * `fromRound` : premier tour recalculable (`firstRecalculableRound`) ; une
  * équipe partie qui ne joue plus que des tours figés n'est plus signalée.
  * `previousTeamIds` : liste précédente (instantané publié) ; une équipe qui y
  * figure, ou dans une rencontre enregistrée, n'est pas une équipe ajoutée.
+ * `returned` : équipes de cette liste qui ne jouent aucun tour recalculable
+ * alors que leur catégorie y joue (forfait annulé).
  */
 export function rosterChanges(
   saved: ScheduleDraft,
@@ -63,26 +66,39 @@ export function rosterChanges(
   qualifiedCategoryIds: string[],
   fromRound: number | null = 1,
   previousTeamIds: Iterable<string> = [],
-): { added: TeamRef[]; removed: TeamRef[]; alone: TeamRef[]; qualifiedTouched: string[] } {
+): {
+  added: TeamRef[];
+  removed: TeamRef[];
+  returned: TeamRef[];
+  alone: TeamRef[];
+  qualifiedTouched: string[];
+} {
   const scheduled = new Set(saved.matches.flatMap((m) => m.teams.map((t) => t.teamId)));
-  const stillToPlay = new Set(
-    saved.matches
-      .filter((m) => m.phase === "rotation" && fromRound !== null && (m.round ?? 0) >= fromRound)
-      .flatMap((m) => m.teams.map((t) => t.teamId)),
+  const remaining = saved.matches.filter(
+    (m) => m.phase === "rotation" && fromRound !== null && (m.round ?? 0) >= fromRound,
   );
+  const stillToPlay = new Set(remaining.flatMap((m) => m.teams.map((t) => t.teamId)));
+  const stillPlaying = new Set(remaining.map((m) => m.categoryId));
   const eligible = teams.filter((t) => ELIGIBLE.has(t.status));
   const previous = new Set([...previousTeamIds, ...scheduled]);
   const added = eligible.filter((t) => !previous.has(t.id));
   const removed = teams.filter((t) => !ELIGIBLE.has(t.status) && stillToPlay.has(t.id));
+  const returned = eligible.filter(
+    (t) => previous.has(t.id) && stillPlaying.has(t.categoryId) && !stillToPlay.has(t.id),
+  );
   const alone = eligible.filter((t) => eligible.every((o) => o === t || o.categoryId !== t.categoryId));
 
   const qualified = new Set(qualifiedCategoryIds);
   const open = (t: TeamRef) => !qualified.has(t.categoryId);
+  // Catégorie qualifiée : un départ compte quel que soit son tour.
+  const left = teams.filter((t) => !ELIGIBLE.has(t.status) && scheduled.has(t.id));
+  const changed = new Set([...added, ...left, ...returned].map((t) => t.categoryId));
   return {
     added: added.filter(open),
     removed: removed.filter(open),
+    returned: returned.filter(open),
     alone: alone.filter(open),
-    qualifiedTouched: qualifiedCategoryIds.filter((c) => [...added, ...removed].some((t) => t.categoryId === c)),
+    qualifiedTouched: qualifiedCategoryIds.filter((c) => changed.has(c)),
   };
 }
 
@@ -96,6 +112,9 @@ export function rosterChanges(
  * - `existing` : premiers tours déjà enregistrés, conservés ; avancés à
  *   `fromRound` si l'équipe rejoue avant.
  *
+ * Les rencontres de rupture comptent : une équipe au repos à tous les tours
+ * recalculés mais placée dans un bloc reconstruit est bien ajoutée.
+ *
  * Vide quand tout est recalculé (`fromRound` = 1) : plus aucun handicap.
  */
 export function addedTeamFromRounds(
@@ -108,7 +127,7 @@ export function addedTeamFromRounds(
   const previous = new Set(previousTeamIds);
   const result = { ...existing };
   for (const m of newMatches) {
-    if (m.phase !== "rotation" || m.round === undefined || m.round < fromRound) continue;
+    if (m.phase === "rotation" && (m.round ?? 0) < fromRound) continue;
     for (const { teamId } of m.teams) {
       if (teamId in result) result[teamId] = Math.min(result[teamId], fromRound);
       else if (!previous.has(teamId)) result[teamId] = fromRound;
