@@ -529,4 +529,31 @@ describe("droits de table explicites", () => {
         has_function_privilege('authenticated', 'public.set_site_plan(uuid, text)', 'execute') auth_plan`);
     expect(r).toEqual([{ read: true, pos: false, plan: false, auth_pos: true, auth_plan: true }]);
   });
+  it("recalcul de la suite : save_schedule_rest réservée aux utilisateurs connectés ; premier tour lisible, jamais écrit en direct", async () => {
+    const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(`
+      select has_function_privilege('anon', 'public.save_schedule_rest(uuid, int, int, jsonb, jsonb)', 'execute') anon,
+        has_function_privilege('authenticated', 'public.save_schedule_rest(uuid, int, int, jsonb, jsonb)', 'execute') auth,
+        has_function_privilege('service_role', 'public.save_schedule_rest(uuid, int, int, jsonb, jsonb)', 'execute') svc`);
+    expect(r).toEqual({ anon: false, auth: true, svc: false });
+    for (const fn of [
+      "public._first_recalculable_round(uuid)",
+      "public._schedule_break_order(uuid)",
+      "public._frozen_break_indexes(uuid)",
+      "public._check_schedule_snapshot(uuid, jsonb)",
+    ]) {
+      const [x] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(x, fn).toEqual({ anon: false, auth: false, svc: false });
+    }
+    const [c] = await db.query<Record<string, boolean>>(`
+      select has_column_privilege('anon', 'public.teams', 'schedule_from_round', 'select, insert, update') anon_any,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_from_round', 'select') auth_sel,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_from_round', 'insert') auth_ins,
+        has_column_privilege('authenticated', 'public.teams', 'schedule_from_round', 'update') auth_upd`);
+    expect(c).toEqual({ anon_any: false, auth_sel: true, auth_ins: false, auth_upd: false });
+  });
 });

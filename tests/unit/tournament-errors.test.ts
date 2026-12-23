@@ -115,4 +115,17 @@ describe("tournamentErrorMessage", () => {
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
     expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe("Annulez d'abord la qualification de la catégorie.");
   });
+
+  it("recalcul de la suite : chaque code levé par la migration a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261224001300_schedule_rest.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes).toEqual(expect.arrayContaining(["SCHEDULE_ROUND_STARTED", "SCHEDULE_NOTHING_TO_RECALCULATE"]));
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
+    expect(tournamentErrorMessage("SCHEDULE_ROUND_STARTED")).toBe(
+      "Un tour a commencé pendant le calcul : relancez le recalcul.",
+    );
+    expect(tournamentErrorMessage("SCHEDULE_NOTHING_TO_RECALCULATE")).toBe(
+      "Tous les tours ont commencé : rien à recalculer.",
+    );
+  });
 });
