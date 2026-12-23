@@ -281,6 +281,11 @@ describe("set_play_groups : composition", () => {
       "update teams set schedule_from_round = 2, schedule_absences = '[[2, null]]' where id = $1",
       [s.m[2]],
     );
+    await db.query("insert into tie_draws (tournament_id, play_group_id, category_id, team_ids) values ($1, $2, $2, $3)", [
+      s.id,
+      s.mixte,
+      [s.m[0], s.m[1]],
+    ]);
 
     await expectRaise(callAs(f.manager54, SET, [s.id, JSON.stringify(merged(s)), false]), "PLAY_GROUPS_SCHEDULE_EXISTS");
     expect((await groupsOf(s)).every((c) => c.play_group_id === c.id)).toBe(true);
@@ -288,7 +293,7 @@ describe("set_play_groups : composition", () => {
 
     await setGroups(s, merged(s), true);
     expect(await groupOf(s.mixte)).toBe(await groupOf(s.feminine));
-    for (const table of ["matches", "schedule_days", "schedule_breaks", "schedules"])
+    for (const table of ["matches", "schedule_days", "schedule_breaks", "schedules", "tie_draws"])
       expect(await db.query(`select 1 from ${table} where tournament_id = $1`, [s.id]), table).toEqual([]);
     expect(
       await one("select schedule_from_round, schedule_absences from teams where id = $1", [s.m[2]]),
@@ -318,6 +323,24 @@ describe("set_play_groups : composition", () => {
     );
     await expectRaise(callAs(f.manager54, SET, [t.id, JSON.stringify(merged(t)), true]), "PLAY_GROUPS_LOCKED");
     expect(await db.query("select 1 from matches where tournament_id = $1", [t.id])).toHaveLength(1);
+
+    // Forfait déclaré (jour J) : il serait perdu avec le planning.
+    const u = await seedTournament();
+    await save(u, draft([rot(1, u.versus, u.mixte, [u.m[0], u.m[1]])]));
+    await db.query(
+      "insert into match_forfeits (match_id, team_id) select id, $2 from matches where tournament_id = $1",
+      [u.id, u.m[0]],
+    );
+    await expectRaise(callAs(f.manager54, SET, [u.id, JSON.stringify(merged(u)), true]), "PLAY_GROUPS_LOCKED");
+    expect(await db.query("select 1 from match_forfeits where team_id = $1", [u.m[0]])).toHaveLength(1);
+  });
+
+  it("tournoi terminé ou archivé → SCHEDULE_TOURNAMENT_CLOSED", async () => {
+    for (const status of ["finished", "archived"]) {
+      const s = await seedTournament(status);
+      await expectRaise(callAs(f.manager54, SET, [s.id, JSON.stringify(merged(s)), false]), "SCHEDULE_TOURNAMENT_CLOSED");
+      expect((await groupsOf(s)).every((c) => c.play_group_id === c.id)).toBe(true);
+    }
   });
 
   it("option de fusion : modifiable sans toucher au planning, refusée si une catégorie du groupe est qualifiée", async () => {

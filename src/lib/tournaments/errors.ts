@@ -66,7 +66,7 @@ const MESSAGES: Record<string, string> = {
     "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
   SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
   SCHEDULE_WORKSHOP_TWICE_IN_ROUND: "Un atelier accueille deux rencontres au même tour.",
-  SCHEDULE_CATEGORY_MIX: "Une équipe est placée dans une rencontre d'un autre groupe.",
+  SCHEDULE_CATEGORY_MIX: "Une rencontre ne respecte pas les groupes de rencontre ou les catégories du jour.",
   SCHEDULE_GROUP_SPLIT_DAY: "Les catégories d'un même groupe doivent jouer les mêmes jours.",
   SCHEDULE_WORKSHOP_INVALID:
     "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
@@ -104,7 +104,7 @@ const MESSAGES: Record<string, string> = {
     "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
   STORY_DISABLED: "Le défi 11 Story n'est pas activé pour ce tournoi.",
   FREE_MATCH_INVALID:
-    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
+    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'un même groupe.",
   // Déroulé en direct, ateliers fermés, écran géant
   WORKSHOP_CLOSED:
     "Cet atelier est fermé : ses rencontres ne se saisissent plus. Rouvrez-le depuis la table de marque.",

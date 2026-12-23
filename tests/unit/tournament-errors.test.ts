@@ -157,6 +157,11 @@ describe("tournamentErrorMessage", () => {
     expect(tournamentErrorMessage("SCHEDULE_GROUP_SPLIT_DAY")).toBe(
       "Les catégories d'un même groupe doivent jouer les mêmes jours.",
     );
-    expect(tournamentErrorMessage("SCHEDULE_CATEGORY_MIX")).toBe("Une équipe est placée dans une rencontre d'un autre groupe.");
+    expect(tournamentErrorMessage("SCHEDULE_CATEGORY_MIX")).toBe(
+      "Une rencontre ne respecte pas les groupes de rencontre ou les catégories du jour.",
+    );
+    expect(tournamentErrorMessage("FREE_MATCH_INVALID")).toBe(
+      "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'un même groupe.",
+    );
   });
 });

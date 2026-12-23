@@ -194,8 +194,9 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- p_groups = [{ "categoryIds": [uuid...], "finalsMerged": bool }], chaque catégorie du
--- tournoi exactement une fois (sinon PLAY_GROUPS_INVALID). Une composition différente est
--- refusée une fois le jeu commencé (résultat saisi, créneau lancé, catégorie qualifiée :
+-- tournoi exactement une fois (sinon PLAY_GROUPS_INVALID) ; tournoi terminé ou archivé :
+-- SCHEDULE_TOURNAMENT_CLOSED. Une composition différente est refusée une fois le jeu
+-- commencé (résultat saisi, forfait déclaré, créneau lancé, catégorie qualifiée :
 -- PLAY_GROUPS_LOCKED) ; avec un planning enregistré, elle exige p_clear_schedule et
 -- supprime alors le planning (rencontres, blocs, jours, brouillon, version publiée,
 -- tirages d'égalité, premiers tours et absences) dans la même transaction. Un groupe dont
@@ -219,15 +220,19 @@ declare
   v_group_ids uuid[] := '{}';
   v_gid uuid;
   v_merged boolean;
+  v_status text;
   g record;
 begin
   if v_uid is null or p_tournament_id is null or not public.can_manage_tournament(p_tournament_id) then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
   -- Sérialise avec save_schedule, save_schedule_rest et publish_schedule (FOR NO KEY UPDATE).
-  perform 1 from public.tournaments t where t.id = p_tournament_id for update;
+  select t.status into v_status from public.tournaments t where t.id = p_tournament_id for update;
   if not found then
     raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  if v_status in ('finished', 'archived') then
+    raise exception 'SCHEDULE_TOURNAMENT_CLOSED' using errcode = 'P0001';
   end if;
 
   begin
@@ -289,6 +294,11 @@ begin
          where m.tournament_id = p_tournament_id
        )
        or exists (select 1 from public.story_results s where s.tournament_id = p_tournament_id)
+       -- Forfaits déclarés (jour J) : la suppression du planning les perdrait.
+       or exists (
+         select 1 from public.match_forfeits f join public.matches m on m.id = f.match_id
+         where m.tournament_id = p_tournament_id
+       )
        or exists (
          select 1 from public.live_state ls
          where ls.tournament_id = p_tournament_id
@@ -352,7 +362,11 @@ begin
     where id = any (g.cats) and play_group_id <> v_gid;
     v_group_ids := array_append(v_group_ids, v_gid);
   end loop;
-  delete from public.play_groups pg where pg.tournament_id = p_tournament_id and pg.id <> all (v_group_ids);
+  -- Groupes devenus vides seulement (jamais celui d'une catégorie insérée entre-temps).
+  delete from public.play_groups pg
+  where pg.tournament_id = p_tournament_id
+    and pg.id <> all (v_group_ids)
+    and not exists (select 1 from public.tournament_categories c where c.play_group_id = pg.id);
 
   -- Journal : identifiants et compteurs seulement.
   insert into public.audit_log (actor_id, action, entity, entity_id, details)
