@@ -15,10 +15,11 @@ export type RuptureInput = {
   /** Début du bloc, ISO. */
   blockStart: string;
   teams: TeamRef[];
-  categoryIds: string[];
+  /** Groupes de rencontre du bloc : une rupture rassemble les équipes d'un groupe. */
+  groupIds: string[];
   /** Paires d'équipes qui se sont déjà rencontrées (ordre indifférent). */
   priorOpponents: [string, string][];
-  /** Durée d'un passage ; par défaut durée du bloc / nombre d'équipes de la catégorie. */
+  /** Durée d'un passage ; par défaut durée du bloc / nombre d'équipes du bloc. */
   passageMinutes?: number;
   seed: number;
 };
@@ -135,7 +136,7 @@ function validate(input: RuptureInput): number {
   return startMs;
 }
 
-/** Pas d'un passage : celui demandé, sinon durée du bloc / équipes de toutes les catégories (au moins 1). */
+/** Pas d'un passage : celui demandé, sinon durée du bloc / équipes de tous les groupes (au moins 1). */
 function passageStep(input: RuptureInput, teamCount: number): number {
   return (
     input.passageMinutes ??
@@ -143,8 +144,8 @@ function passageStep(input: RuptureInput, teamCount: number): number {
   );
 }
 
-function countTeams(input: RuptureInput, categoryIds: string[]): number {
-  return input.teams.filter((t) => categoryIds.includes(t.categoryId)).length;
+function countTeams(input: RuptureInput, groupIds: string[]): number {
+  return input.teams.filter((t) => groupIds.includes(t.groupId)).length;
 }
 
 /**
@@ -154,7 +155,7 @@ function countTeams(input: RuptureInput, categoryIds: string[]): number {
  */
 export function passagesOverrun(input: RuptureInput): number {
   validate(input);
-  const total = countTeams(input, [...new Set(input.categoryIds)]);
+  const total = countTeams(input, [...new Set(input.groupIds)]);
   return Math.max(0, total * passageStep(input, total) - input.brk.minutes);
 }
 
@@ -165,24 +166,24 @@ export function buildRuptureMatches(input: RuptureInput): PlannedMatch[] {
   if (!format || format === "free" || !brk.workshopId) return [];
 
   const workshopId = brk.workshopId;
-  const categoryIds = [...new Set(input.categoryIds)];
-  const step = passageStep(input, countTeams(input, categoryIds));
+  const groupIds = [...new Set(input.groupIds)];
+  const step = passageStep(input, countTeams(input, groupIds));
   const wall = parisWall(startMs);
   const rng = createRng(input.seed);
   const forbidden = new Set(priorOpponents.map(([a, b]) => pairKey(a, b)));
   const matches: PlannedMatch[] = [];
   let offsetMinutes = 0;
 
-  for (const categoryId of categoryIds) {
+  for (const groupId of groupIds) {
     const ids = input.teams
-      .filter((t) => t.categoryId === categoryId)
+      .filter((t) => t.groupId === groupId)
       .map((t) => t.id);
     if (ids.length === 0) continue;
     const make = (teams: PlannedTeam[]): PlannedMatch => ({
       phase: "rupture",
       breakIndex,
       workshopId,
-      categoryId,
+      groupId,
       teams,
     });
 

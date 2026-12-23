@@ -1,8 +1,12 @@
-import type { StandingRow } from "@/domain/ranking/standings";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import type { StandingsTableRow } from "@/lib/results/standings-tables";
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-/** Une page du classement d'une catégorie (10 équipes), lisible à 10 m. */
+/**
+ * Une page du classement d'un groupe de rencontre (10 équipes), lisible à 10 m : la catégorie, ou un
+ * groupe fusionné (« Mixte + Féminine ») avec le badge de catégorie de chaque équipe.
+ */
 export function ScreenStandings({
   label,
   rows,
@@ -11,10 +15,10 @@ export function ScreenStandings({
   showBonus,
 }: {
   label: string;
-  rows: StandingRow[];
+  rows: StandingsTableRow[];
   page: number;
   pages: number;
-  /** Au moins une équipe de la catégorie a un bonus qualificatif. */
+  /** Au moins une équipe du groupe a un bonus qualificatif. */
   showBonus: boolean;
 }) {
   const th = "px-4 py-2 font-semibold whitespace-nowrap";
@@ -60,6 +64,7 @@ export function ScreenStandings({
               <td className="max-w-0 truncate px-4 py-1.5">
                 {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
                 {r.name}
+                {r.category && <CategoryBadge {...r.category} className="text-2xl align-middle" />}
                 {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
               </td>
               <td className={`${td} text-right font-heading`}>{r.points}</td>

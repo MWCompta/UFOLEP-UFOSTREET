@@ -455,7 +455,7 @@ describe("écran de saisie : rencontres reliées à l'instantané et ordre", () 
     round,
     breakIndex: round === null ? 0 : null,
     workshopId: round === null ? "wr" : "w1",
-    categoryId: "cA",
+    groupId: "cA",
     teamIds,
   });
   const ctx = {
@@ -483,7 +483,7 @@ describe("écran de saisie : rencontres reliées à l'instantané et ordre", () 
           round: 1,
           breakIndex: null,
           workshopId: "w1",
-          categoryId: "cA",
+          groupId: "cA",
           updatedAt: "2026-06-20T07:05:00+00:00",
           version: 2,
           enteredBy: "Léa",

@@ -7,10 +7,33 @@ vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager: vi.fn() }
 const {
   scheduleState,
   toParisOffsetIso,
+  toPlayGroups,
   toScheduleDraft,
   toTeamRefs,
   toWorkshopRefs,
 } = await import("@/lib/schedule/load");
+
+describe("toPlayGroups", () => {
+  it("garde les groupes d'au moins deux catégories, catégories et groupes dans l'ordre des catégories", () => {
+    const categories = [
+      { id: "u18", label: "U18", play_group_id: "g2" },
+      { id: "mixte", label: "Mixte", play_group_id: "g1" },
+      { id: "fem", label: "Féminine", play_group_id: "g1" },
+      { id: "u12", label: "U12", play_group_id: "g2" },
+      { id: "u15", label: "U15", play_group_id: "u15" },
+    ];
+    const groups = [
+      { id: "g1", finals_merged: true },
+      { id: "u15", finals_merged: false },
+      { id: "g2", finals_merged: false },
+    ];
+    expect(toPlayGroups(categories, groups)).toEqual([
+      { id: "g2", categoryIds: ["u18", "u12"], finalsMerged: false },
+      { id: "g1", categoryIds: ["mixte", "fem"], finalsMerged: true },
+    ]);
+    expect(toPlayGroups(categories.slice(4), groups.slice(1, 2))).toEqual([]);
+  });
+});
 
 describe("toTeamRefs", () => {
   it("garde identifiant, numéro, nom, catégorie et statut, sans autre donnée", () => {
@@ -27,8 +50,8 @@ describe("toTeamRefs", () => {
       { id: "t2", number: null, name: "Sans numéro", category_id: "c2", status: "forfeit" },
     ]);
     expect(refs).toStrictEqual([
-      { id: "t1", number: 3, name: "Les Lions", categoryId: "c1", status: "confirmed" },
-      { id: "t2", number: null, name: "Sans numéro", categoryId: "c2", status: "forfeit" },
+      { id: "t1", number: 3, name: "Les Lions", categoryId: "c1", groupId: "c1", status: "confirmed" },
+      { id: "t2", number: null, name: "Sans numéro", categoryId: "c2", groupId: "c2", status: "forfeit" },
     ]);
   });
 });
@@ -194,7 +217,7 @@ describe("toScheduleDraft", () => {
           phase: "rotation",
           round: 1,
           workshopId: "w1",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1 },
             { teamId: "t2", position: 2 },
@@ -204,7 +227,7 @@ describe("toScheduleDraft", () => {
           phase: "rupture",
           breakIndex: 0,
           workshopId: "wr",
-          categoryId: "c1",
+          groupId: "c1",
           teams: [
             { teamId: "t1", position: 1, plannedAt: "2026-06-20T14:00:00+02:00" },
             { teamId: "t2", position: 2 },

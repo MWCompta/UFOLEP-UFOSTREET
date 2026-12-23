@@ -134,7 +134,7 @@ async function seed(opts: SeedOpts = {}): Promise<Seeded> {
     phase: "rotation" as const,
     round,
     workshopId,
-    categoryId: catA,
+    groupId: catA,
     teams: pair(a, b),
   });
   const draft: ScheduleDraft = {
@@ -180,7 +180,7 @@ async function seed(opts: SeedOpts = {}): Promise<Seeded> {
       rot(4, w2, 3, 4),
       rot(5, w1, 1, 3),
       rot(5, w2, 2, 4),
-      { phase: "rupture", breakIndex: opts.pause ? 1 : 0, workshopId: wr, categoryId: catA, teams: pair(1, 4) },
+      { phase: "rupture", breakIndex: opts.pause ? 1 : 0, workshopId: wr, groupId: catA, teams: pair(1, 4) },
     ],
   };
   const tx = await beginAsUser(f.manager54);
@@ -205,8 +205,8 @@ async function seed(opts: SeedOpts = {}): Promise<Seeded> {
     teams: [
       ...teams
         .slice(1)
-        .map((id, i) => ({ id, number: i + 1, name: `Équipe ${i + 1}`, categoryId: catA, status: "confirmed" })),
-      { id: teamB, number: 5, name: "Équipe 5", categoryId: catB, status: "confirmed" },
+        .map((id, i) => ({ id, number: i + 1, name: `Équipe ${i + 1}`, categoryId: catA, groupId: catA, status: "confirmed" })),
+      { id: teamB, number: 5, name: "Équipe 5", categoryId: catB, groupId: catB, status: "confirmed" },
     ],
     workshops: [
       wref(w1, "Foot", true, false),
@@ -218,6 +218,7 @@ async function seed(opts: SeedOpts = {}): Promise<Seeded> {
       { id: catA, label: "11-14 ans" },
       { id: catB, label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: new Date().toISOString(),
   });
   await callAs(f.manager54, "select public.publish_schedule($1, 1, $2)", [t.id, JSON.stringify(snapshot)]);
@@ -938,7 +939,7 @@ describe("lecture des résultats", () => {
     expect(r.results).toHaveLength(2);
     const rot = r.results.find((x) => x.matchId === s.m.r1w1)!;
     expect(Object.keys(rot).sort()).toEqual(
-      ["breakIndex", "categoryId", "matchId", "phase", "round", "teams", "updatedAt", "workshopId"].sort(),
+      ["breakIndex", "categoryId", "groupId", "matchId", "phase", "round", "teams", "updatedAt", "workshopId"].sort(),
     );
     expect(rot).toMatchObject({ phase: "rotation", round: 1, breakIndex: null, workshopId: s.w1, categoryId: s.catA });
     expect(rot.teams).toEqual([
@@ -1062,6 +1063,7 @@ describe("lecture des résultats", () => {
       round: 1,
       breakIndex: null,
       workshopId: s.w1,
+      groupId: s.catA,
       categoryId: s.catA,
       teamIds: [s.t[1], s.t[2]],
     });

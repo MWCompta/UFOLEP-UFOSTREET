@@ -6,6 +6,7 @@ const team = (n: number, categoryId: string): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (id: string, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
@@ -24,7 +25,7 @@ const rot = (round: number, workshopId: string, categoryId: string, a: number, b
   phase: "rotation" as const,
   round,
   workshopId,
-  categoryId,
+  groupId: categoryId,
   teams: [pt(a, 1), pt(b, 2)],
 });
 
@@ -72,7 +73,7 @@ export const draft: ScheduleDraft = {
     rot(5, "w3", "cB", 5, 6),
     rot(5, "w4", "cB", 7, 8),
     rot(4, "w1", "cC", 10, 11),
-    { phase: "rupture", breakIndex: 0, workshopId: "wr", categoryId: "cA", teams: [pt(1, 1), pt(4, 2)] },
+    { phase: "rupture", breakIndex: 0, workshopId: "wr", groupId: "cA", teams: [pt(1, 1), pt(4, 2)] },
   ],
 };
 
@@ -95,5 +96,6 @@ export const snapshot = buildSnapshot(draft, {
     { id: "cB", label: "15-17 ans" },
     { id: "cC", label: "Adultes" },
   ],
+  groups: [],
   generatedAt: "2026-06-14T07:00:00.000Z",
 });

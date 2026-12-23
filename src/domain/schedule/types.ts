@@ -51,7 +51,8 @@ export type PlannedMatch = {
   round?: number;
   breakIndex?: number;
   workshopId: string;
-  categoryId: string;
+  /** Groupe de rencontre : toutes les équipes de la rencontre en sont. */
+  groupId: string;
   teams: PlannedTeam[];
 };
 
@@ -69,6 +70,8 @@ export type TeamRef = {
   number: number | null;
   name: string;
   categoryId: string;
+  /** Groupe de rencontre de la catégorie (`groupOf`) : l'unité de jeu du planning. */
+  groupId: string;
   status: string;
 };
 

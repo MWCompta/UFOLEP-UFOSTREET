@@ -1,9 +1,11 @@
+import { PlayGroupsEditor } from "@/components/categories/PlayGroupsEditor";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { toPlayGroups } from "@/lib/schedule/load";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { addCustomCategory, deleteCategory, syncTemplateCategories } from "./actions";
+import { addCustomCategory, deleteCategory, savePlayGroups, syncTemplateCategories } from "./actions";
 
 const GENDER_LABELS: Record<string, string> = {
   any: "Tous genres",
@@ -18,6 +20,7 @@ type Cat = {
   birth_year_max: number | null;
   gender_rule: string;
 };
+type TournamentCat = Cat & { play_group_id: string };
 
 function years(c: { birth_year_min: number | null; birth_year_max: number | null }) {
   if (c.birth_year_min === null && c.birth_year_max === null) return "toutes années de naissance";
@@ -36,7 +39,7 @@ export default async function CategoriesPage({
   const { erreur, ok } = await searchParams;
   const { tournament } = await requireTournamentManager(id);
   const supabase = await createServerSupabase();
-  const [{ data: templates }, { data: categories }] = await Promise.all([
+  const [{ data: templates }, { data: categories }, { data: playGroups }] = await Promise.all([
     supabase
       .from("category_templates")
       .select("id, label, birth_year_min, birth_year_max, gender_rule")
@@ -44,11 +47,14 @@ export default async function CategoriesPage({
       .order("sort_order"),
     supabase
       .from("tournament_categories")
-      .select("id, label, birth_year_min, birth_year_max, gender_rule")
+      .select("id, label, birth_year_min, birth_year_max, gender_rule, play_group_id")
       .eq("tournament_id", id)
-      .order("sort_order"),
+      .order("sort_order")
+      .order("id"),
+    supabase.from("play_groups").select("id, finals_merged").eq("tournament_id", id),
   ]);
-  const cats = (categories ?? []) as Cat[];
+  const cats = (categories ?? []) as TournamentCat[];
+  const groups = toPlayGroups(cats, (playGroups ?? []) as { id: string; finals_merged: boolean }[]);
   const isActive = (t: Cat) =>
     cats.some(
       (c) =>
@@ -102,6 +108,13 @@ export default async function CategoriesPage({
           ))}
         </ul>
       </section>
+
+      <PlayGroupsEditor
+        tournamentId={id}
+        categories={cats.map((c) => ({ id: c.id, label: c.label }))}
+        groups={groups}
+        savePlayGroups={savePlayGroups}
+      />
 
       <details className="rounded border border-muted bg-surface p-4">
         <summary className="cursor-pointer font-semibold text-primary">Ajouter une catégorie libre</summary>

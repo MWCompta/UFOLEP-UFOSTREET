@@ -24,11 +24,14 @@ export default async function FormatPage({
 
   // Au moins une catégorie qualifiée : le format est figé jusqu'à l'annulation des qualifications.
   const supabase = await createServerSupabase();
-  const [brackets, workshops] = await Promise.all([
+  const [brackets, workshops, mergedGroups] = await Promise.all([
     supabase.from("final_brackets").select("category_id").eq("tournament_id", t.id).limit(1),
     supabase.from("workshops").select("id, label").eq("tournament_id", t.id).order("label"),
+    // Groupe fusionné « Jusqu'à la fin » : il est une seule unité de qualification (rappel ci-dessous).
+    supabase.from("play_groups").select("id").eq("tournament_id", t.id).eq("finals_merged", true).limit(1),
   ]);
   const frozen = (brackets.data?.length ?? 0) > 0;
+  const finalsMerged = (mergedGroups.data?.length ?? 0) > 0;
 
   return (
     <>
@@ -43,6 +46,12 @@ export default async function FormatPage({
         <input type="hidden" name="id" value={t.id} />
         <fieldset disabled={frozen} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
         <FinalsFormatFields initial={f} />
+        {finalsMerged && (
+          <p role="note" className="rounded border border-muted bg-surface p-3 text-sm">
+            Un groupe fusionné jusqu&apos;à la fin qualifie autant d&apos;équipes qu&apos;une catégorie seule, quelle que
+            soit leur catégorie.
+          </p>
+        )}
 
         <FinalTemplatesFields
           initial={f.templates}

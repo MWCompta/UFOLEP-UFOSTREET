@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { buildBracket, type Source } from "@/domain/finals/bracket";
 import type { StandingRow } from "@/domain/ranking/standings";
 import { publicFinalsSchema, type PublicFinalPeriod, type PublicFinalsCategory } from "@/lib/finals/schemas";
-import { bracketView, categoryFinalStandings, finalsState, placeLabel, poolMatchPoints } from "@/lib/finals/views";
+import {
+  bracketView,
+  categoryFinalStandings,
+  finalsState,
+  placeLabel,
+  poolMatchPoints,
+  qualificationUnits,
+} from "@/lib/finals/views";
+import { categoryTags } from "@/lib/results/standings-tables";
 
 const period = (idx: number, p: Partial<PublicFinalPeriod> = {}): PublicFinalPeriod => ({
   idx,
@@ -68,7 +76,9 @@ function semis(plays: Record<number, Played> = {}, prelimRanks = [1, 2, 3, 4]): 
   });
   return {
     categoryId: "c1",
-    seeds: [1, 2, 3, 4].map((s) => ({ seed: s, teamId: `t${s}`, prelimRank: prelimRanks[s - 1] })),
+    unitId: "c1",
+    label: "11-14 ans",
+    seeds: [1, 2, 3, 4].map((s) => ({ seed: s, teamId: `t${s}`, prelimRank: prelimRanks[s - 1], categoryId: "c1" })),
     matches: out,
   };
 }
@@ -81,6 +91,11 @@ const prelim = (ids: string[]): StandingRow[] =>
 describe("publicFinalsSchema", () => {
   it("accepte la forme de public_finals", () => {
     expect(publicFinalsSchema.safeParse({ ...ctx, categories: [semis()] }).success).toBe(true);
+  });
+  it("groupes de plusieurs catégories : lus, vides par défaut", () => {
+    expect(publicFinalsSchema.parse({ ...ctx, categories: [] }).groups).toEqual([]);
+    const groups = [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }];
+    expect(publicFinalsSchema.parse({ ...ctx, groups, categories: [] }).groups).toEqual(groups);
   });
   it("refuse une forme illisible", () => {
     expect(publicFinalsSchema.safeParse({ categories: [semis()] }).success).toBe(false); // seeding et versus requis
@@ -198,11 +213,13 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
     });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
+      unitId: "c1",
+      label: "11-14 ans",
       // Tirage : la tête de série 1 est la 3e du préliminaire.
       seeds: [
-        { seed: 1, teamId: "t1", prelimRank: 3 },
-        { seed: 2, teamId: "t2", prelimRank: 1 },
-        { seed: 3, teamId: "t3", prelimRank: 2 },
+        { seed: 1, teamId: "t1", prelimRank: 3, categoryId: "c1" },
+        { seed: 2, teamId: "t2", prelimRank: 1, categoryId: "c1" },
+        { seed: 3, teamId: "t3", prelimRank: 2, categoryId: "c1" },
       ],
       matches: [pm(0, "t1", "t2"), pm(1, "t1", "t3"), pm(2, "t2", "t3")],
     };
@@ -268,7 +285,9 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
       });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
-      seeds: ["t1", "t2", "t3", "t4"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      unitId: "c1",
+      label: "11-14 ans",
+      seeds: ["t1", "t2", "t3", "t4"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: "c1" })),
       matches: [
         pm(0, "t1", "t2", null),
         pm(1, "t1", "t3", null),
@@ -304,7 +323,9 @@ describe("poolMatchPoints : points d'une rencontre de poule finale", () => {
       });
     const cat: PublicFinalsCategory = {
       categoryId: "c1",
-      seeds: ["t1", "t2", "t3"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1 })),
+      unitId: "c1",
+      label: "11-14 ans",
+      seeds: ["t1", "t2", "t3"].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: "c1" })),
       matches: [
         pm(0, "t1", "t2", { winner: "t2", decidedBy: "forfeit", forfeitTeam: "t1", periods: [period(0)] }),
         pm(1, "t1", "t3", { winner: "t1" }),
@@ -326,5 +347,61 @@ describe("placeLabel", () => {
     expect(placeLabel(3, true)).toBe("3e ex æquo");
     expect(placeLabel(1, true)).toBe("1er ex æquo");
     expect(placeLabel(11, false)).toBe("11e");
+  });
+});
+
+describe("phase finale par unité de qualification", () => {
+  const categories = [
+    { id: "mixte", label: "Mixte" },
+    { id: "feminine", label: "Féminine" },
+    { id: "u15", label: "U15" },
+  ];
+  const tags = categoryTags(categories.map((c) => ({ ...c, groupId: c.id === "u15" ? "u15" : "g" })));
+  /** Tableau du groupe g (Mixte + Féminine) : t1, t3 Mixte ; t2, t4 Féminine. */
+  const groupUnit = (): PublicFinalsCategory => {
+    const c = semis();
+    return {
+      ...c,
+      categoryId: "g",
+      unitId: "g",
+      label: "Mixte + Féminine",
+      seeds: c.seeds.map((s) => ({ ...s, categoryId: s.seed % 2 ? "mixte" : "feminine" })),
+    };
+  };
+
+  it("unité groupe : chaque équipe porte le badge de sa catégorie", () => {
+    const finals = { ...ctx, groups: [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }] };
+    const [semi1, semi2] = bracketView(groupUnit(), finals, tags).rounds[0].matches;
+    expect([semi1.categoryA, semi1.categoryB]).toEqual([
+      { label: "Mixte", colorIndex: 0 },
+      { label: "Féminine", colorIndex: 1 },
+    ]);
+    expect([semi2.categoryA, semi2.categoryB]).toEqual([
+      { label: "Féminine", colorIndex: 1 },
+      { label: "Mixte", colorIndex: 0 },
+    ]);
+    // Finale : équipes pas encore connues, aucun badge.
+    const final = bracketView(groupUnit(), finals, tags).rounds[1].matches.find((m) => m.label === "Finale")!;
+    expect([final.categoryA, final.categoryB]).toEqual([null, null]);
+  });
+
+  it("unité catégorie (seule ou groupe en première phase) : cartes identiques à aujourd'hui, sans badge", () => {
+    const finals = { ...ctx, groups: [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: false }] };
+    expect(bracketView(semis(), finals, tags)).toEqual(bracketView(semis(), ctx));
+    expect(Object.keys(bracketView(semis(), ctx).rounds[0].matches[0])).not.toContain("categoryA");
+  });
+
+  it("unités : le groupe fusionné jusqu'à la fin, sinon chaque catégorie", () => {
+    const merged = [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }];
+    expect(qualificationUnits(categories, merged)).toEqual([
+      { id: "g", label: "Mixte + Féminine", groupId: "g", isGroup: true, categoryIds: ["mixte", "feminine"] },
+      { id: "u15", label: "U15", groupId: "u15", isGroup: false, categoryIds: ["u15"] },
+    ]);
+    const firstPhase = [{ ...merged[0], finalsMerged: false }];
+    expect(qualificationUnits(categories, firstPhase).map((u) => [u.id, u.label, u.groupId, u.isGroup])).toEqual([
+      ["mixte", "Mixte", "g", false],
+      ["feminine", "Féminine", "g", false],
+      ["u15", "U15", "u15", false],
+    ]);
   });
 });

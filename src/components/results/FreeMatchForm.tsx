@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import type { CategoryTag } from "@/lib/schedule/views";
 
 export type FreeMatchFormProps = {
   tournamentId: string;
   breakId: string;
   workshopId: string;
   title: string;
-  /** Équipes confirmées ou présentes (catégorie filtrée ou toutes). */
-  teams: { teamId: string; label: string; categoryId: string; categoryLabel: string }[];
+  /**
+   * Équipes confirmées ou présentes (groupe de la catégorie filtrée, ou toutes), avec leur groupe de
+   * rencontre et, dans un groupe fusionné, le badge de leur catégorie.
+   */
+  teams: { teamId: string; label: string; groupId: string; groupLabel: string; category: CategoryTag | null }[];
+  /** Au moins un groupe fusionné : le choix porte sur le groupe (« Groupe »), sinon sur la catégorie. */
+  byGroup: boolean;
   createFreeMatch: (input: {
     tournamentId: string;
     breakId: string;
@@ -19,11 +26,11 @@ export type FreeMatchFormProps = {
   onClose: () => void;
 };
 
-/** Rupture libre : la table choisit les équipes (une catégorie), crée la rencontre puis la saisit. */
+/** Rupture libre : la table choisit les équipes (un groupe de rencontre), crée la rencontre puis la saisit. */
 export function FreeMatchForm(props: FreeMatchFormProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  const categories = [...new Map(props.teams.map((t) => [t.categoryId, t.categoryLabel])).entries()];
-  const [categoryId, setCategoryId] = useState(categories[0]?.[0] ?? "");
+  const groups = [...new Map(props.teams.map((t) => [t.groupId, t.groupLabel])).entries()];
+  const [groupId, setGroupId] = useState(groups[0]?.[0] ?? "");
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -67,18 +74,18 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
             Fermer
           </button>
         </div>
-        {categories.length > 1 && (
+        {groups.length > 1 && (
           <label className="flex flex-col gap-1 text-sm">
-            Catégorie
+            {props.byGroup ? "Groupe" : "Catégorie"}
             <select
               className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
-              value={categoryId}
+              value={groupId}
               onChange={(e) => {
-                setCategoryId(e.target.value);
+                setGroupId(e.target.value);
                 setSelected([]);
               }}
             >
-              {categories.map(([id, label]) => (
+              {groups.map(([id, label]) => (
                 <option key={id} value={id}>
                   {label}
                 </option>
@@ -89,7 +96,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-sm">Équipes de la rencontre (dans l&apos;ordre de saisie)</legend>
           {props.teams
-            .filter((t) => t.categoryId === categoryId)
+            .filter((t) => t.groupId === groupId)
             .map((t) => (
               <label key={t.teamId} className="flex min-h-11 items-center gap-2 rounded border border-muted px-2">
                 <input
@@ -100,6 +107,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
                   disabled={pending}
                 />
                 {t.label}
+                {t.category && <CategoryBadge {...t.category} />}
               </label>
             ))}
         </fieldset>

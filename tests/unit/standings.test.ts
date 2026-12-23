@@ -23,7 +23,7 @@ const row = (
   round: 1,
   breakIndex: null,
   workshopId,
-  categoryId: "cA",
+  groupId: "cA",
   teams: computeMatchPoints(rule, entries, opts),
   ...over,
 });
@@ -97,11 +97,11 @@ describe("restSlots : équipe ajoutée en cours de tournoi", () => {
     matches: rounds.map(({ round }) => ({
       phase: "rotation" as const,
       round,
-      categoryId: "cA",
+      groupId: "cA",
       teams: [{ teamId: "t1" }, { teamId: [5, 7, 8].includes(round) ? "late" : "t2" }],
     })),
     teams: [{ teamId: "late", number: 9, name: "Les Loups", categoryId: "cA", ...(fromRound && { fromRound }) }],
-    categories: [{ id: "cA", label: "11-14 ans" }],
+    categories: [{ id: "cA", label: "11-14 ans", groupId: "cA" }],
   });
 
   it("une équipe ajoutée au tour 5 n'a pas de repos avant le tour 5", () => {

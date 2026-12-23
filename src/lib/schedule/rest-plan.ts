@@ -35,8 +35,11 @@ export type RestData = {
   lockedBreakIndexes: number[];
   /** Ateliers fermés (`workshops.closed_at`). */
   closedWorkshopIds: string[];
-  /** Catégories qualifiées pour la phase finale (`final_brackets`). */
-  qualifiedCategoryIds: string[];
+  /**
+   * Groupes de rencontre dont une unité est qualifiée pour la phase finale (`final_brackets`) :
+   * tout le groupe est figé, comme côté serveur (`_group_qualified`).
+   */
+  qualifiedGroupIds: string[];
   /** `teams.schedule_from_round` des équipes ajoutées par un recalcul. */
   fromRounds: Record<string, number>;
   /** `teams.schedule_absences` : équipes parties (puis revenues) lors d'un recalcul. */
@@ -51,7 +54,7 @@ export const EMPTY_REST_DATA: RestData = {
   lockedRounds: [],
   lockedBreakIndexes: [],
   closedWorkshopIds: [],
-  qualifiedCategoryIds: [],
+  qualifiedGroupIds: [],
   fromRounds: {},
   absences: {},
   publishedTeamIds: [],
@@ -65,11 +68,11 @@ export type RestPlan = {
   fromRound: number | null;
   /** Nombre de tours de rotation du planning. */
   totalRounds: number;
-  /** Blocs gardés tels quels : lancés, avec un résultat, libres, ou joués par une catégorie qualifiée. */
+  /** Blocs gardés tels quels : lancés, avec un résultat, libres, ou joués par un groupe qualifié. */
   frozenBreaks: Set<number>;
   /** Liste précédente : instantané publié et rencontres enregistrées hors blocs libres. */
   previousTeamIds: string[];
-  /** Équipes du calcul : confirmées ou présentes, hors catégories qualifiées. */
+  /** Équipes du calcul : confirmées ou présentes, hors groupes qualifiés. */
   calcTeams: TeamRef[];
   /** Équipes ajoutées (hors équipes seules dans leur catégorie). */
   added: TeamRef[];
@@ -77,6 +80,7 @@ export type RestPlan = {
   /** Équipes revenues, quand leur catégorie joue encore au moins deux tours recalculés. */
   returned: TeamRef[];
   alone: TeamRef[];
+  /** Groupes qualifiés dont la liste d'équipes a changé (ils ne changent pas). */
   qualifiedTouched: string[];
   /** Forfaits déclarés d'avance sur des rencontres qui seront remplacées. */
   lostForfeits: AdvanceForfeit[];
@@ -102,18 +106,20 @@ export function restPlan(saved: ScheduleDraft, teams: TeamRef[], data: RestData)
     lockedBreakIndexes: data.lockedBreakIndexes,
   };
   const fromRound = firstRecalculableRound(saved, state);
-  const qualified = new Set(data.qualifiedCategoryIds);
+  // Groupe qualifié : une de ses unités l'est (même règle que _frozen_break_indexes).
+  const qualifiedGroups = new Set(data.qualifiedGroupIds);
   const frozenBreaks = frozenBreakIndexes(saved, state);
-  // Une catégorie qualifiée ne change pas : ses blocs ne sont pas reconstruits.
+  // Un groupe qualifié ne change pas : ses blocs ne sont pas reconstruits.
   for (const m of saved.matches)
-    if (m.phase === "rupture" && m.breakIndex !== undefined && qualified.has(m.categoryId)) frozenBreaks.add(m.breakIndex);
+    if (m.phase === "rupture" && m.breakIndex !== undefined && qualifiedGroups.has(m.groupId))
+      frozenBreaks.add(m.breakIndex);
 
   // La table peut placer dans un bloc libre une équipe jamais planifiée : ces rencontres ne comptent pas.
   const counted = { ...saved, matches: saved.matches.filter((m) => !isFreeBlock(saved, m)) };
   const previousTeamIds = [
     ...new Set([...data.publishedTeamIds, ...counted.matches.flatMap((m) => m.teams.map((t) => t.teamId))]),
   ];
-  const changes = rosterChanges(counted, teams, data.qualifiedCategoryIds, fromRound, previousTeamIds);
+  const changes = rosterChanges(counted, teams, data.qualifiedGroupIds, fromRound, previousTeamIds);
   const alone = new Set(changes.alone.map((t) => t.id));
   const added = changes.added.filter((t) => !alone.has(t.id));
   const returned =
@@ -130,7 +136,7 @@ export function restPlan(saved: ScheduleDraft, teams: TeamRef[], data: RestData)
     totalRounds: roundsOf(saved).length,
     frozenBreaks,
     previousTeamIds,
-    calcTeams: teams.filter((t) => CALCULATED.has(t.status) && !qualified.has(t.categoryId)),
+    calcTeams: teams.filter((t) => CALCULATED.has(t.status) && !qualifiedGroups.has(t.groupId)),
     added,
     removed: changes.removed,
     returned,
@@ -238,14 +244,14 @@ export function restBlockingConflicts(
 }
 
 /**
- * Clé d'une rencontre : tour ou bloc, atelier, catégorie et équipes dans
+ * Clé d'une rencontre : tour ou bloc, atelier, groupe et équipes dans
  * l'ordre de passage. Les horaires de passage n'y figurent pas (relus de la
  * base, leur forme peut différer sans que la rencontre change).
  */
 function matchKey(m: PlannedMatch): string {
   const teams = [...m.teams].sort((a, b) => a.position - b.position).map((t) => t.teamId);
   const slot = m.phase === "rotation" ? `r${m.round ?? ""}` : `b${m.breakIndex ?? ""}`;
-  return JSON.stringify([slot, m.workshopId, m.categoryId, teams]);
+  return JSON.stringify([slot, m.workshopId, m.groupId, teams]);
 }
 
 /** Vrai si `next` garde à l'identique les rencontres figées de `current`. */

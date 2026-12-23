@@ -1,6 +1,6 @@
 import {
   capacityNotice,
-  categoryLoads,
+  groupLoads,
   plan,
   type CapacityInput,
   type Plan,
@@ -11,7 +11,7 @@ import { createRng, randomInt, shuffle } from "./random";
 import {
   historyRounds,
   historyTeams,
-  roundCategories,
+  playingGroups,
   TRIO_RULE_EXCLUDED,
   visitSegments,
   type RotationHistory,
@@ -48,9 +48,9 @@ const DEFAULT_TIME_BUDGET_MS = 10_000;
 /*
  * Critères, du plus grave au moins grave : [ateliers non visités, écart de
  * passages > 1, adversaires à éviter qui se rencontrent, adversaires
- * répétés, écart de repos > 1 dans une catégorie]. Les contraintes dures
+ * répétés, écart de repos > 1 dans un groupe de rencontre]. Les contraintes dures
  * (une rencontre par équipe / par atelier et par tour, pas de rencontre
- * mixte, rencontre à trois hors atelier « versus ») sont garanties par la
+ * entre groupes, rencontre à trois hors atelier « versus ») sont garanties par la
  * construction et par les mouvements : elles n'entrent pas dans le coût.
  *
  * La meilleure solution est retenue selon l'ordre lexicographique
@@ -120,18 +120,18 @@ const SMALL_PLACEMENTS = 64;
 /** Effort minimal (un effort nul ou négatif désactiverait la recherche). */
 const MIN_EFFORT = 0.1;
 
-/** Une catégorie sur un tour : équipes rangées par rencontre, puis au repos. */
+/** Un groupe de rencontre sur un tour : équipes rangées par rencontre, puis au repos. */
 type Slot = {
   round: number; // index dans input.rounds
   indexInRound: number;
-  category: number;
+  playGroup: number; // index dans Plan.groups
   teams: Int32Array; // index d'équipes
   sizes: number[]; // taille de chaque rencontre
   groupOf: Int32Array; // position -> n° de rencontre, -1 = repos
   /** Première position de chaque rencontre (positions contiguës). */
   groupStart: Int32Array;
   workshopOf: Int32Array; // n° de rencontre -> atelier
-  /** Équipe -> position dans `teams` (-1 = hors catégorie). */
+  /** Équipe -> position dans `teams` (-1 = hors groupe). */
   positionOf: Int32Array;
 };
 
@@ -160,8 +160,8 @@ export function generateRotation(input: RotationInput): RotationResult {
   const rng = createRng(input.seed);
   const deadline = Date.now() + (input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
   const lowerBound = costLowerBound(p, past, input.teams);
-  const loads = categoryLoads(p);
-  // Places équipe × tour des catégories d'au moins deux équipes.
+  const loads = groupLoads(p);
+  // Places équipe × tour des groupes d'au moins deux équipes.
   const placements =
     loads.placements.reduce((sum, l) => sum + l.placed, 0) +
     loads.restingPerRound.reduce((sum, r) => sum + r, 0);
@@ -243,9 +243,9 @@ export function generateRotation(input: RotationInput): RotationResult {
 
 /**
  * Cas où le minorant est réputé atteignable (plans de Howell, cas
- * Lunéville) : pas d'adversaires à éviter, une seule catégorie par tour,
+ * Lunéville) : pas d'adversaires à éviter, un seul groupe par tour,
  * effectif pair, aucune équipe au repos et pas plus de n − 1 tours par
- * catégorie. Ailleurs, le minorant est souvent inatteignable et l'escalade
+ * groupe. Ailleurs, le minorant est souvent inatteignable et l'escalade
  * ne ferait que rallonger le calcul.
  */
 function lowerBoundPresumedTight(input: RotationInput, p: Plan): boolean {
@@ -254,15 +254,15 @@ function lowerBoundPresumedTight(input: RotationInput, p: Plan): boolean {
   const roundsPlayed = new Map<string, number>();
   for (const alloc of p.allocations) {
     const playing = alloc.filter(
-      (a) => p.teamsByCategory.get(a.categoryId)!.length >= 2,
+      (a) => p.teamsByGroup.get(a.groupId)!.length >= 2,
     );
     if (playing.length > 1) return false;
     for (const a of playing) {
-      const size = p.teamsByCategory.get(a.categoryId)!.length;
+      const size = p.teamsByGroup.get(a.groupId)!.length;
       if (size % 2 === 1 || a.matches * 2 !== size) return false;
-      const played = (roundsPlayed.get(a.categoryId) ?? 0) + 1;
+      const played = (roundsPlayed.get(a.groupId) ?? 0) + 1;
       if (played > size - 1) return false;
-      roundsPlayed.set(a.categoryId, played);
+      roundsPlayed.set(a.groupId, played);
     }
   }
   return true;
@@ -318,11 +318,11 @@ function pastCounts(input: RotationInput, p: Plan): PastCounts {
         ]++;
     }
   }
-  // Repos : tours où la catégorie jouait, pour les équipes déjà là.
+  // Repos : tours où le groupe jouait, pour les équipes déjà là.
   const present = historyTeams(input.history);
   rounds.forEach((r, ri) => {
-    for (const c of roundCategories(r, p.categories)) {
-      const members = p.teamsByCategory.get(c)!;
+    for (const g of playingGroups(r.categoryIds, input.teams)) {
+      const members = p.teamsByGroup.get(g)!;
       if (members.length < 2) continue;
       for (const t of members) {
         const i = teamIndex.get(t.id)!;
@@ -338,7 +338,7 @@ function pastCounts(input: RotationInput, p: Plan): PastCounts {
  * passages, adversaires forcément répétés faute d'adversaires différents.
  * La recherche s'arrête dès qu'elle l'atteint.
  *
- * Avec un passé figé : par période et par catégorie, il manque à chaque
+ * Avec un passé figé : par période et par groupe, il manque à chaque
  * équipe au moins (ateliers non visités au passé − tours restants), et à
  * l'ensemble au moins (ateliers non visités au passé − places restantes).
  * Une équipe arrivée tard n'est donc comptée que pour les ateliers qu'elle
@@ -350,17 +350,17 @@ function costLowerBound(
   past: PastCounts,
   teams: RotationInput["teams"],
 ): number {
-  const loads = categoryLoads(p);
+  const loads = groupLoads(p);
   const N = teams.length;
   const W = p.workshops.length;
   const index = new Map(teams.map((t, i) => [t.id, i]));
-  const members = (categoryId: string) =>
-    p.teamsByCategory.get(categoryId)!.map((t) => index.get(t.id)!);
+  const members = (groupId: string) =>
+    p.teamsByGroup.get(groupId)!.map((t) => index.get(t.id)!);
   let unvisited = 0;
   for (const l of loads.placements) {
     let total = 0;
     let perTeam = 0;
-    for (const t of members(l.categoryId)) {
+    for (const t of members(l.groupId)) {
       let zeros = 0;
       const base = (l.segment * N + t) * W;
       for (let w = 0; w < W; w++) if (past.visits[base + w] === 0) zeros++;
@@ -373,7 +373,7 @@ function costLowerBound(
   for (let k = 0; k < past.pairs.length; k++)
     repeats += Math.max(0, past.pairs[k] - 1);
   for (const m of loads.meetings) {
-    const ids = members(m.categoryId);
+    const ids = members(m.groupId);
     let met = 0;
     for (let i = 0; i < ids.length; i++)
       for (let j = i + 1; j < ids.length; j++)
@@ -385,7 +385,7 @@ function costLowerBound(
 }
 
 /**
- * Un essai : construction (méthode du cercle par catégorie — appariements
+ * Un essai : construction (méthode du cercle par groupe — appariements
  * sans répétition —, ateliers les moins visités), puis réaffectations
  * optimales bruitées des ateliers tour par tour (appariements inchangés),
  * puis recuit simulé sur les ateliers et les appariements ensemble.
@@ -416,7 +416,7 @@ function solveOnce(
   const teams = input.teams;
   const N = teams.length;
   const teamIndex = new Map(teams.map((t, i) => [t.id, i]));
-  const categoryIndex = new Map(p.categories.map((c, i) => [c, i]));
+  const playGroupIndex = new Map(p.groups.map((g, i) => [g, i]));
   const segmentCount = past.segmentCount;
 
   // Compteurs initialisés au passé figé (à zéro sans passé).
@@ -438,10 +438,10 @@ function solveOnce(
   }
 
   // ----- Construction -----
-  const circles = p.categories.map((c) => {
+  const circles = p.groups.map((g) => {
     const list = shuffle(
       rng,
-      p.teamsByCategory.get(c)!.map((t) => teamIndex.get(t.id)!),
+      p.teamsByGroup.get(g)!.map((t) => teamIndex.get(t.id)!),
     );
     if (list.length % 2 === 1) list.push(-1);
     // Ordre des tours du cercle tiré au hasard : selon les tours retenus,
@@ -468,8 +468,8 @@ function solveOnce(
     const roundSlots: Slot[] = [];
     const groups: { slot: Slot; group: number }[] = [];
     for (const alloc of p.allocations[r]) {
-      if (p.teamsByCategory.get(alloc.categoryId)!.length < 2) continue;
-      const c = categoryIndex.get(alloc.categoryId)!;
+      if (p.teamsByGroup.get(alloc.groupId)!.length < 2) continue;
+      const c = playGroupIndex.get(alloc.groupId)!;
       const circle = circles[c];
       const size = circle.list.length;
       const turn = circle.turns[circle.played++ % (size - 1)];
@@ -518,7 +518,7 @@ function solveOnce(
       const slot: Slot = {
         round: r,
         indexInRound: roundSlots.length,
-        category: c,
+        playGroup: c,
         teams: Int32Array.from(flat),
         sizes: matchList.map((m) => m.length),
         groupOf,
@@ -598,19 +598,19 @@ function solveOnce(
     visitTotal += v - visitCostOf[seg * N + t];
     visitCostOf[seg * N + t] = v;
   };
-  const categoryTeams = p.categories.map((c) =>
-    p.teamsByCategory.get(c)!.map((t) => teamIndex.get(t.id)!),
+  const playGroupTeams = p.groups.map((g) =>
+    p.teamsByGroup.get(g)!.map((t) => teamIndex.get(t.id)!),
   );
   const restCost = (c: number) => {
     let min = Infinity;
     let max = -Infinity;
-    for (const t of categoryTeams[c]) {
+    for (const t of playGroupTeams[c]) {
       if (rests[t] < min) min = rests[t];
       if (rests[t] > max) max = rests[t];
     }
     return Math.max(0, max - min - 1);
   };
-  const playingCategories = [...new Set(slots.map((s) => s.category))];
+  const activePlayGroups = [...new Set(slots.map((s) => s.playGroup))];
   const activeTeamSegments: [number, number][] = [];
   const seen = new Set<number>();
   for (const slot of slots)
@@ -647,7 +647,7 @@ function solveOnce(
     visitCostOf.fill(0);
     for (const [seg, t] of activeTeamSegments) refreshVisitCost(seg, t);
     restTotal = 0;
-    for (const c of playingCategories) restTotal += restCost(c);
+    for (const c of activePlayGroups) restTotal += restCost(c);
   }
   rebuild();
 
@@ -664,7 +664,7 @@ function solveOnce(
   };
 
   // ----- Mouvements (réversibles : les rejouer annule leur effet) -----
-  /** Deux équipes d'une même catégorie échangent leur place dans un tour. */
+  /** Deux équipes d'un même groupe échangent leur place dans un tour. */
   function swapTeams(slot: Slot, i: number, j: number) {
     const seg = p.segments[slot.round];
     const a = slot.teams[i];
@@ -672,7 +672,7 @@ function solveOnce(
     const gi = slot.groupOf[i];
     const gj = slot.groupOf[j];
     const restMoves = gi === -1 || gj === -1;
-    const restBefore = restMoves ? restCost(slot.category) : 0;
+    const restBefore = restMoves ? restCost(slot.playGroup) : 0;
     if (gi !== -1) moveOut(slot, seg, gi, a, b);
     if (gj !== -1) moveOut(slot, seg, gj, b, a);
     if (gi === -1) {
@@ -689,7 +689,7 @@ function solveOnce(
     slot.positionOf[b] = i;
     refreshVisitCost(seg, a);
     refreshVisitCost(seg, b);
-    if (restMoves) restTotal += restCost(slot.category) - restBefore;
+    if (restMoves) restTotal += restCost(slot.playGroup) - restBefore;
   }
 
   /** Dans la rencontre g, l'équipe out cède sa place à inn. */
@@ -757,14 +757,14 @@ function solveOnce(
   const swappable = slots.filter(
     (s) => s.sizes.length + (s.groupOf.includes(-1) ? 1 : 0) >= 2,
   );
-  // Slots d'une même catégorie et d'une même période de visites.
+  // Slots d'un même groupe et d'une même période de visites.
   const byGroup = new Map<string, Slot[]>();
   for (const s of slots) {
-    const key = `${s.category}|${p.segments[s.round]}`;
+    const key = `${s.playGroup}|${p.segments[s.round]}`;
     byGroup.set(key, [...(byGroup.get(key) ?? []), s]);
   }
   const siblings = new Map<Slot, Slot[]>(
-    slots.map((s) => [s, byGroup.get(`${s.category}|${p.segments[s.round]}`)!]),
+    slots.map((s) => [s, byGroup.get(`${s.playGroup}|${p.segments[s.round]}`)!]),
   );
   const placeOf = (s: Slot, k: number) =>
     s.groupOf[k] === -1 ? -1 : s.workshopOf[s.groupOf[k]];
@@ -983,7 +983,7 @@ function solveOnce(
         phase: "rotation",
         round: input.rounds[slot.round].round,
         workshopId: p.workshops[slot.workshopOf[g]].id,
-        categoryId: p.categories[slot.category],
+        groupId: p.groups[slot.playGroup],
         teams: groupMembers(slot, g).map((t, pos) => ({
           teamId: teams[t].id,
           position: pos + 1,

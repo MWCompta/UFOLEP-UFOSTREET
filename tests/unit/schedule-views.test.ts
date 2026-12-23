@@ -16,6 +16,7 @@ const team = (n: number, categoryId: string): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (id: string, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
@@ -65,18 +66,18 @@ const draft: ScheduleDraft = {
     },
   ],
   matches: [
-    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
-    { phase: "rotation", round: 1, workshopId: "w2", categoryId: "cB", teams: [pt(4, 1), pt(5, 2)] },
-    { phase: "rotation", round: 2, workshopId: "w3", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
-    { phase: "rotation", round: 2, workshopId: "w2", categoryId: "cB", teams: [pt(5, 1), pt(6, 2)] },
-    { phase: "rotation", round: 3, workshopId: "w1", categoryId: "cB", teams: [pt(4, 1), pt(6, 2)] },
-    { phase: "rupture", breakIndex: 0, workshopId: "wr", categoryId: "cA", teams: [pt(1, 1), pt(4, 2)] },
-    { phase: "rupture", breakIndex: 0, workshopId: "wr", categoryId: "cB", teams: [pt(5, 1), pt(6, 2)] },
+    { phase: "rotation", round: 1, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 1, workshopId: "w2", groupId: "cB", teams: [pt(4, 1), pt(5, 2)] },
+    { phase: "rotation", round: 2, workshopId: "w3", groupId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 2, workshopId: "w2", groupId: "cB", teams: [pt(5, 1), pt(6, 2)] },
+    { phase: "rotation", round: 3, workshopId: "w1", groupId: "cB", teams: [pt(4, 1), pt(6, 2)] },
+    { phase: "rupture", breakIndex: 0, workshopId: "wr", groupId: "cA", teams: [pt(1, 1), pt(4, 2)] },
+    { phase: "rupture", breakIndex: 0, workshopId: "wr", groupId: "cB", teams: [pt(5, 1), pt(6, 2)] },
     {
       phase: "rupture",
       breakIndex: 1,
       workshopId: "wr",
-      categoryId: "cA",
+      groupId: "cA",
       teams: [
         pt(1, 1, "2026-06-21T09:00:00+02:00"),
         pt(2, 2, "2026-06-21T09:07:00+02:00"),
@@ -97,6 +98,7 @@ const published = publishedScheduleSchema.parse({
       { id: "cA", label: "11-14 ans" },
       { id: "cB", label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: "2026-06-14T07:00:00.000Z",
   }),
 });
@@ -141,6 +143,7 @@ describe("teamItinerary", () => {
           { id: "cA", label: "A" },
           { id: "cB", label: "B" },
         ],
+        groups: [],
         generatedAt: "2026-06-14T07:00:00.000Z",
       },
     );
@@ -167,9 +170,82 @@ describe("globalGrid", () => {
     const grid = globalGrid(s, null);
     expect(grid.days.map((d) => d.workshops.map((w) => w.id))).toEqual([["w1", "w2", "w3"], ["w1"]]);
     const [r1, brk] = grid.days[0].rows;
-    expect(r1.cells.w1).toEqual(["n° 1 Équipe 1", "n° 2 Équipe 2", "n° 3 Équipe 3"]);
+    // Sans fusion : ni nom de groupe ni badge de catégorie.
+    expect(r1.cells.w1).toEqual([
+      {
+        groupLabel: null,
+        teams: ["n° 1 Équipe 1", "n° 2 Équipe 2", "n° 3 Équipe 3"].map((label) => ({ label, category: null })),
+      },
+    ]);
     expect(brk.slot.kind).toBe("break");
     expect(brk.cells).toEqual({});
+  });
+});
+
+describe("groupe fusionné (Mixte + Féminine)", () => {
+  // cA = Mixte, cB = Féminine regroupées (g-mf) ; cC = U15 seule.
+  const groups = [{ id: "g-mf", categoryIds: ["cA", "cB"], finalsMerged: false }];
+  const mergedTeam = (n: number, categoryId: string): TeamRef => ({
+    ...team(n, categoryId),
+    groupId: categoryId === "cC" ? "cC" : "g-mf",
+  });
+  const merged = publishedScheduleSchema.parse({
+    version: 1,
+    publishedAt: "2026-06-14T07:05:00Z",
+    snapshot: buildSnapshot(
+      {
+        ...draft,
+        days: [draft.days[0]],
+        breaks: [],
+        matches: [
+          { phase: "rotation", round: 1, workshopId: "w1", groupId: "g-mf", teams: [pt(1, 1), pt(4, 2)] },
+          { phase: "rotation", round: 1, workshopId: "w2", groupId: "cC", teams: [pt(7, 1), pt(8, 2)] },
+        ],
+      },
+      {
+        tournament: { id: "x", name: "T", slug: "t", startsOn: "2026-06-20", endsOn: "2026-06-21" },
+        teams: [mergedTeam(1, "cA"), mergedTeam(4, "cB"), mergedTeam(7, "cC"), mergedTeam(8, "cC")],
+        workshops: [workshop("w1"), workshop("w2")],
+        categories: [
+          { id: "cA", label: "Mixte" },
+          { id: "cB", label: "Féminine" },
+          { id: "cC", label: "U15" },
+        ],
+        groups,
+        generatedAt: "2026-06-14T07:00:00.000Z",
+      },
+    ),
+  }).snapshot;
+
+  it("grille : nom du groupe et badge de catégorie sur la rencontre du groupe, rien sur la catégorie seule", () => {
+    const [r1] = globalGrid(merged, null).days[0].rows;
+    expect(r1.cells.w1).toEqual([
+      {
+        groupLabel: "Mixte + Féminine",
+        teams: [
+          { label: "n° 1 Équipe 1", category: { label: "Mixte", colorIndex: 0 } },
+          { label: "n° 4 Équipe 4", category: { label: "Féminine", colorIndex: 1 } },
+        ],
+      },
+    ]);
+    expect(r1.cells.w2[0]).toMatchObject({ groupLabel: null, teams: [{ category: null }, { category: null }] });
+  });
+
+  it("filtre par catégorie : la rencontre du groupe apparaît pour chacune de ses catégories", () => {
+    for (const categoryId of ["cA", "cB"]) {
+      const grid = globalGrid(merged, categoryId);
+      expect(grid.days[0].workshops.map((w) => w.id)).toEqual(["w1"]);
+    }
+    expect(globalGrid(merged, "cC").days[0].workshops.map((w) => w.id)).toEqual(["w2"]);
+  });
+
+  it("parcours et fiche d'atelier : nom du groupe, catégorie de chaque équipe", () => {
+    const step = teamItinerary(merged, 1)!.steps[0];
+    expect(step).toMatchObject({ groupLabel: "Mixte + Féminine", opponents: ["n° 4 Équipe 4 (Féminine)"] });
+    expect(teamItinerary(merged, 7)!.steps[0]).toMatchObject({ groupLabel: null, opponents: ["n° 8 Équipe 8"] });
+    expect(workshopSheet(merged, "w1")!.steps[0].matches).toEqual([
+      { groupLabel: "Mixte + Féminine", teams: ["n° 1 Équipe 1 (Mixte)", "n° 4 Équipe 4 (Féminine)"], plannedAt: [null, null] },
+    ]);
   });
 });
 
@@ -192,6 +268,7 @@ describe("workshopSheet", () => {
             { id: "cA", label: "A" },
             { id: "cB", label: "B" },
           ],
+          groups: [],
           generatedAt: "2026-06-14T07:00:00.000Z",
         },
       ),
@@ -223,7 +300,9 @@ describe("workshopSheet", () => {
     const sheet = workshopSheet(s, "w2")!;
     expect(sheet.workshop.label).toBe("Atelier w2");
     expect(sheet.steps.map((x) => x.slot.kind)).toEqual(["round", "break", "round", "break", "round"]);
-    expect(sheet.steps[0].matches).toEqual([{ teams: ["n° 4 Équipe 4", "n° 5 Équipe 5"], plannedAt: [null, null] }]);
+    expect(sheet.steps[0].matches).toEqual([
+      { groupLabel: null, teams: ["n° 4 Équipe 4", "n° 5 Équipe 5"], plannedAt: [null, null] },
+    ]);
     expect(workshopSheet(s, "wr")!.steps[3].matches[0].plannedAt).toHaveLength(3);
   });
 });

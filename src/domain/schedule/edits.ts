@@ -117,12 +117,12 @@ export function setRest(
 /**
  * Crée une rencontre avec une équipe au repos sur un atelier libre. Le
  * partenaire est une autre équipe au repos : celle indiquée, sinon la
- * première de la même catégorie. La catégorie vient de `options.categoryId`,
- * sinon de la catégorie courante dans `options.teams`, sinon du brouillon ;
+ * première du même groupe de rencontre. Le groupe vient de `options.groupId`,
+ * sinon du groupe courant dans `options.teams`, sinon du brouillon ;
  * `options.teams` permet aussi de trouver un partenaire jamais planifié.
  *
  * Quand l'édition est impossible (équipe qui joue déjà, atelier occupé,
- * catégorie ou partenaire introuvable), la fonction renvoie le MÊME objet
+ * groupe ou partenaire introuvable), la fonction renvoie le MÊME objet
  * `draft` : l'interface compare les références (`result === draft`) pour
  * signaler l'échec, et `applyEdit` n'ajoute alors rien à l'historique.
  */
@@ -133,7 +133,7 @@ export function pairWithRest(
   workshopId: string,
   options: {
     partnerId?: string;
-    categoryId?: string;
+    groupId?: string;
     teams?: TeamRef[];
   } = {},
 ): ScheduleDraft {
@@ -143,21 +143,21 @@ export function pairWithRest(
   )
     return draft;
 
-  // Catégories connues : celles du brouillon, remplacées par les courantes.
-  const categoryOf = new Map<string, string>();
+  // Groupes connus : ceux du brouillon, remplacés par les courants.
+  const groupOf = new Map<string, string>();
   for (const m of draft.matches)
     for (const t of m.teams)
-      if (!categoryOf.has(t.teamId)) categoryOf.set(t.teamId, m.categoryId);
-  for (const t of options.teams ?? []) categoryOf.set(t.id, t.categoryId);
-  const categoryId = options.categoryId ?? categoryOf.get(teamId);
-  if (categoryId === undefined) return draft;
+      if (!groupOf.has(t.teamId)) groupOf.set(t.teamId, m.groupId);
+  for (const t of options.teams ?? []) groupOf.set(t.id, t.groupId);
+  const groupId = options.groupId ?? groupOf.get(teamId);
+  if (groupId === undefined) return draft;
 
   const partnerId =
     options.partnerId ??
-    [...categoryOf].find(
-      ([id, cat]) =>
+    [...groupOf].find(
+      ([id, group]) =>
         id !== teamId &&
-        cat === categoryId &&
+        group === groupId &&
         matchIndexOf(draft, round, id) < 0,
     )?.[0];
   if (
@@ -173,7 +173,7 @@ export function pairWithRest(
       phase: "rotation",
       round,
       workshopId,
-      categoryId,
+      groupId,
       teams: [
         { teamId, position: 1 },
         { teamId: partnerId, position: 2 },

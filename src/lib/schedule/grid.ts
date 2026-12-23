@@ -73,7 +73,7 @@ export function freeWorkshops(draft: ScheduleDraft, round: number, ctx: GridCont
   return ctx.workshops.filter((w) => w.inRotation && !matchAt(draft, round, w.id));
 }
 
-/** Fait jouer une équipe au repos sur un atelier, avec le partenaire donné ou le premier au repos de sa catégorie. */
+/** Fait jouer une équipe au repos sur un atelier, avec le partenaire donné ou le premier au repos de son groupe. */
 function pairOn(
   draft: ScheduleDraft,
   round: number,
@@ -85,16 +85,22 @@ function pairOn(
   const names = labeller(ctx);
   const team = names.teamRef(teamId);
   const partner =
-    partnerId ?? restingTeams(draft, round, ctx).find((t) => t.id !== teamId && t.categoryId === team?.categoryId)?.id;
-  if (!team || !partner)
+    partnerId ?? restingTeams(draft, round, ctx).find((t) => t.id !== teamId && t.groupId === team?.groupId)?.id;
+  if (!team || !partner) {
+    // Groupe fusionné (plusieurs catégories parmi les équipes) : le partenaire se cherche dans tout le groupe.
+    const merged =
+      team !== undefined &&
+      new Set([...(ctx.allTeams ?? []), ...ctx.teams].filter((t) => t.groupId === team.groupId).map((t) => t.categoryId))
+        .size > 1;
     return {
       draft,
       selection: null,
-      message: `Tour ${round} : aucune autre équipe de la catégorie de ${names.team(teamId)} n'est au repos.`,
+      message: `Tour ${round} : aucune autre équipe ${merged ? "du groupe" : "de la catégorie"} de ${names.team(teamId)} n'est au repos.`,
     };
+  }
   const next = pairWithRest(draft, round, teamId, workshopId, {
     partnerId: partner,
-    categoryId: team.categoryId,
+    groupId: team.groupId,
     teams: ctx.teams,
   });
   if (next === draft) return { draft, selection: null, message: `Tour ${round} : impossible de faire jouer ${names.team(teamId)}.` };
@@ -136,7 +142,8 @@ export function clickGrid(draft: ScheduleDraft, selection: GridSelection, target
       const b = target.teamId;
       // Deux équipes au repos : elles jouent ensemble sur le premier atelier libre.
       if (!playsIn(draft, round, a) && !playsIn(draft, round, b)) {
-        if (names.teamRef(a)?.categoryId !== names.teamRef(b)?.categoryId)
+        // Même groupe de rencontre exigé (catégories regroupées comprises).
+        if (names.teamRef(a)?.groupId !== names.teamRef(b)?.groupId)
           return unchanged(`Tour ${round} : ${names.team(a)} et ${names.team(b)} sont de catégories différentes, elles ne peuvent pas jouer ensemble.`);
         const free = freeWorkshops(draft, round, ctx)[0];
         if (!free) return unchanged(`Tour ${round} : aucun atelier libre pour les faire jouer.`);

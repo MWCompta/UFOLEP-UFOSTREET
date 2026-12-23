@@ -145,7 +145,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string; live?
     phase: "rotation" as const,
     round,
     workshopId,
-    categoryId: catA,
+    groupId: catA,
     teams: pair(a, b),
   });
   const draft: ScheduleDraft = {
@@ -188,7 +188,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string; live?
       rot(4, w2, 3, 4),
       rot(5, w1, 1, 3),
       rot(5, w2, 2, 4),
-      { phase: "rupture", breakIndex: 0, workshopId: wr, categoryId: catA, teams: pair(1, 4) },
+      { phase: "rupture", breakIndex: 0, workshopId: wr, groupId: catA, teams: pair(1, 4) },
     ],
   };
   await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
@@ -206,7 +206,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string; live?
     tournament: { id: t.id, name: "Tournoi direct", slug, startsOn: day1, endsOn: day2 },
     teams: teams
       .slice(1)
-      .map((id, i) => ({ id, number: i + 1, name: `Équipe ${i + 1}`, categoryId: catA, status: "confirmed" })),
+      .map((id, i) => ({ id, number: i + 1, name: `Équipe ${i + 1}`, categoryId: catA, groupId: catA, status: "confirmed" })),
     workshops: [
       wref(w1, "Foot", true, false, 8),
       wref(w2, "Basket", true, false, 7),
@@ -214,6 +214,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string; live?
       wref(wf, "Libre", false, true),
     ],
     categories: [{ id: catA, label: "11-14 ans" }],
+    groups: [],
     generatedAt: new Date().toISOString(),
   });
   await callAs(f.manager54, "select public.publish_schedule($1, 1, $2)", [t.id, JSON.stringify(snapshot)]);

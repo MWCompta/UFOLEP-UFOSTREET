@@ -23,20 +23,21 @@ const team = (id: string, categoryId = "c1", status = "confirmed"): TeamRef => (
   number: Number(id.slice(1)),
   name: `Équipe ${id}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 const rot = (round: number, ...ids: string[]): PlannedMatch => ({
   phase: "rotation",
   round,
   workshopId: "w1",
-  categoryId: "c1",
+  groupId: "c1",
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 const rup = (breakIndex: number, categoryId: string, ...ids: string[]): PlannedMatch => ({
   phase: "rupture",
   breakIndex,
   workshopId: "wr",
-  categoryId,
+  groupId: categoryId,
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 const brk = (afterRound: number, ruptureFormat: ScheduleBreak["ruptureFormat"] = "duels"): ScheduleBreak => ({
@@ -110,9 +111,19 @@ describe("restPlan", () => {
   it("catégorie qualifiée : ses équipes hors du calcul et ses blocs figés", () => {
     const draft = saved([...base.matches, rup(0, "cq", "q1", "q2")], [brk(3)]);
     const teams = [...four, team("q1", "cq"), team("q2", "cq")];
-    const plan = restPlan(draft, teams, data({ ...started, qualifiedCategoryIds: ["cq"] }));
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedGroupIds: ["cq"] }));
     expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
     expect(plan.frozenBreaks.has(0)).toBe(true);
+  });
+
+  it("groupe fusionné dont une catégorie est qualifiée : tout le groupe hors du calcul, ses blocs figés", () => {
+    const draft = saved([...base.matches, rup(0, "g", "q1", "m1")], [brk(3)]);
+    const teams = [...four, { ...team("q1", "cq"), groupId: "g" }, { ...team("m1", "cm"), groupId: "g" }];
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedGroupIds: ["g"] }));
+    expect(plan.frozenBreaks.has(0)).toBe(true);
+    // Équipes de l'autre catégorie du groupe comprises (déduit des groupes, pas des équipes listées).
+    expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(restPlan(draft, teams, data(started)).frozenBreaks.has(0)).toBe(false);
   });
 
   it("forfaits déclarés d'avance perdus : rencontres des tours ≥ F et des blocs non figés", () => {
@@ -163,7 +174,7 @@ describe("restPayload et instantané", () => {
       ...draft,
       matches: draft.matches.map((m) =>
         m.round === 1
-          ? { teams: m.teams.map((t) => ({ position: t.position, teamId: t.teamId, plannedAt: undefined })), categoryId: m.categoryId, workshopId: m.workshopId, round: 1, phase: "rotation" as const }
+          ? { teams: m.teams.map((t) => ({ position: t.position, teamId: t.teamId, plannedAt: undefined })), groupId: m.groupId, workshopId: m.workshopId, round: 1, phase: "rotation" as const }
           : m,
       ),
     };
@@ -307,7 +318,11 @@ describe("toRestData", () => {
         { id: "w1", closed_at: null },
         { id: "w2", closed_at: "2027-04-10T10:00:00Z" },
       ],
-      qualifiedCategoryIds: ["cq"],
+      qualifiedUnitIds: ["cq", "cf", "g2"],
+      groups: [
+        { id: "g", categoryIds: ["cm", "cf"], finalsMerged: false },
+        { id: "g2", categoryIds: ["ca", "cb"], finalsMerged: true },
+      ],
       teams: [
         { id: "t1", schedule_from_round: null, schedule_absences: [[2, 5], [6, null]] },
         { id: "t2", schedule_from_round: 4, schedule_absences: [] },
@@ -319,7 +334,8 @@ describe("toRestData", () => {
       lockedRounds: [2],
       lockedBreakIndexes: [1],
       closedWorkshopIds: ["w2"],
-      qualifiedCategoryIds: ["cq"],
+      // Catégorie seule, catégorie d'un groupe « première phase seulement », groupe fusionné jusqu'à la fin.
+      qualifiedGroupIds: ["cq", "g", "g2"],
       fromRounds: { t2: 4 },
       absences: { t1: [[2, 5], [6, null]] },
       publishedTeamIds: ["t1"],

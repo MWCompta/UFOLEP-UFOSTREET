@@ -1,3 +1,4 @@
+import { groupOf, type PlayGroup } from "@/domain/schedule/groups";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { TeamPoints } from "@/domain/scoring/match-points";
 import { UFOSTREET_DEFAULT_RULES, type ScoringRule } from "@/domain/scoring/rules";
@@ -14,7 +15,8 @@ export type ResultRow = {
   round: number | null;
   breakIndex: number | null;
   workshopId: string;
-  categoryId: string;
+  /** Groupe de rencontre (la catégorie elle-même pour un groupe seul). */
+  groupId: string;
   teams: TeamPoints[];
 };
 
@@ -28,7 +30,7 @@ export type StandingsSnapshot = {
   days: Pick<Snap["days"][number], "dayIndex" | "categoryIds">[];
   /** `start` (début prévu) : sert à décaler la fin du tour du retard du jour (`shiftSnapshot`). */
   rounds: (Pick<Snap["rounds"][number], "round" | "dayIndex" | "end"> & { start?: string })[];
-  matches: (Pick<Snap["matches"][number], "phase" | "round" | "categoryId"> & {
+  matches: (Pick<Snap["matches"][number], "phase" | "round" | "groupId"> & {
     teams: Pick<Snap["matches"][number]["teams"][number], "teamId">[];
   })[];
   teams: Snap["teams"];
@@ -46,7 +48,7 @@ export type StandingInput = {
   teamStatus: Record<string, "confirmed" | "present" | "forfeit">;
   /** `teams.forfeit_at` (ISO) des équipes forfait. */
   forfeitSince: Record<string, string>;
-  /** Tirage au sort enregistré par catégorie : identifiants d'équipes dans l'ordre tiré. */
+  /** Tirage au sort enregistré par groupe : identifiants d'équipes dans l'ordre tiré. */
   draws: Record<string, string[]>;
   /** Ateliers de la famille « Classique » (critère `classic_points`). */
   classicWorkshopIds: string[];
@@ -62,6 +64,8 @@ export type StandingRow = {
   teamId: string;
   number: number | null;
   name: string;
+  /** Catégorie de l'équipe (badge, filtre) ; le tableau est celui de son groupe. */
+  categoryId: string;
   points: number;
   /** Part des points venant du bonus qualificatif (déjà comprise dans `points`). */
   bonus: number;
@@ -79,8 +83,10 @@ export type RestSlot = { teamId: string; round: number; dayIndex: number; end: s
 /**
  * Tours de repos (spec § 6.12.5) : pour chaque tour de rotation, chaque équipe
  * du planning dont la catégorie joue ce jour-là (`days[].categoryIds` null ou
- * la contenant) et a au moins une rencontre de rotation à ce tour, mais qui
- * n'a elle-même aucune rencontre à ce tour. Les ruptures ne donnent jamais de
+ * la contenant) et dont le groupe de rencontre a au moins une rencontre de
+ * rotation à ce tour, mais qui n'a elle-même aucune rencontre à ce tour (dans
+ * un groupe fusionné, même si sa catégorie seule n'aurait pas joué). Les
+ * ruptures ne donnent jamais de
  * repos. Une équipe ajoutée en cours de tournoi (`fromRound`) n'a aucun repos
  * avant son premier tour, ni une équipe partie puis revenue pendant son
  * absence (`absentRounds`). Le statut des équipes (forfait…) est appliqué par
@@ -89,14 +95,15 @@ export type RestSlot = { teamId: string; round: number; dayIndex: number; end: s
  */
 export function restSlots(snapshot: StandingsSnapshot): RestSlot[] {
   const dayCategories = new Map(snapshot.days.map((d) => [d.dayIndex, d.categoryIds]));
+  const groupOfCategory = categoryGroups(snapshot);
   const slots: RestSlot[] = [];
   for (const r of [...snapshot.rounds].sort((a, b) => a.round - b.round)) {
     const allowed = dayCategories.get(r.dayIndex);
     const matches = snapshot.matches.filter((m) => m.phase === "rotation" && m.round === r.round);
-    const playingCategories = new Set(matches.map((m) => m.categoryId));
+    const playingGroups = new Set(matches.map((m) => m.groupId));
     const playingTeams = new Set(matches.flatMap((m) => m.teams.map((t) => t.teamId)));
     for (const t of snapshot.teams) {
-      if (!playingCategories.has(t.categoryId)) continue;
+      if (!playingGroups.has(groupOfCategory(t.categoryId))) continue;
       if (allowed && !allowed.includes(t.categoryId)) continue;
       if (playingTeams.has(t.teamId)) continue;
       if (t.fromRound !== undefined && r.round < t.fromRound) continue;
@@ -105,6 +112,12 @@ export function restSlots(snapshot: StandingsSnapshot): RestSlot[] {
     }
   }
   return slots;
+}
+
+/** Groupe de chaque catégorie de l'instantané (la catégorie elle-même à défaut). */
+function categoryGroups(snapshot: StandingsSnapshot): (categoryId: string) => string {
+  const groups = new Map(snapshot.categories.map((c) => [c.id, c.groupId]));
+  return (categoryId) => groups.get(categoryId) ?? categoryId;
 }
 
 type Tally = {
@@ -125,7 +138,8 @@ type Tally = {
 };
 
 /**
- * Classement en direct par catégorie (spec § 6.5, § 6.12) ; exécuté dans le
+ * Classement en direct par groupe de rencontre (spec § 6.5, § 6.12), indexé par
+ * identifiant de groupe (celui de la catégorie pour un groupe seul) ; exécuté dans le
  * navigateur des visiteurs à chaque rafraîchissement.
  *
  * - Équipes : celles du planning publié dont `teamStatus` est défini
@@ -208,13 +222,14 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
     ? input.tieBreakers
     : ["points", ...input.tieBreakers];
 
-  const byCategory: Record<string, Tally[]> = {};
-  for (const c of snapshot.categories) byCategory[c.id] = [];
-  for (const t of tallies.values()) (byCategory[t.categoryId] ??= []).push(t);
+  const groupOfCategory = categoryGroups(snapshot);
+  const byGroup: Record<string, Tally[]> = {};
+  for (const c of snapshot.categories) byGroup[c.groupId] = [];
+  for (const t of tallies.values()) (byGroup[groupOfCategory(t.categoryId)] ??= []).push(t);
 
   const out: Record<string, StandingRow[]> = {};
-  for (const [categoryId, teams] of Object.entries(byCategory)) {
-    const ctx: Ctx = { results, draw: input.draws[categoryId] ?? [] };
+  for (const [groupId, teams] of Object.entries(byGroup)) {
+    const ctx: Ctx = { results, draw: input.draws[groupId] ?? [] };
     const groups = split(teams, criteria, ctx);
     const rows: StandingRow[] = [];
     for (const g of groups) {
@@ -225,6 +240,7 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
           teamId: t.teamId,
           number: t.number,
           name: t.name,
+          categoryId: t.categoryId,
           points: t.points,
           bonus: t.bonus,
           played: t.played,
@@ -237,9 +253,40 @@ export function computeStandings(input: StandingInput): Record<string, StandingR
         });
       }
     }
-    out[categoryId] = rows;
+    out[groupId] = rows;
   }
   return out;
+}
+
+/**
+ * Lignes d'une catégorie dans le classement de son groupe : points inchangés,
+ * rangs renumérotés dans la catégorie (1, 2…) ; des ex æquo du groupe restent
+ * ex æquo (1, 1, 3…).
+ */
+export function filterByCategory(rows: StandingRow[], categoryId: string): StandingRow[] {
+  const out: StandingRow[] = [];
+  let groupRank: number | null = null;
+  for (const r of rows) {
+    if (r.categoryId !== categoryId) continue;
+    const rank = r.rank === groupRank ? out[out.length - 1].rank : out.length + 1;
+    groupRank = r.rank;
+    out.push({ ...r, rank });
+  }
+  return out;
+}
+
+/**
+ * Classement d'une unité de qualification : celui du groupe si l'unité est un
+ * groupe (fusionné jusqu'à la fin), sinon celui du groupe de la catégorie
+ * filtré sur elle (`filterByCategory`).
+ */
+export function qualificationRanking(
+  standings: Record<string, StandingRow[]>,
+  groups: PlayGroup[],
+  unitId: string,
+): StandingRow[] {
+  if (groups.some((g) => g.id === unitId)) return standings[unitId] ?? [];
+  return filterByCategory(standings[groupOf(groups, unitId)] ?? [], unitId);
 }
 
 type Ctx = { results: ResultRow[]; draw: string[] };

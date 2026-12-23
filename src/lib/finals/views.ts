@@ -6,9 +6,11 @@
 import { finalPlacements, finalStandings, type FinalMatchView, type FinalStandingRow } from "@/domain/finals/placements";
 import { matchScore } from "@/domain/finals/score";
 import type { StandingRow, TieBreaker } from "@/domain/ranking/standings";
+import { groupLabel, groupOf, unitOf, type PlayGroup } from "@/domain/schedule/groups";
 import type { BreakKind } from "@/domain/schedule/types";
 import { qualifiersFor, type FinalsConfig } from "@/domain/tournament/finals";
 import type { TiedGroup } from "@/lib/results/table";
+import type { CategoryTag } from "@/lib/schedule/views";
 import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "./schemas";
 
 /** Ce que la lecture publique apporte à toutes les catégories (`public_finals` : seeding, versus). */
@@ -36,6 +38,12 @@ export type FinalMatchCard = {
   forfeitTeam: string | null;
   /** Tirs au but (mort subite) : affichés entre parenthèses, hors cumul. */
   shootout: { a: number; b: number } | null;
+  /**
+   * Badge de catégorie des équipes A et B (null tant que l'équipe n'est pas connue) ; présents
+   * seulement dans le tableau d'un groupe fusionné jusqu'à la fin.
+   */
+  categoryA?: CategoryTag | null;
+  categoryB?: CategoryTag | null;
 };
 
 export type FinalRoundView = { round: number; label: string; matches: FinalMatchCard[] };
@@ -70,16 +78,76 @@ function roundLabel(matches: PublicFinalMatch[]): string {
   return names.join(" / ");
 }
 
+/** Unité de qualification : groupe fusionné jusqu'à la fin, sinon catégorie. */
+export type QualificationUnit = {
+  id: string;
+  /** Nom de la catégorie, ou du groupe (« Mixte + Féminine »). */
+  label: string;
+  /** Groupe de rencontre (classement, tirage, rencontres à saisir). */
+  groupId: string;
+  isGroup: boolean;
+  categoryIds: string[];
+};
+
 /**
- * Tableau d'une catégorie : tours dans l'ordre, rencontres dans l'ordre du tableau. `finals.seeding` =
+ * Unités de qualification des catégories (`unitOf`), dans l'ordre des catégories, avec leur groupe de
+ * rencontre. Sans groupe fusionné jusqu'à la fin : une unité par catégorie.
+ */
+export function qualificationUnits(categories: { id: string; label: string }[], groups: PlayGroup[]): QualificationUnit[] {
+  const units = new Map<string, QualificationUnit>();
+  for (const c of categories) {
+    const id = unitOf(groups, c.id);
+    const unit = units.get(id);
+    if (unit) {
+      unit.categoryIds.push(c.id);
+      continue;
+    }
+    const group = groups.find((g) => g.id === id);
+    units.set(id, {
+      id,
+      label: group ? groupLabel(group, categories) : c.label,
+      groupId: groupOf(groups, c.id),
+      isGroup: group !== undefined,
+      categoryIds: [c.id],
+    });
+  }
+  return [...units.values()];
+}
+
+/**
+ * Badge de catégorie de chaque équipe qualifiée d'une unité groupe (catégorie de sa tête de série ;
+ * `tags` : badges par catégorie, `categoryTags`) ; null pour une unité catégorie.
+ */
+export function unitTeamTags(
+  cat: PublicFinalsCategory,
+  groups: PlayGroup[],
+  tags: Map<string, CategoryTag>,
+): Map<string, CategoryTag> | null {
+  if (!groups.some((g) => g.id === cat.unitId)) return null;
+  const out = new Map<string, CategoryTag>();
+  for (const s of cat.seeds) {
+    const tag = tags.get(s.categoryId);
+    if (tag) out.set(s.teamId, tag);
+  }
+  return out;
+}
+
+/**
+ * Tableau d'une unité : tours dans l'ordre, rencontres dans l'ordre du tableau. `finals.seeding` =
  * mode d'appariement du tournoi (lu dans `public_finals`) : sous tirage au sort le numéro de tête de série n'est pas le rang
- * préliminaire, la provenance est alors « Tête de série N » ; sinon « 1er préliminaire ».
+ * préliminaire, la provenance est alors « Tête de série N » ; sinon « 1er préliminaire ». Avec
+ * `finals.groups` et `categoryTags` (badges par catégorie, `categoryTags` de standings-tables), le
+ * tableau d'un groupe fusionné jusqu'à la fin porte le badge de catégorie de chaque équipe
+ * (`categoryA`, `categoryB`).
  */
 export function bracketView(
   cat: PublicFinalsCategory,
-  finals: Pick<FinalsContext, "seeding">,
+  finals: Pick<FinalsContext, "seeding"> & { groups?: PlayGroup[] },
+  categoryTags: Map<string, CategoryTag> = new Map(),
 ): { rounds: FinalRoundView[] } {
   const seeding = finals.seeding;
+  const tags = unitTeamTags(cat, finals.groups ?? [], categoryTags);
+  const tagOf = (team: string | null) => (team === null ? null : (tags?.get(team) ?? null));
   const labelOf = new Map(cat.matches.map((m) => [m.idx, m.label]));
   const prelimOf = new Map(cat.seeds.map((s) => [s.seed, s.prelimRank]));
   const sourceLabel = (s: PublicFinalMatch["sourceA"]): string => {
@@ -118,6 +186,7 @@ export function bracketView(
           live: !m.done && m.periods.some((p) => p.launchedAt !== null),
           forfeitTeam: m.forfeitTeam,
           shootout: m.shootoutA !== null && m.shootoutB !== null ? { a: m.shootoutA, b: m.shootoutB } : null,
+          ...(tags && { categoryA: tagOf(m.teamA), categoryB: tagOf(m.teamB) }),
         };
       }),
     }));
@@ -285,11 +354,13 @@ export function finalLaunchDay(
 }
 
 /**
- * Qualifiés d'une catégorie d'après le classement préliminaire calculé dans le navigateur : équipes
- * forfait exclues (le serveur ne compte que les confirmées ou présentes du planning publié : les
- * lignes du classement, hors forfaits), puis les `qualifiersFor`
- * premières. `tie` : équipes (non forfait) d'une égalité non départagée (`tiedGroups`, tirage requis)
- * qui touche les qualifiés — frontière de qualification ou têtes de série ; null sinon.
+ * Qualifiés d'une unité de qualification d'après son classement préliminaire calculé dans le
+ * navigateur (`qualificationRanking` : le groupe fusionné jusqu'à la fin, sinon le groupe filtré sur
+ * la catégorie, rangs dans la catégorie) : équipes forfait exclues (le serveur ne compte que les
+ * confirmées ou présentes du planning publié : les lignes du classement, hors forfaits), puis les
+ * `qualifiersFor` premières. `ties` : égalités du groupe de l'unité ; `tie` : équipes (non forfait,
+ * de l'unité) d'une égalité non départagée (`tiedGroups`, tirage requis) qui touche les qualifiés —
+ * frontière de qualification ou têtes de série ; null sinon.
  */
 export function qualificationOrder(
   rows: StandingRow[],

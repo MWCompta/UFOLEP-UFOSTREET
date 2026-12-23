@@ -21,6 +21,7 @@ const team = (n: number, categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status: "confirmed",
 });
 const workshop = (i: number, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
@@ -38,7 +39,7 @@ const rm = (round: number, w: number, nums: number[], categoryId = "c1"): Planne
   phase: "rotation",
   round,
   workshopId: `w${w}`,
-  categoryId,
+  groupId: categoryId,
   teams: nums.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
 });
 const draftOf = (matches: PlannedMatch[], over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
@@ -113,7 +114,7 @@ describe("clickGrid : éditions", () => {
   it("deux équipes au repos de la même catégorie → elles jouent ensemble sur le premier atelier libre", () => {
     const step = clickGrid(base(), teamTarget(1, 5), teamTarget(1, 6), ctx);
     expect(ids(at(step.draft, 1, 3))).toEqual(["t5", "t6"]);
-    expect(at(step.draft, 1, 3)?.categoryId).toBe("c1");
+    expect(at(step.draft, 1, 3)?.groupId).toBe("c1");
   });
 
   it("deux équipes au repos de catégories différentes : refus expliqué, planning inchangé", () => {
@@ -122,6 +123,16 @@ describe("clickGrid : éditions", () => {
     expect(step.draft).toBe(draft);
     expect(step.message).toMatch(/catégories différentes/);
     expect(step.selection).toBeNull();
+  });
+
+  it("deux équipes au repos de catégories différentes d'un même groupe → elles jouent ensemble", () => {
+    const merged: GridContext = {
+      ...ctx,
+      teams: ctx.teams.map((t) => ({ ...t, groupId: "g12" })),
+    };
+    const step = clickGrid(base(), teamTarget(1, 5), teamTarget(1, 7), merged);
+    expect(ids(at(step.draft, 1, 3))).toEqual(["t5", "t7"]);
+    expect(at(step.draft, 1, 3)?.groupId).toBe("g12");
   });
 
   it("une rencontre puis une case libre du même tour → déplacement", () => {
@@ -149,7 +160,20 @@ describe("clickGrid : éditions", () => {
   it("une équipe au repos puis une case libre → elle joue avec une autre équipe au repos de sa catégorie", () => {
     const step = clickGrid(base(), teamTarget(1, 7), cellTarget(1, 4), ctx);
     expect(ids(at(step.draft, 1, 4))).toEqual(["t7", "t8"]);
-    expect(at(step.draft, 1, 4)?.categoryId).toBe("c2");
+    expect(at(step.draft, 1, 4)?.groupId).toBe("c2");
+  });
+
+  it("équipe au repos seule de sa catégorie (ou de son groupe fusionné) : message selon le groupe", () => {
+    // Tour 1 : t5, t6 (c1) jouent ; t7 seule de c2 au repos.
+    const draft = draftOf([rm(1, 1, [1, 2]), rm(1, 2, [3, 4]), rm(1, 3, [5, 6]), rm(2, 1, [1, 3])]);
+    const solo = { ...ctx, teams: ctx.teams.filter((t) => t.id !== "t8") };
+    expect(clickGrid(draft, teamTarget(1, 7), cellTarget(1, 4), solo).message).toBe(
+      "Tour 1 : aucune autre équipe de la catégorie de Équipe 7 (n° 7) n'est au repos.",
+    );
+    const merged = { ...solo, teams: solo.teams.map((t) => ({ ...t, groupId: "g12" })) };
+    expect(clickGrid(draft, teamTarget(1, 7), cellTarget(1, 4), merged).message).toBe(
+      "Tour 1 : aucune autre équipe du groupe de Équipe 7 (n° 7) n'est au repos.",
+    );
   });
 
   it("une équipe qui joue puis une case libre : refus expliqué, sélection gardée", () => {

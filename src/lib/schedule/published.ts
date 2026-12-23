@@ -8,6 +8,58 @@ import { z } from "zod";
 const iso = z.string();
 const ruptureFormat = z.enum(["together", "duels", "passages", "free"]);
 
+/** Champs de groupe d'une rencontre publiée (tous facultatifs à la lecture). */
+export const matchGroupFields = {
+  groupId: z.string().optional(),
+  groupLabel: z.string().optional(),
+  categoryId: z.string().optional(),
+  categoryLabel: z.string().optional(),
+};
+
+type MatchGroupFields = { groupId?: string; groupLabel?: string; categoryId?: string; categoryLabel?: string };
+
+/** Une rencontre publiée porte son groupe, ou (instantané ancien) sa catégorie. */
+export const hasMatchGroup = (m: MatchGroupFields) => m.groupId !== undefined || m.categoryId !== undefined;
+
+/**
+ * Groupe d'une rencontre publiée. Instantané ancien (sans groupe) : le groupe
+ * est la catégorie. Groupe fusionné : pas de catégorie.
+ */
+export function withMatchGroup<T extends MatchGroupFields>({ groupId, groupLabel, ...m }: T) {
+  return {
+    ...m,
+    groupId: (groupId ?? m.categoryId)!,
+    groupLabel: groupLabel ?? m.categoryLabel ?? "",
+  };
+}
+
+/** Catégorie publiée : sans groupe (instantané ancien), elle forme son propre groupe. */
+export const categorySchema = z
+  .object({ id: z.string(), label: z.string(), groupId: z.string().optional() })
+  .transform((c) => ({ ...c, groupId: c.groupId ?? c.id }));
+
+const matchSchema = z
+  .object({
+    phase: z.enum(["rotation", "rupture"]),
+    round: z.number().nullable(),
+    breakIndex: z.number().nullable(),
+    workshopId: z.string(),
+    workshopLabel: z.string(),
+    locationLabel: z.string(),
+    ...matchGroupFields,
+    teams: z.array(
+      z.object({
+        teamId: z.string(),
+        position: z.number(),
+        number: z.number().nullable(),
+        name: z.string(),
+        plannedAt: z.string().nullable(),
+      }),
+    ),
+  })
+  .refine(hasMatchGroup, { message: "groupId ou categoryId attendu" })
+  .transform(withMatchGroup);
+
 const snapshotSchema = z.object({
   days: z.array(z.object({ dayIndex: z.number(), date: z.string(), categoryIds: z.array(z.string()).nullable() })),
   timeline: z.array(
@@ -21,27 +73,7 @@ const snapshotSchema = z.object({
       end: iso,
     }),
   ),
-  matches: z.array(
-    z.object({
-      phase: z.enum(["rotation", "rupture"]),
-      round: z.number().nullable(),
-      breakIndex: z.number().nullable(),
-      workshopId: z.string(),
-      workshopLabel: z.string(),
-      locationLabel: z.string(),
-      categoryId: z.string(),
-      categoryLabel: z.string(),
-      teams: z.array(
-        z.object({
-          teamId: z.string(),
-          position: z.number(),
-          number: z.number().nullable(),
-          name: z.string(),
-          plannedAt: z.string().nullable(),
-        }),
-      ),
-    }),
-  ),
+  matches: z.array(matchSchema),
   workshops: z.array(z.object({ id: z.string(), label: z.string(), locationLabel: z.string() })),
   teams: z.array(
     z.object({
@@ -53,7 +85,7 @@ const snapshotSchema = z.object({
       absentRounds: z.array(z.tuple([z.number().int(), z.number().int().nullable()])).optional(),
     }),
   ),
-  categories: z.array(z.object({ id: z.string(), label: z.string() })),
+  categories: z.array(categorySchema),
   /** Horaires des tours (classement public : repos acquis à la fin du tour). */
   rounds: z.array(z.object({ round: z.number(), dayIndex: z.number(), end: iso })).optional(),
   breaks: z.array(
@@ -86,6 +118,7 @@ export type PublishedEntry = {
     workshopId: string;
     workshopLabel: string;
     locationLabel: string;
+    /** Nom du groupe de la rencontre (celui de la catégorie pour un groupe seul). */
     categoryLabel: string;
     teams: { label: string; plannedAt: string | null }[];
   }[];
@@ -111,13 +144,13 @@ export function publishedDays(snapshot: Snapshot, workshopId: string | null): Pu
       .filter((m) => workshopId === null || m.workshopId === workshopId)
       .sort(
         (a, b) =>
-          a.workshopLabel.localeCompare(b.workshopLabel, "fr") || a.categoryLabel.localeCompare(b.categoryLabel, "fr"),
+          a.workshopLabel.localeCompare(b.workshopLabel, "fr") || a.groupLabel.localeCompare(b.groupLabel, "fr"),
       )
       .map((m) => ({
         workshopId: m.workshopId,
         workshopLabel: m.workshopLabel,
         locationLabel: m.locationLabel,
-        categoryLabel: m.categoryLabel,
+        categoryLabel: m.groupLabel,
         teams: [...m.teams]
           .sort((a, b) => a.position - b.position)
           .map((t) => ({ label: teamLabel(t), plannedAt: t.plannedAt })),

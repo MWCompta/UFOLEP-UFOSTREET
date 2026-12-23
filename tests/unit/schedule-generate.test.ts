@@ -7,6 +7,7 @@ const team = (n: number, status = "confirmed", categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 

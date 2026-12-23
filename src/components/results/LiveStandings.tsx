@@ -2,11 +2,24 @@
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { useFinals } from "@/components/finals/useFinals";
 import { useLive } from "@/components/live/LiveProvider";
-import { computeStandings, REST_POINTS, type StandingRow, type StandingsSnapshot } from "@/domain/ranking/standings";
-import { categoryFinalStandings, finalsState, placeLabel } from "@/lib/finals/views";
+import {
+  computeStandings,
+  REST_POINTS,
+  type StandingRow,
+  type StandingsSnapshot,
+  type TieBreaker,
+} from "@/domain/ranking/standings";
+import { finalsState, placeLabel } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
+import {
+  groupStandingsView,
+  standingsGroups,
+  type GroupStandingsView,
+  type StandingsGroup,
+} from "@/lib/results/standings-tables";
 import { useLiveResults } from "./useLiveResults";
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
@@ -14,7 +27,9 @@ const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "E
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /**
- * Classement public en direct (spec § 6.5) : onglets par catégorie, calcul dans
+ * Classement public en direct (spec § 6.5, § 5.3 des rencontres entre catégories) : onglets par
+ * groupe de rencontre (la catégorie pour un groupe seul ; « Mixte + Féminine » pour un groupe fusionné,
+ * avec un badge de catégorie par ligne et des puces qui filtrent sur une catégorie), calcul dans
  * le navigateur à chaque lecture de `public_results` et de `public_live` (toutes
  * les 10 s, sans temps réel ; le déroulé vient du `LiveProvider` de la page) : fins de tours décalées du retard du jour (repos),
  * ateliers fermés neutralisés, heure du serveur. Colonnes : rang, équipe, points,
@@ -29,7 +44,14 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
   const liveRead = live !== null || feed.stale;
   const stale = resultsStale || feed.stale;
   const categories = snapshot.categories;
-  const [active, setActive] = useState(categories[0]?.id ?? "");
+  const groups = useMemo(() => standingsGroups(categories), [categories]);
+  const [active, setActive] = useState(groups[0]?.id ?? "");
+  // Filtre par catégorie dans un groupe fusionné (null : tout le groupe) ; remis à zéro en changeant d'onglet.
+  const [filter, setFilter] = useState<string | null>(null);
+  const show = (groupId: string) => {
+    setActive(groupId);
+    setFilter(null);
+  };
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const base = useId();
 
@@ -53,11 +75,11 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
   }, [snapshot, results, refreshedAt, live, liveRead, offsetMs]);
 
   const onKey = (e: KeyboardEvent, i: number) => {
-    const n = categories.length;
+    const n = groups.length;
     const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : null;
     if (next === null) return;
     e.preventDefault();
-    setActive(categories[next].id);
+    show(groups[next].id);
     tabs.current[next]?.focus();
   };
 
@@ -80,49 +102,62 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
         </p>
       )}
 
-      {categories.length > 1 && (
-        <div role="tablist" aria-label="Catégories" className="flex flex-wrap gap-2">
-          {categories.map((c, i) => (
+      {groups.length > 1 && (
+        <div
+          role="tablist"
+          aria-label={groups.some((g) => g.categoryIds.length > 1) ? "Groupes" : "Catégories"}
+          className="flex flex-wrap gap-2"
+        >
+          {groups.map((g, i) => (
             <button
-              key={c.id}
+              key={g.id}
               ref={(el) => {
                 tabs.current[i] = el;
               }}
               type="button"
               role="tab"
-              id={`${base}-tab-${c.id}`}
-              aria-selected={active === c.id}
-              aria-controls={`${base}-panel-${c.id}`}
-              tabIndex={active === c.id ? 0 : -1}
-              onClick={() => setActive(c.id)}
+              id={`${base}-tab-${g.id}`}
+              aria-selected={active === g.id}
+              aria-controls={`${base}-panel-${g.id}`}
+              tabIndex={active === g.id ? 0 : -1}
+              onClick={() => show(g.id)}
               onKeyDown={(e) => onKey(e, i)}
               className={`min-h-11 rounded border border-primary px-4 py-2 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                active === c.id ? "bg-primary text-on-primary" : "text-primary"
+                active === g.id ? "bg-primary text-on-primary" : "text-primary"
               }`}
             >
-              {c.label}
+              {g.label}
             </button>
           ))}
         </div>
       )}
 
-      {categories
-        .filter((c) => c.id === active)
-        .map((c) => (
+      {groups
+        .filter((g) => g.id === active)
+        .map((g) => (
           <section
-            key={c.id}
-            role={categories.length > 1 ? "tabpanel" : undefined}
-            id={`${base}-panel-${c.id}`}
-            aria-labelledby={categories.length > 1 ? `${base}-tab-${c.id}` : undefined}
-            aria-label={categories.length > 1 ? undefined : c.label}
+            key={g.id}
+            role={groups.length > 1 ? "tabpanel" : undefined}
+            id={`${base}-panel-${g.id}`}
+            aria-labelledby={groups.length > 1 ? `${base}-tab-${g.id}` : undefined}
+            aria-label={groups.length > 1 ? undefined : g.label}
+            className="flex flex-col gap-3"
           >
+            {g.categoryIds.length > 1 && (
+              <CategoryFilter
+                categories={categories.filter((c) => g.categoryIds.includes(c.id))}
+                value={filter}
+                onChange={setFilter}
+              />
+            )}
             {standings ? (
-              <CategoryStandings
+              <GroupStandings
                 slug={slug}
-                rows={standings[c.id] ?? []}
-                caption={c.label}
+                group={g}
+                rows={standings[g.id] ?? []}
+                filter={filter}
+                categories={categories}
                 finals={finals}
-                categoryId={c.id}
                 tieBreakers={results?.tieBreakers ?? []}
               />
             ) : (
@@ -134,42 +169,93 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
   );
 }
 
+/** Puces de filtre d'un groupe fusionné : « Toutes » ou une de ses catégories (rangs renumérotés dans la catégorie). */
+function CategoryFilter({
+  categories,
+  value,
+  onChange,
+}: {
+  categories: { id: string; label: string }[];
+  value: string | null;
+  onChange: (categoryId: string | null) => void;
+}) {
+  const chip = (selected: boolean) =>
+    `min-h-11 rounded-full border border-primary px-4 py-2 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      selected ? "bg-primary text-on-primary" : "text-primary"
+    }`;
+  return (
+    <div role="group" aria-label="Filtrer par catégorie" className="flex flex-wrap gap-2">
+      <button type="button" aria-pressed={value === null} onClick={() => onChange(null)} className={chip(value === null)}>
+        Toutes
+      </button>
+      {categories.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          aria-pressed={value === c.id}
+          onClick={() => onChange(c.id)}
+          className={chip(value === c.id)}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 type FinalsRead = ReturnType<typeof useFinals>;
 
 /**
- * Classement d'une catégorie : final (colonne « Place », « 3e ex æquo ») quand sa phase finale est
- * terminée ; sinon préliminaire, avec « Phase finale en cours » et le lien vers le tableau.
+ * Classement d'un groupe de rencontre, ou d'une de ses catégories (`filter` : rangs renumérotés dans la
+ * catégorie). Le tableau d'une unité de qualification (catégorie, ou groupe fusionné jusqu'à la fin)
+ * devient final (colonne « Place », « 3e ex æquo ») quand sa phase finale est terminée ; sinon
+ * préliminaire, avec « Phase finale en cours » et le lien vers le tableau. Un groupe fusionné en première
+ * phase seulement, sans filtre, montre le classement préliminaire du groupe et l'état de chaque catégorie.
+ * Badge de catégorie sur chaque ligne d'un tableau qui mêle plusieurs catégories.
  */
-function CategoryStandings({
+function GroupStandings({
   slug,
+  group,
   rows,
-  caption,
+  filter,
+  categories,
   finals,
-  categoryId,
   tieBreakers,
 }: {
   slug: string;
+  group: StandingsGroup;
   rows: StandingRow[];
-  caption: string;
+  filter: string | null;
+  categories: StandingsSnapshot["categories"];
   finals: FinalsRead;
-  categoryId: string;
-  tieBreakers: Parameters<typeof categoryFinalStandings>[3];
+  tieBreakers: TieBreaker[];
 }) {
-  const cat = finals?.categories.find((x) => x.categoryId === categoryId);
-  const state = finalsState(cat);
-  const final =
-    finals && cat && state === "done" ? categoryFinalStandings(rows, cat, finals, tieBreakers) : null;
+  const view = groupStandingsView({ group, rows, filter, categories, finals, tieBreakers });
   return (
     <div className="flex flex-col gap-3">
-      {state !== "none" && (
-        <p role="status" className="rounded border border-primary p-2 text-sm font-semibold">
-          {state === "in_progress" ? "Phase finale en cours. " : "Phase finale terminée. "}
-          <Link href={`/t/${slug}/finale`} className="text-primary underline">
-            Voir le tableau
-          </Link>
-        </p>
-      )}
-      <StandingsTable rows={final ?? rows} caption={caption} final={final !== null} />
+      {view.units.map((u) => {
+        const state = finalsState(finals?.categories.find((x) => x.categoryId === u.id));
+        if (state === "none") return null;
+        return (
+          <p key={u.id} role="status" className="rounded border border-primary p-2 text-sm font-semibold">
+            {view.units.length > 1 && `${u.label} : `}
+            {state === "in_progress" ? "Phase finale en cours. " : "Phase finale terminée. "}
+            <Link href={`/t/${slug}/finale`} className="text-primary underline">
+              Voir le tableau
+            </Link>
+          </p>
+        );
+      })}
+      <StandingsTable
+        rows={view.rows}
+        caption={view.label}
+        final={view.final}
+        empty={
+          group.categoryIds.length > 1 && !filter
+            ? "Aucune équipe classée dans ce groupe."
+            : "Aucune équipe classée dans cette catégorie."
+        }
+      />
     </div>
   );
 }
@@ -178,12 +264,15 @@ function StandingsTable({
   rows,
   caption,
   final = false,
+  empty,
 }: {
-  rows: (StandingRow & { finalPlace?: number; tied?: boolean })[];
+  rows: GroupStandingsView["rows"];
   caption: string;
   final?: boolean;
+  /** Texte d'un tableau sans équipe. */
+  empty: string;
 }) {
-  if (rows.length === 0) return <p className="text-muted">Aucune équipe classée dans cette catégorie.</p>;
+  if (rows.length === 0) return <p className="text-muted">{empty}</p>;
   const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
   const num = `${th} text-right`;
   const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
@@ -226,6 +315,7 @@ function StandingsTable({
             <td className="px-1.5 py-2 break-words">
               {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
               {r.name}
+              {r.category && <CategoryBadge {...r.category} />}
               {r.forfeit && (
                 <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
               )}

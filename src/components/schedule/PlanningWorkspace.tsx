@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { detectConflicts } from "@/domain/schedule/conflicts";
 import { applyEdit, createHistory, redo, undo, type History } from "@/domain/schedule/edits";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { PlannedMatch, ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import {
@@ -49,6 +50,8 @@ export type PlanningWorkspaceProps = {
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes de rencontre fusionnés (une catégorie absente forme un groupe seul). */
+  groups: PlayGroup[];
   draft: ScheduleDraft | null;
   revision: number;
   publishedVersion: number;
@@ -91,7 +94,7 @@ const publishedFormat = new Intl.DateTimeFormat("fr-FR", {
  * navigateur.
  */
 export function PlanningWorkspace(props: PlanningWorkspaceProps) {
-  const { tournament, workshops, categories } = props;
+  const { tournament, workshops, categories, groups } = props;
   // Équipes à planifier : confirmées, présentes, et forfaits déjà au planning enregistré.
   const teams = useMemo(() => schedulableTeams(props.teams, props.draft), [props.teams, props.draft]);
   const previouslyScheduledTeamIds = useMemo(
@@ -285,8 +288,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
 
   const conflicts = useMemo(
     () =>
-      draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : [],
-    [draft, props.teams, workshops, categories, previouslyScheduledTeamIds],
+      draft
+        ? detectConflicts(draft, { teams: props.teams, workshops, categories, groups, previouslyScheduledTeamIds })
+        : [],
+    [draft, props.teams, workshops, categories, groups, previouslyScheduledTeamIds],
   );
   const restFrom = restScope?.fromRound;
   const restFrozen = restScope?.frozenBreaks;
@@ -298,7 +303,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       draft && restFrom !== undefined && restFrozen
         ? restBlockingConflicts(
             draft,
-            { teams: props.teams, workshops, categories, previouslyScheduledTeamIds },
+            { teams: props.teams, workshops, categories, groups, previouslyScheduledTeamIds },
             restFrom,
             restFrozen,
             closedWorkshopIds,
@@ -313,6 +318,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       props.teams,
       workshops,
       categories,
+      groups,
       previouslyScheduledTeamIds,
     ],
   );
@@ -366,6 +372,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       teams: withRestRounds(props.teams, fromRounds, absences),
       workshops,
       categories,
+      groups,
       generatedAt: new Date().toISOString(),
     };
   }
@@ -532,6 +539,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           teams={teams}
           workshops={workshops}
           categories={categories}
+          groups={groups}
           initial={draft}
           generating={generating}
           onGenerate={generate}
@@ -552,6 +560,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           saved={props.draft}
           teams={props.teams}
           categories={categories}
+          groups={groups}
           absences={props.rest.absences}
           dirty={dirty}
           onCancel={() => setConfirmingRest(false)}
@@ -717,6 +726,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         teams={props.teams}
         workshops={workshops}
         categories={categories}
+        groups={groups}
         publishedVersion={publication?.version ?? null}
       />
 
@@ -768,6 +778,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           allTeams={props.teams}
           workshops={workshops}
           categories={categories}
+          groups={groups}
           conflicts={gridConflicts}
           canUndo={(history?.past.length ?? 0) > 0}
           canRedo={(history?.future.length ?? 0) > 0}
@@ -797,6 +808,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             teams={teams}
             workshops={workshops}
             categories={categories}
+            groups={groups}
             overruns={overruns}
             onChange={edit}
             onRemoveRounds={(dayIndex, roundCount) => {

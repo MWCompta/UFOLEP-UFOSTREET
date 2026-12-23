@@ -5,7 +5,7 @@ import { standingsSnapshot } from "@/lib/results/public-standings";
 import { fullPublishedScheduleSchema } from "@/lib/results/schemas";
 import { publishedDays, publishedScheduleSchema } from "@/lib/schedule/published";
 
-const team = (n: number): TeamRef => ({ id: `t${n}`, number: n, name: `Équipe ${n}`, categoryId: "c1", status: "confirmed" });
+const team = (n: number): TeamRef => ({ id: `t${n}`, number: n, name: `Équipe ${n}`, categoryId: "c1", groupId: "c1", status: "confirmed" });
 const workshop = (i: number): WorkshopRef => ({
   id: `w${i}`,
   label: `Atelier ${i}`,
@@ -23,9 +23,9 @@ const draft: ScheduleDraft = {
   days: [{ dayIndex: 1, date: "2026-12-05", startTime: "09:30", targetEndTime: null, roundCount: 2, categoryIds: null }],
   breaks: [{ dayIndex: 1, afterRound: 1, kind: "pause", label: "Pause", minutes: 10, sortOrder: 0 }],
   matches: [
-    { phase: "rotation", round: 1, workshopId: "w2", categoryId: "c1", teams: [{ teamId: "t3", position: 1 }, { teamId: "t4", position: 2 }] },
-    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "c1", teams: [{ teamId: "t2", position: 2 }, { teamId: "t1", position: 1 }] },
-    { phase: "rotation", round: 2, workshopId: "w1", categoryId: "c1", teams: [{ teamId: "t1", position: 1 }, { teamId: "t3", position: 2 }] },
+    { phase: "rotation", round: 1, workshopId: "w2", groupId: "c1", teams: [{ teamId: "t3", position: 1 }, { teamId: "t4", position: 2 }] },
+    { phase: "rotation", round: 1, workshopId: "w1", groupId: "c1", teams: [{ teamId: "t2", position: 2 }, { teamId: "t1", position: 1 }] },
+    { phase: "rotation", round: 2, workshopId: "w1", groupId: "c1", teams: [{ teamId: "t1", position: 1 }, { teamId: "t3", position: 2 }] },
   ],
 };
 
@@ -37,6 +37,7 @@ const published = {
     teams: [1, 2, 3, 4].map(team),
     workshops: [workshop(1), workshop(2)],
     categories: [{ id: "c1", label: "U13" }],
+    groups: [],
     generatedAt: "2026-12-04T10:00:00.000Z",
   }),
 };
@@ -70,6 +71,7 @@ describe("fromRound (équipe ajoutée en cours de tournoi)", () => {
     teams: [1, 2, 3, 4].map((n) => (n === 3 ? { ...team(n), fromRound: 2 } : team(n))),
     workshops: [workshop(1), workshop(2)],
     categories: [{ id: "c1", label: "U13" }],
+    groups: [],
     generatedAt: "2026-12-04T10:00:00.000Z",
   });
   const fromRounds = (teams: { teamId: string; fromRound?: number }[]) =>
@@ -93,6 +95,7 @@ describe("absentRounds (équipe partie puis revenue)", () => {
     teams: [1, 2, 3, 4].map((n) => (n === 2 ? { ...team(n), absentRounds: [[2, null]] as [number, number | null][] } : team(n))),
     workshops: [workshop(1), workshop(2)],
     categories: [{ id: "c1", label: "U13" }],
+    groups: [],
     generatedAt: "2026-12-04T10:00:00.000Z",
   });
   const absences = (teams: { teamId: string; absentRounds?: [number, number | null][] }[]) =>

@@ -4,6 +4,7 @@
  * Worker : ce module ne doit jamais importer le générateur, pour le garder
  * hors du paquet JavaScript de la page.
  */
+import { playingGroups } from "@/domain/schedule/rotation-utils";
 import { buildRuptureMatches, passagesOverrun, type RuptureInput } from "@/domain/schedule/ruptures";
 import { computeTimeline } from "@/domain/schedule/timeline";
 import type {
@@ -24,10 +25,10 @@ export function schedulableTeams(teams: TeamRef[], saved: ScheduleDraft | null):
   return teams.filter((t) => SCHEDULABLE.has(t.status) || (t.status === "forfeit" && inSchedule.has(t.id)));
 }
 
-/** Vrai si une catégorie a un effectif impair (question « équipe impaire » de l'assistant). */
-export function hasOddCategory(teams: TeamRef[]): boolean {
+/** Vrai si un groupe de rencontre a un effectif impair (question « équipe impaire » de l'assistant). */
+export function hasOddGroup(teams: TeamRef[]): boolean {
   const sizes = new Map<string, number>();
-  for (const t of teams) sizes.set(t.categoryId, (sizes.get(t.categoryId) ?? 0) + 1);
+  for (const t of teams) sizes.set(t.groupId, (sizes.get(t.groupId) ?? 0) + 1);
   return [...sizes.values()].some((n) => n % 2 === 1 && n >= 3);
 }
 
@@ -131,7 +132,6 @@ function hashString(text: string): number {
 function ruptureInputs(draft: ScheduleDraft, teams: TeamRef[]): RuptureInput[] {
   const rotation = draft.matches.filter((m) => m.phase === "rotation");
   const timeline = computeTimeline(draft);
-  const allCategories = [...new Set(teams.map((t) => t.categoryId))];
   const priorOpponents = rotationOpponents(rotation);
   const occurrences = new Map<string, number>();
   const inputs: RuptureInput[] = [];
@@ -143,13 +143,13 @@ function ruptureInputs(draft: ScheduleDraft, teams: TeamRef[]): RuptureInput[] {
     const entry = timeline.find((e) => e.breakIndex === breakIndex);
     const day = draft.days.find((d) => d.dayIndex === brk.dayIndex);
     if (!entry || !day) return;
-    const categoryIds = day.categoryIds ? allCategories.filter((c) => day.categoryIds!.includes(c)) : allCategories;
+    const groupIds = playingGroups(day.categoryIds, teams);
     inputs.push({
       breakIndex,
       brk,
       blockStart: entry.start,
-      teams: teams.filter((t) => categoryIds.includes(t.categoryId)),
-      categoryIds,
+      teams: teams.filter((t) => groupIds.includes(t.groupId)),
+      groupIds,
       priorOpponents,
       seed: (draft.settings.seed + hashString(`${brk.workshopId}#${occurrence}`)) >>> 0,
     });
@@ -174,7 +174,7 @@ function overrunsOf(inputs: RuptureInput[]): RuptureOverrun[] {
 
 /**
  * Garde la rotation et recalcule toutes les rencontres de rupture (formats,
- * horaires de passage) à partir du déroulé courant. Seules les catégories
+ * horaires de passage) à partir du déroulé courant. Seuls les groupes
  * qui jouent le jour du bloc y participent.
  */
 export function rebuildRuptures(

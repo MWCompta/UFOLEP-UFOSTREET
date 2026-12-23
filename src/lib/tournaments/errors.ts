@@ -66,8 +66,8 @@ const MESSAGES: Record<string, string> = {
     "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
   SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
   SCHEDULE_WORKSHOP_TWICE_IN_ROUND: "Un atelier accueille deux rencontres au même tour.",
-  SCHEDULE_CATEGORY_MIX:
-    "Une rencontre mélange deux catégories, ou une catégorie est planifiée un jour où elle ne joue pas.",
+  SCHEDULE_CATEGORY_MIX: "Une rencontre ne respecte pas les groupes de rencontre ou les catégories du jour.",
+  SCHEDULE_GROUP_SPLIT_DAY: "Les catégories d'un même groupe doivent jouer les mêmes jours.",
   SCHEDULE_WORKSHOP_INVALID:
     "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
   SCHEDULE_TRIO_NOT_ALLOWED:
@@ -79,6 +79,15 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
   SCHEDULE_ROUND_STARTED: "Un tour a commencé pendant le calcul : relancez le recalcul.",
   SCHEDULE_NOTHING_TO_RECALCULATE: "Tous les tours ont commencé : rien à recalculer.",
+  // Rencontres entre catégories (groupes de rencontre)
+  PLAY_GROUPS_INVALID: "Composition des groupes invalide : chaque catégorie doit appartenir à un seul groupe.",
+  PLAY_GROUPS_SCHEDULE_EXISTS:
+    "Un planning est enregistré : confirmez sa suppression pour changer les groupes.",
+  PLAY_GROUPS_LOCKED:
+    "Le tournoi a commencé (résultat saisi ou créneau lancé) : les groupes ne peuvent plus changer.",
+  PLAY_GROUPS_CLOSED: "Le tournoi est terminé : les groupes de rencontre ne peuvent plus changer.",
+  PLAY_GROUPS_QUALIFIED:
+    "Une catégorie de ce groupe est qualifiée pour la phase finale : l'option de fusion ne peut plus changer.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
   SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
   // Résultats, table de marque
@@ -96,7 +105,7 @@ const MESSAGES: Record<string, string> = {
     "Le résultat est incomplet : renseignez chaque équipe (score, réussite ou place) avant de valider.",
   STORY_DISABLED: "Le défi 11 Story n'est pas activé pour ce tournoi.",
   FREE_MATCH_INVALID:
-    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'une même catégorie.",
+    "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'un même groupe.",
   // Déroulé en direct, ateliers fermés, écran géant
   WORKSHOP_CLOSED:
     "Cet atelier est fermé : ses rencontres ne se saisissent plus. Rouvrez-le depuis la table de marque.",
@@ -109,11 +118,12 @@ const MESSAGES: Record<string, string> = {
     "Retard invalide : 6 heures au plus, à partir du début d'un tour ou d'un bloc de ce jour. Rechargez la page.",
   SCREEN_INVALID: "Affichage de l'écran invalide : une annonce doit contenir un texte de 280 caractères au plus.",
   // Phase finale
-  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie.",
+  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie ou d'une catégorie de son groupe de rencontre.",
   FINALS_FORMAT_UNSUPPORTED:
     "Ce format de phase finale ne se qualifie pas ici (aucune phase finale ou format « Personnalisé ») : modifiez-le dans l'onglet Format.",
   FINALS_INVALID_TEAMS:
-    "Les qualifiés ne correspondent pas à la catégorie (équipe absente, en double, d'une autre catégorie, ou nombre de qualifiés différent du format). Rechargez la page.",
+    "Les qualifiés ne correspondent pas à la catégorie ou au groupe (équipe absente, en double, hors de la catégorie ou du groupe, ou nombre de qualifiés différent du format). Rechargez la page.",
+  FINALS_GROUP_OPEN: "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
   FINAL_STARTED: "La phase finale a commencé : une période a déjà été lancée ou saisie, ou une rencontre est terminée.",
   FINAL_NOT_READY:
     "Rencontre pas prête : ses deux équipes ne sont pas encore connues, ou toutes ses périodes ne sont pas saisies.",

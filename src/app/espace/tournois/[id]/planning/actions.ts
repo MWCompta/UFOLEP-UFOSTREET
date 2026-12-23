@@ -71,7 +71,7 @@ const draftSchema = z.object({
         round: z.number().int().min(1).optional(),
         breakIndex: z.number().int().min(0).optional(),
         workshopId: uuid,
-        categoryId: uuid,
+        groupId: uuid,
         teams: z
           .array(z.object({ teamId: uuid, position: z.number().int().min(1), plannedAt: isoOffset.optional() }))
           .min(1)

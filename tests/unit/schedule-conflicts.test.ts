@@ -13,6 +13,7 @@ const team = (n: number, categoryId = "c1", status = "confirmed"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 
@@ -36,7 +37,7 @@ const rm = (
   phase: "rotation",
   round,
   workshopId: `w${w}`,
-  categoryId,
+  groupId: categoryId,
   teams: nums.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
 });
 
@@ -100,7 +101,7 @@ describe("detectConflicts — codes", () => {
       phase: "rupture",
       breakIndex: 0,
       workshopId: `w${w}`,
-      categoryId: "c1",
+      groupId: "c1",
       teams: nums.map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
     });
     const draft = draftOf([rup(1, [1, 2]), rup(2, [1, 3])], 1, {
@@ -140,7 +141,7 @@ describe("detectConflicts — codes", () => {
       phase: "rupture",
       breakIndex: 0,
       workshopId: "w1",
-      categoryId: "c1",
+      groupId: "c1",
       teams: [
         { teamId: "t1", position: 1 },
         { teamId: "t7", position: 2 },
@@ -328,7 +329,7 @@ describe("detectConflicts — règles de structure (miroir de save_schedule)", (
     phase: "rupture",
     breakIndex: 0,
     workshopId: "w1",
-    categoryId: "c1",
+    groupId: "c1",
     teams: [1, 2].map((n, i) => ({ teamId: `t${n}`, position: i + 1 })),
     ...over,
   });

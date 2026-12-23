@@ -9,6 +9,7 @@ const teams = (count: number, from = 1): TeamRef[] =>
     number: from + i,
     name: `Équipe ${from + i}`,
     categoryId: "c1",
+    groupId: "c1",
     status: "confirmed",
   }));
 
@@ -31,7 +32,7 @@ const match = (round: number, workshopId: string, ...ids: string[]): PlannedMatc
   phase: "rotation",
   round,
   workshopId,
-  categoryId: "c1",
+  groupId: "c1",
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 

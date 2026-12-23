@@ -30,7 +30,7 @@ const rot = (round: number, categoryId: string, ...ids: string[]): PlannedMatch 
   phase: "rotation",
   round,
   workshopId: "w1",
-  categoryId,
+  groupId: categoryId,
   teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
 });
 const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
@@ -46,6 +46,7 @@ const team = (id: string, categoryId = "cA", status = "confirmed"): TeamRef => (
   number: null,
   name: id,
   categoryId,
+  groupId: categoryId,
   status,
 });
 
@@ -212,7 +213,7 @@ describe("addedTeamFromRounds", () => {
       phase: "rupture",
       breakIndex: 0,
       workshopId: "wr",
-      categoryId: "cA",
+      groupId: "cA",
       teams: [{ teamId: "a5", position: 1 }],
     };
     expect(addedTeamFromRounds(previous, [rot(8, "cA", "a1", "a2"), rupture], 8)).toEqual({ a5: 8 });
@@ -224,7 +225,7 @@ describe("addedTeamFromRounds", () => {
 });
 
 describe("teamAbsences", () => {
-  const t = (id: string, status = "confirmed"): TeamRef => ({ id, number: null, name: id, categoryId: "cA", status });
+  const t = (id: string, status = "confirmed"): TeamRef => ({ id, number: null, name: id, categoryId: "cA", groupId: "cA", status });
 
   it("ouvre une absence au premier tour recalculé pour une équipe partie de la liste précédente", () => {
     const teams = [t("a1"), t("a2"), t("a3", "forfeit"), t("a4", "rejected"), t("a5", "forfeit")];

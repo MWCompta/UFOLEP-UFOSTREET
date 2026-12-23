@@ -30,6 +30,7 @@ export type EntryMatch = {
   workshopId: string;
   workshopLabel: string;
   locationLabel: string;
+  /** Nom du groupe de la rencontre (libellé de la catégorie pour un groupe seul). */
   categoryLabel: string;
   rule: ScoringRule | null;
   teams: EntryTeam[];
@@ -45,7 +46,11 @@ const teamLabel = (t: { number: number | null; name: string }) =>
 export function buildEntryMatches(snapshot: PublishedSnapshot, ctx: EntryContext): EntryMatch[] {
   const teams = new Map(snapshot.teams.map((t) => [t.teamId, t]));
   const workshops = new Map(snapshot.workshops.map((w) => [w.id, w]));
-  const categories = new Map(snapshot.categories.map((c) => [c.id, c.label]));
+  // Nom du groupe de la rencontre : celui de l'instantané, ou le libellé de la catégorie d'un groupe seul.
+  const groupLabels = new Map([
+    ...snapshot.matches.map((m) => [m.groupId, m.groupLabel] as const),
+    ...snapshot.categories.map((c) => [c.id, c.label] as const),
+  ]);
   const results = new Map(ctx.staff.results.map((r) => [r.matchId, r]));
   const forfeits = new Map<string, string[]>();
   for (const f of ctx.staff.forfeits) forfeits.set(f.matchId, [...(forfeits.get(f.matchId) ?? []), f.teamId]);
@@ -83,7 +88,7 @@ export function buildEntryMatches(snapshot: PublishedSnapshot, ctx: EntryContext
       workshopId: m.workshopId,
       workshopLabel: w?.label ?? "Atelier",
       locationLabel: w?.locationLabel ?? "",
-      categoryLabel: categories.get(m.categoryId) ?? "",
+      categoryLabel: groupLabels.get(m.groupId) ?? "",
       rule: ctx.rules.get(m.workshopId) ?? null,
       teams: m.teamIds.map((id) => {
         const t = teams.get(id);

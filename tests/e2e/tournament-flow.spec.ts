@@ -373,7 +373,7 @@ test("mobile : le formulaire d'inscription n'a pas de défilement horizontal", a
   await blockAddressApi(page);
   await page.goto(`/t/${SLUG}/inscription?mode=equipe`);
   await expect(page.getByRole("heading", { name: "Inscrire une équipe" })).toBeVisible();
-  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(fits).toBe(true);
   await ctx.close();
 });

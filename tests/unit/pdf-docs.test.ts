@@ -16,7 +16,7 @@ const PLAYERS = [
 
 // Équipes portant (à tort) leurs joueur·ses : l'instantané ne doit rien en retenir.
 const team = (n: number, categoryId: string): TeamRef =>
-  ({ id: `t${n}`, number: n, name: `Équipe ${n}`, categoryId, status: "confirmed", players: PLAYERS }) as TeamRef;
+  ({ id: `t${n}`, number: n, name: `Équipe ${n}`, categoryId, groupId: categoryId, status: "confirmed", players: PLAYERS }) as TeamRef;
 const workshop = (id: string, over: Partial<WorkshopRef> = {}): WorkshopRef => ({
   id,
   label: `Atelier ${id}`,
@@ -39,9 +39,9 @@ const draft: ScheduleDraft = {
   ],
   breaks: [{ dayIndex: 1, afterRound: 1, kind: "snack", label: "Goûter", minutes: 15, sortOrder: 0 }],
   matches: [
-    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2)] },
-    { phase: "rotation", round: 2, workshopId: "w2", categoryId: "cA", teams: [pt(2, 1), pt(3, 2)] },
-    { phase: "rotation", round: 3, workshopId: "w1", categoryId: "cA", teams: [pt(3, 1), pt(1, 2)] },
+    { phase: "rotation", round: 1, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2)] },
+    { phase: "rotation", round: 2, workshopId: "w2", groupId: "cA", teams: [pt(2, 1), pt(3, 2)] },
+    { phase: "rotation", round: 3, workshopId: "w1", groupId: "cA", teams: [pt(3, 1), pt(1, 2)] },
   ],
 };
 
@@ -53,6 +53,7 @@ const snapshot = publishedScheduleSchema.parse({
     teams: [team(1, "cA"), team(2, "cA"), team(3, "cA")],
     workshops: [workshop("w1"), workshop("w2")],
     categories: [{ id: "cA", label: "11-14 ans" }],
+    groups: [],
     generatedAt: "2026-06-14T07:00:00.000Z",
   }),
 }).snapshot;
@@ -241,13 +242,13 @@ const draft2: ScheduleDraft = {
     },
   ],
   matches: [
-    { phase: "rotation", round: 1, workshopId: "w1", categoryId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
-    { phase: "rotation", round: 2, workshopId: "w2", categoryId: "cA", teams: [pt(1, 1), pt(4, 2)] },
+    { phase: "rotation", round: 1, workshopId: "w1", groupId: "cA", teams: [pt(1, 1), pt(2, 2), pt(3, 3)] },
+    { phase: "rotation", round: 2, workshopId: "w2", groupId: "cA", teams: [pt(1, 1), pt(4, 2)] },
     {
       phase: "rupture",
       breakIndex: 0,
       workshopId: "wr",
-      categoryId: "cA",
+      groupId: "cA",
       teams: [
         { ...pt(1, 1), plannedAt: "2026-06-20T09:10:00+02:00" },
         { ...pt(2, 2), plannedAt: "2026-06-20T09:17:00+02:00" },
@@ -263,6 +264,7 @@ const snapshot2 = publishedScheduleSchema.parse({
     teams: [team(1, "cA"), team(2, "cA"), team(3, "cA"), team(4, "cA")],
     workshops: [workshop("w1"), workshop("w2"), workshop("wr", { inRotation: false, isRupture: true })],
     categories: [{ id: "cA", label: "11-14 ans" }],
+    groups: [],
     generatedAt: "2026-06-14T07:00:00.000Z",
   }),
 }).snapshot;
@@ -351,6 +353,7 @@ describe("passages, trio, repos, pas de rencontre, plusieurs jours", () => {
           teams: [team(1, "cA"), team(2, "cA"), team(3, "cA"), team(4, "cA")],
           workshops: [workshop("w1"), workshop("w2"), workshop("wr", { inRotation: false, isRupture: true })],
           categories: [{ id: "cA", label: "11-14 ans" }],
+          groups: [],
           generatedAt: "2026-06-14T07:00:00.000Z",
         },
       ),

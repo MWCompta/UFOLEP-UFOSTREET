@@ -283,6 +283,23 @@ Recalcul de la suite du planning : migration `20261224001300` (enregistrement de
 
 Rien à configurer côté serveur ni secret à ajouter : le recalcul se fait dans le navigateur du ou de la chargé·e, la base revérifie les tours commencés au moment d'enregistrer (« Un tour a commencé pendant le calcul : relancez le recalcul. »).
 
+Rencontres entre catégories : migrations `20261225001400` (groupes de rencontre `play_groups` : chaque catégorie reçoit `play_group_id`, chaque rencontre et chaque tirage au sort aussi ; composition par `set_play_groups` ; planning, contrôles et classement par groupe) puis `20261225001500` (phase finale par unité de qualification : le groupe s'il est fusionné « Jusqu'à la fin », sinon la catégorie ; verrous de la phase finale et `public_finals` redéfinis avec la même signature). **Ordre impératif** :
+
+1. Avant tout, noter le nombre de tableaux finaux : `select count(*) from public.final_brackets;`.
+2. Appliquer `20261225001400` puis `20261225001500`, dans cet ordre, **avant la fusion** (table neuve, colonnes remplies pour l'existant, fonctions redéfinies avec la même signature : la version en ligne continue de fonctionner ; l'inverse non, la nouvelle version lit `play_groups` et `play_group_id`).
+3. Vérifier les droits et la reprise de l'existant (chaque catégorie est seule dans son groupe, de même identifiant) :
+   `select relrowsecurity from pg_class where oid = 'public.play_groups'::regclass;` → `true` ;
+   `select has_function_privilege('authenticated', 'public.set_play_groups(uuid, jsonb, boolean)', 'execute');` → `true` (la base contrôle ensuite que l'appelant gère le tournoi) ;
+   `select has_function_privilege('anon', 'public.set_play_groups(uuid, jsonb, boolean)', 'execute');` → `false` ;
+   `select count(*) from public.tournament_categories where play_group_id is distinct from id;` → `0` ;
+   `select count(*) from public.matches where play_group_id is distinct from category_id;` → `0` ;
+   `select count(*) from public.play_groups where finals_merged;` → `0` (aucun groupe fusionné) ;
+   `select count(*) from public.final_brackets;` → le nombre noté à l'étape 1 (inchangé).
+4. Fusionner dans `main` (le déploiement est automatique) : la page Catégories affiche la section « Rencontres entre catégories » (« Regrouper », « Séparer », « Première phase seulement » / « Jusqu'à la fin ») ; le planning, la table de marque, le classement, la phase finale et l'écran géant raisonnent par groupe. Un tournoi sans groupe fusionné s'affiche à l'identique (aucun libellé de groupe ni badge de catégorie).
+5. Après la mise en ligne : ouvrir l'onglet Catégories d'un tournoi → la section « Rencontres entre catégories » apparaît, chaque catégorie « Joue seule » ; ouvrir le classement public, le planning public et la phase finale d'un tournoi existant (publié, avec résultats) → affichage identique à avant la mise à jour. Ne rien regrouper sur un tournoi réel pour l'essai : regrouper des catégories dont le planning est enregistré le supprime (après confirmation).
+
+Rien à configurer côté serveur ni secret à ajouter. Les groupes ne changent plus dès qu'un résultat est saisi ou un créneau lancé (« Le tournoi a commencé… ») ; l'option « Première phase seulement » / « Jusqu'à la fin » reste modifiable jusqu'à la qualification d'une catégorie du groupe.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.

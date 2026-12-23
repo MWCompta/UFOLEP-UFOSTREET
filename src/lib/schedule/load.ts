@@ -1,4 +1,5 @@
 import "server-only";
+import { groupOf, groupOfUnit, type PlayGroup } from "@/domain/schedule/groups";
 import { toParisIso } from "@/domain/schedule/timeline";
 import type {
   BreakKind,
@@ -30,14 +31,34 @@ type TeamRow = {
   status: string;
 };
 
-export function toTeamRefs<T extends TeamRow>(rows: T[]): TeamRef[] {
+/** Équipes du planning ; `groups` : groupes fusionnés (une catégorie absente forme un groupe seul). */
+export function toTeamRefs<T extends TeamRow>(rows: T[], groups: PlayGroup[] = []): TeamRef[] {
   return rows.map((r) => ({
     id: r.id,
     number: r.number,
     name: r.name,
     categoryId: r.category_id,
+    groupId: groupOf(groups, r.category_id),
     status: r.status,
   }));
+}
+
+type CategoryRow = { id: string; label: string; play_group_id: string };
+type PlayGroupRow = { id: string; finals_merged: boolean };
+
+/**
+ * Groupes fusionnés (au moins deux catégories), catégories dans l'ordre reçu
+ * (`sort_order`) ; une catégorie seule forme son groupe implicite (même identifiant).
+ */
+export function toPlayGroups(categories: CategoryRow[], groups: PlayGroupRow[]): PlayGroup[] {
+  return groups
+    .map((g) => ({
+      id: g.id,
+      categoryIds: categories.filter((c) => c.play_group_id === g.id).map((c) => c.id),
+      finalsMerged: g.finals_merged,
+    }))
+    .filter((g) => g.categoryIds.length > 1)
+    .sort((a, b) => categories.findIndex((c) => c.id === a.categoryIds[0]) - categories.findIndex((c) => c.id === b.categoryIds[0]));
 }
 
 type ActivityEmbed = { family_id: string; rupture_format: string | null };
@@ -121,7 +142,10 @@ type MatchRow = {
   round: number | null;
   break_id: string | null;
   workshop_id: string;
-  category_id: string;
+  /** Rempli pour un groupe d'une seule catégorie (même identifiant que le groupe). */
+  category_id: string | null;
+  /** Groupe de rencontre ; à défaut (lignes antérieures aux groupes), la catégorie. */
+  play_group_id?: string | null;
   result_locked?: boolean;
   match_teams: {
     team_id: string;
@@ -195,7 +219,7 @@ function absenceList(value: unknown): Absence[] {
 /**
  * État figé et liste précédente pour le recalcul de la suite du planning :
  * créneaux lancés, tours et blocs avec un résultat, ateliers fermés,
- * catégories qualifiées, premiers tours des équipes ajoutées, absences des
+ * groupes qualifiés, premiers tours des équipes ajoutées, absences des
  * équipes parties, équipes de l'instantané publié et forfaits déclarés d'avance.
  */
 export function toRestData(input: {
@@ -203,7 +227,9 @@ export function toRestData(input: {
   matches: MatchRow[];
   launched: unknown;
   workshops: { id: string; closed_at?: string | null }[];
-  qualifiedCategoryIds: string[];
+  /** Unités qualifiées (`final_brackets.category_id`) et groupes fusionnés : groupes qualifiés. */
+  qualifiedUnitIds: string[];
+  groups: PlayGroup[];
   teams: { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[];
   snapshotTeams: unknown;
 }): RestData {
@@ -233,7 +259,7 @@ export function toRestData(input: {
     lockedRounds: [...lockedRounds].sort((a, b) => a - b),
     lockedBreakIndexes: [...lockedBreakIndexes].sort((a, b) => a - b),
     closedWorkshopIds: input.workshops.filter((w) => w.closed_at).map((w) => w.id),
-    qualifiedCategoryIds: input.qualifiedCategoryIds,
+    qualifiedGroupIds: [...new Set(input.qualifiedUnitIds.map((u) => groupOfUnit(input.groups, u)))],
     fromRounds: Object.fromEntries(
       input.teams.flatMap((t) =>
         typeof t.schedule_from_round === "number" ? [[t.id, t.schedule_from_round] as const] : [],
@@ -289,6 +315,7 @@ export function toScheduleDraft(input: {
 
   const matches: PlannedMatch[] = input.matches
     .map((m) => {
+      const groupId = (m.play_group_id ?? m.category_id)!;
       const teams = [...m.match_teams]
         .sort((a, b) => a.position - b.position)
         .map((t) => ({
@@ -297,13 +324,13 @@ export function toScheduleDraft(input: {
           ...(t.planned_at ? { plannedAt: toParisOffsetIso(t.planned_at) } : {}),
         }));
       if (m.phase === "rotation") {
-        return { phase: "rotation" as const, round: m.round ?? 0, workshopId: m.workshop_id, categoryId: m.category_id, teams };
+        return { phase: "rotation" as const, round: m.round ?? 0, workshopId: m.workshop_id, groupId, teams };
       }
       return {
         phase: "rupture" as const,
         breakIndex: breakIndex.get(m.break_id ?? "") ?? -1,
         workshopId: m.workshop_id,
-        categoryId: m.category_id,
+        groupId,
         teams,
       };
     })
@@ -372,6 +399,8 @@ export type ScheduleContext = ScheduleState & {
   teams: TeamRef[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
+  /** Groupes de rencontre fusionnés (une catégorie absente forme un groupe seul). */
+  groups: PlayGroup[];
   draft: ScheduleDraft | null;
   /** État figé et liste précédente (recalcul de la suite du planning). */
   rest: RestData;
@@ -405,7 +434,13 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       .eq("tournament_id", id)
       .order("sort_order")
       .order("id"),
-    supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
+    supabase
+      .from("tournament_categories")
+      .select("id, label, play_group_id")
+      .eq("tournament_id", id)
+      .order("sort_order")
+      .order("id"),
+    supabase.from("play_groups").select("id, finals_merged").eq("tournament_id", id),
     supabase
       .from("schedules")
       .select("settings, scenario, round_minutes, odd_team_mode, seed, revision, status, published_version, published_at, published_revision")
@@ -434,7 +469,7 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       supabase
         .from("matches")
         .select(
-          "id, phase, round, break_id, workshop_id, category_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
+          "id, phase, round, break_id, workshop_id, category_id, play_group_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
         )
         .eq("tournament_id", id)
         .order("id")
@@ -451,12 +486,14 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       .not("published_snapshot", "is", null)
       .maybeSingle(),
   ]);
-  const [teams, workshops, categories, schedule, published, days, breaks, matches, live, finals, snapshotTeams] =
+  const [teams, workshops, categories, playGroups, schedule, published, days, breaks, matches, live, finals, snapshotTeams] =
     results;
   const failed = results.find((r) => r.error);
   if (failed?.error) throw new Error(`SCHEDULE_LOAD_FAILED: ${failed.error.message}`);
 
   const scheduleRow = schedule.data as (ScheduleRow & Parameters<typeof scheduleState>[0]) | null;
+  const categoryRows = (categories.data ?? []) as CategoryRow[];
+  const groups = toPlayGroups(categoryRows, (playGroups.data ?? []) as PlayGroupRow[]);
   return {
     tournament: {
       id,
@@ -468,9 +505,10 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       ruptures: tournament.settings.ruptures,
       storyChallenge: tournament.settings.storyChallenge,
     },
-    teams: toTeamRefs((teams.data ?? []) as TeamRow[]),
+    teams: toTeamRefs((teams.data ?? []) as TeamRow[], groups),
     workshops: toWorkshopRefs((workshops.data ?? []) as WorkshopRow[]),
-    categories: (categories.data ?? []) as { id: string; label: string }[],
+    categories: categoryRows.map((c) => ({ id: c.id, label: c.label })),
+    groups,
     draft: toScheduleDraft({
       schedule: scheduleRow,
       days: (days.data ?? []) as DayRow[],
@@ -482,7 +520,8 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       matches: (matches.data ?? []) as MatchRow[],
       launched: (live.data as { launched?: unknown } | null)?.launched,
       workshops: (workshops.data ?? []) as { id: string; closed_at?: string | null }[],
-      qualifiedCategoryIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
+      qualifiedUnitIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
+      groups,
       teams: (teams.data ?? []) as { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[],
       snapshotTeams: (snapshotTeams.data as { teams?: unknown } | null)?.teams,
     }),

@@ -237,7 +237,7 @@ describe("standingsSnapshot", () => {
     expect(s.matches[0]).toEqual({
       phase: "rotation",
       round: 1,
-      categoryId: "cA",
+      groupId: "cA",
       teams: [{ teamId: "t1" }, { teamId: "t2" }],
     });
     expect(s.rounds[0]).toEqual({
@@ -278,7 +278,7 @@ describe("standingsSnapshot", () => {
     ]);
     expect(shiftStandingsSnapshot(standingsSnapshot(parsed), [])).toEqual(standingsSnapshot(parsed));
     const base = {
-      results: payload(3).results.map((r) => ({ ...r, workshopId: "w3", categoryId: "cB" })) as ResultRow[],
+      results: payload(3).results.map((r) => ({ ...r, workshopId: "w3", groupId: "cB" })) as ResultRow[],
       story: [],
       teamStatus: Object.fromEntries(fixtureSnapshot.teams.map((t) => [t.teamId, "present" as const])),
       forfeitSince: {},

@@ -37,6 +37,7 @@ export function WorkshopSheet({ workshopId, steps }: { workshopId: string; steps
                     ) : (
                       st.matches.map((m, j) => (
                         <span key={j} className={`block font-semibold ${closed ? "text-muted line-through" : ""}`}>
+                          {m.groupLabel && <span className="block text-xs font-normal text-muted">{m.groupLabel}</span>}
                           {m.teams.map((t, k) => (
                             <span key={k}>
                               {k > 0 && " contre "}

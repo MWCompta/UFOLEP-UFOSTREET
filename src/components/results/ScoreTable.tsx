@@ -14,8 +14,9 @@ import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import type { FinalsConfig } from "@/domain/tournament/finals";
 import { buildEntryMatches, type EntryMatch } from "@/lib/results/entries";
+import { categoryTags, standingsGroups } from "@/lib/results/standings-tables";
 import {
-  settledCategories,
+  settledGroups,
   storyRule,
   tableCells,
   tableColumns,
@@ -90,12 +91,22 @@ export function ScoreTable(props: ScoreTableProps) {
 
   const teams = useMemo(() => new Map(snapshot.teams.map((t) => [t.teamId, t])), [snapshot]);
   const categoryLabel = useMemo(() => new Map(snapshot.categories.map((c) => [c.id, c.label])), [snapshot]);
+  // Groupes de rencontre : nom (la catégorie pour un groupe seul, « Mixte + Féminine » sinon), groupe de
+  // chaque catégorie, badges des catégories d'un groupe fusionné.
+  const groups = useMemo(() => standingsGroups(snapshot.categories), [snapshot]);
+  const groupName = useMemo(() => new Map(groups.map((g) => [g.id, g.label])), [groups]);
+  const merged = useMemo(() => new Set(groups.filter((g) => g.categoryIds.length > 1).map((g) => g.id)), [groups]);
+  const tags = useMemo(() => categoryTags(snapshot.categories), [snapshot]);
+  const groupOfCategory = useMemo(() => new Map(snapshot.categories.map((c) => [c.id, c.groupId])), [snapshot]);
   const workshopLabel = useMemo(() => new Map(snapshot.workshops.map((w) => [w.id, w.label])), [snapshot]);
   const teamLabel = (id: string) => {
     const t = teams.get(id);
     return t ? (t.number !== null ? `n° ${t.number} ${t.name}` : t.name) : "Équipe";
   };
   const inCategory = (categoryId: string) => category === "all" || category === categoryId;
+  // Rencontres, égalités et tirages sont ceux d'un groupe : le filtre garde le groupe de la catégorie choisie.
+  const inGroup = (groupId: string) => category === "all" || (groupOfCategory.get(category) ?? category) === groupId;
+  const groupOf = (categoryId: string) => groupOfCategory.get(categoryId) ?? categoryId;
 
   const entries = useMemo(
     () =>
@@ -129,10 +140,10 @@ export function ScoreTable(props: ScoreTableProps) {
   );
   // Tirage seulement quand l'égalité ne peut plus bouger : catégorie entièrement saisie, ou tournoi terminé.
   const settled = useMemo(
-    () => (liveRead ? settledCategories(cells, closedWorkshopIds) : new Set<string>()),
+    () => (liveRead ? settledGroups(cells, closedWorkshopIds) : new Set<string>()),
     [cells, closedWorkshopIds, liveRead],
   );
-  const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
+  const drawable = (groupId: string) => readOnly || settled.has(groupId);
   // Rencontres préliminaires encore à saisir par catégorie (ce qui manque pour qualifier).
   const openMatches = useMemo(() => {
     const open = new Map<string, number>();
@@ -141,7 +152,7 @@ export function ScoreTable(props: ScoreTableProps) {
         (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") &&
         !closedWorkshopIds?.includes(c.workshopId)
       )
-        open.set(c.categoryId, (open.get(c.categoryId) ?? 0) + 1);
+        open.set(c.groupId, (open.get(c.groupId) ?? 0) + 1);
     return open;
   }, [cells, closedWorkshopIds]);
 
@@ -158,7 +169,7 @@ export function ScoreTable(props: ScoreTableProps) {
   const freeSlots: FreeSlot[] = snapshot.breaks
     .filter((b) => b.dayIndex === day && b.kind === "rupture" && b.ruptureFormat === "free" && b.workshopId)
     .map((b) => ({ breakIndex: b.breakIndex, workshopId: b.workshopId as string }));
-  const dayCells = cells.filter((c) => c.dayIndex === day && inCategory(c.categoryId));
+  const dayCells = cells.filter((c) => c.dayIndex === day && inGroup(c.groupId));
   const rows = [...new Set([...dayCells.map((c) => c.workshopId), ...freeSlots.map((f) => f.workshopId)])]
     .map((id) => ({
       workshopId: id,
@@ -178,10 +189,15 @@ export function ScoreTable(props: ScoreTableProps) {
       corrected: 0,
     });
   const toCheck = cells.filter(
-    (c) => c.check && inCategory(c.categoryId) && !closedWorkshopIds?.includes(c.workshopId),
+    (c) => c.check && inGroup(c.groupId) && !closedWorkshopIds?.includes(c.workshopId),
   );
-  const visibleTies = ties.filter((g) => inCategory(g.categoryId));
-  const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inCategory(id));
+  const visibleTies = ties.filter((g) => inGroup(g.groupId));
+  const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inGroup(id));
+  // Équipe d'une égalité ou d'un tirage : badge de sa catégorie dans un groupe fusionné.
+  const tieTeam = (id: string) => {
+    const tag = tags.get(teams.get(id)?.categoryId ?? "");
+    return { teamId: id, label: teamLabel(id), category: tag ?? null };
+  };
 
   const listedTeams = snapshot.teams.filter((tm) => staff?.teamStatus[tm.teamId] && inCategory(tm.categoryId));
   const storyDeadline = (() => {
@@ -223,7 +239,9 @@ export function ScoreTable(props: ScoreTableProps) {
         finals={finalsFeed.finals}
         refreshFinals={finalsFeed.refresh}
         teamLabel={teamLabel}
-        categoryLabel={(id) => categoryLabel.get(id) ?? ""}
+        categoryLabel={(id) =>
+          categoryLabel.get(id) ?? finalsFeed.finals?.categories.find((c) => c.categoryId === id)?.label ?? groupName.get(id) ?? ""
+        }
       />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -322,32 +340,33 @@ export function ScoreTable(props: ScoreTableProps) {
               <h3 className="font-heading text-xl">Égalités et tirages au sort</h3>
               <p className="text-sm text-muted">
                 Les équipes à égalité gardent le même rang tant que le tirage n&apos;est pas enregistré. Le tirage
-                s&apos;ouvre quand toutes les rencontres de la catégorie sont saisies (ou le tournoi terminé) : un ordre
-                enregistré départage aussi les égalités suivantes entre ces équipes.
+                s&apos;ouvre quand toutes les rencontres {merged.size > 0 ? "de la catégorie ou du groupe" : "de la catégorie"}{" "}
+                sont saisies (ou le tournoi terminé) : un ordre enregistré départage aussi les égalités suivantes entre
+                ces équipes.
               </p>
               {visibleTies.length > 0 && (
                 <div className="grid gap-2 md:grid-cols-2">
                   {visibleTies.map((g) =>
-                    drawable(g.categoryId) ? (
+                    drawable(g.groupId) ? (
                       <TieDraw
-                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        key={`${g.groupId}-${g.rank}-${g.teamIds.join(",")}`}
                         tournamentId={tournamentId}
-                        categoryId={g.categoryId}
-                        categoryLabel={categoryLabel.get(g.categoryId) ?? ""}
+                        groupId={g.groupId}
+                        groupLabel={groupName.get(g.groupId) ?? ""}
                         rank={g.rank}
-                        teams={g.teamIds.map((id) => ({ teamId: id, label: teamLabel(id) }))}
-                        existingDraw={staff.draws[g.categoryId] ?? []}
+                        teams={g.teamIds.map(tieTeam)}
+                        existingDraw={staff.draws[g.groupId] ?? []}
                         setTieDraw={setTieDraw}
                         onSaved={after}
                       />
                     ) : (
                       <p
-                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        key={`${g.groupId}-${g.rank}-${g.teamIds.join(",")}`}
                         className="rounded border border-dashed border-muted p-3 text-sm"
                       >
-                        {categoryLabel.get(g.categoryId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
-                        provisoire : {g.teamIds.map(teamLabel).join(", ")}. Tirage possible une fois la catégorie
-                        entièrement saisie.
+                        {groupName.get(g.groupId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
+                        provisoire : {g.teamIds.map(teamLabel).join(", ")}. Tirage possible une fois{" "}
+                        {merged.has(g.groupId) ? "le groupe entièrement saisi" : "la catégorie entièrement saisie"}.
                       </p>
                     ),
                   )}
@@ -355,12 +374,12 @@ export function ScoreTable(props: ScoreTableProps) {
               )}
               {draws.length > 0 && (
                 <ul className="flex flex-col gap-1" aria-label="Tirages enregistrés">
-                  {draws.map(([categoryId, ids]) => (
+                  {draws.map(([groupId, ids]) => (
                     <ClearDraw
-                      key={`${categoryId}-${ids.join(",")}`}
+                      key={`${groupId}-${ids.join(",")}`}
                       tournamentId={tournamentId}
-                      categoryId={categoryId}
-                      categoryLabel={`Tirage enregistré, ${categoryLabel.get(categoryId) ?? ""}`}
+                      groupId={groupId}
+                      groupLabel={`Tirage enregistré, ${groupName.get(groupId) ?? ""}`}
                       teamLabels={ids.map(teamLabel)}
                       setTieDraw={setTieDraw}
                       onSaved={after}
@@ -376,7 +395,8 @@ export function ScoreTable(props: ScoreTableProps) {
             finals={finalsFeed.finals}
             loaded={finalsFeed.loaded}
             config={props.finals}
-            categories={snapshot.categories.filter((c) => inCategory(c.id))}
+            categories={snapshot.categories}
+            categoryFilter={category}
             standings={standings}
             ties={ties}
             settled={settled}
@@ -462,15 +482,17 @@ export function ScoreTable(props: ScoreTableProps) {
             teams={snapshot.teams
               .filter(
                 (tm) =>
-                  inCategory(tm.categoryId) &&
+                  inGroup(groupOf(tm.categoryId)) &&
                   (staff.teamStatus[tm.teamId] === "confirmed" || staff.teamStatus[tm.teamId] === "present"),
               )
               .map((tm) => ({
                 teamId: tm.teamId,
                 label: teamLabel(tm.teamId),
-                categoryId: tm.categoryId,
-                categoryLabel: categoryLabel.get(tm.categoryId) ?? "",
+                groupId: groupOf(tm.categoryId),
+                groupLabel: groupName.get(groupOf(tm.categoryId)) ?? "",
+                category: tags.get(tm.categoryId) ?? null,
               }))}
+            byGroup={merged.size > 0}
             createFreeMatch={createFreeMatch}
             onCreated={async (matchId) => {
               await refresh();

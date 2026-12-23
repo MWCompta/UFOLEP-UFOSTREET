@@ -20,9 +20,22 @@ export type Slot = {
   title: string;
 };
 
+/** Badge de catégorie d'une équipe d'un groupe fusionné ; `colorIndex` : rang de la catégorie (`sort_order`). */
+export type CategoryTag = { label: string; colorIndex: number };
+
+/** Rencontre d'une case de la grille globale. */
+export type GridMatch = {
+  /** Nom du groupe (« Mixte + Féminine ») ; null pour un groupe d'une seule catégorie. */
+  groupLabel: string | null;
+  /** Badge de catégorie seulement dans un groupe fusionné. */
+  teams: { label: string; category: CategoryTag | null }[];
+};
+
 export type ItineraryStep = {
   slot: Slot;
   status: "match" | "rest" | "break";
+  /** Nom du groupe de la rencontre, seulement pour un groupe de plusieurs catégories. */
+  groupLabel: string | null;
   workshopId: string | null;
   workshopLabel: string | null;
   locationLabel: string | null;
@@ -52,9 +65,43 @@ const matchesOf = (s: Snapshot, e: TimelineEntry): SnapshotMatch[] =>
 
 const sortedTeams = (m: SnapshotMatch) => [...m.teams].sort((a, b) => a.position - b.position);
 
+/**
+ * Groupes de l'instantané : nom d'un groupe fusionné et badge de catégorie de ses
+ * équipes (rien pour un groupe d'une seule catégorie, ni pour un instantané ancien).
+ */
+function groupDisplay(s: Snapshot) {
+  const size = new Map<string, number>();
+  for (const c of s.categories) size.set(c.groupId, (size.get(c.groupId) ?? 0) + 1);
+  const merged = (m: SnapshotMatch) => (size.get(m.groupId) ?? 0) > 1;
+  const tags = new Map(s.categories.map((c, i) => [c.id, { label: c.label, colorIndex: i }]));
+  const teamCategory = new Map(s.teams.map((t) => [t.teamId, t.categoryId]));
+  const tag = (m: SnapshotMatch, teamId: string): CategoryTag | null =>
+    merged(m) ? (tags.get(teamCategory.get(teamId) ?? "") ?? null) : null;
+  return {
+    groupLabel: (m: SnapshotMatch) => (merged(m) ? m.groupLabel : null),
+    tag,
+    /** Équipe suivie de sa catégorie dans un groupe fusionné : « n° 3 Les Lynx (Féminine) ». */
+    teamText: (m: SnapshotMatch, t: SnapshotMatch["teams"][number]) => {
+      const c = tag(m, t.teamId);
+      return c ? `${teamLabel(t)} (${c.label})` : teamLabel(t);
+    },
+  };
+}
+
+/** Groupe de rencontre d'une catégorie (elle-même pour un groupe seul). */
+export const groupOfCategory = (s: Snapshot, categoryId: string): string =>
+  s.categories.find((c) => c.id === categoryId)?.groupId ?? categoryId;
+
+/**
+ * Grille tours × ateliers par jour. Avec `categoryId`, seulement les rencontres
+ * du groupe de cette catégorie (un groupe fusionné apparaît pour chacune de ses
+ * catégories).
+ */
 export function globalGrid(s: Snapshot, categoryId: string | null) {
   const timeline = orderedTimeline(s);
   const workshopOrder = new Map(s.workshops.map((w, i) => [w.id, i]));
+  const groupId = categoryId === null ? null : groupOfCategory(s, categoryId);
+  const display = groupDisplay(s);
   return {
     days: [...s.days]
       .sort((a, b) => a.dayIndex - b.dayIndex)
@@ -62,12 +109,15 @@ export function globalGrid(s: Snapshot, categoryId: string | null) {
         const entries = timeline.filter((e) => e.dayIndex === d.dayIndex);
         const used = new Set<string>();
         const rows = entries.map((e) => {
-          const cells: Record<string, string[]> = {};
+          const cells: Record<string, GridMatch[]> = {};
           if (e.round !== null) {
             for (const m of matchesOf(s, e)) {
-              if (categoryId !== null && m.categoryId !== categoryId) continue;
+              if (groupId !== null && m.groupId !== groupId) continue;
               used.add(m.workshopId);
-              (cells[m.workshopId] ??= []).push(...sortedTeams(m).map(teamLabel));
+              (cells[m.workshopId] ??= []).push({
+                groupLabel: display.groupLabel(m),
+                teams: sortedTeams(m).map((t) => ({ label: teamLabel(t), category: display.tag(m, t.teamId) })),
+              });
             }
           }
           return { slot: slotOf(e), cells };
@@ -92,11 +142,13 @@ export function teamItinerary(
   if (!team) return null;
   const categoryLabel = s.categories.find((c) => c.id === team.categoryId)?.label ?? "";
   const workshop = (id: string | null) => s.workshops.find((w) => w.id === id);
+  const display = groupDisplay(s);
 
   const steps = orderedTimeline(s).map((e): ItineraryStep => {
     const slot = slotOf(e);
     const base = {
       slot,
+      groupLabel: null,
       workshopId: null,
       workshopLabel: null,
       locationLabel: null,
@@ -106,6 +158,7 @@ export function teamItinerary(
     };
     const mine = matchesOf(s, e).find((m) => m.teams.some((t) => t.teamId === team.teamId));
     const fromMatch = (m: SnapshotMatch) => ({
+      groupLabel: display.groupLabel(m),
       workshopId: m.workshopId,
       workshopLabel: m.workshopLabel,
       locationLabel: m.locationLabel,
@@ -119,7 +172,7 @@ export function teamItinerary(
         ...fromMatch(mine),
         opponents: sortedTeams(mine)
           .filter((t) => t.teamId !== team.teamId)
-          .map(teamLabel),
+          .map((t) => display.teamText(mine, t)),
       };
     }
 
@@ -152,7 +205,7 @@ export function teamItinerary(
         format === "duels"
           ? sortedTeams(mine)
               .filter((t) => t.teamId !== team.teamId)
-              .map(teamLabel)
+              .map((t) => display.teamText(mine, t))
           : [],
       passage: format === "passages" ? { order: me.position, at: me.plannedAt } : null,
     };
@@ -186,19 +239,25 @@ export function workshopSheet(
   workshop: { id: string; label: string; locationLabel: string };
   steps: {
     slot: Slot;
-    matches: { teams: string[]; plannedAt: (string | null)[] }[];
+    /** `groupLabel` : nom du groupe, seulement pour un groupe de plusieurs catégories. */
+    matches: { groupLabel: string | null; teams: string[]; plannedAt: (string | null)[] }[];
     /** Rupture sans rencontre préparée accueillie par l'atelier (« Toutes les équipes », « Créneau libre »). */
     note: string | null;
   }[];
 } {
   const workshop = workshopsWithSheet(s).find((w) => w.id === workshopId);
   if (!workshop) return null;
+  const display = groupDisplay(s);
   return {
     workshop: { id: workshop.id, label: workshop.label, locationLabel: workshop.locationLabel },
     steps: orderedTimeline(s).map((e) => {
       const matches = matchesOf(s, e)
         .filter((m) => m.workshopId === workshopId)
-        .map((m) => ({ teams: sortedTeams(m).map(teamLabel), plannedAt: sortedTeams(m).map((t) => t.plannedAt) }));
+        .map((m) => ({
+          groupLabel: display.groupLabel(m),
+          teams: sortedTeams(m).map((t) => display.teamText(m, t)),
+          plannedAt: sortedTeams(m).map((t) => t.plannedAt),
+        }));
       const brk = matches.length === 0 ? hostedRupture(s, e, workshopId) : undefined;
       return { slot: slotOf(e), matches, note: (brk?.ruptureFormat && RUPTURE_NOTES[brk.ruptureFormat]) || null };
     }),

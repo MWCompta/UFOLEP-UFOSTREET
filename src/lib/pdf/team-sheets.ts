@@ -56,7 +56,9 @@ function stepRow(st: ItineraryStep): TableCell[] {
     { text: st.slot.title, bold: true },
     { text: when, noWrap: true },
     st.locationLabel ?? "",
-    { text: st.workshopLabel ?? "", bold: true },
+    st.groupLabel
+      ? { stack: [{ text: st.workshopLabel ?? "", bold: true }, { text: st.groupLabel, fontSize: 8 }] }
+      : { text: st.workshopLabel ?? "", bold: true },
     opponentText(st),
   ];
 }

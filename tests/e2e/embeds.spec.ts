@@ -23,7 +23,7 @@ const EMBEDS: [table: string, select: string][] = [
   // Page Planning : forfaits déclarés d'avance (match_forfeits → match_teams, clé composée).
   [
     "matches",
-    "id, phase, round, break_id, workshop_id, category_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
+    "id, phase, round, break_id, workshop_id, category_id, play_group_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
   ],
   // Module 5 : l'application lit la phase finale par RPC (public_finals), sans embarquement. Les nouvelles
   // tables relient teams et tournaments par des relations nommées : elles restent désignables sans ambiguïté.

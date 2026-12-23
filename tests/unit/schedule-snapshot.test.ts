@@ -15,6 +15,7 @@ const team = (n: number, status = "confirmed", categoryId = "c1"): TeamRef => ({
   number: n,
   name: `Équipe ${n}`,
   categoryId,
+  groupId: categoryId,
   status,
 });
 
@@ -61,7 +62,7 @@ function draft(): ScheduleDraft {
         phase: "rotation",
         round: 1,
         workshopId: "w1",
-        categoryId: "c1",
+        groupId: "c1",
         teams: [
           { teamId: "t1", position: 1 },
           { teamId: "t2", position: 2 },
@@ -71,7 +72,7 @@ function draft(): ScheduleDraft {
         phase: "rotation",
         round: 2,
         workshopId: "w2",
-        categoryId: "c1",
+        groupId: "c1",
         teams: [
           { teamId: "t2", position: 1 },
           { teamId: "t1", position: 2 },
@@ -81,7 +82,7 @@ function draft(): ScheduleDraft {
         phase: "rupture",
         breakIndex: 0,
         workshopId: "wr",
-        categoryId: "c1",
+        groupId: "c1",
         teams: [
           { teamId: "t2", position: 1, plannedAt: "2026-06-20T13:42:00+02:00" },
           { teamId: "t1", position: 2, plannedAt: "2026-06-20T13:52:00+02:00" },
@@ -110,6 +111,7 @@ function ctx(over: Partial<SnapshotContext> = {}): SnapshotContext {
       { id: "c1", label: "11-14 ans" },
       { id: "c2", label: "15-17 ans" },
     ],
+    groups: [],
     generatedAt: "2026-06-01T10:00:00.000Z",
     ...over,
   };
@@ -221,7 +223,7 @@ describe("buildSnapshot", () => {
       durationMinutes: 10,
       inRotation: true,
     });
-    expect(snap.categories).toEqual([{ id: "c1", label: "11-14 ans" }]);
+    expect(snap.categories).toEqual([{ id: "c1", label: "11-14 ans", groupId: "c1" }]);
     expect(snap.tournament).toEqual({
       id: "tour",
       name: "Tournoi de Lunéville",

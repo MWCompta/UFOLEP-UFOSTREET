@@ -28,7 +28,7 @@ const draft = {
       phase: "rotation",
       round: 5,
       workshopId: WS,
-      categoryId: CAT,
+      groupId: CAT,
       teams: [
         { teamId: T1, position: 1 },
         { teamId: T2, position: 2 },

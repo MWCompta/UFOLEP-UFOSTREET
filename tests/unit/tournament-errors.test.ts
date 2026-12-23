@@ -113,7 +113,15 @@ describe("tournamentErrorMessage", () => {
     const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
     expect(codes).toEqual(expect.arrayContaining(["CATEGORY_QUALIFIED", "FINAL_NEXT_STARTED", "CORRECTION_REASON_REQUIRED"]));
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
-    expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe("Annulez d'abord la qualification de la catégorie.");
+    expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe(
+      "Annulez d'abord la qualification de la catégorie ou d'une catégorie de son groupe de rencontre.",
+    );
+    expect(tournamentErrorMessage("PLAY_GROUPS_CLOSED")).toBe(
+      "Le tournoi est terminé : les groupes de rencontre ne peuvent plus changer.",
+    );
+    expect(tournamentErrorMessage("FINALS_GROUP_OPEN")).toBe(
+      "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
+    );
   });
 
   it("recalcul de la suite : chaque code levé par la migration a un message dédié", () => {
@@ -126,6 +134,42 @@ describe("tournamentErrorMessage", () => {
     );
     expect(tournamentErrorMessage("SCHEDULE_NOTHING_TO_RECALCULATE")).toBe(
       "Tous les tours ont commencé : rien à recalculer.",
+    );
+  });
+  it("groupes de rencontre : chaque code levé par la migration a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261225001400_play_groups.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "PLAY_GROUPS_INVALID",
+        "PLAY_GROUPS_SCHEDULE_EXISTS",
+        "PLAY_GROUPS_LOCKED",
+        "PLAY_GROUPS_QUALIFIED",
+        "SCHEDULE_GROUP_SPLIT_DAY",
+        "SCHEDULE_CATEGORY_MIX",
+      ]),
+    );
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
+    expect(tournamentErrorMessage("PLAY_GROUPS_INVALID")).toBe(
+      "Composition des groupes invalide : chaque catégorie doit appartenir à un seul groupe.",
+    );
+    expect(tournamentErrorMessage("PLAY_GROUPS_SCHEDULE_EXISTS")).toBe(
+      "Un planning est enregistré : confirmez sa suppression pour changer les groupes.",
+    );
+    expect(tournamentErrorMessage("PLAY_GROUPS_LOCKED")).toBe(
+      "Le tournoi a commencé (résultat saisi ou créneau lancé) : les groupes ne peuvent plus changer.",
+    );
+    expect(tournamentErrorMessage("PLAY_GROUPS_QUALIFIED")).toBe(
+      "Une catégorie de ce groupe est qualifiée pour la phase finale : l'option de fusion ne peut plus changer.",
+    );
+    expect(tournamentErrorMessage("SCHEDULE_GROUP_SPLIT_DAY")).toBe(
+      "Les catégories d'un même groupe doivent jouer les mêmes jours.",
+    );
+    expect(tournamentErrorMessage("SCHEDULE_CATEGORY_MIX")).toBe(
+      "Une rencontre ne respecte pas les groupes de rencontre ou les catégories du jour.",
+    );
+    expect(tournamentErrorMessage("FREE_MATCH_INVALID")).toBe(
+      "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'un même groupe.",
     );
   });
 });
