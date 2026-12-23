@@ -178,6 +178,52 @@ describe("finalPlacements", () => {
     expect(result(finalPlacements(tie, s))).toEqual(["t1:1", "t2:2", "t3:3"]);
   });
 
+  describe("départage de la poule", () => {
+    const s = ["t1", "t2", "t3", "t4"];
+    const pm = (index: number, a: string, b: string, sa: number, sb: number): FinalMatchView => ({
+      index,
+      round: 1,
+      stage: "pool",
+      places: null,
+      teamA: a,
+      teamB: b,
+      winner: sa === sb ? null : sa > sb ? a : b,
+      done: true,
+      poolPoints: sa === sb ? { a: 1, b: 1 } : sa > sb ? { a: 3, b: 0 } : { a: 0, b: 3 },
+      score: { a: sa, b: sb },
+    });
+    // t3 et t4 à 6 points chacun : t3 bat t4 mais t4 a la meilleure différence ; t1 et t2 derniers.
+    const matches = [
+      pm(0, "t3", "t4", 1, 0),
+      pm(1, "t3", "t1", 0, 1),
+      pm(2, "t3", "t2", 1, 0),
+      pm(3, "t4", "t1", 5, 0),
+      pm(4, "t4", "t2", 5, 0),
+      pm(5, "t1", "t2", 0, 0),
+    ];
+    // Points : t3 6, t4 6, t1 4, t2 1.
+    it("égalité de points séparée par la différence de buts", () => {
+      expect(result(finalPlacements(matches, s, ["points", "goal_difference"]))).toEqual([
+        "t4:1",
+        "t3:2",
+        "t1:3",
+        "t2:4",
+      ]);
+    });
+    it("confrontation directe avant la différence", () => {
+      expect(result(finalPlacements(matches, s, ["points", "head_to_head", "goal_difference"]))).toEqual([
+        "t3:1",
+        "t4:2",
+        "t1:3",
+        "t2:4",
+      ]);
+    });
+    it("sans critère : tête de série", () => {
+      expect(result(finalPlacements(matches, s, []))).toEqual(["t3:1", "t4:2", "t1:3", "t2:4"]);
+      expect(result(finalPlacements(matches, s, ["classic_points", "draw"]))).toEqual(["t3:1", "t4:2", "t1:3", "t2:4"]);
+    });
+  });
+
   it("poule inachevée : null", () => {
     const v: FinalMatchView = {
       index: 0,
