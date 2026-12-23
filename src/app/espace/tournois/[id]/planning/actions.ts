@@ -55,7 +55,7 @@ const draftSchema = z.object({
       z.object({
         dayIndex: z.number().int().min(1).max(31),
         afterRound: z.number().int().min(0),
-        kind: z.enum(["rupture", "story", "show", "ceremony", "snack", "pause"]),
+        kind: z.enum(["rupture", "story", "show", "ceremony", "snack", "pause", "finals"]),
         label: z.string().max(120),
         minutes: z.number().int().min(0).max(480),
         workshopId: uuid.optional(),

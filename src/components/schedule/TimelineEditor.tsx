@@ -23,6 +23,7 @@ const DEFAULT_MINUTES: Record<BreakKind, number> = {
   ceremony: 15,
   snack: 20,
   pause: 10,
+  finals: 60,
 };
 
 const ADDABLE: { kind: BreakKind; label: string }[] = [
@@ -32,6 +33,7 @@ const ADDABLE: { kind: BreakKind; label: string }[] = [
   { kind: "snack", label: "Ajouter un goûter" },
   { kind: "pause", label: "Ajouter une pause" },
   { kind: "story", label: "Ajouter un 11 Story" },
+  { kind: "finals", label: "Ajouter une phase finale" },
 ];
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", {
@@ -51,7 +53,7 @@ export const hhmm = (iso: string) => iso.slice(11, 16);
 
 /**
  * Liste des blocs du déroulé (ruptures, 11 Story, shows, inauguration,
- * goûter, pauses) : ajout, ordre dans un même créneau, suppression, et pour
+ * goûter, pauses, phase finale) : ajout, ordre dans un même créneau, suppression, et pour
  * une rupture l'atelier et le format (pré-réglé par l'activité).
  */
 export function BreaksEditor({

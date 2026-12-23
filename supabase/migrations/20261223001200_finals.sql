@@ -2,7 +2,12 @@
 -- verrou du classement préliminaire d'une catégorie qualifiée, bonus qualificatifs,
 -- lecture publique et signal temps réel.
 -- Les migrations jusqu'à 20261213001100 sont en production : rien n'y est modifié, les
--- fonctions à changer (_results_payload) sont redéfinies ici avec la même signature.
+-- fonctions à changer (_results_payload, live_launch, set_screen, public_live) sont
+-- redéfinies ici avec la même signature.
+--
+-- Chrono (module 4b) : créneau « final » = périodes de rencontres lancées ensemble par
+-- live_launch_final, sans entrée du déroulé et sans effet sur le retard du jour ; bloc
+-- « Phase finale » (schedule_breaks.kind 'finals') ; mode d'écran « finals ».
 --
 -- Le tableau est construit dans le navigateur (buildBracket, src/domain/finals/bracket.ts)
 -- à partir de numéros de tête de série ; le serveur vérifie sa forme et la cohérence des
@@ -75,10 +80,18 @@ create table public.final_matches (
   constraint final_matches_idx_key unique (tournament_id, category_id, idx),
   constraint final_matches_bracket_fkey foreign key (tournament_id, category_id)
     references public.final_brackets on delete cascade,
-  constraint final_matches_team_a_fkey foreign key (team_a) references public.teams,
-  constraint final_matches_team_b_fkey foreign key (team_b) references public.teams,
-  constraint final_matches_winner_fkey foreign key (winner) references public.teams,
-  constraint final_matches_forfeit_team_fkey foreign key (forfeit_team) references public.teams,
+  -- Équipes : contrôle différé à la fin de la transaction, pour que la suppression d'un
+  -- tournoi (cascade vers teams et vers final_brackets → final_matches, dans un ordre
+  -- quelconque) aboutisse ; supprimer une équipe d'une catégorie qualifiée est refusé
+  -- avant (teams_finals_lock_delete : CATEGORY_QUALIFIED).
+  constraint final_matches_team_a_fkey foreign key (team_a) references public.teams
+    deferrable initially deferred,
+  constraint final_matches_team_b_fkey foreign key (team_b) references public.teams
+    deferrable initially deferred,
+  constraint final_matches_winner_fkey foreign key (winner) references public.teams
+    deferrable initially deferred,
+  constraint final_matches_forfeit_team_fkey foreign key (forfeit_team) references public.teams
+    deferrable initially deferred,
   constraint final_matches_winner_check check (winner is null or winner = team_a or winner = team_b)
 );
 create index final_matches_team_a_idx on public.final_matches (team_a);
@@ -230,17 +243,23 @@ begin
 end;
 $$;
 
--- teams : bonus, passage en forfait ou sortie du forfait (WHEN du déclencheur).
+-- teams (WHEN du déclencheur) : bonus, forfait, changement de catégorie, statut autre que
+-- confirmée ↔ présente (pointage du jour J permis), suppression. Refusé si la catégorie
+-- quittée (ou celle de l'équipe supprimée) ou la catégorie rejointe est qualifiée.
 create function public._finals_lock_team_row() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  if public._category_qualified(old.tournament_id, old.category_id) then
+  if public._category_qualified(old.tournament_id, old.category_id)
+     or (
+       tg_op = 'UPDATE' and new.category_id is distinct from old.category_id
+       and public._category_qualified(new.tournament_id, new.category_id)
+     ) then
     raise exception 'CATEGORY_QUALIFIED' using errcode = 'P0001';
   end if;
-  return new;
+  return case when tg_op = 'DELETE' then old else new end;
 end;
 $$;
 
@@ -288,15 +307,24 @@ create trigger story_results_finals_lock
 create trigger tie_draws_finals_lock
   before insert or update or delete on public.tie_draws
   for each row execute function public._finals_lock_by_category();
--- status vers ou depuis forfait (forfeit_at suit le statut : teams_forfeit_at).
+-- Statut : tout changement sauf confirmée ↔ présente, c'est-à-dire vers ou depuis
+-- 'pending', 'waitlisted', 'rejected' ou 'forfeit' (forfeit_at suit le statut :
+-- teams_forfeit_at). Suppression : CATEGORY_QUALIFIED plutôt qu'une erreur de clé étrangère.
 create trigger teams_finals_lock
   before update on public.teams
   for each row when (
     old.bonus_points is distinct from new.bonus_points
     or old.forfeit_at is distinct from new.forfeit_at
-    or (old.status is distinct from new.status and 'forfeit' in (old.status, new.status))
+    or old.category_id is distinct from new.category_id
+    or (
+      old.status is distinct from new.status
+      and not (old.status in ('confirmed', 'present') and new.status in ('confirmed', 'present'))
+    )
   )
   execute function public._finals_lock_team_row();
+create trigger teams_finals_lock_delete
+  before delete on public.teams
+  for each row execute function public._finals_lock_team_row();
 create trigger workshops_finals_lock
   before update on public.workshops
   for each row when (old.closed_at is distinct from new.closed_at)
@@ -651,8 +679,9 @@ begin
 end;
 $$;
 
--- Forme du tableau envoyé par la table (voir final_qualify). Lève INVALID_FORM.
-create function public._final_check_plan(p_plan jsonb, p_seeds int) returns void
+-- Forme du tableau envoyé par la table (voir final_qualify) pour p_seeds qualifiés au
+-- format p_format. Lève INVALID_FORM.
+create function public._final_check_plan(p_plan jsonb, p_seeds int, p_format text) returns void
 language plpgsql
 immutable
 set search_path = ''
@@ -725,6 +754,28 @@ begin
         raise exception 'INVALID_FORM' using errcode = 'P0001';
       end if;
     end loop;
+    -- Têtes de série citées (provenances et exemptions) = exactement {1..N} : chaque
+    -- qualifié joue. Une poule cite plusieurs fois chaque tête de série (pas d'unicité).
+    -- Seule exception : matchs de classement pour tous à effectif impair, la dernière tête
+    -- de série garde sa place sans rencontre ({1..N-1}, spec § 5.2).
+    if array(
+      select x.seed
+      from (
+        select (src.value ->> 'seed')::int as seed
+        from jsonb_array_elements(v_matches) m
+        cross join lateral (values (m.value -> 'a'), (m.value -> 'b')) as src(value)
+        where src.value ->> 'kind' = 'seed'
+        union
+        select (b.value ->> 'seed')::int from jsonb_array_elements(v_byes) b
+      ) x
+      order by x.seed
+    ) is distinct from array(
+      select generate_series(
+        1, case when p_format = 'placement_all' and p_seeds % 2 = 1 then p_seeds - 1 else p_seeds end
+      )
+    ) then
+      raise exception 'INVALID_FORM' using errcode = 'P0001';
+    end if;
   exception
     when sqlstate 'P0001' then
       raise;
@@ -816,7 +867,7 @@ begin
     raise exception 'FINALS_INVALID_TEAMS' using errcode = 'P0001';
   end if;
 
-  perform public._final_check_plan(p_matches, v_n);
+  perform public._final_check_plan(p_matches, v_n, v_format);
 
   if v_cfg ->> 'seeding' = 'draw' then
     select array_agg(u.id order by random()) into v_seeds from unnest(p_ranked) as u(id);
@@ -1493,6 +1544,298 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Chrono des périodes, bloc « Phase finale », mode d'écran « finals » (module 4b étendu)
+-- ---------------------------------------------------------------------------
+
+-- Créneau « final » : périodes de rencontres lancées ensemble (final_slots = [{ matchId,
+-- idx }], non vide), sans entrée du déroulé (slot_round et slot_break_index null) ; les
+-- autres créneaux n'en ont pas.
+alter table public.live_state drop constraint live_state_slot_kind_check;
+alter table public.live_state add constraint live_state_slot_kind_check
+  check (slot_kind in ('round', 'break', 'final'));
+alter table public.live_state add column final_slots jsonb not null default '[]'
+  constraint live_state_final_slots_type_check check (jsonb_typeof(final_slots) = 'array');
+alter table public.live_state drop constraint live_state_slot_check;
+alter table public.live_state add constraint live_state_slot_check check (status = 'idle' or (
+  day_index is not null and slot_kind is not null and started_at is not null
+  and play_seconds is not null and slot_seconds is not null
+  and (slot_kind = 'final') = (jsonb_array_length(final_slots) > 0)
+  and (slot_kind <> 'final' or (slot_round is null and slot_break_index is null))
+));
+
+alter table public.live_state drop constraint live_state_screen_mode_check;
+alter table public.live_state add constraint live_state_screen_mode_check
+  check (screen_mode in ('rotation', 'announcement', 'podium', 'finals'));
+
+-- Bloc « Phase finale » du déroulé : se lance comme un autre bloc, sans rencontre.
+alter table public.schedule_breaks drop constraint schedule_breaks_kind_check;
+alter table public.schedule_breaks add constraint schedule_breaks_kind_check
+  check (kind in ('rupture', 'story', 'show', 'ceremony', 'snack', 'pause', 'finals'));
+
+-- Redéfinie (même signature) : un créneau du déroulé remplace aussi un créneau « final »
+-- (final_slots vidé).
+create or replace function public.live_launch(
+  p_tournament_id uuid,
+  p_day_index int,
+  p_kind text,
+  p_round int,
+  p_break_index int,
+  p_play_seconds int,
+  p_slot_seconds int
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_state public.live_state;
+  v_entry jsonb;
+  v_start timestamptz;
+  v_slot jsonb;
+begin
+  perform public._live_guard(p_tournament_id);
+  v_entry := public._live_slot_entry(p_tournament_id, p_day_index, p_kind, p_round, p_break_index);
+  v_start := (v_entry ->> 'start')::timestamptz;
+  -- Durée du créneau = sa longueur prévue ; début prévu à 6 h au plus de maintenant (un
+  -- créneau d'un autre jour lancé par erreur n'enregistre pas un retard de ±24 h).
+  if v_entry is null
+     or p_play_seconds is null or p_slot_seconds is null
+     or p_slot_seconds < 1
+     or p_slot_seconds <> round(extract(epoch from (v_entry ->> 'end')::timestamptz - v_start))
+     or p_play_seconds not between 0 and p_slot_seconds
+     or abs(extract(epoch from now() - v_start)) > 21600 then
+    raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+  end if;
+  v_slot := jsonb_build_object(
+    'dayIndex', p_day_index, 'kind', p_kind, 'round', p_round, 'breakIndex', p_break_index
+  );
+
+  v_state := public._live_lock(p_tournament_id);
+  if v_state.status = 'running'
+     and v_state.day_index = p_day_index
+     and v_state.slot_kind = p_kind
+     and v_state.slot_round is not distinct from p_round
+     and v_state.slot_break_index is not distinct from p_break_index
+     and v_state.started_at > now() - interval '5 seconds' then
+    return;
+  end if;
+
+  update public.live_state set
+    status = 'running',
+    day_index = p_day_index,
+    slot_kind = p_kind,
+    slot_round = p_round,
+    slot_break_index = p_break_index,
+    final_slots = '[]',
+    started_at = now(),
+    paused_at = null,
+    paused_seconds = 0,
+    play_seconds = p_play_seconds,
+    slot_seconds = p_slot_seconds,
+    launched = case when launched @> jsonb_build_array(v_slot) then launched else launched || v_slot end,
+    updated_at = now()
+  where tournament_id = p_tournament_id;
+
+  insert into public.day_delays (tournament_id, day_index, seconds, from_start, updated_at)
+  values (p_tournament_id, p_day_index, round(extract(epoch from now() - v_start))::int, v_start, now())
+  on conflict (tournament_id, day_index) do update set
+    seconds = excluded.seconds,
+    from_start = excluded.from_start,
+    updated_at = excluded.updated_at;
+end;
+$$;
+
+-- Lance des périodes de phase finale : p_slots = [{ "matchId": uuid, "idx": int }, …], une
+-- rencontre au plus une fois. Chaque couple doit désigner la prochaine période (plus petit
+-- indice) ni lancée ni saisie d'une rencontre du tournoi prête (deux équipes connues) et
+-- non terminée ; p_day_index un jour du planning publié. Sinon LIVE_INVALID_SLOT.
+-- Jeu = créneau = la plus longue de ces périodes ; launched_at posé ; le créneau en cours
+-- est remplacé (pause remise à zéro) comme par live_launch. Ni le retard du jour
+-- (day_delays) ni les créneaux lancés du déroulé (launched) ne changent. Pause, reprise et
+-- arrêt : live_pause, live_resume, live_stop.
+create function public.live_launch_final(p_tournament_id uuid, p_day_index int, p_slots jsonb) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_slots jsonb;
+  v_count int;
+  v_valid int;
+  v_minutes int;
+begin
+  perform public._finals_guard(p_tournament_id, false);
+  begin
+    if jsonb_typeof(p_slots) is distinct from 'array'
+       or jsonb_array_length(p_slots) not between 1 and 200
+       or exists (
+         select 1 from jsonb_array_elements(p_slots) e
+         where jsonb_typeof(e.value) <> 'object'
+            or jsonb_typeof(e.value -> 'matchId') is distinct from 'string'
+            or jsonb_typeof(e.value -> 'idx') is distinct from 'number'
+       )
+       or not exists (
+         select 1
+         from public.schedules s
+         cross join lateral jsonb_array_elements(s.published_snapshot -> 'days') d
+         where s.tournament_id = p_tournament_id
+           and jsonb_typeof(s.published_snapshot -> 'days') = 'array'
+           and d.value ->> 'dayIndex' = p_day_index::text
+       ) then
+      raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+    end if;
+    select jsonb_agg(jsonb_build_object('matchId', (e.value ->> 'matchId')::uuid, 'idx', (e.value ->> 'idx')::int)
+        order by e.ord),
+      count(*), count(distinct (e.value ->> 'matchId')::uuid)
+      into v_slots, v_count, v_valid
+    from jsonb_array_elements(p_slots) with ordinality as e(value, ord);
+  exception
+    when sqlstate 'P0001' then
+      raise;
+    when data_exception then
+      raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+  end;
+  if v_valid <> v_count then
+    raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+  end if;
+
+  -- Rencontres verrouillées (ordre stable) avant de lire leurs périodes.
+  perform 1 from public.final_matches fm
+  where fm.tournament_id = p_tournament_id
+    and fm.id in (select (e.value ->> 'matchId')::uuid from jsonb_array_elements(v_slots) e)
+  order by fm.id
+  for update;
+
+  select count(*), max(p.minutes) into v_valid, v_minutes
+  from jsonb_array_elements(v_slots) e
+  join public.final_matches fm on fm.id = (e.value ->> 'matchId')::uuid
+  join public.final_periods p on p.match_id = fm.id and p.idx = (e.value ->> 'idx')::int
+  where fm.tournament_id = p_tournament_id
+    and fm.team_a is not null and fm.team_b is not null and not fm.done
+    and p.idx = (
+      select min(q.idx) from public.final_periods q
+      where q.match_id = fm.id and q.launched_at is null and q.entered_at is null
+    );
+  if v_valid <> v_count then
+    raise exception 'LIVE_INVALID_SLOT' using errcode = 'P0001';
+  end if;
+
+  update public.final_periods p set launched_at = now()
+  from jsonb_array_elements(v_slots) e
+  where p.match_id = (e.value ->> 'matchId')::uuid and p.idx = (e.value ->> 'idx')::int;
+
+  update public.live_state set
+    status = 'running',
+    day_index = p_day_index,
+    slot_kind = 'final',
+    slot_round = null,
+    slot_break_index = null,
+    final_slots = v_slots,
+    started_at = now(),
+    paused_at = null,
+    paused_seconds = 0,
+    play_seconds = v_minutes * 60,
+    slot_seconds = v_minutes * 60,
+    updated_at = now()
+  where tournament_id = p_tournament_id;
+end;
+$$;
+
+-- Redéfinie (même signature) : mode « finals » (tableau et rencontres en cours).
+create or replace function public.set_screen(p_tournament_id uuid, p_mode text, p_announcement text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_text text := nullif(btrim(p_announcement), '');
+begin
+  if not public._can_score_table(p_tournament_id) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  perform 1 from public.tournaments t where t.id = p_tournament_id for share;
+  if not exists (
+    select 1
+    from public.tournaments t
+    join public.schedules s on s.tournament_id = t.id
+    where t.id = p_tournament_id
+      and t.status in ('in_progress', 'finished')
+      and s.status = 'published'
+      and s.published_snapshot is not null
+  ) then
+    raise exception 'RESULTS_CLOSED' using errcode = 'P0001';
+  end if;
+  if p_mode is null or p_mode not in ('rotation', 'announcement', 'podium', 'finals')
+     or (p_mode = 'announcement' and (v_text is null or char_length(v_text) > 280)) then
+    raise exception 'SCREEN_INVALID' using errcode = 'P0001';
+  end if;
+  perform public._live_lock(p_tournament_id);
+  update public.live_state set
+    screen_mode = p_mode,
+    announcement = case when p_mode = 'announcement' then v_text end,
+    updated_at = now()
+  where tournament_id = p_tournament_id;
+end;
+$$;
+
+-- Redéfinie (même signature) : state.slot.kind peut valoir 'final' (round et breakIndex
+-- null), state.finalSlots = [{ matchId, idx }] ; screen.mode peut valoir 'finals'.
+create or replace function public.public_live(p_slug text) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+  v_state public.live_state;
+begin
+  select t.id into v_id
+  from public.tournaments t
+  join public.schedules s on s.tournament_id = t.id
+  where t.slug = p_slug and t.status <> 'draft' and s.published_snapshot is not null;
+  if v_id is null then
+    return null;
+  end if;
+  select * into v_state from public.live_state where tournament_id = v_id;
+  return jsonb_build_object(
+    'tournamentId', v_id,
+    'serverNow', now(),
+    'state', jsonb_build_object(
+      'status', coalesce(v_state.status, 'idle'),
+      'slot', case when v_state.slot_kind is not null then jsonb_build_object(
+        'dayIndex', v_state.day_index,
+        'kind', v_state.slot_kind,
+        'round', v_state.slot_round,
+        'breakIndex', v_state.slot_break_index
+      ) end,
+      'finalSlots', coalesce(v_state.final_slots, '[]'::jsonb),
+      'startedAt', v_state.started_at,
+      'pausedAt', v_state.paused_at,
+      'pausedSeconds', coalesce(v_state.paused_seconds, 0),
+      'playSeconds', coalesce(v_state.play_seconds, 0),
+      'slotSeconds', coalesce(v_state.slot_seconds, 0)
+    ),
+    'launched', coalesce(v_state.launched, '[]'::jsonb),
+    'delays', coalesce((
+      select jsonb_agg(jsonb_build_object(
+          'dayIndex', d.day_index, 'seconds', d.seconds, 'fromStart', d.from_start
+        ) order by d.day_index)
+      from public.day_delays d where d.tournament_id = v_id
+    ), '[]'::jsonb),
+    'closedWorkshopIds', coalesce((
+      select jsonb_agg(w.id order by w.id)
+      from public.workshops w where w.tournament_id = v_id and w.closed_at is not null
+    ), '[]'::jsonb),
+    'screen', jsonb_build_object(
+      'mode', coalesce(v_state.screen_mode, 'rotation'),
+      'announcement', v_state.announcement
+    )
+  );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Droits d'exécution
 -- ---------------------------------------------------------------------------
 
@@ -1516,7 +1859,7 @@ revoke all on function public._final_match_for_update(uuid) from public, anon, a
 revoke all on function public._final_reason(text) from public, anon, authenticated, service_role;
 revoke all on function public._final_default_templates() from public, anon, authenticated, service_role;
 revoke all on function public._final_write_periods(uuid, jsonb, boolean) from public, anon, authenticated, service_role;
-revoke all on function public._final_check_plan(jsonb, int) from public, anon, authenticated, service_role;
+revoke all on function public._final_check_plan(jsonb, int, text) from public, anon, authenticated, service_role;
 revoke all on function public.final_qualify(uuid, uuid, uuid[], jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.final_cancel(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.final_set_periods(uuid, jsonb) from public, anon, authenticated, service_role;
@@ -1525,6 +1868,7 @@ revoke all on function public.final_add_extra(uuid) from public, anon, authentic
 revoke all on function public.final_finish(uuid, uuid, int, int, text) from public, anon, authenticated, service_role;
 revoke all on function public.final_forfeit(uuid, uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.public_finals(text) from public, anon, authenticated, service_role;
+revoke all on function public.live_launch_final(uuid, int, jsonb) from public, anon, authenticated, service_role;
 
 grant execute on function public.final_qualify(uuid, uuid, uuid[], jsonb) to authenticated;
 grant execute on function public.final_cancel(uuid, uuid) to authenticated;
@@ -1534,3 +1878,4 @@ grant execute on function public.final_add_extra(uuid) to authenticated;
 grant execute on function public.final_finish(uuid, uuid, int, int, text) to authenticated;
 grant execute on function public.final_forfeit(uuid, uuid, text) to authenticated;
 grant execute on function public.public_finals(text) to anon, authenticated;
+grant execute on function public.live_launch_final(uuid, int, jsonb) to authenticated;

@@ -26,8 +26,9 @@ export function formatMmSs(seconds: number): string {
 /** Entrées du déroulé publié utiles au libellé du créneau. */
 export type ClockTimeline = { dayIndex: number; round: number | null; breakIndex: number | null; label: string }[];
 
-/** Libellé du créneau (celui du déroulé publié, sinon « Tour N » / « Bloc »). */
+/** Libellé du créneau (celui du déroulé publié, sinon « Tour N » / « Bloc » ; « Phase finale » pour des périodes). */
 export function slotLabel(timeline: ClockTimeline, slot: SlotRef): string {
+  if (slot.kind === "final") return "Phase finale";
   const entry = timeline.find((e) =>
     e.dayIndex !== slot.dayIndex
       ? false

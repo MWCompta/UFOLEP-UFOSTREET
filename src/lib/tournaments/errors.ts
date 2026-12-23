@@ -100,7 +100,7 @@ const MESSAGES: Record<string, string> = {
     "Cet atelier est fermé : ses rencontres ne se saisissent plus. Rouvrez-le depuis la table de marque.",
   CLOSE_REASON_REQUIRED: "Indiquez le motif de la fermeture de l'atelier.",
   LIVE_INVALID_SLOT:
-    "Ce créneau ne peut pas être lancé : absent ou modifié dans le planning publié, ou prévu à plus de 6 h de l'heure actuelle. Rechargez la page et choisissez un créneau du jour.",
+    "Ce créneau ne peut pas être lancé : absent ou modifié dans le planning publié, prévu à plus de 6 h de l'heure actuelle, ou période de phase finale déjà lancée ou saisie, ou rencontre pas prête ou terminée. Rechargez la page et choisissez un créneau du jour.",
   LIVE_NOT_RUNNING: "Aucun créneau n'est en cours : lancez d'abord un tour ou un bloc.",
   LIVE_NOT_PAUSED: "Le chronomètre n'est pas en pause.",
   DELAY_INVALID:

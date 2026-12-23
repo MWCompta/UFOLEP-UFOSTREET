@@ -13,7 +13,8 @@ export type BreakKind =
   | "show"
   | "ceremony"
   | "snack"
-  | "pause";
+  | "pause"
+  | "finals";
 
 export type ScheduleDay = {
   dayIndex: number;

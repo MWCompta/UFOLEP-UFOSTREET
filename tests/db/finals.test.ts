@@ -840,6 +840,12 @@ describe("final_qualify", () => {
       { matches: [{ ...good.matches[0], places: [1] }] },
       { matches: [{ ...good.matches[0], round: "x" }] },
       { matches: good.matches, byes: [{ seed: 2, toMatch: 0, side: "a" }] },
+      // Tête de série 4 absente (1–2 et 2–3) : chaque qualifié doit jouer.
+      {
+        matches: good.matches.map((m, i) =>
+          i === 0 ? { ...m, b: good.matches[1].a } : m,
+        ),
+      },
     ];
     for (const p of bad)
       await expectRaise(
@@ -1535,6 +1541,81 @@ describe("verrou du classement préliminaire (CATEGORY_QUALIFIED)", () => {
       ).bonus_points,
     ).toBe(2);
   });
+
+  it("équipes : changement de catégorie, statut hors confirmée ↔ présente, suppression refusés ; pointage permis ; suppression du tournoi permise", async () => {
+    const s = await seed({ nA: 6 });
+    // a[5] en liste d'attente avant la qualification (non éligible).
+    await db.query("update teams set status = 'waitlisted' where id = $1", [
+      s.a[5],
+    ]);
+    await qualify(f.manager54, s, s.a.slice(0, 4), plan("semis", 4));
+    const extraB = (
+      await one<{ id: string }>(
+        `insert into teams (tournament_id, category_id, number, name, referent_name, referent_email, status, registered_via)
+         values ($1, $2, 99, $3, 'Sam Durand', 'sam@example.org', 'confirmed', 'online') returning id`,
+        [s.id, s.catB, `Équipe B ${crypto.randomUUID().slice(0, 6)}`],
+      )
+    ).id;
+    const set = (col: string, value: string, id: string) =>
+      db.query(`update teams set ${col} = $1 where id = $2`, [value, id]);
+
+    const locked: [string, () => Promise<unknown>][] = [
+      ["vers la catégorie qualifiée", () => set("category_id", s.catA, extraB)],
+      ["hors de la catégorie qualifiée", () => set("category_id", s.catB, s.a[4])],
+      ...["waitlisted", "rejected", "pending", "forfeit"].map(
+        (st): [string, () => Promise<unknown>] => [
+          `statut ${st}`,
+          () => set("status", st, s.a[4]),
+        ],
+      ),
+      [
+        "suppression",
+        () => db.query("delete from teams where id = $1", [s.a[4]]),
+      ],
+      [
+        "suppression d'une qualifiée",
+        () => db.query("delete from teams where id = $1", [s.a[0]]),
+      ],
+    ];
+    for (const [label, write] of locked) {
+      try {
+        await expectRaise(write(), "CATEGORY_QUALIFIED");
+      } catch (e) {
+        throw new Error(`${label} : ${(e as Error).message}`);
+      }
+    }
+    // Sortie de la liste d'attente : refusée aussi.
+    await expectRaise(set("status", "confirmed", s.a[5]), "CATEGORY_QUALIFIED");
+
+    // Pointage du jour J (confirmée ↔ présente) permis ; catégorie B libre.
+    await set("status", "present", s.a[0]);
+    await set("status", "confirmed", s.a[0]);
+    await set("status", "waitlisted", extraB);
+    await db.query("delete from teams where id = $1", [extraB]);
+
+    // Annulation : de nouveau permis.
+    await callAs(f.manager54, "select public.final_cancel($1, $2)", [
+      s.id,
+      s.catA,
+    ]);
+    await set("category_id", s.catB, s.a[4]);
+    await set("status", "waitlisted", s.a[4]);
+
+    // Suppression du tournoi (cascade) avec une catégorie qualifiée : permise.
+    const s2 = await seed();
+    await qualify(f.manager54, s2, s2.a, plan("semis", 4));
+    // Garde « brouillon seulement » levée le temps de la suppression (une transaction).
+    await db.query(
+      `begin;
+       alter table tournaments disable trigger tournaments_delete_guard;
+       delete from tournaments where id = '${s2.id}';
+       alter table tournaments enable trigger tournaments_delete_guard;
+       commit;`,
+    );
+    expect(
+      await db.query("select 1 from teams where tournament_id = $1", [s2.id]),
+    ).toHaveLength(0);
+  });
 });
 
 describe("public_finals et bonus", () => {
@@ -1672,6 +1753,320 @@ describe("public_finals et bonus", () => {
   });
 });
 
+describe("chrono des périodes (live_launch_final)", () => {
+  const LAUNCH = "select public.live_launch_final($1, $2, $3)";
+  const launch = (
+    userId: string | null,
+    s: Seeded,
+    slots: unknown,
+    day = 1,
+  ) => callAs(userId, LAUNCH, [s.id, day, JSON.stringify(slots)]);
+  const SET = "select public.final_set_periods($1, $2)";
+  const compose = (matchId: string, minutes: number[]) =>
+    callAs(f.manager54, SET, [
+      matchId,
+      JSON.stringify(
+        minutes.map((m) => ({
+          label: "Foot à 5",
+          minutes: m,
+          mode: "score",
+          workshopId: null,
+        })),
+      ),
+    ]);
+  type LiveRow = {
+    status: string;
+    day_index: number;
+    slot_kind: string;
+    slot_round: number | null;
+    slot_break_index: number | null;
+    final_slots: { matchId: string; idx: number }[];
+    play_seconds: number;
+    slot_seconds: number;
+    paused_seconds: number;
+    launched: unknown[];
+    started_at: Date;
+  };
+  const liveRow = (s: Seeded) =>
+    one<LiveRow>("select * from live_state where tournament_id = $1", [s.id]);
+  const launchedAt = (matchId: string) =>
+    db.query<{ idx: number; launched_at: Date | null }>(
+      "select idx, launched_at from final_periods where match_id = $1 order by idx",
+      [matchId],
+    );
+
+  it("période 1 de deux demi-finales (6 et 8 min) : créneau de 480 s, launched_at posé, retard et créneaux lancés intacts", async () => {
+    const s = await seed();
+    const table = await staff(s, "scorekeeper");
+    await qualify(table, s, s.a, plan("semis", 4));
+    const [semi, semi2] = await matches(s);
+    await compose(semi.id, [6, 6]);
+    await compose(semi2.id, [8, 6]);
+    const from = "2030-06-20T07:00:00Z";
+    await db.query(
+      "insert into day_delays (tournament_id, day_index, seconds, from_start) values ($1, 1, 300, $2)",
+      [s.id, from],
+    );
+    const delaysBefore = await db.query(
+      "select * from day_delays where tournament_id = $1",
+      [s.id],
+    );
+
+    await launch(table, s, [
+      { matchId: semi.id, idx: 0 },
+      { matchId: semi2.id, idx: 0 },
+    ]);
+    const st = await liveRow(s);
+    expect(st).toMatchObject({
+      status: "running",
+      day_index: 1,
+      slot_kind: "final",
+      slot_round: null,
+      slot_break_index: null,
+      final_slots: [
+        { matchId: semi.id, idx: 0 },
+        { matchId: semi2.id, idx: 0 },
+      ],
+      play_seconds: 480,
+      slot_seconds: 480,
+      paused_seconds: 0,
+      launched: [],
+    });
+    expect(Math.abs(st.started_at.getTime() - Date.now())).toBeLessThan(2000);
+    for (const id of [semi.id, semi2.id]) {
+      const ps = await launchedAt(id);
+      expect(ps[0].launched_at).not.toBeNull();
+      expect(ps[1].launched_at).toBeNull();
+    }
+    expect(
+      await db.query("select * from day_delays where tournament_id = $1", [
+        s.id,
+      ]),
+    ).toEqual(delaysBefore);
+
+    // public_live : créneau « final », périodes lancées.
+    const pub = (
+      await callAs<{
+        p: {
+          state: {
+            slot: unknown;
+            finalSlots: unknown;
+            slotSeconds: number;
+          };
+        };
+      }>(null, "select public.public_live($1) p", [s.slug])
+    )[0].p;
+    expect(pub.state).toMatchObject({
+      slot: { dayIndex: 1, kind: "final", round: null, breakIndex: null },
+      finalSlots: [
+        { matchId: semi.id, idx: 0 },
+        { matchId: semi2.id, idx: 0 },
+      ],
+      slotSeconds: 480,
+    });
+
+    // Pause, reprise, arrêt : fonctions du module 4b telles quelles.
+    await callAs(table, "select public.live_pause($1)", [s.id]);
+    expect((await liveRow(s)).status).toBe("paused");
+    await callAs(table, "select public.live_resume($1)", [s.id]);
+    expect((await liveRow(s)).status).toBe("running");
+    await callAs(table, "select public.live_stop($1)", [s.id]);
+    expect((await liveRow(s)).status).toBe("over");
+
+    // Période suivante d'une seule rencontre : remplace le créneau (6 min).
+    await launch(table, s, [{ matchId: semi.id, idx: 1 }]);
+    expect(await liveRow(s)).toMatchObject({
+      status: "running",
+      final_slots: [{ matchId: semi.id, idx: 1 }],
+      play_seconds: 360,
+      slot_seconds: 360,
+    });
+  });
+
+  it("période déjà lancée ou saisie, période qui n'est pas la prochaine, rencontre non prête ou terminée, autre tournoi, forme : LIVE_INVALID_SLOT", async () => {
+    const s = await seed({ finals: { format: "semis", thirdPlace: true } });
+    const other = await seed();
+    const table = await staff(s, "scorekeeper");
+    await qualify(table, s, s.a, plan("semis", 4, { thirdPlace: true }));
+    await qualify(f.manager54, other, other.a, plan("semis", 4));
+    const [semi, semi2, fin] = await matches(s);
+    const [otherSemi] = await matches(other);
+
+    await launch(table, s, [{ matchId: semi.id, idx: 0 }]);
+    const stateAfterFirst = await liveRow(s);
+    // Période saisie sans lancement : la prochaine de semi2 devient la période 1.
+    await savePeriod(table, semi2.id, 0, 1, 0);
+
+    const bad: [string, unknown, number?][] = [
+      ["déjà lancée", [{ matchId: semi.id, idx: 0 }]],
+      ["pas la prochaine", [{ matchId: semi2.id, idx: 0 }]],
+      ["saute une période", [{ matchId: semi2.id, idx: 2 }]],
+      ["période inexistante", [{ matchId: semi.id, idx: 9 }]],
+      ["non prête (finale)", [{ matchId: fin.id, idx: 0 }]],
+      ["autre tournoi", [{ matchId: otherSemi.id, idx: 0 }]],
+      ["rencontre inconnue", [{ matchId: crypto.randomUUID(), idx: 0 }]],
+      [
+        "doublon",
+        [
+          { matchId: semi2.id, idx: 1 },
+          { matchId: semi2.id, idx: 1 },
+        ],
+      ],
+      [
+        "un couple valide, un invalide",
+        [
+          { matchId: semi2.id, idx: 1 },
+          { matchId: semi.id, idx: 0 },
+        ],
+      ],
+      ["vide", []],
+      ["objet", { matchId: semi2.id, idx: 1 }],
+      ["identifiant invalide", [{ matchId: "x", idx: 1 }]],
+      ["indice texte", [{ matchId: semi2.id, idx: "1" }]],
+      ["jour inconnu", [{ matchId: semi2.id, idx: 1 }], 7],
+    ];
+    for (const [label, slots, day] of bad) {
+      try {
+        await expectRaise(launch(table, s, slots, day), "LIVE_INVALID_SLOT");
+      } catch (e) {
+        throw new Error(`${label} : ${(e as Error).message}`);
+      }
+    }
+    // Rien n'a changé : créneau en cours et périodes de semi2.
+    expect(await liveRow(s)).toEqual(stateAfterFirst);
+    expect((await launchedAt(semi2.id)).map((p) => p.launched_at)).toEqual([
+      null,
+      null,
+    ]);
+
+    // Rencontre terminée (forfait) : plus rien à lancer.
+    await callAs(table, FORFEIT, [semi2.id, s.a[1], null]);
+    await expectRaise(
+      launch(table, s, [{ matchId: semi2.id, idx: 1 }]),
+      "LIVE_INVALID_SLOT",
+    );
+  });
+
+  it("droits : table, chargé ; scorer, accueil, autre comité, anonyme refusés ; tournoi non en cours : RESULTS_CLOSED", async () => {
+    const s = await seed();
+    await qualify(f.manager54, s, s.a, plan("semis", 4));
+    const [semi, semi2] = await matches(s);
+    for (const ko of [
+      await staff(s, "scorer", [s.w1]),
+      await staff(s, "reception"),
+      f.manager57,
+    ])
+      await expectRaise(
+        launch(ko, s, [{ matchId: semi.id, idx: 0 }]),
+        "FORBIDDEN",
+      );
+    await expectDenied(launch(null, s, [{ matchId: semi.id, idx: 0 }]));
+    await launch(await staff(s, "full"), s, [{ matchId: semi.id, idx: 0 }]);
+    await launch(f.manager54, s, [{ matchId: semi2.id, idx: 0 }]);
+    await db.query(
+      "update tournaments set status = 'finished' where id = $1",
+      [s.id],
+    );
+    await expectRaise(
+      launch(f.manager54, s, [{ matchId: semi.id, idx: 1 }]),
+      "RESULTS_CLOSED",
+    );
+  });
+
+  it("contrainte : un créneau « final » a des périodes, un tour ou un bloc n'en a pas", async () => {
+    const s = await seed();
+    await qualify(f.manager54, s, s.a, plan("semis", 4));
+    const [semi] = await matches(s);
+    await launch(f.manager54, s, [{ matchId: semi.id, idx: 0 }]);
+    await expect(
+      db.query(
+        "update live_state set slot_kind = 'round', slot_round = 1 where tournament_id = $1",
+        [s.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      db.query(
+        "update live_state set final_slots = '[]' where tournament_id = $1",
+        [s.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("écran « finals » et bloc « Phase finale »", () => {
+  it("set_screen(…, 'finals', null) accepté ; public_live le renvoie", async () => {
+    const s = await seed();
+    const table = await staff(s, "scorekeeper");
+    await callAs(table, "select public.set_screen($1, 'finals', null)", [
+      s.id,
+    ]);
+    expect(
+      await one(
+        "select screen_mode, announcement from live_state where tournament_id = $1",
+        [s.id],
+      ),
+    ).toEqual({ screen_mode: "finals", announcement: null });
+    const pub = (
+      await callAs<{ p: { screen: unknown; state: { finalSlots: unknown } } }>(
+        null,
+        "select public.public_live($1) p",
+        [s.slug],
+      )
+    )[0].p;
+    expect(pub.screen).toEqual({ mode: "finals", announcement: null });
+    expect(pub.state.finalSlots).toEqual([]);
+  });
+
+  it("save_schedule avec un bloc « finals » : accepté, sans rencontre", async () => {
+    const s = await seed();
+    const rev = (
+      await one<{ revision: number }>(
+        "select revision from schedules where tournament_id = $1",
+        [s.id],
+      )
+    ).revision;
+    const draft: ScheduleDraft = {
+      settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
+      roundMinutes: 10,
+      days: [
+        {
+          dayIndex: 1,
+          date: "2030-06-20",
+          startTime: "09:00",
+          targetEndTime: null,
+          roundCount: 2,
+          categoryIds: null,
+        },
+      ],
+      breaks: [
+        {
+          dayIndex: 1,
+          afterRound: 2,
+          kind: "finals",
+          label: "Phase finale",
+          minutes: 60,
+          sortOrder: 0,
+        },
+      ],
+      matches: [],
+    };
+    await callAs(f.manager54, "select public.save_schedule($1, $2, $3)", [
+      s.id,
+      rev,
+      JSON.stringify(draft),
+    ]);
+    expect(
+      await db.query(
+        "select kind, label, minutes from schedule_breaks where tournament_id = $1",
+        [s.id],
+      ),
+    ).toEqual([{ kind: "finals", label: "Phase finale", minutes: 60 }]);
+    expect(
+      await db.query("select 1 from matches where tournament_id = $1", [s.id]),
+    ).toHaveLength(0);
+  });
+});
+
 describe("signal temps réel", () => {
   const FAKE_SEND = `
     create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
@@ -1727,6 +2122,14 @@ describe("signal temps réel", () => {
             JSON.stringify([
               { label: "A", minutes: 3, mode: "score", workshopId: null },
             ]),
+          ]),
+      ],
+      [
+        "lancement de période",
+        () =>
+          callAs(f.manager54, "select public.live_launch_final($1, 1, $2)", [
+            s.id,
+            JSON.stringify([{ matchId: semi.id, idx: 0 }]),
           ]),
       ],
       ["période", () => savePeriod(f.manager54, semi.id, 0, 2, 1)],

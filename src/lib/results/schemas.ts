@@ -129,7 +129,7 @@ export function staffResultIds(staff: StaffSave): Set<unknown> {
 // Instantané publié complet (staff_schedule / public_schedule → snapshot)
 // ---------------------------------------------------------------------------
 
-const breakKind = z.enum(["rupture", "story", "show", "ceremony", "snack", "pause"]);
+const breakKind = z.enum(["rupture", "story", "show", "ceremony", "snack", "pause", "finals"]);
 const ruptureFormat = z.enum(["together", "duels", "passages", "free"]);
 
 const snapshotSchema = z.object({

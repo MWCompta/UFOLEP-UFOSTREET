@@ -7,6 +7,7 @@ export const BREAK_KIND_LABELS: Record<BreakKind, string> = {
   ceremony: "Cérémonie (inauguration…)",
   snack: "Goûter",
   pause: "Pause",
+  finals: "Phase finale",
 };
 
 export const RUPTURE_FORMAT_LABELS: Record<RuptureFormat, string> = {

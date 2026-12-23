@@ -446,6 +446,7 @@ describe("droits de table explicites", () => {
       ["public.final_add_extra(uuid)", false],
       ["public.final_finish(uuid, uuid, int, int, text)", false],
       ["public.final_forfeit(uuid, uuid, text)", false],
+      ["public.live_launch_final(uuid, int, jsonb)", false],
     ];
     for (const [fn, anon] of fns) {
       const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
@@ -477,7 +478,7 @@ describe("droits de table explicites", () => {
       "public._final_reason(text)",
       "public._final_default_templates()",
       "public._final_write_periods(uuid, jsonb, boolean)",
-      "public._final_check_plan(jsonb, int)",
+      "public._final_check_plan(jsonb, int, text)",
     ]) {
       const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
         `select has_function_privilege('anon', $1, 'execute') anon,

@@ -100,6 +100,22 @@ describe("publicLiveSchema", () => {
     );
     expect(publicLiveSchema.safeParse({ ...payload(), serverNow: "pas une date" }).success).toBe(false);
   });
+  it("créneau « final » (périodes de phase finale), écran « finals » ; finalSlots absent → []", () => {
+    const final = {
+      ...payload(),
+      state: {
+        ...payload().state,
+        slot: { dayIndex: 1, kind: "final", round: null, breakIndex: null },
+        finalSlots: [{ matchId: "m1", idx: 0 }],
+      },
+      screen: { mode: "finals", announcement: null },
+    };
+    const parsed = publicLiveSchema.safeParse(final);
+    expect(parsed.success && parsed.data.state.finalSlots).toEqual([{ matchId: "m1", idx: 0 }]);
+    const old = publicLiveSchema.safeParse(payload());
+    expect(old.success && old.data.state.finalSlots).toEqual([]);
+    expect(publicLiveSchema.safeParse({ ...final, screen: { mode: "autre", announcement: null } }).success).toBe(false);
+  });
 });
 
 describe("startLiveFeed", () => {
@@ -375,6 +391,7 @@ describe("libellés du chrono et du retard", () => {
     expect(slotLabel(timeline, { dayIndex: 1, kind: "round", round: 1, breakIndex: null })).toBe("Tour 1 (J2)");
     expect(slotLabel(timeline, { dayIndex: 0, kind: "break", round: null, breakIndex: 0 })).toBe("Pause déjeuner");
     expect(slotLabel(timeline, { dayIndex: 0, kind: "round", round: 9, breakIndex: null })).toBe("Tour 9");
+    expect(slotLabel(timeline, { dayIndex: 0, kind: "final", round: null, breakIndex: null })).toBe("Phase finale");
   });
 
   it("clockView : jeu, changement de station, pause, attente", () => {

@@ -14,5 +14,7 @@ describe("timelineEntryTitle", () => {
     expect(timelineEntryTitle("pause", " pause ")).toBe("Pause");
     expect(timelineEntryTitle("ceremony", "Cérémonie")).toBe("Cérémonie (inauguration…)");
     expect(timelineEntryTitle("show", "")).toBe("Show");
+    expect(timelineEntryTitle("finals", "Phase finale")).toBe("Phase finale");
+    expect(timelineEntryTitle("finals", "Finales U15")).toBe("Phase finale : Finales U15");
   });
 });

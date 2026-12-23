@@ -1,6 +1,15 @@
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 
-export type SlotRef = { dayIndex: number; kind: "round" | "break"; round: number | null; breakIndex: number | null };
+/**
+ * Créneau du chrono : tour ou bloc du déroulé publié, ou « final » (périodes de phase
+ * finale lancées ensemble, sans entrée du déroulé : round et breakIndex null).
+ */
+export type SlotRef = {
+  dayIndex: number;
+  kind: "round" | "break" | "final";
+  round: number | null;
+  breakIndex: number | null;
+};
 
 export type LiveStatus = "idle" | "running" | "paused" | "over";
 

@@ -42,7 +42,9 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
       ? `annonce « ${screen.announcement ?? ""} »`
       : screen.mode === "podium"
         ? "podium"
-        : "défilement automatique";
+        : screen.mode === "finals"
+          ? "phase finale"
+          : "défilement automatique";
   const base =
     "min-h-11 rounded border border-primary px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50";
   const button = `${base} text-primary`;

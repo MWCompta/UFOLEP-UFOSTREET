@@ -461,6 +461,54 @@ describe("live_launch", () => {
   });
 });
 
+describe("créneau de phase finale (module 5)", () => {
+  it("live_launch après un créneau « final » : périodes vidées, retard posé ; créneau final sans effet sur le retard", async () => {
+    const s = await seed({ live: true });
+    const table = await staff(s, "scorekeeper");
+    await db.query(
+      `update tournaments set finals = '{"format":"final","qualifiers":null,"seeding":"ranking",
+         "thirdPlace":false,"placementMatches":false,"tieBreak":"sudden_death"}' where id = $1`,
+      [s.id],
+    );
+    const plan = {
+      matches: [
+        {
+          index: 0,
+          round: 1,
+          stage: "main",
+          label: "Finale",
+          template: "final",
+          a: { kind: "seed", seed: 1 },
+          b: { kind: "seed", seed: 2 },
+          places: [1, 2],
+        },
+      ],
+      byes: [],
+    };
+    await callAs(table, "select public.final_qualify($1, $2, $3, $4)", [
+      s.id,
+      s.catA,
+      [s.t[1], s.t[2]],
+      JSON.stringify(plan),
+    ]);
+    const { id: finalId } = await one<{ id: string }>("select id from final_matches where tournament_id = $1", [s.id]);
+    await callAs(table, "select public.live_launch_final($1, 1, $2)", [
+      s.id,
+      JSON.stringify([{ matchId: finalId, idx: 0 }]),
+    ]);
+    // Gabarit « finale » : première période de 3 min.
+    expect(await state(s)).toMatchObject({ slot_kind: "final", play_seconds: 180, slot_seconds: 180, launched: [] });
+    expect(await delayRow(s, 1)).toBeUndefined();
+
+    await launchRound(table, s, 1, 2);
+    const st = await one<StateRow & { final_slots: unknown[] }>("select * from live_state where tournament_id = $1", [
+      s.id,
+    ]);
+    expect(st).toMatchObject({ status: "running", slot_kind: "round", slot_round: 2, final_slots: [] });
+    expect((await delayRow(s, 1))?.from_start).toEqual(new Date(roundStart(s, 2)));
+  });
+});
+
 describe("pause, reprise, arrêt", () => {
   it("la durée de la pause s'ajoute à la pause cumulée et au retard du jour", async () => {
     const s = await seed({ live: true });
@@ -821,6 +869,7 @@ describe("public_live", () => {
       state: {
         status: "idle",
         slot: null,
+        finalSlots: [],
         startedAt: null,
         pausedAt: null,
         pausedSeconds: 0,
@@ -845,7 +894,7 @@ describe("public_live", () => {
     const r = (await read(s.slug))!;
     const st = await state(s);
     expect(Object.keys(r.state).sort()).toEqual(
-      ["pausedAt", "pausedSeconds", "playSeconds", "slot", "slotSeconds", "startedAt", "status"].sort(),
+      ["finalSlots", "pausedAt", "pausedSeconds", "playSeconds", "slot", "slotSeconds", "startedAt", "status"].sort(),
     );
     expect(r.state).toMatchObject({
       status: "paused",

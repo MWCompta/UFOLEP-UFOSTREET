@@ -58,6 +58,21 @@ describe("clockAt", () => {
   it("un écart d'horloge négatif ne donne jamais un écoulé négatif", () => {
     expect(clockAt(state(), at(-20)).elapsedSeconds).toBe(0);
   });
+  it("créneau « final » (périodes de phase finale) 480/480 : phase unique de jeu, puis over", () => {
+    const s = state({
+      slot: { dayIndex: 1, kind: "final", round: null, breakIndex: null },
+      playSeconds: 480,
+      slotSeconds: 480,
+    });
+    expect(clockAt(s, at(100))).toMatchObject({
+      status: "running",
+      phase: "play",
+      remainingSeconds: 380,
+      playJustEnded: false,
+    });
+    expect(clockAt(s, at(479))).toMatchObject({ phase: "play", remainingSeconds: 1, playJustEnded: false });
+    expect(clockAt(s, at(480))).toMatchObject({ status: "over", phase: null, remainingSeconds: 0 });
+  });
 });
 
 describe("slotDurations", () => {
