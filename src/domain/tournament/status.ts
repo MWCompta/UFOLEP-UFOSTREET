@@ -29,3 +29,8 @@ export const STATUS_LABELS: Record<TournamentStatus, string> = {
   finished: "Terminé",
   archived: "Archivé",
 };
+
+/** Tournoi clos (« Terminé » ou « Archivé ») : résultats publiés, onglet « Résultats » de l'espace. */
+export function isClosed(status: TournamentStatus): boolean {
+  return status === "finished" || status === "archived";
+}

@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ExportButtons } from "@/components/closure/ExportButtons";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { isClosed } from "@/domain/tournament/status";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { loadSiteTheme } from "@/lib/theme/program-theme";
+import { requireTournamentManager } from "@/lib/tournaments/access";
+import { publicPeriod } from "@/lib/tournaments/upcoming";
+
+/**
+ * Onglet « Résultats » (spec module 6a § 5.2) : tournoi terminé, ou archivé en lecture seule ; chargé
+ * du tournoi ou architecte. Lectures légères seulement : résultats, classeurs et palmarès sont
+ * calculés dans le navigateur (limite CPU des Workers).
+ */
+export default async function ResultsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string }>;
+}) {
+  const { id } = await params;
+  const { erreur, ok } = await searchParams;
+  const { tournament: t } = await requireTournamentManager(id);
+  if (!isClosed(t.status)) notFound();
+  const archived = t.status === "archived";
+
+  const supabase = await createServerSupabase();
+  const [{ data: categories, error }, theme] = await Promise.all([
+    supabase.from("tournament_categories").select("id, label").eq("tournament_id", id).order("sort_order"),
+    loadSiteTheme(),
+  ]);
+  if (error) console.error("tournament_categories", error.message);
+
+  return (
+    <>
+      <TournamentFlash erreur={erreur} ok={ok} />
+      <section className="flex min-w-0 flex-col gap-2">
+        <h2 className="font-heading text-2xl">Résultats</h2>
+        {archived && (
+          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+            Tournoi archivé : consultation et exports seulement, plus aucune modification.
+          </p>
+        )}
+        <Link href={`/t/${t.slug}`} className="self-start text-sm text-primary underline">
+          Voir la page publique des résultats
+        </Link>
+      </section>
+
+      <ExportButtons
+        tournamentId={t.id}
+        slug={t.slug}
+        finalsFormat={t.finals.format}
+        tournament={{ name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on) }}
+        categories={categories ?? []}
+        colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
+      />
+
+      {/* Qualification nationale (Task 6) : section à insérer ici, lecture seule si `archived`. */}
+    </>
+  );
+}

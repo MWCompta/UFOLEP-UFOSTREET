@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isClosed, type TournamentStatus } from "@/domain/tournament/status";
 
 const TABS = [
   ["infos", "Infos"],
@@ -15,13 +16,17 @@ const TABS = [
   ["staff", "Staff"],
 ] as const;
 
-export function TournamentTabs({ tournamentId }: { tournamentId: string }) {
+/** Onglet « Résultats » : tournoi terminé ou archivé seulement. */
+const RESULTS_TAB = ["resultats", "Résultats"] as const;
+
+export function TournamentTabs({ tournamentId, status }: { tournamentId: string; status: TournamentStatus }) {
   const pathname = usePathname();
   const base = `/espace/tournois/${tournamentId}`;
+  const tabs = isClosed(status) ? [RESULTS_TAB, ...TABS] : TABS;
   return (
     <nav aria-label="Sections du tournoi" className="overflow-x-auto border-b border-muted">
       <ul className="flex gap-1 whitespace-nowrap">
-        {TABS.map(([slug, label]) => {
+        {tabs.map(([slug, label]) => {
           const href = `${base}/${slug}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
