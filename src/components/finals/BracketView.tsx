@@ -66,7 +66,7 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
       {qualified.length > 1 && (
         <div
           role="tablist"
-          aria-label={snapshotPlayGroups(snapshot.categories).length > 0 ? "Groupes" : "Catégories"}
+          aria-label={qualified.some((u) => u.isGroup) ? "Groupes" : "Catégories"}
           className="flex flex-wrap gap-2"
         >
           {qualified.map((c, i) => (

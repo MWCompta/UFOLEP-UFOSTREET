@@ -32,7 +32,7 @@ const TEAM_COUNT = 16;
 /** Équipe inscrite sur place (première catégorie) et équipe forfait (seconde catégorie). */
 const ADDED = "Les Loups";
 const FORFEIT = "Équipe 16";
-/** Atelier en duel chiffré, saisi à la table. */
+/** Atelier en duel chiffré, saisi à la table (de préférence). */
 const ENTRY_WORKSHOP = "Basket 3c3";
 
 const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
@@ -251,13 +251,21 @@ const roundMatches = (snap: Snap, round: number) =>
     .map((m) => `${m.workshopLabel} : ${m.teams.map(teamLabel).sort().join(" / ")}`)
     .sort();
 
-/** Saisit 3–1 à la table pour le duel du tour sur l'atelier de saisie (page de la table ouverte). */
+/**
+ * Saisit 3–1 à la table pour un duel du tour (page de la table ouverte) : celui de l'atelier de saisie,
+ * sinon (atelier libre ce tour-là, possible après le recalcul : catégories à effectif impair) le premier
+ * duel du tour par ordre d'atelier. Tous les ateliers de la rotation sont des duels chiffrés.
+ */
 async function enterAtTable(page: Page, snap: Snap, round: number) {
-  const match = snap.matches.find(
-    (m) => m.phase === "rotation" && m.round === round && m.workshopLabel === ENTRY_WORKSHOP,
-  )!;
+  const duels = snap.matches
+    .filter((m) => m.phase === "rotation" && m.round === round && m.teams.length === 2)
+    .sort((x, y) => x.workshopLabel.localeCompare(y.workshopLabel));
+  const match = duels.find((m) => m.workshopLabel === ENTRY_WORKSHOP) ?? duels[0];
+  if (!match) throw new Error(`Aucun duel au tour ${round} du planning publié`);
   const [a, b] = match.teams.map(teamLabel);
-  const name = new RegExp(`^Tour ${round} · ${escapeRegExp(ENTRY_WORKSHOP)} · ${escapeRegExp(`${a} contre ${b}`)} : `);
+  const name = new RegExp(
+    `^Tour ${round} · ${escapeRegExp(match.workshopLabel)} · ${escapeRegExp(`${a} contre ${b}`)} : `,
+  );
   await page.getByRole("button", { name }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(`Score de ${a}`, { exact: true }).fill("3");
@@ -266,6 +274,7 @@ async function enterAtTable(page: Page, snap: Snap, round: number) {
   await expect(dialog.getByRole("status")).toContainText("Enregistré ✓");
   await dialog.getByRole("button", { name: "Fermer" }).click();
   await expect(dialog).toHaveCount(0);
+  return match;
 }
 
 /** Inscription sur place de l'équipe ajoutée (formulaire de l'accueil, 5 joueur·ses). */
@@ -366,11 +375,12 @@ test("recalcul de la suite pendant le tournoi : équipe ajoutée, forfait, publi
     tp.on("dialog", (d) => d.accept());
     await tp.goto("/staff/table");
     const panel = tp.getByRole("region", { name: "Déroulé en direct" });
+    const entered: Snap["matches"] = [];
     for (const round of [1, 2]) {
       await panel.getByLabel("Créneau à lancer").selectOption(`round:${round}`);
       await panel.getByRole("button", { name: `Lancer Tour ${round}` }).click();
       await expect(panel.getByRole("status").filter({ hasText: `« Tour ${round} » lancé.` })).toBeVisible();
-      await enterAtTable(tp, before, round);
+      entered.push(await enterAtTable(tp, before, round));
     }
 
     // 3. Accueil : inscription sur place puis forfait, avec le rappel de recalcul.
@@ -433,9 +443,7 @@ test("recalcul de la suite pendant le tournoi : équipe ajoutée, forfait, publi
     const pub = await visitorCtx.newPage();
     await pub.goto(`/t/${slug}/classement`);
     // Résultats lus (le vainqueur 3–1 du tour 1 a ses points) avant de juger les zéros de l'équipe ajoutée.
-    const first = before.matches.find(
-      (m) => m.phase === "rotation" && m.round === 1 && m.workshopLabel === ENTRY_WORKSHOP,
-    )!;
+    const first = entered[0];
     await pub.getByRole("tab", { name: first.categoryLabel }).click();
     await expect(standingRow(pub, teamLabel(first.teams[0])).getByRole("cell").nth(3)).not.toHaveText("0");
     await pub.getByRole("tab", { name: CATEGORIES[0] }).click();
