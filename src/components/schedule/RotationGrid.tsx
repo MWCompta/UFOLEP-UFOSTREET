@@ -54,6 +54,7 @@ export function RotationGrid({
   onEdit,
   onUndo,
   onRedo,
+  frozenBefore,
 }: {
   draft: ScheduleDraft;
   /** Équipes planifiables. */
@@ -67,6 +68,8 @@ export function RotationGrid({
   onEdit: (next: ScheduleDraft) => void;
   onUndo: () => void;
   onRedo: () => void;
+  /** Suite du planning : les tours avant celui-ci ont commencé et ne se modifient pas. */
+  frozenBefore?: number;
 }) {
   const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [selection, setSelection] = useState<GridSelection>(null);
@@ -102,7 +105,14 @@ export function RotationGrid({
     setSelection(step.selection);
     setMessage(step.message);
   };
-  const click = (target: GridTarget) => apply(clickGrid(draft, selection, target, ctx));
+  const click = (target: GridTarget) => {
+    if (frozenBefore !== undefined && target.round < frozenBefore) {
+      setSelection(null);
+      setMessage(`Tour ${target.round} commencé : il n'est plus modifiable.`);
+      return;
+    }
+    apply(clickGrid(draft, selection, target, ctx));
+  };
 
   const isSelectedTeam = (round: number, id: string) =>
     selection?.kind === "team" && selection.round === round && selection.teamId === id;

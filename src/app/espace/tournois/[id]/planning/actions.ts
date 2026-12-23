@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { SNAPSHOT_KEYS } from "@/domain/schedule/snapshot";
+import { SNAPSHOT_KEYS, type PublishedSnapshot } from "@/domain/schedule/snapshot";
 import { scoringRuleSummary } from "@/domain/scoring/rules";
 import { canTransition } from "@/domain/tournament/status";
 import type { ScheduleDraft } from "@/domain/schedule/types";
@@ -119,6 +119,42 @@ export async function saveSchedule(
     p_tournament_id: tournament.id,
     p_expected_revision: expectedRevision,
     p_schedule: parsed.data,
+  });
+  if (error) return rpcFailure(error);
+  revalidate(tournament.id);
+  return { ok: true, revision: data as number };
+}
+
+/**
+ * Recalcul de la suite du planning : remplace les rencontres des tours
+ * ≥ `fromRound` et des blocs de rupture non figés (`draft.matches` ne
+ * contient que celles-là). Pendant le tournoi, `snapshot` est publié dans la
+ * même transaction ; avant (null), le planning repasse en brouillon.
+ * save_schedule_rest revérifie le premier tour (SCHEDULE_ROUND_STARTED) et
+ * toutes les règles métier.
+ */
+export async function saveScheduleRest(
+  tournamentId: string,
+  expectedRevision: number,
+  fromRound: number,
+  draft: ScheduleDraft,
+  snapshot: PublishedSnapshot | null,
+): Promise<ScheduleActionResult> {
+  const expired = await sessionExpired();
+  if (expired) return expired;
+  if (!Number.isInteger(fromRound) || fromRound < 1 || !Number.isInteger(expectedRevision))
+    return failure("SCHEDULE_INVALID");
+  const { tournament } = await requireTournamentManager(tournamentId);
+  const parsed = draftSchema.safeParse(draft);
+  const parsedSnapshot = snapshot === null ? null : snapshotSchema.safeParse(snapshot);
+  if (!parsed.success || (parsedSnapshot && !parsedSnapshot.success)) return failure("SCHEDULE_INVALID");
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("save_schedule_rest", {
+    p_tournament_id: tournament.id,
+    p_expected_revision: expectedRevision,
+    p_from_round: fromRound,
+    p_schedule: parsed.data,
+    p_snapshot: parsedSnapshot ? parsedSnapshot.data : null,
   });
   if (error) return rpcFailure(error);
   revalidate(tournament.id);

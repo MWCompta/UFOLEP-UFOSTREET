@@ -1,0 +1,215 @@
+/**
+ * Recalcul de la suite du planning, côté navigateur : ce qui est figé, ce qui
+ * a changé dans la liste des équipes, ce que l'enregistrement envoie
+ * (save_schedule_rest) et les équipes ajoutées de l'instantané publié.
+ * Fonctions pures, sans le générateur (chargé par le seul Web Worker).
+ */
+import { roundsOf } from "@/domain/schedule/conflicts";
+import {
+  addedTeamFromRounds,
+  firstRecalculableRound,
+  frozenBreakIndexes,
+  rosterChanges,
+  type LaunchedSlot,
+} from "@/domain/schedule/rest";
+import type { PlannedMatch, ScheduleDraft, TeamRef } from "@/domain/schedule/types";
+import { rebuildRuptures } from "./build";
+
+/** Forfait déclaré d'avance (match_forfeits) sur une rencontre enregistrée. */
+export type AdvanceForfeit = {
+  teamId: string;
+  phase: "rotation" | "rupture";
+  round: number | null;
+  breakIndex: number | null;
+};
+
+/** État du tournoi lu par la page Planning (chargé). */
+export type RestData = {
+  /** `live_state.launched` : créneaux lancés au chrono, même arrêtés depuis. */
+  launched: LaunchedSlot[];
+  /** Tours dont une rencontre de rotation a un résultat saisi. */
+  lockedRounds: number[];
+  /** Blocs (ordre du brouillon) dont une rencontre a un résultat saisi. */
+  lockedBreakIndexes: number[];
+  /** Ateliers fermés (`workshops.closed_at`). */
+  closedWorkshopIds: string[];
+  /** Catégories qualifiées pour la phase finale (`final_brackets`). */
+  qualifiedCategoryIds: string[];
+  /** `teams.schedule_from_round` des équipes ajoutées par un recalcul. */
+  fromRounds: Record<string, number>;
+  /** Équipes de l'instantané publié (`published_snapshot.teams`). */
+  publishedTeamIds: string[];
+  advanceForfeits: AdvanceForfeit[];
+};
+
+export const EMPTY_REST_DATA: RestData = {
+  launched: [],
+  lockedRounds: [],
+  lockedBreakIndexes: [],
+  closedWorkshopIds: [],
+  qualifiedCategoryIds: [],
+  fromRounds: {},
+  publishedTeamIds: [],
+  advanceForfeits: [],
+};
+
+const CALCULATED = new Set(["confirmed", "present"]);
+
+export type RestPlan = {
+  /** Premier tour recalculable ; null si tous les tours ont commencé. */
+  fromRound: number | null;
+  /** Nombre de tours de rotation du planning. */
+  totalRounds: number;
+  /** Blocs gardés tels quels : lancés, avec un résultat, libres, ou joués par une catégorie qualifiée. */
+  frozenBreaks: Set<number>;
+  /** Liste précédente : instantané publié et rencontres enregistrées hors blocs libres. */
+  previousTeamIds: string[];
+  /** Équipes du calcul : confirmées ou présentes, hors catégories qualifiées. */
+  calcTeams: TeamRef[];
+  /** Équipes ajoutées (hors équipes seules dans leur catégorie). */
+  added: TeamRef[];
+  removed: TeamRef[];
+  /** Équipes revenues, quand leur catégorie joue encore au moins deux tours recalculés. */
+  returned: TeamRef[];
+  alone: TeamRef[];
+  qualifiedTouched: string[];
+  /** Forfaits déclarés d'avance sur des rencontres qui seront remplacées. */
+  lostForfeits: AdvanceForfeit[];
+  /** Le bandeau « La liste des équipes a changé » s'affiche. */
+  bannerNeeded: boolean;
+};
+
+/** Tours ≥ `from` où la catégorie joue (jours sans restriction ou qui la citent). */
+export function categoryRoundCount(draft: ScheduleDraft, categoryId: string, from = 1): number {
+  return roundsOf(draft).filter(
+    (r) => r.round >= from && (r.categoryIds === null || r.categoryIds.includes(categoryId)),
+  ).length;
+}
+
+const isFreeBlock = (draft: ScheduleDraft, m: PlannedMatch) =>
+  m.phase === "rupture" && m.breakIndex !== undefined && draft.breaks[m.breakIndex]?.ruptureFormat === "free";
+
+/** Ce que le recalcul ferait du planning enregistré `saved`, avec la liste d'équipes `teams`. */
+export function restPlan(saved: ScheduleDraft, teams: TeamRef[], data: RestData): RestPlan {
+  const state = {
+    launched: data.launched,
+    lockedRounds: data.lockedRounds,
+    lockedBreakIndexes: data.lockedBreakIndexes,
+  };
+  const fromRound = firstRecalculableRound(saved, state);
+  const qualified = new Set(data.qualifiedCategoryIds);
+  const frozenBreaks = frozenBreakIndexes(saved, state);
+  // Une catégorie qualifiée ne change pas : ses blocs ne sont pas reconstruits.
+  for (const m of saved.matches)
+    if (m.phase === "rupture" && m.breakIndex !== undefined && qualified.has(m.categoryId)) frozenBreaks.add(m.breakIndex);
+
+  // La table peut placer dans un bloc libre une équipe jamais planifiée : ces rencontres ne comptent pas.
+  const counted = { ...saved, matches: saved.matches.filter((m) => !isFreeBlock(saved, m)) };
+  const previousTeamIds = [
+    ...new Set([...data.publishedTeamIds, ...counted.matches.flatMap((m) => m.teams.map((t) => t.teamId))]),
+  ];
+  const changes = rosterChanges(counted, teams, data.qualifiedCategoryIds, fromRound, previousTeamIds);
+  const alone = new Set(changes.alone.map((t) => t.id));
+  const added = changes.added.filter((t) => !alone.has(t.id));
+  const returned =
+    fromRound === null ? [] : changes.returned.filter((t) => categoryRoundCount(saved, t.categoryId, fromRound) >= 2);
+
+  const replaced = (f: AdvanceForfeit) =>
+    fromRound !== null &&
+    (f.phase === "rotation"
+      ? (f.round ?? 0) >= fromRound
+      : f.breakIndex !== null && !frozenBreaks.has(f.breakIndex) && saved.breaks[f.breakIndex]?.kind === "rupture");
+
+  return {
+    fromRound,
+    totalRounds: roundsOf(saved).length,
+    frozenBreaks,
+    previousTeamIds,
+    calcTeams: teams.filter((t) => CALCULATED.has(t.status) && !qualified.has(t.categoryId)),
+    added,
+    removed: changes.removed,
+    returned,
+    alone: changes.alone,
+    qualifiedTouched: changes.qualifiedTouched,
+    lostForfeits: data.advanceForfeits.filter(replaced),
+    bannerNeeded: added.length + changes.removed.length + returned.length > 0,
+  };
+}
+
+/**
+ * Rencontres envoyées à save_schedule_rest : rotation des tours ≥ `fromRound`
+ * et ruptures des blocs non figés. Jamais celles des tours ou blocs figés,
+ * ni des blocs libres (le serveur les refuse).
+ */
+export function restPayload(draft: ScheduleDraft, fromRound: number, frozenBreaks: Set<number>): PlannedMatch[] {
+  return draft.matches.filter((m) =>
+    m.phase === "rotation"
+      ? (m.round ?? 0) >= fromRound
+      : m.breakIndex !== undefined &&
+        !frozenBreaks.has(m.breakIndex) &&
+        draft.breaks[m.breakIndex]?.kind === "rupture" &&
+        draft.breaks[m.breakIndex]?.ruptureFormat !== "free",
+  );
+}
+
+/** Rencontres figées (tours < `fromRound`, blocs figés), dans l'ordre du brouillon. */
+function frozenMatches(draft: ScheduleDraft, fromRound: number, frozenBreaks: Set<number>): PlannedMatch[] {
+  const kept = new Set(restPayload(draft, fromRound, frozenBreaks));
+  return draft.matches.filter((m) => !kept.has(m));
+}
+
+/** Vrai si `next` garde à l'identique les rencontres figées de `current`. */
+export function keepsFrozen(
+  current: ScheduleDraft,
+  next: ScheduleDraft,
+  fromRound: number,
+  frozenBreaks: Set<number>,
+): boolean {
+  const keys = (d: ScheduleDraft) =>
+    frozenMatches(d, fromRound, frozenBreaks)
+      .map((m) => JSON.stringify(m))
+      .sort();
+  const a = keys(current);
+  const b = keys(next);
+  return a.length === b.length && a.every((k, i) => k === b[i]);
+}
+
+/**
+ * Retouche après un recalcul : ruptures des blocs non figés reconstruites avec
+ * les seules équipes du calcul ; celles des blocs figés gardées telles quelles.
+ */
+export function rebuildRestRuptures(
+  draft: ScheduleDraft,
+  calcTeams: TeamRef[],
+  frozenBreaks: Set<number>,
+): ScheduleDraft {
+  const frozen = draft.matches.filter(
+    (m) => m.phase === "rupture" && m.breakIndex !== undefined && frozenBreaks.has(m.breakIndex),
+  );
+  const rebuilt = rebuildRuptures(draft, calcTeams).draft.matches;
+  const rotation = rebuilt.filter((m) => m.phase === "rotation");
+  const ruptures = [
+    ...rebuilt.filter((m) => m.phase === "rupture" && (m.breakIndex === undefined || !frozenBreaks.has(m.breakIndex))),
+    ...frozen,
+  ].sort((a, b) => (a.breakIndex ?? 0) - (b.breakIndex ?? 0));
+  return { ...draft, matches: [...rotation, ...ruptures] };
+}
+
+/** Équipes de l'instantané avec leur premier tour (`fromRound`) quand il existe. */
+export function withFromRounds(
+  teams: TeamRef[],
+  fromRounds: Record<string, number>,
+): (TeamRef & { fromRound?: number })[] {
+  return teams.map((t) => (Object.hasOwn(fromRounds, t.id) ? { ...t, fromRound: fromRounds[t.id] } : t));
+}
+
+/** Premiers tours de l'instantané publié après l'enregistrement de `payload` à partir de `fromRound`. */
+export function restFromRounds(
+  plan: Pick<RestPlan, "previousTeamIds">,
+  payload: PlannedMatch[],
+  fromRound: number,
+  existing: Record<string, number>,
+): Record<string, number> {
+  // Tout recalculé (fromRound = 1) : le serveur efface les premiers tours.
+  return fromRound <= 1 ? {} : addedTeamFromRounds(plan.previousTeamIds, payload, fromRound, existing);
+}

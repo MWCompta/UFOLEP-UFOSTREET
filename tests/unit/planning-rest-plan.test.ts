@@ -1,0 +1,247 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PlannedMatch, ScheduleBreak, ScheduleDraft, TeamRef } from "@/domain/schedule/types";
+import {
+  EMPTY_REST_DATA,
+  keepsFrozen,
+  restFromRounds,
+  restPayload,
+  restPlan,
+  withFromRounds,
+  type RestData,
+} from "@/lib/schedule/rest-plan";
+
+vi.mock("server-only", () => ({}));
+const { toRestData } = await import("@/lib/schedule/load");
+const { changeSummary, roundsSentence } = await import("@/components/schedule/RecalculateRest");
+
+const team = (id: string, categoryId = "c1", status = "confirmed"): TeamRef => ({
+  id,
+  number: Number(id.slice(1)),
+  name: `Équipe ${id}`,
+  categoryId,
+  status,
+});
+const rot = (round: number, ...ids: string[]): PlannedMatch => ({
+  phase: "rotation",
+  round,
+  workshopId: "w1",
+  categoryId: "c1",
+  teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
+});
+const rup = (breakIndex: number, categoryId: string, ...ids: string[]): PlannedMatch => ({
+  phase: "rupture",
+  breakIndex,
+  workshopId: "wr",
+  categoryId,
+  teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
+});
+const brk = (afterRound: number, ruptureFormat: ScheduleBreak["ruptureFormat"] = "duels"): ScheduleBreak => ({
+  dayIndex: 1,
+  afterRound,
+  kind: "rupture",
+  label: `Rupture ${afterRound}`,
+  minutes: 20,
+  workshopId: "wr",
+  ruptureFormat,
+  sortOrder: afterRound,
+});
+const saved = (matches: PlannedMatch[], breaks: ScheduleBreak[] = []): ScheduleDraft => ({
+  settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
+  roundMinutes: 10,
+  days: [{ dayIndex: 1, date: "2027-04-10", startTime: "09:00", targetEndTime: null, roundCount: 4, categoryIds: null }],
+  breaks,
+  matches,
+});
+const data = (over: Partial<RestData> = {}): RestData => ({ ...EMPTY_REST_DATA, ...over });
+
+// 4 tours, équipes t1 à t4 ; tours 1 et 2 commencés.
+const base = saved([rot(1, "t1", "t2"), rot(1, "t3", "t4"), rot(2, "t1", "t3"), rot(3, "t1", "t4"), rot(4, "t2", "t3")]);
+const started = data({ lockedRounds: [1], launched: [{ dayIndex: 1, kind: "round", round: 2 }] });
+const four = ["t1", "t2", "t3", "t4"].map((id) => team(id));
+
+describe("restPlan", () => {
+  it("premier tour recalculable, équipes du calcul et bandeau sur une équipe ajoutée", () => {
+    const plan = restPlan(base, [...four, team("t5")], started);
+    expect(plan.fromRound).toBe(3);
+    expect(plan.added.map((t) => t.id)).toEqual(["t5"]);
+    expect(plan.bannerNeeded).toBe(true);
+    expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+  });
+
+  it("forfait : retiré du calcul, signalé ; rien de changé : pas de bandeau", () => {
+    const forfeit = restPlan(base, [team("t1", "c1", "forfeit"), ...four.slice(1)], started);
+    expect(forfeit.removed.map((t) => t.id)).toEqual(["t1"]);
+    expect(forfeit.calcTeams.map((t) => t.id)).not.toContain("t1");
+    expect(forfeit.bannerNeeded).toBe(true);
+    expect(restPlan(base, four, started).bannerNeeded).toBe(false);
+  });
+
+  it("équipe seule dans sa catégorie : listée à part, sans bandeau", () => {
+    const plan = restPlan(base, [...four, team("t9", "c2")], started);
+    expect(plan.alone.map((t) => t.id)).toEqual(["t9"]);
+    expect(plan.added).toEqual([]);
+    expect(plan.bannerNeeded).toBe(false);
+  });
+
+  it("équipe revenue : bandeau seulement s'il reste au moins deux tours où sa catégorie joue", () => {
+    // t4 ne joue plus après le tour 3.
+    const draft = saved([rot(1, "t1", "t4"), rot(2, "t2", "t3"), rot(3, "t1", "t2"), rot(4, "t1", "t2")]);
+    const twoLeft = restPlan(draft, four, data({ lockedRounds: [2] }));
+    expect(twoLeft.returned.map((t) => t.id)).toEqual(["t3", "t4"]);
+    expect(twoLeft.bannerNeeded).toBe(true);
+    const oneLeft = restPlan(draft, four, data({ lockedRounds: [3] }));
+    expect(oneLeft.returned).toEqual([]);
+    expect(oneLeft.bannerNeeded).toBe(false);
+  });
+
+  it("liste précédente : instantané publié et rencontres hors blocs libres", () => {
+    const draft = saved([...base.matches, rup(0, "c1", "t1", "t2"), rup(1, "c1", "t7")], [brk(2), brk(3, "free")]);
+    const plan = restPlan(draft, [...four, team("t7"), team("t8")], data({ ...started, publishedTeamIds: ["t8"] }));
+    expect(plan.previousTeamIds.sort()).toEqual(["t1", "t2", "t3", "t4", "t8"]);
+    // t7 n'a joué que dans un bloc libre : c'est une équipe ajoutée.
+    expect(plan.added.map((t) => t.id)).toEqual(["t7"]);
+    expect([...plan.frozenBreaks]).toEqual([1]);
+  });
+
+  it("catégorie qualifiée : ses équipes hors du calcul et ses blocs figés", () => {
+    const draft = saved([...base.matches, rup(0, "cq", "q1", "q2")], [brk(3)]);
+    const teams = [...four, team("q1", "cq"), team("q2", "cq")];
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedCategoryIds: ["cq"] }));
+    expect(plan.calcTeams.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(plan.frozenBreaks.has(0)).toBe(true);
+  });
+
+  it("forfaits déclarés d'avance perdus : rencontres des tours ≥ F et des blocs non figés", () => {
+    const draft = saved(base.matches, [brk(2), brk(3)]);
+    const plan = restPlan(
+      draft,
+      four,
+      data({
+        ...started,
+        lockedBreakIndexes: [1],
+        advanceForfeits: [
+          { teamId: "t1", phase: "rotation", round: 2, breakIndex: null },
+          { teamId: "t2", phase: "rotation", round: 4, breakIndex: null },
+          { teamId: "t3", phase: "rupture", round: null, breakIndex: 0 },
+          { teamId: "t4", phase: "rupture", round: null, breakIndex: 1 },
+        ],
+      }),
+    );
+    expect(plan.lostForfeits.map((f) => f.teamId)).toEqual(["t2", "t3"]);
+  });
+
+  it("tous les tours commencés : F nul", () => {
+    expect(restPlan(base, four, data({ lockedRounds: [4] })).fromRound).toBeNull();
+  });
+});
+
+describe("restPayload et instantané", () => {
+  const draft = saved(
+    [...base.matches, rup(0, "c1", "t1", "t2"), rup(1, "c1", "t3", "t4"), rup(2, "c1", "t1")],
+    [brk(2), brk(3), brk(3, "free")],
+  );
+
+  it("n'envoie que les tours ≥ F et les blocs de rupture non figés, jamais les blocs libres", () => {
+    const payload = restPayload(draft, 3, new Set([1, 2]));
+    expect(payload.map((m) => (m.phase === "rotation" ? `r${m.round}` : `b${m.breakIndex}`))).toEqual([
+      "r3",
+      "r4",
+      "b0",
+    ]);
+    // Bloc libre non déclaré figé : jamais envoyé non plus.
+    expect(restPayload(draft, 3, new Set()).some((m) => m.breakIndex === 2)).toBe(false);
+  });
+
+  it("une retouche d'un tour figé est détectée", () => {
+    const frozen = new Set([1, 2]);
+    const swapped = { ...draft, matches: draft.matches.map((m) => (m.round === 1 ? rot(1, "t2", "t1") : m)) };
+    expect(keepsFrozen(draft, swapped, 3, frozen)).toBe(false);
+    const later = { ...draft, matches: draft.matches.map((m) => (m.round === 4 ? rot(4, "t1", "t3") : m)) };
+    expect(keepsFrozen(draft, later, 3, frozen)).toBe(true);
+  });
+
+  it("premier tour des équipes ajoutées, à partir des seules rencontres envoyées", () => {
+    const payload = [rot(3, "t1", "t5"), rot(4, "t5", "t2")];
+    expect(restFromRounds({ previousTeamIds: ["t1", "t2"] }, payload, 3, { t9: 2 })).toEqual({ t5: 3, t9: 2 });
+    expect(restFromRounds({ previousTeamIds: [] }, payload, 1, { t9: 2 })).toEqual({});
+    expect(withFromRounds([team("t5"), team("t1")], { t5: 3 })).toEqual([{ ...team("t5"), fromRound: 3 }, team("t1")]);
+  });
+});
+
+describe("toRestData", () => {
+  it("indices des blocs dans l'ordre du brouillon, résultats, forfaits d'avance, créneaux lancés", () => {
+    const breakRow = (id: string, after_round: number) => ({
+      id,
+      day_index: 1,
+      after_round,
+      kind: "rupture",
+      label: id,
+      minutes: 10,
+      sort_order: 0,
+      workshop_id: "wr",
+      rupture_format: "duels",
+    });
+    const rest = toRestData({
+      breaks: [breakRow("b-late", 3), breakRow("b-early", 1)],
+      matches: [
+        {
+          id: "m1",
+          phase: "rotation",
+          round: 2,
+          break_id: null,
+          workshop_id: "w1",
+          category_id: "c1",
+          result_locked: true,
+          match_teams: [{ team_id: "t1", position: 1, planned_at: null, match_forfeits: null }],
+        },
+        {
+          id: "m2",
+          phase: "rupture",
+          round: null,
+          break_id: "b-late",
+          workshop_id: "wr",
+          category_id: "c1",
+          result_locked: true,
+          match_teams: [{ team_id: "t2", position: 1, planned_at: null, match_forfeits: { team_id: "t2" } }],
+        },
+      ],
+      launched: [{ dayIndex: 1, kind: "round", round: 1 }, { kind: "round" }, "x"],
+      workshops: [
+        { id: "w1", closed_at: null },
+        { id: "w2", closed_at: "2027-04-10T10:00:00Z" },
+      ],
+      qualifiedCategoryIds: ["cq"],
+      teams: [
+        { id: "t1", schedule_from_round: null },
+        { id: "t2", schedule_from_round: 4 },
+      ],
+      snapshotTeams: [{ teamId: "t1" }, { nope: 1 }],
+    });
+    expect(rest).toEqual({
+      launched: [{ dayIndex: 1, kind: "round", round: 1, breakIndex: null }],
+      lockedRounds: [2],
+      lockedBreakIndexes: [1],
+      closedWorkshopIds: ["w2"],
+      qualifiedCategoryIds: ["cq"],
+      fromRounds: { t2: 4 },
+      publishedTeamIds: ["t1"],
+      advanceForfeits: [{ teamId: "t2", phase: "rupture", round: null, breakIndex: 1 }],
+    });
+  });
+});
+
+describe("textes du bandeau et de la confirmation", () => {
+  it("résumé des changements et tours concernés", () => {
+    expect(
+      changeSummary({
+        added: [team("t5")],
+        removed: [team("t1", "c1", "forfeit"), team("t2", "c1", "forfeit")],
+        returned: [],
+      }),
+    ).toBe("1 équipe ajoutée, 2 forfaits");
+    expect(roundsSentence(5, 8)).toBe(
+      "Les tours 5 à 8 vont changer pour toutes les équipes : prévenez-les (écran, annonce).",
+    );
+    expect(roundsSentence(8, 8)).toBe("Le tour 8 va changer pour toutes les équipes : prévenez-les (écran, annonce).");
+  });
+});

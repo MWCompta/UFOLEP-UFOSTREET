@@ -44,7 +44,12 @@ export async function forfeitTeam(formData: FormData) {
   const matchIds = z.array(z.string()).safeParse(data ?? []);
   if (!error) await settleForfeitDuels(supabase, tournamentId.data, teamId.data, matchIds.success ? matchIds.data : []);
   revalidatePath("/staff", "layout");
-  redirect(error ? `/staff?erreur=${encodeURIComponent(errorCode(error))}` : "/staff?ok=1");
+  // `ok=forfait` : rappel de recalculer le planning, sur le panneau de ce tournoi.
+  redirect(
+    error
+      ? `/staff?erreur=${encodeURIComponent(errorCode(error))}`
+      : `/staff?ok=forfait&t=${encodeURIComponent(tournamentId.data)}`,
+  );
 }
 
 /** Inscription sur place (accueil) : la RPC fait foi (droits staff actifs, tournoi ouvert, validations). */
