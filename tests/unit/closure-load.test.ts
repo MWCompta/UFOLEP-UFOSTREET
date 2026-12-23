@@ -19,10 +19,6 @@ const snapshot = {
   rounds: [],
   breaks: [],
 };
-vi.mock("@/lib/schedule/public-load", () => ({
-  loadPublicSchedule: async () => ({ tournament: {}, schedule: { version: 1, publishedAt: "x", snapshot } }),
-}));
-
 type Res = { data: unknown; error: { message: string } | null };
 let rpc: Record<string, Res>;
 const row = {
@@ -82,7 +78,12 @@ const failed: Res = { data: null, error: { message: "boom" } };
 
 describe("loadClosure", () => {
   beforeEach(() => {
-    rpc = { public_results: ok(results), public_finals: ok(finals), public_live: ok(live) };
+    rpc = {
+      public_schedule: ok({ version: 1, publishedAt: "x", snapshot }),
+      public_results: ok(results),
+      public_finals: ok(finals),
+      public_live: ok(live),
+    };
   });
 
   it("lectures valides : résultats calculés", async () => {
