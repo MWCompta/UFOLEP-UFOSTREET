@@ -12,6 +12,7 @@ import { shiftSnapshot, type DayDelay } from "@/domain/live/shift";
 import { filterByCategory, type StandingRow, type StandingsSnapshot, type TieBreaker } from "@/domain/ranking/standings";
 import type { PlayGroup } from "@/domain/schedule/groups";
 import { standingsSnapshot } from "@/lib/results/public-standings";
+import { categoryTags } from "@/lib/results/standings-tables";
 import type { PublicResults } from "@/lib/results/schemas";
 import type { PublishedSchedule } from "@/lib/schedule/published";
 
@@ -132,13 +133,14 @@ export function finalsScreenView(
   finals: PublicFinals,
   live: PublicLive,
   /** Catégories de l'instantané : badges des équipes d'un groupe fusionné (`bracketView`). */
-  categories: { id: string; label: string }[] = [],
+  categories: StandingsSnapshot["categories"] = [],
 ): { mode: "live"; matches: FinalMatchCard[] } | { mode: "bracket"; categoryId: string } | null {
   const { slot, status, finalSlots } = live.state;
   if (slot?.kind === "final" && (status === "running" || status === "paused")) {
     const cards = new Map<string, FinalMatchCard>();
+    const tags = categoryTags(categories);
     for (const cat of finals.categories)
-      for (const r of bracketView(cat, finals, categories).rounds) for (const c of r.matches) cards.set(c.id, c);
+      for (const r of bracketView(cat, finals, tags).rounds) for (const c of r.matches) cards.set(c.id, c);
     const matches: FinalMatchCard[] = [];
     for (const s of finalSlots) {
       const card = cards.get(s.matchId);

@@ -4,8 +4,11 @@
  * filtre par catégorie qui renumérote les rangs. Fonctions pures, lues par le classement public, la
  * table de marque et l'écran. Sans fusion : un tableau par catégorie, sans badge, comme avant.
  */
-import { filterByCategory, type StandingRow, type StandingsSnapshot } from "@/domain/ranking/standings";
+import type { FinalStandingRow } from "@/domain/finals/placements";
+import { filterByCategory, type StandingRow, type StandingsSnapshot, type TieBreaker } from "@/domain/ranking/standings";
 import type { PlayGroup } from "@/domain/schedule/groups";
+import type { PublicFinals } from "@/lib/finals/schemas";
+import { categoryFinalStandings, finalsState, qualificationUnits, type QualificationUnit } from "@/lib/finals/views";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 type Category = StandingsSnapshot["categories"][number];
@@ -60,34 +63,70 @@ export type StandingsTableRow = StandingRow & {
 
 export type StandingsTable = {
   groupId: string;
-  /** Nom du groupe ; la catégorie quand le tableau est filtré sur elle. */
+  /** Nom du groupe. */
   label: string;
   rows: StandingsTableRow[];
 };
 
-/**
- * Un tableau par groupe de l'instantané (groupe absent du classement : tableau vide). Avec
- * `categoryId` : seulement le groupe de cette catégorie, ses lignes, rangs renumérotés dans la
- * catégorie (`filterByCategory`, points inchangés), titre = la catégorie, sans badge.
- */
-export function standingsTables(
-  categories: Category[],
-  standings: Record<string, StandingRow[]>,
-  categoryId: string | null = null,
-): StandingsTable[] {
+/** Un tableau préliminaire par groupe de l'instantané (groupe absent du classement : tableau vide). */
+export function standingsTables(categories: Category[], standings: Record<string, StandingRow[]>): StandingsTable[] {
   const tags = categoryTags(categories);
-  const filtered = categoryId === null ? null : categories.find((c) => c.id === categoryId);
-  return standingsGroups(categories)
-    .filter((g) => !filtered || g.id === filtered.groupId)
-    .map((g) => {
-      const rows = standings[g.id] ?? [];
-      if (filtered) {
-        return {
-          groupId: g.id,
-          label: filtered.label,
-          rows: filterByCategory(rows, filtered.id).map((r) => ({ ...r, category: null })),
-        };
-      }
-      return { groupId: g.id, label: g.label, rows: rows.map((r) => ({ ...r, category: tags.get(r.categoryId) ?? null })) };
-    });
+  return standingsGroups(categories).map((g) => ({
+    groupId: g.id,
+    label: g.label,
+    rows: (standings[g.id] ?? []).map((r) => ({ ...r, category: tags.get(r.categoryId) ?? null })),
+  }));
+}
+
+export type GroupStandingsView = {
+  /** Nom du groupe ; la catégorie quand le tableau est filtré sur elle. */
+  label: string;
+  /** Lignes affichées : places finales (`finalPlace`, `tied`) quand `final`. */
+  rows: (StandingsTableRow & Partial<Pick<FinalStandingRow, "finalPlace" | "tied">>)[];
+  /** Classement final d'une unité dont la phase finale est terminée. */
+  final: boolean;
+  /** Unités de qualification montrées (état de leur phase finale). */
+  units: QualificationUnit[];
+};
+
+/**
+ * Classement affiché d'un groupe de rencontre (spec § 5.3, § 5.4), filtré ou non sur une catégorie :
+ * - unités du groupe (`qualificationUnits`, option de fusion lue dans `finals.groups`), celles qui
+ *   contiennent la catégorie filtrée ;
+ * - le tableau est celui d'une unité quand une seule est montrée (catégorie seule, groupe fusionné
+ *   jusqu'à la fin, ou catégorie filtrée d'un groupe en première phase seulement) : final quand sa
+ *   phase finale est terminée ;
+ * - filtre : rangs renumérotés dans la catégorie (`filterByCategory`) ; après la phase finale d'un
+ *   groupe fusionné jusqu'à la fin, lignes filtrées avec les places du groupe (un podium par groupe) ;
+ * - badge de catégorie par ligne seulement sans filtre dans un groupe fusionné.
+ * Sans fusion : lignes, titre et classement final de la catégorie, comme avant.
+ */
+export function groupStandingsView(input: {
+  group: StandingsGroup;
+  rows: StandingRow[];
+  filter: string | null;
+  categories: Category[];
+  finals: PublicFinals | null;
+  tieBreakers: TieBreaker[];
+}): GroupStandingsView {
+  const { group, rows, filter, categories, finals } = input;
+  const units = qualificationUnits(categories, snapshotPlayGroups(categories, finals?.groups)).filter(
+    (u) => u.groupId === group.id && (filter === null || u.categoryIds.includes(filter)),
+  );
+  // Unité dont le classement est ce tableau (aucune pour un groupe en première phase seulement, sans filtre).
+  const unit = units.length === 1 ? units[0] : null;
+  const unitRows = filter && !unit?.isGroup ? filterByCategory(rows, filter) : rows;
+  const cat = unit ? finals?.categories.find((x) => x.categoryId === unit.id) : undefined;
+  let final =
+    finals && cat && finalsState(cat) === "done" ? categoryFinalStandings(unitRows, cat, finals, input.tieBreakers) : null;
+  if (final && filter && unit?.isGroup) final = final.filter((r) => r.categoryId === filter);
+  const shown: (StandingRow & Partial<Pick<FinalStandingRow, "finalPlace" | "tied">>)[] =
+    final ?? (filter ? filterByCategory(rows, filter) : rows);
+  const tags = group.categoryIds.length > 1 && !filter ? categoryTags(categories) : null;
+  return {
+    label: filter ? (categories.find((c) => c.id === filter)?.label ?? group.label) : group.label,
+    rows: shown.map((r) => ({ ...r, category: tags?.get(r.categoryId) ?? null })),
+    final: final !== null,
+    units,
+  };
 }

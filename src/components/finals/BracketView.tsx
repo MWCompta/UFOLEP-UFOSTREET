@@ -6,7 +6,7 @@ import type { StandingsSnapshot } from "@/domain/ranking/standings";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { useFinals } from "@/components/finals/useFinals";
 import { bracketView, finalsState, qualificationUnits, type FinalMatchCard } from "@/lib/finals/views";
-import { snapshotPlayGroups } from "@/lib/results/standings-tables";
+import { categoryTags, snapshotPlayGroups } from "@/lib/results/standings-tables";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 /**
@@ -57,14 +57,18 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
     tabs.current[next]?.focus();
   };
   const cat = finals.categories.find((x) => x.categoryId === current.id)!;
-  const { rounds } = bracketView(cat, finals, snapshot.categories);
+  const { rounds } = bracketView(cat, finals, categoryTags(snapshot.categories));
   const done = finalsState(cat) === "done";
   const teamName = (id: string | null) => (id ? (names.get(id) ?? "Équipe") : null);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {qualified.length > 1 && (
-        <div role="tablist" aria-label="Catégories" className="flex flex-wrap gap-2">
+        <div
+          role="tablist"
+          aria-label={snapshotPlayGroups(snapshot.categories).length > 0 ? "Groupes" : "Catégories"}
+          className="flex flex-wrap gap-2"
+        >
           {qualified.map((c, i) => (
             <button
               key={c.id}

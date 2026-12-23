@@ -45,7 +45,7 @@ export function ScreenPodium({
                         {r.number !== null && `n° ${r.number} `}
                         {r.name}
                       </span>
-                      {tag && <CategoryBadge {...tag} size="shrink-0 text-2xl" />}
+                      {tag && <CategoryBadge {...tag} className="shrink-0 text-2xl" />}
                       {r.points !== null && (
                         <span className="shrink-0 font-heading text-4xl tabular-nums">{r.points} pts</span>
                       )}

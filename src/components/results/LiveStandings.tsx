@@ -7,20 +7,19 @@ import { useFinals } from "@/components/finals/useFinals";
 import { useLive } from "@/components/live/LiveProvider";
 import {
   computeStandings,
-  filterByCategory,
   REST_POINTS,
   type StandingRow,
   type StandingsSnapshot,
+  type TieBreaker,
 } from "@/domain/ranking/standings";
-import { categoryFinalStandings, finalsState, placeLabel, qualificationUnits } from "@/lib/finals/views";
+import { finalsState, placeLabel } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import {
-  categoryTags,
-  snapshotPlayGroups,
+  groupStandingsView,
   standingsGroups,
+  type GroupStandingsView,
   type StandingsGroup,
 } from "@/lib/results/standings-tables";
-import type { CategoryTag } from "@/lib/schedule/views";
 import { useLiveResults } from "./useLiveResults";
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
@@ -104,7 +103,11 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
       )}
 
       {groups.length > 1 && (
-        <div role="tablist" aria-label="Catégories" className="flex flex-wrap gap-2">
+        <div
+          role="tablist"
+          aria-label={groups.some((g) => g.categoryIds.length > 1) ? "Groupes" : "Catégories"}
+          className="flex flex-wrap gap-2"
+        >
           {groups.map((g, i) => (
             <button
               key={g.id}
@@ -225,31 +228,17 @@ function GroupStandings({
   filter: string | null;
   categories: StandingsSnapshot["categories"];
   finals: FinalsRead;
-  tieBreakers: Parameters<typeof categoryFinalStandings>[3];
+  tieBreakers: TieBreaker[];
 }) {
-  const merged = group.categoryIds.length > 1;
-  const units = qualificationUnits(categories, snapshotPlayGroups(categories, finals?.groups)).filter(
-    (u) => u.groupId === group.id,
-  );
-  const shownUnits = filter ? units.filter((u) => u.categoryIds.includes(filter)) : units;
-  // Unité dont le classement est ce tableau (aucune pour un groupe en première phase seulement, sans filtre).
-  const unit = shownUnits.length === 1 ? shownUnits[0] : null;
-  const unitRows = filter && !unit?.isGroup ? filterByCategory(rows, filter) : rows;
-  const cat = unit ? finals?.categories.find((x) => x.categoryId === unit.id) : undefined;
-  let final = finals && cat && finalsState(cat) === "done" ? categoryFinalStandings(unitRows, cat, finals, tieBreakers) : null;
-  // Groupe fusionné jusqu'à la fin, filtré : places du groupe gardées (un seul podium par groupe).
-  if (final && filter && unit?.isGroup) final = final.filter((r) => r.categoryId === filter);
-  const shown = final ?? (filter ? filterByCategory(rows, filter) : rows);
-  const tags = merged && !filter ? categoryTags(categories) : null;
-  const label = filter ? (categories.find((c) => c.id === filter)?.label ?? group.label) : group.label;
+  const view = groupStandingsView({ group, rows, filter, categories, finals, tieBreakers });
   return (
     <div className="flex flex-col gap-3">
-      {shownUnits.map((u) => {
+      {view.units.map((u) => {
         const state = finalsState(finals?.categories.find((x) => x.categoryId === u.id));
         if (state === "none") return null;
         return (
           <p key={u.id} role="status" className="rounded border border-primary p-2 text-sm font-semibold">
-            {shownUnits.length > 1 && `${u.label} : `}
+            {view.units.length > 1 && `${u.label} : `}
             {state === "in_progress" ? "Phase finale en cours. " : "Phase finale terminée. "}
             <Link href={`/t/${slug}/finale`} className="text-primary underline">
               Voir le tableau
@@ -258,10 +247,14 @@ function GroupStandings({
         );
       })}
       <StandingsTable
-        rows={shown.map((r) => ({ ...r, category: tags?.get(r.categoryId) ?? null }))}
-        caption={label}
-        final={final !== null}
-        empty={merged && !filter ? "Aucune équipe classée dans ce groupe." : "Aucune équipe classée dans cette catégorie."}
+        rows={view.rows}
+        caption={view.label}
+        final={view.final}
+        empty={
+          group.categoryIds.length > 1 && !filter
+            ? "Aucune équipe classée dans ce groupe."
+            : "Aucune équipe classée dans cette catégorie."
+        }
       />
     </div>
   );
@@ -273,7 +266,7 @@ function StandingsTable({
   final = false,
   empty,
 }: {
-  rows: (StandingRow & { finalPlace?: number; tied?: boolean; category: CategoryTag | null })[];
+  rows: GroupStandingsView["rows"];
   caption: string;
   final?: boolean;
   /** Texte d'un tableau sans équipe. */

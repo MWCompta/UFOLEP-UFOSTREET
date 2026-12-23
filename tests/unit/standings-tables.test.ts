@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { StandingRow } from "@/domain/ranking/standings";
-import { categoryTags, snapshotPlayGroups, standingsGroups, standingsTables } from "@/lib/results/standings-tables";
+import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
+import {
+  categoryTags,
+  groupStandingsView,
+  snapshotPlayGroups,
+  standingsGroups,
+  standingsTables,
+} from "@/lib/results/standings-tables";
 
 const row = (rank: number, i: number, categoryId: string): StandingRow => ({
   rank,
@@ -74,17 +81,6 @@ describe("standingsTables", () => {
     expect(tables[1].rows[0].category).toBeNull();
   });
 
-  it("filtre Féminine : seulement le groupe, rangs renumérotés dans la catégorie, points inchangés", () => {
-    const [table, ...rest] = standingsTables(merged, { g: groupRows }, "feminine");
-    expect(rest).toEqual([]);
-    expect(table.label).toBe("Féminine");
-    expect(table.rows.map((r) => [r.teamId, r.rank, r.points, r.category])).toEqual([
-      ["t2", 1, 18, null],
-      ["t4", 2, 16, null],
-      ["t5", 3, 15, null],
-    ]);
-  });
-
   it("sans fusion : un tableau par catégorie, lignes inchangées, sans badge ; groupe absent : vide", () => {
     const a = [row(1, 1, "mixte"), row(1, 2, "mixte"), row(3, 3, "mixte")];
     const tables = standingsTables(solo, { mixte: a });
@@ -92,6 +88,100 @@ describe("standingsTables", () => {
       { groupId: "mixte", label: "Mixte", rows: a.map((r) => ({ ...r, category: null })) },
       { groupId: "feminine", label: "Féminine", rows: [] },
     ]);
-    expect(standingsTables(solo, { mixte: a }, "mixte")).toEqual([tables[0]]);
+  });
+});
+
+describe("groupStandingsView", () => {
+  /** Finale jouée (places 1 et 2) entre `a` (vainqueur) et `b`, tableau de l'unité `unitId`. */
+  const finalOf = (unitId: string, a: string, b: string, categoryOf: (t: string) => string): PublicFinalsCategory => ({
+    categoryId: unitId,
+    unitId,
+    label: unitId,
+    seeds: [a, b].map((teamId, i) => ({ seed: i + 1, teamId, prelimRank: i + 1, categoryId: categoryOf(teamId) })),
+    matches: [
+      {
+        id: `${unitId}-f`,
+        idx: 0,
+        round: 1,
+        stage: "main",
+        label: "Finale",
+        teamA: a,
+        teamB: b,
+        sourceA: { kind: "seed", seed: 1 },
+        sourceB: { kind: "seed", seed: 2 },
+        places: [1, 2],
+        winner: a,
+        decidedBy: "score",
+        forfeitTeam: null,
+        shootoutA: null,
+        shootoutB: null,
+        done: true,
+        periods: [],
+      },
+    ],
+  });
+  const finals = (finalsMerged: boolean, categories: PublicFinalsCategory[]): PublicFinals => ({
+    seeding: "ranking",
+    versus: { win: 4, draw: 2, loss: 2, tieCountsAsWin: false },
+    groups: [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged }],
+    categories,
+  });
+  const categoryOf = (t: string) => groupRows.find((r) => r.teamId === t)!.categoryId;
+  const group = standingsGroups(merged)[0];
+  const view = (filter: string | null, f: PublicFinals | null) =>
+    groupStandingsView({ group, rows: groupRows, filter, categories: merged, finals: f, tieBreakers: [] });
+  const ranks = (v: ReturnType<typeof view>) => v.rows.map((r) => `${r.teamId}:${r.finalPlace ?? r.rank}`);
+
+  it("sans fusion : lignes et titre de la catégorie, sans badge ; final après sa phase finale", () => {
+    const rows = [row(1, 1, "mixte"), row(1, 2, "mixte"), row(3, 3, "mixte")];
+    const mixte = standingsGroups(solo)[0];
+    const prelim = groupStandingsView({ group: mixte, rows, filter: null, categories: solo, finals: null, tieBreakers: [] });
+    expect(prelim).toEqual({
+      label: "Mixte",
+      final: false,
+      units: [{ id: "mixte", label: "Mixte", groupId: "mixte", isGroup: false, categoryIds: ["mixte"] }],
+      rows: rows.map((r) => ({ ...r, category: null })),
+    });
+    const f: PublicFinals = { ...finals(false, [finalOf("mixte", "t3", "t1", () => "mixte")]), groups: [] };
+    const done = groupStandingsView({ group: mixte, rows, filter: null, categories: solo, finals: f, tieBreakers: [] });
+    expect(done.final).toBe(true);
+    expect(done.rows.map((r) => `${r.teamId}:${r.finalPlace}`)).toEqual(["t3:1", "t1:2", "t2:3"]);
+  });
+
+  it("première phase seulement, sans filtre : classement préliminaire du groupe, badges, une unité par catégorie", () => {
+    const f = finals(false, [finalOf("feminine", "t4", "t2", categoryOf)]);
+    const v = view(null, f);
+    expect(v.final).toBe(false);
+    expect(v.label).toBe("Mixte + Féminine");
+    expect(v.units.map((u) => u.id)).toEqual(["mixte", "feminine"]);
+    expect(ranks(v)).toEqual(["t1:1", "t2:2", "t3:2", "t4:4", "t5:5"]);
+    expect(v.rows.map((r) => r.category?.label)).toEqual(["Mixte", "Féminine", "Mixte", "Féminine", "Féminine"]);
+  });
+
+  it("première phase seulement, filtre Féminine après sa phase finale : places finales de Féminine", () => {
+    const v = view("feminine", finals(false, [finalOf("feminine", "t4", "t2", categoryOf)]));
+    expect(v.final).toBe(true);
+    expect(v.label).toBe("Féminine");
+    expect(v.units.map((u) => u.id)).toEqual(["feminine"]);
+    expect(ranks(v)).toEqual(["t4:1", "t2:2", "t5:3"]);
+    expect(v.rows.every((r) => r.category === null)).toBe(true);
+  });
+
+  it("fusionné jusqu'à la fin, filtre Féminine avant la phase finale : rangs renumérotés dans la catégorie", () => {
+    const v = view("feminine", finals(true, []));
+    expect(v.final).toBe(false);
+    expect(v.units.map((u) => u.id)).toEqual(["g"]);
+    expect(ranks(v)).toEqual(["t2:1", "t4:2", "t5:3"]);
+  });
+
+  it("fusionné jusqu'à la fin, filtre Féminine après la phase finale : places du groupe gardées", () => {
+    const v = view("feminine", finals(true, [finalOf("g", "t4", "t1", categoryOf)]));
+    expect(v.final).toBe(true);
+    // Places du groupe : t4 1er, t1 2e, puis t2 et t3 (2e ex æquo préliminaire) 3e, t5 5e.
+    expect(ranks(v)).toEqual(["t4:1", "t2:3", "t5:5"]);
+    // Sans filtre : tout le groupe, avec badges.
+    const all = view(null, finals(true, [finalOf("g", "t4", "t1", categoryOf)]));
+    expect(ranks(all)).toEqual(["t4:1", "t1:2", "t2:3", "t3:3", "t5:5"]);
+    expect(all.rows[0].category?.label).toBe("Féminine");
   });
 });

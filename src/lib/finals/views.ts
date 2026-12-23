@@ -115,37 +115,38 @@ export function qualificationUnits(categories: { id: string; label: string }[], 
 }
 
 /**
- * Badge de catégorie de chaque équipe qualifiée d'une unité groupe (catégorie de sa tête de série,
- * couleur = rang dans `categories`) ; null pour une unité catégorie.
+ * Badge de catégorie de chaque équipe qualifiée d'une unité groupe (catégorie de sa tête de série ;
+ * `tags` : badges par catégorie, `categoryTags`) ; null pour une unité catégorie.
  */
 export function unitTeamTags(
   cat: PublicFinalsCategory,
   groups: PlayGroup[],
-  categories: { id: string; label: string }[],
+  tags: Map<string, CategoryTag>,
 ): Map<string, CategoryTag> | null {
   if (!groups.some((g) => g.id === cat.unitId)) return null;
-  const tags = new Map<string, CategoryTag>();
+  const out = new Map<string, CategoryTag>();
   for (const s of cat.seeds) {
-    const colorIndex = categories.findIndex((c) => c.id === s.categoryId);
-    if (colorIndex >= 0) tags.set(s.teamId, { label: categories[colorIndex].label, colorIndex });
+    const tag = tags.get(s.categoryId);
+    if (tag) out.set(s.teamId, tag);
   }
-  return tags;
+  return out;
 }
 
 /**
  * Tableau d'une unité : tours dans l'ordre, rencontres dans l'ordre du tableau. `finals.seeding` =
  * mode d'appariement du tournoi (lu dans `public_finals`) : sous tirage au sort le numéro de tête de série n'est pas le rang
  * préliminaire, la provenance est alors « Tête de série N » ; sinon « 1er préliminaire ». Avec
- * `finals.groups` et `categories` (ordre des badges), le tableau d'un groupe fusionné jusqu'à la fin
- * porte le badge de catégorie de chaque équipe (`categoryA`, `categoryB`).
+ * `finals.groups` et `categoryTags` (badges par catégorie, `categoryTags` de standings-tables), le
+ * tableau d'un groupe fusionné jusqu'à la fin porte le badge de catégorie de chaque équipe
+ * (`categoryA`, `categoryB`).
  */
 export function bracketView(
   cat: PublicFinalsCategory,
   finals: Pick<FinalsContext, "seeding"> & { groups?: PlayGroup[] },
-  categories: { id: string; label: string }[] = [],
+  categoryTags: Map<string, CategoryTag> = new Map(),
 ): { rounds: FinalRoundView[] } {
   const seeding = finals.seeding;
-  const tags = unitTeamTags(cat, finals.groups ?? [], categories);
+  const tags = unitTeamTags(cat, finals.groups ?? [], categoryTags);
   const tagOf = (team: string | null) => (team === null ? null : (tags?.get(team) ?? null));
   const labelOf = new Map(cat.matches.map((m) => [m.idx, m.label]));
   const prelimOf = new Map(cat.seeds.map((s) => [s.seed, s.prelimRank]));

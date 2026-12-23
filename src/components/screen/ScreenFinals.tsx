@@ -1,6 +1,8 @@
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import type { PublicFinals, PublicFinalPeriod } from "@/lib/finals/schemas";
 import { bracketView, type FinalMatchCard } from "@/lib/finals/views";
+import type { StandingsSnapshot } from "@/domain/ranking/standings";
+import { categoryTags } from "@/lib/results/standings-tables";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 type Team = (id: string | null) => string | null;
@@ -40,7 +42,7 @@ function Side({
         {name ?? source}
         {forfeit && " (forfait)"}
       </span>
-      {name && category && <CategoryBadge {...category} size={`shrink-0 self-center ${size.sub}`} />}
+      {name && category && <CategoryBadge {...category} className={`shrink-0 self-center ${size.sub}`} />}
       {score !== null && (
         <span className={`shrink-0 font-heading ${size.score} tabular-nums`}>
           {score}
@@ -124,7 +126,7 @@ export function ScreenFinals({
   /** Périodes lancées ensemble (`public_live.state.finalSlots`). */
   slots: { matchId: string; idx: number }[];
   /** Catégories de l'instantané (couleur des badges). */
-  categories: { id: string; label: string }[];
+  categories: StandingsSnapshot["categories"];
   teamName: Team;
 }) {
   // Nom de l'unité : celui de la catégorie dans l'instantané (comme avant), sinon celui du groupe lu.
@@ -155,7 +157,7 @@ export function ScreenFinals({
   }
 
   const cat = finals.categories.find((c) => c.categoryId === view.categoryId);
-  const rounds = cat ? bracketView(cat, finals, categories).rounds : [];
+  const rounds = cat ? bracketView(cat, finals, categoryTags(categories)).rounds : [];
   const density = densityOf(Math.max(1, ...rounds.map((r) => r.matches.length)));
   return (
     <section aria-label="Phase finale" className="flex min-h-0 flex-1 flex-col gap-6">

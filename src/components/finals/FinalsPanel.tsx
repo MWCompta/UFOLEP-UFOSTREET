@@ -14,6 +14,7 @@ import {
   unitTeamTags,
   type QualificationUnit,
 } from "@/lib/finals/views";
+import { categoryTags } from "@/lib/results/standings-tables";
 import type { TiedGroup } from "@/lib/results/table";
 import { FinalMatchEntry } from "./FinalMatchEntry";
 
@@ -25,8 +26,8 @@ export type FinalsPanelProps = {
   loaded: boolean;
   /** Configuration `finals` du tournoi (format, règle d'égalité) ; null si illisible : pas de qualification. */
   config: FinalsConfig | null;
-  /** Catégories du planning publié, dans l'ordre d'affichage (elles fixent le nom des groupes). */
-  categories: { id: string; label: string }[];
+  /** Catégories du planning publié, dans l'ordre d'affichage (elles fixent le nom des groupes et les badges). */
+  categories: { id: string; label: string; groupId: string }[];
   /** Filtre de la table (« all » ou une catégorie) : unités qui contiennent cette catégorie. */
   categoryFilter: string;
   /** Classement préliminaire par groupe de rencontre calculé dans le navigateur ; null tant qu'il n'est pas lu. */
@@ -86,11 +87,8 @@ export function FinalsPanel(props: FinalsPanelProps) {
 
   const groups = finals?.groups ?? [];
 
-  // Badge de catégorie d'une équipe d'un groupe fusionné (couleur : rang dans les catégories du planning).
-  const categoryTag = (categoryId: string | undefined) => {
-    const colorIndex = props.categories.findIndex((x) => x.id === categoryId);
-    return colorIndex < 0 ? null : { label: props.categories[colorIndex].label, colorIndex };
-  };
+  // Badges des catégories des groupes fusionnés.
+  const tags = categoryTags(props.categories);
 
   const unitBlock = (c: QualificationUnit) => {
     const cat: PublicFinalsCategory | undefined = finals?.categories.find((x) => x.categoryId === c.id);
@@ -133,7 +131,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
             </p>
             <ol className="list-decimal pl-6 text-sm">
               {order.ranked.map((id) => {
-                const tag = c.isGroup ? categoryTag(teamCategory.get(id)) : null;
+                const tag = c.isGroup ? tags.get(teamCategory.get(id) ?? "") : undefined;
                 return (
                   <li key={id} className="break-words">
                     {teamLabel(id)}
@@ -175,9 +173,9 @@ export function FinalsPanel(props: FinalsPanelProps) {
     const { rounds } = bracketView(cat, finals!);
     const words = unitWords(c);
     // Tableau d'un groupe : la catégorie de chaque équipe suit son nom (« n° 3 Les Lynx (Féminine) »).
-    const tags = unitTeamTags(cat, groups, props.categories);
+    const teamTags = unitTeamTags(cat, groups, tags);
     const unitTeamLabel = (id: string) => {
-      const tag = tags?.get(id);
+      const tag = teamTags?.get(id);
       return tag ? `${teamLabel(id)} (${tag.label})` : teamLabel(id);
     };
     return (

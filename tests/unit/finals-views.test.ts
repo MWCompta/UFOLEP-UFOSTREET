@@ -10,6 +10,7 @@ import {
   poolMatchPoints,
   qualificationUnits,
 } from "@/lib/finals/views";
+import { categoryTags } from "@/lib/results/standings-tables";
 
 const period = (idx: number, p: Partial<PublicFinalPeriod> = {}): PublicFinalPeriod => ({
   idx,
@@ -355,6 +356,7 @@ describe("phase finale par unité de qualification", () => {
     { id: "feminine", label: "Féminine" },
     { id: "u15", label: "U15" },
   ];
+  const tags = categoryTags(categories.map((c) => ({ ...c, groupId: c.id === "u15" ? "u15" : "g" })));
   /** Tableau du groupe g (Mixte + Féminine) : t1, t3 Mixte ; t2, t4 Féminine. */
   const groupUnit = (): PublicFinalsCategory => {
     const c = semis();
@@ -369,7 +371,7 @@ describe("phase finale par unité de qualification", () => {
 
   it("unité groupe : chaque équipe porte le badge de sa catégorie", () => {
     const finals = { ...ctx, groups: [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }] };
-    const [semi1, semi2] = bracketView(groupUnit(), finals, categories).rounds[0].matches;
+    const [semi1, semi2] = bracketView(groupUnit(), finals, tags).rounds[0].matches;
     expect([semi1.categoryA, semi1.categoryB]).toEqual([
       { label: "Mixte", colorIndex: 0 },
       { label: "Féminine", colorIndex: 1 },
@@ -379,13 +381,13 @@ describe("phase finale par unité de qualification", () => {
       { label: "Mixte", colorIndex: 0 },
     ]);
     // Finale : équipes pas encore connues, aucun badge.
-    const final = bracketView(groupUnit(), finals, categories).rounds[1].matches.find((m) => m.label === "Finale")!;
+    const final = bracketView(groupUnit(), finals, tags).rounds[1].matches.find((m) => m.label === "Finale")!;
     expect([final.categoryA, final.categoryB]).toEqual([null, null]);
   });
 
   it("unité catégorie (seule ou groupe en première phase) : cartes identiques à aujourd'hui, sans badge", () => {
     const finals = { ...ctx, groups: [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: false }] };
-    expect(bracketView(semis(), finals, categories)).toEqual(bracketView(semis(), ctx));
+    expect(bracketView(semis(), finals, tags)).toEqual(bracketView(semis(), ctx));
     expect(Object.keys(bracketView(semis(), ctx).rounds[0].matches[0])).not.toContain("categoryA");
   });
 

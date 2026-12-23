@@ -64,7 +64,7 @@ export function ScreenStandings({
               <td className="max-w-0 truncate px-4 py-1.5">
                 {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
                 {r.name}
-                {r.category && <CategoryBadge {...r.category} size="text-2xl align-middle" />}
+                {r.category && <CategoryBadge {...r.category} className="text-2xl align-middle" />}
                 {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
               </td>
               <td className={`${td} text-right font-heading`}>{r.points}</td>
