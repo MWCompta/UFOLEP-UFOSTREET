@@ -242,17 +242,17 @@ describe("qualificationOrder", () => {
 
   it("égalité à la frontière ou entre têtes de série : tirage exigé", () => {
     const rows = [row("x1", 1), row("x2", 2), row("x3", 3), row("x4", 4), row("x5", 4), row("x6", 6)];
-    const frontier = [{ categoryId: "c", rank: 4, teamIds: ["x4", "x5"] }];
+    const frontier = [{ groupId: "c", rank: 4, teamIds: ["x4", "x5"] }];
     expect(qualificationOrder(rows, semis, frontier).tie).toEqual(["x4", "x5"]);
-    const seeds = [{ categoryId: "c", rank: 1, teamIds: ["x1", "x2"] }];
+    const seeds = [{ groupId: "c", rank: 1, teamIds: ["x1", "x2"] }];
     expect(qualificationOrder(rows, semis, seeds).tie).toEqual(["x1", "x2"]);
   });
 
   it("égalité hors des qualifiés, ou avec une équipe forfait : sans effet", () => {
     const rows = [row("x1", 1), row("x2", 2), row("x3", 3), row("x4", 4), row("x5", 5), row("x6", 5)];
-    expect(qualificationOrder(rows, semis, [{ categoryId: "c", rank: 5, teamIds: ["x5", "x6"] }]).tie).toBeNull();
+    expect(qualificationOrder(rows, semis, [{ groupId: "c", rank: 5, teamIds: ["x5", "x6"] }]).tie).toBeNull();
     const withForfeit = [row("x1", 1), row("x2", 1, true), row("x3", 3)];
-    expect(qualificationOrder(withForfeit, semis, [{ categoryId: "c", rank: 1, teamIds: ["x1", "x2"] }]).tie).toBeNull();
+    expect(qualificationOrder(withForfeit, semis, [{ groupId: "c", rank: 1, teamIds: ["x1", "x2"] }]).tie).toBeNull();
   });
 });
 

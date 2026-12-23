@@ -17,6 +17,7 @@ const row = (rank: number, i: number): StandingRow => ({
   teamId: `t${i}`,
   number: i,
   name: `Équipe ${i}`,
+  categoryId: "c",
   points: 0,
   bonus: 0,
   played: 0,
@@ -92,7 +93,7 @@ const result = (matchId: string, workshopId: string, round: number, updatedAt: s
   round,
   breakIndex: null,
   workshopId,
-  categoryId: "A",
+  groupId: "A",
   updatedAt,
   teams: [],
 });

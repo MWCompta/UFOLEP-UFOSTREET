@@ -20,7 +20,8 @@ export type TableCell = {
   round: number | null;
   breakIndex: number | null;
   workshopId: string;
-  categoryId: string;
+  /** Groupe de rencontre (la catégorie pour un groupe seul). */
+  groupId: string;
   start: string;
   end: string;
   state: CellState;
@@ -92,7 +93,7 @@ export function tableCells(snapshot: PublishedSnapshot, results: TableResults, n
       round: m.round,
       breakIndex: m.breakIndex,
       workshopId: m.workshopId,
-      categoryId: m.categoryId,
+      groupId: m.groupId,
       start: slot.start,
       end: slot.end,
       state,
@@ -131,27 +132,28 @@ export function tableColumns(snapshot: PublishedSnapshot, dayIndex: number): Tab
     );
 }
 
-export type TiedGroup = { categoryId: string; rank: number; teamIds: string[] };
+/** Égalité d'un groupe de rencontre (`groupId`, clé du classement) au rang `rank`. */
+export type TiedGroup = { groupId: string; rank: number; teamIds: string[] };
 
 /**
- * Égalités non départagées (même rang) à trancher par tirage au sort : seulement
- * si le tirage figure dans les critères du tournoi.
+ * Égalités non départagées (même rang dans le classement d'un groupe) à trancher
+ * par tirage au sort : seulement si le tirage figure dans les critères du tournoi.
  */
 export function tiedGroups(standings: Record<string, StandingRow[]>, tieBreakers: TieBreaker[]): TiedGroup[] {
   if (!tieBreakers.includes("draw")) return [];
   const groups: TiedGroup[] = [];
-  for (const [categoryId, rows] of Object.entries(standings)) {
+  for (const [groupId, rows] of Object.entries(standings)) {
     const byRank = new Map<number, string[]>();
     for (const r of rows) byRank.set(r.rank, [...(byRank.get(r.rank) ?? []), r.teamId]);
-    for (const [rank, teamIds] of byRank) if (teamIds.length > 1) groups.push({ categoryId, rank, teamIds });
+    for (const [rank, teamIds] of byRank) if (teamIds.length > 1) groups.push({ groupId, rank, teamIds });
   }
   return groups;
 }
 
 /**
- * Tirage enregistré d'une catégorie après le tirage d'un groupe : les équipes du
- * groupe sont retirées puis ajoutées dans l'ordre tiré. Seul l'ordre relatif des
- * équipes d'un même groupe à égalité compte au classement.
+ * Tirage enregistré d'un groupe de rencontre après le tirage d'une égalité : les
+ * équipes à égalité sont retirées puis ajoutées dans l'ordre tiré. Seul l'ordre
+ * relatif des équipes d'une même égalité compte au classement.
  */
 export function mergeDraw(existing: string[], groupOrder: string[]): string[] {
   const group = new Set(groupOrder);
@@ -173,20 +175,20 @@ export function storyRule(
 }
 
 /**
- * Catégories dont toutes les rencontres du planning ont un résultat (aucune
- * `missing`, `ongoing` ni `upcoming`) : leurs égalités ne bougeront plus, le
- * tirage au sort peut être fait. Une catégorie sans rencontre n'y figure pas.
+ * Groupes de rencontre dont toutes les rencontres du planning ont un résultat
+ * (aucune `missing`, `ongoing` ni `upcoming`) : leurs égalités ne bougeront plus,
+ * le tirage au sort peut être fait. Un groupe sans rencontre n'y figure pas.
  * Les rencontres des ateliers fermés (`closedWorkshopIds`) ne comptent pas au
  * classement : elles sont ignorées.
  */
-export function settledCategories(cells: TableCell[], closedWorkshopIds: readonly string[] = []): Set<string> {
+export function settledGroups(cells: TableCell[], closedWorkshopIds: readonly string[] = []): Set<string> {
   const open = new Set<string>();
   const all = new Set<string>();
   const closed = new Set(closedWorkshopIds);
   for (const c of cells) {
     if (closed.has(c.workshopId)) continue;
-    all.add(c.categoryId);
-    if (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") open.add(c.categoryId);
+    all.add(c.groupId);
+    if (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") open.add(c.groupId);
   }
   return new Set([...all].filter((id) => !open.has(id)));
 }

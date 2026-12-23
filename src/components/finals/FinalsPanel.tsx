@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { cancelQualification, qualifyCategory } from "@/app/staff/table/finals-actions";
-import type { StandingRow } from "@/domain/ranking/standings";
+import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
 import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
 import { bracketView, finalsState, qualificationOrder } from "@/lib/finals/views";
@@ -22,7 +22,7 @@ export type FinalsPanelProps = {
   standings: Record<string, StandingRow[]> | null;
   /** Égalités non départagées à trancher par tirage au sort (`tiedGroups`). */
   ties: TiedGroup[];
-  /** Catégories « réglées » (`settledCategories`). */
+  /** Groupes « réglés » (`settledGroups`). */
   settled: Set<string>;
   /** Rencontres préliminaires encore à saisir, par catégorie (ateliers fermés exclus). */
   openMatches: Map<string, number>;
@@ -69,7 +69,12 @@ export function FinalsPanel(props: FinalsPanelProps) {
     if (cat && state !== "none") return qualified(c, cat, state);
     if (!supported || !config || !loaded || !standings) return null;
 
-    const order = qualificationOrder(standings[c.id] ?? [], config, props.ties.filter((g) => g.categoryId === c.id));
+    // Groupes de rencontre pas encore lus ici : chaque catégorie est son propre groupe.
+    const order = qualificationOrder(
+      qualificationRanking(standings, [], c.id),
+      config,
+      props.ties.filter((g) => g.groupId === c.id),
+    );
     const open = props.openMatches.get(c.id) ?? 0;
     let blocker: string | null = null;
     if (!props.settled.has(c.id))

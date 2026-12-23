@@ -31,21 +31,42 @@ const staffResultTeamSchema = publicResultTeamSchema.extend({
   coachDuelWon: z.boolean().nullable(),
 });
 
+/**
+ * Groupe d'une rencontre de staff_results / public_results : `groupId`, ou
+ * (RPC antérieure aux groupes) `categoryId`, qui est alors aussi l'identifiant
+ * du groupe. `categoryId` est null pour un groupe fusionné.
+ */
+const resultGroupFields = {
+  groupId: z.string().optional(),
+  categoryId: z.string().nullable().optional(),
+};
+const hasResultGroup = (r: { groupId?: string; categoryId?: string | null }) => (r.groupId ?? r.categoryId) != null;
+function withResultGroup<T extends { groupId?: string; categoryId?: string | null }>({ groupId, categoryId, ...r }: T) {
+  return { ...r, groupId: (groupId ?? categoryId)! };
+}
+const groupMessage = { message: "groupId ou categoryId attendu" };
+
 const resultRowShape = {
   matchId: z.string(),
   phase,
   round: z.number().int().nullable(),
   breakIndex: z.number().int().nullable(),
   workshopId: z.string(),
-  categoryId: z.string(),
+  ...resultGroupFields,
   updatedAt: z.string(),
 };
 
 export const publicResultsSchema = z.object({
-  results: z.array(z.object({ ...resultRowShape, teams: z.array(publicResultTeamSchema) })),
+  results: z.array(
+    z
+      .object({ ...resultRowShape, teams: z.array(publicResultTeamSchema) })
+      .refine(hasResultGroup, groupMessage)
+      .transform(withResultGroup),
+  ),
   story: z.array(z.object({ teamId: z.string(), points: count })),
   teamStatus: z.record(z.string(), z.enum(["confirmed", "present", "forfeit"])),
   forfeitSince: z.record(z.string(), z.string()),
+  /** Tirage d'égalité par groupe (`tie_draws.category_id` : identifiant du groupe seul). */
   draws: z.record(z.string(), z.array(z.string())),
   forfeits: z.array(z.object({ matchId: z.string(), teamId: z.string() })),
   classicWorkshopIds: z.array(z.string()),
@@ -55,26 +76,32 @@ export const publicResultsSchema = z.object({
 });
 export type PublicResults = z.infer<typeof publicResultsSchema>;
 
-export const staffResultSchema = z.object({
-  ...resultRowShape,
-  version: z.number().int().min(1),
-  enteredBy: z.string().nullable(),
-  enteredAt: z.string(),
-  teams: z.array(staffResultTeamSchema),
-});
+export const staffResultSchema = z
+  .object({
+    ...resultRowShape,
+    version: z.number().int().min(1),
+    enteredBy: z.string().nullable(),
+    enteredAt: z.string(),
+    teams: z.array(staffResultTeamSchema),
+  })
+  .refine(hasResultGroup, groupMessage)
+  .transform(withResultGroup);
 export type StaffResult = z.infer<typeof staffResultSchema>;
 export type StaffResultTeam = z.infer<typeof staffResultTeamSchema>;
 
-export const staffMatchSchema = z.object({
-  matchId: z.string(),
-  phase,
-  round: z.number().int().nullable(),
-  breakIndex: z.number().int().nullable(),
-  workshopId: z.string(),
-  categoryId: z.string(),
-  /** Équipes dans l'ordre de leur position. */
-  teamIds: z.array(z.string()),
-});
+export const staffMatchSchema = z
+  .object({
+    matchId: z.string(),
+    phase,
+    round: z.number().int().nullable(),
+    breakIndex: z.number().int().nullable(),
+    workshopId: z.string(),
+    ...resultGroupFields,
+    /** Équipes dans l'ordre de leur position. */
+    teamIds: z.array(z.string()),
+  })
+  .refine(hasResultGroup, groupMessage)
+  .transform(withResultGroup);
 export type StaffMatch = z.infer<typeof staffMatchSchema>;
 
 export const staffResultsSchema = publicResultsSchema.extend({

@@ -285,11 +285,13 @@ export function finalLaunchDay(
 }
 
 /**
- * Qualifiés d'une catégorie d'après le classement préliminaire calculé dans le navigateur : équipes
- * forfait exclues (le serveur ne compte que les confirmées ou présentes du planning publié : les
- * lignes du classement, hors forfaits), puis les `qualifiersFor`
- * premières. `tie` : équipes (non forfait) d'une égalité non départagée (`tiedGroups`, tirage requis)
- * qui touche les qualifiés — frontière de qualification ou têtes de série ; null sinon.
+ * Qualifiés d'une unité de qualification d'après son classement préliminaire calculé dans le
+ * navigateur (`qualificationRanking` : le groupe fusionné jusqu'à la fin, sinon le groupe filtré sur
+ * la catégorie, rangs dans la catégorie) : équipes forfait exclues (le serveur ne compte que les
+ * confirmées ou présentes du planning publié : les lignes du classement, hors forfaits), puis les
+ * `qualifiersFor` premières. `ties` : égalités du groupe de l'unité ; `tie` : équipes (non forfait,
+ * de l'unité) d'une égalité non départagée (`tiedGroups`, tirage requis) qui touche les qualifiés —
+ * frontière de qualification ou têtes de série ; null sinon.
  */
 export function qualificationOrder(
   rows: StandingRow[],

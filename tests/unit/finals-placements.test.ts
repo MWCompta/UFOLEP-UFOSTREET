@@ -246,6 +246,7 @@ const prow = (rank: number, i: number, bonus = 0): StandingRow => ({
   teamId: `t${i}`,
   number: i,
   name: `Équipe ${i}`,
+  categoryId: "c",
   points: 10 - i,
   bonus,
   played: 3,

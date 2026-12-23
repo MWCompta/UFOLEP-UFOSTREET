@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRequestGate } from "@/lib/results/polling";
 import {
   mergeDraw,
-  settledCategories,
+  settledGroups,
   storyRule,
   tableCells,
   tableColumns,
@@ -13,13 +13,13 @@ import {
 import type { StandingRow } from "@/domain/ranking/standings";
 import { snapshot } from "../fixtures/ranking-snapshot";
 
-const sm = (matchId: string, round: number | null, workshopId: string, categoryId: string, teamIds: string[]) => ({
+const sm = (matchId: string, round: number | null, workshopId: string, groupId: string, teamIds: string[]) => ({
   matchId,
   phase: round === null ? ("rupture" as const) : ("rotation" as const),
   round,
   breakIndex: round === null ? 0 : null,
   workshopId,
-  categoryId,
+  groupId,
   teamIds,
 });
 
@@ -44,7 +44,7 @@ const result = (matchId: string, teams: ReturnType<typeof team>[]) => ({
   round: 1,
   breakIndex: null,
   workshopId: "w1",
-  categoryId: "cA",
+  groupId: "cA",
   updatedAt: "2026-06-20T07:12:00Z",
   version: 1,
   enteredBy: "Léa",
@@ -202,6 +202,7 @@ describe("tiedGroups", () => {
     teamId,
     number: null,
     name: teamId,
+    categoryId: "cA",
     points: 0,
     played: 0,
     wins: 0,
@@ -216,8 +217,8 @@ describe("tiedGroups", () => {
 
   it("équipes au même rang, si le tirage figure dans les critères", () => {
     expect(tiedGroups(standings, ["points", "draw"])).toEqual([
-      { categoryId: "cA", rank: 2, teamIds: ["t2", "t3"] },
-      { categoryId: "cB", rank: 1, teamIds: ["t5", "t6"] },
+      { groupId: "cA", rank: 2, teamIds: ["t2", "t3"] },
+      { groupId: "cB", rank: 1, teamIds: ["t5", "t6"] },
     ]);
     expect(tiedGroups(standings, ["points"])).toEqual([]);
   });
@@ -253,20 +254,20 @@ describe("storyRule", () => {
   });
 });
 
-describe("settledCategories", () => {
-  it("catégorie dont toutes les rencontres sont saisies seulement", () => {
+describe("settledGroups", () => {
+  it("groupe dont toutes les rencontres sont saisies seulement", () => {
     const base = { dayIndex: 1, phase: "rotation" as const, round: 1, breakIndex: null, workshopId: "w1" };
-    const c = (matchId: string, categoryId: string, state: TableCell["state"]): TableCell => ({
+    const c = (matchId: string, groupId: string, state: TableCell["state"]): TableCell => ({
       ...base,
       matchId,
-      categoryId,
+      groupId,
       state,
       start: "",
       end: "",
       forfeitTeamIds: [],
       check: false,
     });
-    const settled = settledCategories([
+    const settled = settledGroups([
       c("a", "cA", "saved"),
       c("b", "cA", "corrected"),
       c("c", "cA", "forfeit"),
@@ -286,7 +287,7 @@ describe("settledCategories", () => {
       breakIndex: null,
       workshopId,
       matchId,
-      categoryId: "cA",
+      groupId: "cA",
       state,
       start: "",
       end: "",
@@ -294,10 +295,10 @@ describe("settledCategories", () => {
       check: false,
     });
     const cells = [c("a", "w1", "saved"), c("b", "w2", "missing"), c("c", "w2", "upcoming")];
-    expect([...settledCategories(cells)]).toEqual([]);
-    expect([...settledCategories(cells, ["w2"])]).toEqual(["cA"]);
+    expect([...settledGroups(cells)]).toEqual([]);
+    expect([...settledGroups(cells, ["w2"])]).toEqual(["cA"]);
     // Catégorie dont toutes les rencontres sont sur un atelier fermé : rien à départager, absente.
-    expect([...settledCategories([c("d", "w2", "missing")], ["w2"])]).toEqual([]);
+    expect([...settledGroups([c("d", "w2", "missing")], ["w2"])]).toEqual([]);
   });
 });
 

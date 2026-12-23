@@ -24,7 +24,7 @@ export function standingsSnapshot(snapshot: PublishedSchedule["snapshot"]): Stan
       .map((m) => ({
         phase: m.phase,
         round: m.round,
-        categoryId: m.categoryId,
+        groupId: m.groupId,
         teams: m.teams.map((t) => ({ teamId: t.teamId })),
       })),
     teams: snapshot.teams.map((t) => ({

@@ -15,7 +15,7 @@ import type { ScoringRule } from "@/domain/scoring/rules";
 import type { FinalsConfig } from "@/domain/tournament/finals";
 import { buildEntryMatches, type EntryMatch } from "@/lib/results/entries";
 import {
-  settledCategories,
+  settledGroups,
   storyRule,
   tableCells,
   tableColumns,
@@ -129,7 +129,7 @@ export function ScoreTable(props: ScoreTableProps) {
   );
   // Tirage seulement quand l'égalité ne peut plus bouger : catégorie entièrement saisie, ou tournoi terminé.
   const settled = useMemo(
-    () => (liveRead ? settledCategories(cells, closedWorkshopIds) : new Set<string>()),
+    () => (liveRead ? settledGroups(cells, closedWorkshopIds) : new Set<string>()),
     [cells, closedWorkshopIds, liveRead],
   );
   const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
@@ -141,7 +141,7 @@ export function ScoreTable(props: ScoreTableProps) {
         (c.state === "missing" || c.state === "ongoing" || c.state === "upcoming") &&
         !closedWorkshopIds?.includes(c.workshopId)
       )
-        open.set(c.categoryId, (open.get(c.categoryId) ?? 0) + 1);
+        open.set(c.groupId, (open.get(c.groupId) ?? 0) + 1);
     return open;
   }, [cells, closedWorkshopIds]);
 
@@ -158,7 +158,7 @@ export function ScoreTable(props: ScoreTableProps) {
   const freeSlots: FreeSlot[] = snapshot.breaks
     .filter((b) => b.dayIndex === day && b.kind === "rupture" && b.ruptureFormat === "free" && b.workshopId)
     .map((b) => ({ breakIndex: b.breakIndex, workshopId: b.workshopId as string }));
-  const dayCells = cells.filter((c) => c.dayIndex === day && inCategory(c.categoryId));
+  const dayCells = cells.filter((c) => c.dayIndex === day && inCategory(c.groupId));
   const rows = [...new Set([...dayCells.map((c) => c.workshopId), ...freeSlots.map((f) => f.workshopId)])]
     .map((id) => ({
       workshopId: id,
@@ -178,9 +178,9 @@ export function ScoreTable(props: ScoreTableProps) {
       corrected: 0,
     });
   const toCheck = cells.filter(
-    (c) => c.check && inCategory(c.categoryId) && !closedWorkshopIds?.includes(c.workshopId),
+    (c) => c.check && inCategory(c.groupId) && !closedWorkshopIds?.includes(c.workshopId),
   );
-  const visibleTies = ties.filter((g) => inCategory(g.categoryId));
+  const visibleTies = ties.filter((g) => inCategory(g.groupId));
   const draws = Object.entries(staff?.draws ?? {}).filter(([id, ids]) => ids.length > 0 && inCategory(id));
 
   const listedTeams = snapshot.teams.filter((tm) => staff?.teamStatus[tm.teamId] && inCategory(tm.categoryId));
@@ -328,24 +328,24 @@ export function ScoreTable(props: ScoreTableProps) {
               {visibleTies.length > 0 && (
                 <div className="grid gap-2 md:grid-cols-2">
                   {visibleTies.map((g) =>
-                    drawable(g.categoryId) ? (
+                    drawable(g.groupId) ? (
                       <TieDraw
-                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        key={`${g.groupId}-${g.rank}-${g.teamIds.join(",")}`}
                         tournamentId={tournamentId}
-                        categoryId={g.categoryId}
-                        categoryLabel={categoryLabel.get(g.categoryId) ?? ""}
+                        categoryId={g.groupId}
+                        categoryLabel={categoryLabel.get(g.groupId) ?? ""}
                         rank={g.rank}
                         teams={g.teamIds.map((id) => ({ teamId: id, label: teamLabel(id) }))}
-                        existingDraw={staff.draws[g.categoryId] ?? []}
+                        existingDraw={staff.draws[g.groupId] ?? []}
                         setTieDraw={setTieDraw}
                         onSaved={after}
                       />
                     ) : (
                       <p
-                        key={`${g.categoryId}-${g.rank}-${g.teamIds.join(",")}`}
+                        key={`${g.groupId}-${g.rank}-${g.teamIds.join(",")}`}
                         className="rounded border border-dashed border-muted p-3 text-sm"
                       >
-                        {categoryLabel.get(g.categoryId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
+                        {categoryLabel.get(g.groupId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
                         provisoire : {g.teamIds.map(teamLabel).join(", ")}. Tirage possible une fois la catégorie
                         entièrement saisie.
                       </p>
