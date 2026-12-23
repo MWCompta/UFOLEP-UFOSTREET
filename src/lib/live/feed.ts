@@ -11,7 +11,7 @@
  * - `refresh()` (sur la fonction d'arrêt renvoyée) relit tout de suite.
  */
 import type { LiveResultsDocument } from "@/lib/results/live";
-import { createRequestGate } from "@/lib/results/polling";
+import { startPolledFeed, SIGNAL_DEBOUNCE_MS } from "@/lib/results/polled-feed";
 import { publicLiveSchema, type PublicLive } from "./schemas";
 import { serverOffsetMs } from "./server-clock";
 
@@ -26,8 +26,7 @@ export type LiveFeedState = {
   refreshedAt: Date | null;
 };
 
-/** Délai entre un signal et la relecture qu'il provoque. */
-export const SIGNAL_DEBOUNCE_MS = 1_000;
+export { SIGNAL_DEBOUNCE_MS };
 
 export function startLiveFeed(opts: {
   fetch: () => PromiseLike<{ data: unknown; error: unknown }>;
@@ -36,64 +35,19 @@ export function startLiveFeed(opts: {
   document: LiveResultsDocument;
   subscribe?: (onSignal: () => void) => () => void;
 }): (() => void) & { refresh: () => void } {
-  const { fetch, onState, intervalMs, document: doc, subscribe } = opts;
-  const gate = createRequestGate();
-  let state: LiveFeedState = { live: null, offsetMs: 0, stale: false, refreshedAt: null };
-  let stopped = false;
-  let pendingSignal: ReturnType<typeof setTimeout> | null = null;
-
-  const load = async (periodic: boolean) => {
-    if (periodic && gate.busy()) return;
-    const id = gate.start();
-    let live: PublicLive | null = null;
-    let offsetMs = state.offsetMs;
-    const startedAt = Date.now();
-    try {
-      const { data, error } = await fetch();
-      if (!error && data != null) {
-        const parsed = publicLiveSchema.safeParse(data);
-        if (parsed.success) {
-          live = parsed.data;
-          offsetMs = serverOffsetMs(live.serverNow, startedAt, Date.now());
-        }
-      }
-    } catch {
-      // Réseau : on garde les dernières données.
-    }
-    if (!gate.finish(id) || stopped) return;
-    state = live ? { live, offsetMs, stale: false, refreshedAt: new Date() } : { ...state, stale: true };
-    onState(state);
-  };
-
-  const onSignal = () => {
-    if (stopped || pendingSignal !== null) return;
-    pendingSignal = setTimeout(() => {
-      pendingSignal = null;
-      if (!stopped && !doc.hidden) void load(false);
-    }, SIGNAL_DEBOUNCE_MS);
-  };
-
-  void load(false);
-  const tick = setInterval(() => {
-    if (!doc.hidden) void load(true);
-  }, intervalMs);
-  const onVisible = () => {
-    if (!doc.hidden) void load(false);
-  };
-  doc.addEventListener("visibilitychange", onVisible);
-  const unsubscribe = subscribe?.(onSignal);
-
-  const stop = () => {
-    stopped = true;
-    clearInterval(tick);
-    if (pendingSignal !== null) clearTimeout(pendingSignal);
-    doc.removeEventListener("visibilitychange", onVisible);
-    unsubscribe?.();
-  };
-  // Relecture immédiate (après une action de la table) ; la plus récente l'emporte.
-  return Object.assign(stop, {
-    refresh: () => {
-      if (!stopped) void load(false);
+  return startPolledFeed<LiveFeedState>({
+    ...opts,
+    initial: { live: null, offsetMs: 0, stale: false, refreshedAt: null },
+    read: ({ data, error }, { startedAt, endedAt }) => {
+      if (error || data == null) return null;
+      const parsed = publicLiveSchema.safeParse(data);
+      if (!parsed.success) return null;
+      return {
+        live: parsed.data,
+        offsetMs: serverOffsetMs(parsed.data.serverNow, startedAt, endedAt),
+        stale: false,
+        refreshedAt: new Date(),
+      };
     },
   });
 }
