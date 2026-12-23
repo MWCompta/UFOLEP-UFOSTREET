@@ -33,7 +33,7 @@ const rows = (n: number) => Array.from({ length: n }, (_, i) => row(i + 1, i + 1
 describe("screenViews", () => {
   it("une vue par page de classement de chaque catégorie, puis derniers résultats et prochain évènement", () => {
     const views = screenViews({
-      categories: [
+      groups: [
         { id: "A", label: "11-14" },
         { id: "B", label: "15-17" },
       ],
@@ -41,17 +41,17 @@ describe("screenViews", () => {
       rowsPerPage: 10,
     });
     expect(views).toEqual([
-      { kind: "standings", categoryId: "A", page: 1, pages: 2 },
-      { kind: "standings", categoryId: "A", page: 2, pages: 2 },
-      { kind: "standings", categoryId: "B", page: 1, pages: 1 },
+      { kind: "standings", groupId: "A", page: 1, pages: 2 },
+      { kind: "standings", groupId: "A", page: 2, pages: 2 },
+      { kind: "standings", groupId: "B", page: 1, pages: 1 },
       { kind: "recent" },
       { kind: "next" },
     ]);
   });
 
-  it("catégorie vide (ou absente du classement) ignorée", () => {
+  it("groupe vide (ou absent du classement) ignoré", () => {
     const views = screenViews({
-      categories: [
+      groups: [
         { id: "A", label: "11-14" },
         { id: "B", label: "15-17" },
         { id: "C", label: "18+" },
@@ -60,14 +60,30 @@ describe("screenViews", () => {
       rowsPerPage: 10,
     });
     expect(views).toEqual([
-      { kind: "standings", categoryId: "B", page: 1, pages: 1 },
+      { kind: "standings", groupId: "B", page: 1, pages: 1 },
       { kind: "recent" },
       { kind: "next" },
     ]);
   });
 
+  it("groupe fusionné : une vue par page du tableau du groupe", () => {
+    const views = screenViews({
+      groups: [
+        { id: "g", label: "Mixte + Féminine" },
+        { id: "u15", label: "U15" },
+      ],
+      standings: { g: rows(12), u15: rows(3) },
+      rowsPerPage: 10,
+    });
+    expect(views.filter((v) => v.kind === "standings")).toEqual([
+      { kind: "standings", groupId: "g", page: 1, pages: 2 },
+      { kind: "standings", groupId: "g", page: 2, pages: 2 },
+      { kind: "standings", groupId: "u15", page: 1, pages: 1 },
+    ]);
+  });
+
   it("classement pas encore lu : derniers résultats et prochain évènement seulement", () => {
-    expect(screenViews({ categories: [{ id: "A", label: "x" }], standings: {}, rowsPerPage: 10 })).toEqual([
+    expect(screenViews({ groups: [{ id: "A", label: "x" }], standings: {}, rowsPerPage: 10 })).toEqual([
       { kind: "recent" },
       { kind: "next" },
     ]);
@@ -83,6 +99,29 @@ describe("podiumRows", () => {
     expect(podium.A).toHaveLength(4);
     expect(podium.B.map((r) => r.teamId)).toEqual(["t6", "t7"]);
     expect(podium.C).toEqual([]);
+  });
+
+  it("groupe fusionné jusqu'à la fin : un podium du groupe, catégorie de chaque équipe", () => {
+    const g = [
+      { ...row(1, 1), categoryId: "mixte" },
+      { ...row(2, 2), categoryId: "feminine" },
+      { ...row(3, 3), categoryId: "mixte" },
+    ];
+    const podium = podiumRows({ g }, null, [], [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: true }]);
+    expect(Object.keys(podium)).toEqual(["g"]);
+    expect(podium.g.map((r) => [r.teamId, r.label, r.categoryId])).toEqual([
+      ["t1", "1er", "mixte"],
+      ["t2", "2e", "feminine"],
+      ["t3", "3e", "mixte"],
+    ]);
+  });
+
+  it("groupe fusionné en première phase seulement : un podium par catégorie, rangs dans la catégorie", () => {
+    const g = [1, 2, 3, 4, 5].map((i) => ({ ...row(i, i), categoryId: i % 2 ? "mixte" : "feminine" }));
+    const podium = podiumRows({ g }, null, [], [{ id: "g", categoryIds: ["mixte", "feminine"], finalsMerged: false }]);
+    expect(Object.keys(podium)).toEqual(["mixte", "feminine"]);
+    expect(podium.mixte.map((r) => `${r.teamId}:${r.place}`)).toEqual(["t1:1", "t3:2", "t5:3"]);
+    expect(podium.feminine.map((r) => `${r.teamId}:${r.place}`)).toEqual(["t2:1", "t4:2"]);
   });
 });
 

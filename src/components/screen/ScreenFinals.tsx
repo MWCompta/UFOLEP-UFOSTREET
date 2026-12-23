@@ -1,5 +1,7 @@
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import type { PublicFinals, PublicFinalPeriod } from "@/lib/finals/schemas";
 import { bracketView, type FinalMatchCard } from "@/lib/finals/views";
+import type { CategoryTag } from "@/lib/schedule/views";
 
 type Team = (id: string | null) => string | null;
 
@@ -14,6 +16,7 @@ const SIZE = {
 
 function Side({
   name,
+  category,
   source,
   score,
   won,
@@ -22,6 +25,8 @@ function Side({
   size,
 }: {
   name: string | null;
+  /** Badge de catégorie (tableau d'un groupe fusionné jusqu'à la fin). */
+  category: CategoryTag | null | undefined;
   source: string;
   score: number | null;
   won: boolean;
@@ -35,6 +40,7 @@ function Side({
         {name ?? source}
         {forfeit && " (forfait)"}
       </span>
+      {name && category && <CategoryBadge {...category} size={`shrink-0 self-center ${size.sub}`} />}
       {score !== null && (
         <span className={`shrink-0 font-heading ${size.score} tabular-nums`}>
           {score}
@@ -67,6 +73,7 @@ function MatchCard({
       </p>
       <Side
         name={teamName(card.teamA)}
+        category={card.categoryA}
         source={card.sourceLabelA}
         score={started && card.teamA ? card.score.a : null}
         won={won(card.teamA)}
@@ -76,6 +83,7 @@ function MatchCard({
       />
       <Side
         name={teamName(card.teamB)}
+        category={card.categoryB}
         source={card.sourceLabelB}
         score={started && card.teamB ? card.score.b : null}
         won={won(card.teamB)}
@@ -100,7 +108,8 @@ function periodNote(card: FinalMatchCard, period: PublicFinalPeriod | undefined,
 
 /**
  * Écran géant, mode « Phase finale » : rencontres des périodes en cours (grandes cartes) ou tableau
- * d'une catégorie. Numéros et noms d'équipes seulement (« n° X Nom », tronqués à la densité de la
+ * d'une unité de qualification (catégorie, ou groupe fusionné jusqu'à la fin : nom du groupe, badge de
+ * catégorie par équipe). Numéros et noms d'équipes seulement (« n° X Nom », tronqués à la densité de la
  * carte) ; aucune donnée de joueur·se, motif ni auteur.
  */
 export function ScreenFinals({
@@ -114,9 +123,13 @@ export function ScreenFinals({
   view: { mode: "live"; matches: FinalMatchCard[] } | { mode: "bracket"; categoryId: string };
   /** Périodes lancées ensemble (`public_live.state.finalSlots`). */
   slots: { matchId: string; idx: number }[];
+  /** Catégories de l'instantané (couleur des badges). */
   categories: { id: string; label: string }[];
   teamName: Team;
 }) {
+  // Nom de l'unité : celui de la catégorie dans l'instantané (comme avant), sinon celui du groupe lu.
+  const unitLabel = (cat: PublicFinals["categories"][number]) =>
+    categories.find((c) => c.id === cat.categoryId)?.label ?? cat.label;
   if (view.mode === "live") {
     const n = view.matches.length;
     const density = densityOf(n);
@@ -131,7 +144,7 @@ export function ScreenFinals({
             const cat = finals.categories.find((c) => c.matches.some((m) => m.id === card.id));
             return (
               <div key={card.id} className="flex min-w-0 flex-col gap-1">
-                <p className={`${SIZE[density].label} truncate text-muted`}>{categories.find((c) => c.id === cat?.categoryId)?.label}</p>
+                <p className={`${SIZE[density].label} truncate text-muted`}>{cat && unitLabel(cat)}</p>
                 <MatchCard card={card} teamName={teamName} note={periodNote(card, period, teamName)} density={density} />
               </div>
             );
@@ -142,12 +155,12 @@ export function ScreenFinals({
   }
 
   const cat = finals.categories.find((c) => c.categoryId === view.categoryId);
-  const rounds = cat ? bracketView(cat, finals).rounds : [];
+  const rounds = cat ? bracketView(cat, finals, categories).rounds : [];
   const density = densityOf(Math.max(1, ...rounds.map((r) => r.matches.length)));
   return (
     <section aria-label="Phase finale" className="flex min-h-0 flex-1 flex-col gap-6">
       <h2 className="text-center text-7xl">
-        Phase finale · {categories.find((c) => c.id === view.categoryId)?.label}
+        Phase finale · {cat && unitLabel(cat)}
       </h2>
       <div
         className="grid min-h-0 flex-1 content-center gap-6 overflow-hidden"

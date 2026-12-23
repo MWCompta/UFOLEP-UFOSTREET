@@ -86,12 +86,18 @@ function pairOn(
   const team = names.teamRef(teamId);
   const partner =
     partnerId ?? restingTeams(draft, round, ctx).find((t) => t.id !== teamId && t.groupId === team?.groupId)?.id;
-  if (!team || !partner)
+  if (!team || !partner) {
+    // Groupe fusionné (plusieurs catégories parmi les équipes) : le partenaire se cherche dans tout le groupe.
+    const merged =
+      team !== undefined &&
+      new Set([...(ctx.allTeams ?? []), ...ctx.teams].filter((t) => t.groupId === team.groupId).map((t) => t.categoryId))
+        .size > 1;
     return {
       draft,
       selection: null,
-      message: `Tour ${round} : aucune autre équipe de la catégorie de ${names.team(teamId)} n'est au repos.`,
+      message: `Tour ${round} : aucune autre équipe ${merged ? "du groupe" : "de la catégorie"} de ${names.team(teamId)} n'est au repos.`,
     };
+  }
   const next = pairWithRest(draft, round, teamId, workshopId, {
     partnerId: partner,
     groupId: team.groupId,

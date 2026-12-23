@@ -163,6 +163,19 @@ describe("clickGrid : éditions", () => {
     expect(at(step.draft, 1, 4)?.groupId).toBe("c2");
   });
 
+  it("équipe au repos seule de sa catégorie (ou de son groupe fusionné) : message selon le groupe", () => {
+    // Tour 1 : t5, t6 (c1) jouent ; t7 seule de c2 au repos.
+    const draft = draftOf([rm(1, 1, [1, 2]), rm(1, 2, [3, 4]), rm(1, 3, [5, 6]), rm(2, 1, [1, 3])]);
+    const solo = { ...ctx, teams: ctx.teams.filter((t) => t.id !== "t8") };
+    expect(clickGrid(draft, teamTarget(1, 7), cellTarget(1, 4), solo).message).toBe(
+      "Tour 1 : aucune autre équipe de la catégorie de Équipe 7 (n° 7) n'est au repos.",
+    );
+    const merged = { ...solo, teams: solo.teams.map((t) => ({ ...t, groupId: "g12" })) };
+    expect(clickGrid(draft, teamTarget(1, 7), cellTarget(1, 4), merged).message).toBe(
+      "Tour 1 : aucune autre équipe du groupe de Équipe 7 (n° 7) n'est au repos.",
+    );
+  });
+
   it("une équipe qui joue puis une case libre : refus expliqué, sélection gardée", () => {
     const draft = base();
     const step = clickGrid(draft, teamTarget(1, 1), cellTarget(1, 4), ctx);

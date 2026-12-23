@@ -136,6 +136,8 @@ describe("globalGridDoc", () => {
     expect(text).toContain("Equipe1");
     expect(text).not.toContain("Equipe3");
     expect(text).not.toContain("Equipe4");
+    expect(text).toContain("Planning global · Cat A");
+    expect(text).not.toContain("Cat A +");
   });
 
   it("groupe fusionné : nom du groupe et catégorie de chaque équipe dans la case, une grille pour le groupe", () => {
@@ -145,7 +147,10 @@ describe("globalGridDoc", () => {
     expect(blocks).toHaveLength(1);
     expect(JSON.stringify(blocks[0])).toContain("Planning global · Cat A + Cat B");
     // Filtre sur une catégorie du groupe : la rencontre du groupe reste.
-    expect(JSON.stringify(globalGridDoc(input(makeMerged(), { categoryId: "cB" })).content)).toContain("Equipe1 (Cat A)");
+    const filtered = JSON.stringify(globalGridDoc(input(makeMerged(), { categoryId: "cB" })).content);
+    expect(filtered).toContain("Equipe1 (Cat A)");
+    // Le titre nomme le groupe de la catégorie filtrée.
+    expect(filtered).toContain("Planning global · Cat A + Cat B");
   });
 
   it("pied : version ou BROUILLON", () => {

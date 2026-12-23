@@ -20,7 +20,9 @@ import {
   screenViews,
   type ScreenData,
 } from "@/lib/live/screen-views";
+import { qualificationUnits } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
+import { categoryTags, snapshotPlayGroups, standingsGroups, standingsTables } from "@/lib/results/standings-tables";
 import type { PublicResults } from "@/lib/results/schemas";
 import { ScreenAnnouncement } from "./ScreenAnnouncement";
 import { ScreenFinals } from "./ScreenFinals";
@@ -37,7 +39,7 @@ type Result = PublicResults["results"][number];
 
 /**
  * Écran géant public 16:9 (spec § 5.4) : bandeau (nom, chrono, retard du jour), vues
- * tournantes toutes les 15 s (classement paginé par catégorie, derniers résultats,
+ * tournantes toutes les 15 s (classement paginé par groupe de rencontre, derniers résultats,
  * prochain évènement), annonce et podium pilotés par la table (`public_live.screen`),
  * alerte « Changement de station » à la fin de la phase de jeu (« Fin de la période » pour un créneau
  * de phase finale ; son optionnel), mode « Phase finale » (périodes en cours ou tableau).
@@ -81,13 +83,15 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
   }, [data.standings, results, refreshedAt, live, liveRead, offsetMs]);
 
   const categories = data.standings.categories;
+  // Un tableau par groupe de rencontre (la catégorie pour un groupe seul), badge par ligne d'un groupe fusionné.
+  const tables = useMemo(() => standingsTables(categories, standings ?? {}), [categories, standings]);
   const views = useMemo(
-    () => screenViews({ categories, standings: standings ?? {}, rowsPerPage: SCREEN_ROWS_PER_PAGE }),
+    () => screenViews({ groups: standingsGroups(categories), standings: standings ?? {}, rowsPerPage: SCREEN_ROWS_PER_PAGE }),
     [categories, standings],
   );
 
   // Phase finale : rien de qualifié (ou pas encore lue) → retour à la rotation ci-dessous.
-  const finalsView = live && finals ? finalsScreenView(finals, live) : null;
+  const finalsView = live && finals ? finalsScreenView(finals, live, data.standings.categories) : null;
 
   // Défilement : une vue toutes les 15 s, en mode « rotation » seulement.
   const mode = live?.screen.mode ?? "rotation";
@@ -138,10 +142,13 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
   if (live?.screen.mode === "announcement" && live.screen.announcement) {
     content = <ScreenAnnouncement text={live.screen.announcement} />;
   } else if (live?.screen.mode === "podium") {
+    // Un podium par unité de qualification (groupe fusionné jusqu'à la fin, sinon catégorie).
+    const groups = snapshotPlayGroups(categories, finals?.groups);
     content = (
       <ScreenPodium
-        categories={categories}
-        podium={podiumRows(standings ?? {}, finals, results?.tieBreakers ?? [])}
+        units={qualificationUnits(categories, groups)}
+        podium={podiumRows(standings ?? {}, finals, results?.tieBreakers ?? [], groups)}
+        tags={categoryTags(categories)}
       />
     );
   } else if (live?.screen.mode === "finals" && finals && finalsView) {
@@ -160,11 +167,12 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
       />
     );
   } else if (view.kind === "standings") {
-    const rows = standings?.[view.categoryId] ?? [];
+    const table = tables.find((t) => t.groupId === view.groupId);
+    const rows = table?.rows ?? [];
     const start = (view.page - 1) * SCREEN_ROWS_PER_PAGE;
     content = (
       <ScreenStandings
-        label={categories.find((c) => c.id === view.categoryId)?.label ?? ""}
+        label={table?.label ?? ""}
         rows={rows.slice(start, start + SCREEN_ROWS_PER_PAGE)}
         page={view.page}
         pages={view.pages}

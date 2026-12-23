@@ -117,11 +117,11 @@ const MESSAGES: Record<string, string> = {
     "Retard invalide : 6 heures au plus, à partir du début d'un tour ou d'un bloc de ce jour. Rechargez la page.",
   SCREEN_INVALID: "Affichage de l'écran invalide : une annonce doit contenir un texte de 280 caractères au plus.",
   // Phase finale
-  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie.",
+  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie ou du groupe.",
   FINALS_FORMAT_UNSUPPORTED:
     "Ce format de phase finale ne se qualifie pas ici (aucune phase finale ou format « Personnalisé ») : modifiez-le dans l'onglet Format.",
   FINALS_INVALID_TEAMS:
-    "Les qualifiés ne correspondent pas à la catégorie (équipe absente, en double, d'une autre catégorie, ou nombre de qualifiés différent du format). Rechargez la page.",
+    "Les qualifiés ne correspondent pas à la catégorie ou au groupe (équipe absente, en double, hors de la catégorie ou du groupe, ou nombre de qualifiés différent du format). Rechargez la page.",
   FINALS_GROUP_OPEN: "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
   FINAL_STARTED: "La phase finale a commencé : une période a déjà été lancée ou saisie, ou une rencontre est terminée.",
   FINAL_NOT_READY:

@@ -369,7 +369,7 @@ describe("qualifyCategory", () => {
     expect(await qualifyCategory(T, CAT, ranked(2), 2)).toMatchObject({
       ok: false,
       code: "CATEGORY_QUALIFIED",
-      message: "Annulez d'abord la qualification de la catégorie.",
+      message: "Annulez d'abord la qualification de la catégorie ou du groupe.",
     });
   });
 });

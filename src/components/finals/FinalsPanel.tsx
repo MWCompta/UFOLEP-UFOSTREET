@@ -2,11 +2,18 @@
 
 import { useState, useTransition } from "react";
 import { cancelQualification, qualifyCategory } from "@/app/staff/table/finals-actions";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
-import { groupLabel, groupOf, unitOf, type PlayGroup } from "@/domain/schedule/groups";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
 import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
-import { bracketView, finalsState, qualificationOrder } from "@/lib/finals/views";
+import {
+  bracketView,
+  finalsState,
+  qualificationOrder,
+  qualificationUnits,
+  unitTeamTags,
+  type QualificationUnit,
+} from "@/lib/finals/views";
 import type { TiedGroup } from "@/lib/results/table";
 import { FinalMatchEntry } from "./FinalMatchEntry";
 
@@ -44,27 +51,14 @@ const secondary = `${button} border-primary text-primary`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
-type Unit = { id: string; label: string; groupId: string; isGroup: boolean };
-
 /**
- * Unités de qualification des catégories (`unitOf` : groupe fusionné jusqu'à la fin, sinon
- * catégorie), dans l'ordre des catégories, avec leur groupe de rencontre (classement, tirage,
- * rencontres à saisir).
+ * Désignation d'une unité dans les textes : la catégorie (« Mixte », accord au féminin), ou le groupe
+ * (« le groupe Mixte + Féminine », accord au masculin).
  */
-function qualificationUnits(categories: { id: string; label: string }[], groups: PlayGroup[]): Unit[] {
-  const units = new Map<string, Unit>();
-  for (const c of categories) {
-    const id = unitOf(groups, c.id);
-    if (units.has(id)) continue;
-    const group = groups.find((g) => g.id === id);
-    units.set(id, {
-      id,
-      label: group ? groupLabel(group, categories) : c.label,
-      groupId: groupOf(groups, c.id),
-      isGroup: group !== undefined,
-    });
-  }
-  return [...units.values()];
+function unitWords(u: QualificationUnit) {
+  return u.isGroup
+    ? { name: `le groupe ${u.label}`, of: `du groupe ${u.label}`, title: `Groupe ${u.label}`, e: "" }
+    : { name: u.label, of: `de ${u.label}`, title: u.label, e: "e" };
 }
 
 /**
@@ -92,7 +86,13 @@ export function FinalsPanel(props: FinalsPanelProps) {
 
   const groups = finals?.groups ?? [];
 
-  const unitBlock = (c: Unit) => {
+  // Badge de catégorie d'une équipe d'un groupe fusionné (couleur : rang dans les catégories du planning).
+  const categoryTag = (categoryId: string | undefined) => {
+    const colorIndex = props.categories.findIndex((x) => x.id === categoryId);
+    return colorIndex < 0 ? null : { label: props.categories[colorIndex].label, colorIndex };
+  };
+
+  const unitBlock = (c: QualificationUnit) => {
     const cat: PublicFinalsCategory | undefined = finals?.categories.find((x) => x.categoryId === c.id);
     const state = finalsState(cat);
     if (cat && state !== "none") return qualified(c, cat, state);
@@ -116,11 +116,13 @@ export function FinalsPanel(props: FinalsPanelProps) {
       blocker = "Moins de 2 équipes classées (hors forfaits) : pas de phase finale, le classement préliminaire est final.";
     else if (order.tie)
       blocker = `Égalité à départager par tirage au sort (${order.tie.map(teamLabel).join(", ")}) : faites d'abord le tirage dans « Égalités et tirages au sort ».`;
+    const words = unitWords(c);
+    const teamCategory = new Map((standings[c.groupId] ?? []).map((r) => [r.teamId, r.categoryId]));
 
     return (
       <li key={c.id} className="flex flex-col gap-2 rounded border border-muted p-3">
         <h3 className="font-heading text-xl">
-          {c.label} · <span className="text-base text-muted">{blocker ? "non qualifiable" : "qualifiable"}</span>
+          {words.title} · <span className="text-base text-muted">{blocker ? "non qualifiable" : "qualifiable"}</span>
         </h3>
         {blocker ? (
           <p className="text-sm">{blocker}</p>
@@ -130,11 +132,15 @@ export function FinalsPanel(props: FinalsPanelProps) {
               Qualifiés dans l&apos;ordre du classement préliminaire ({FINALS_LABELS[config.format]}) :
             </p>
             <ol className="list-decimal pl-6 text-sm">
-              {order.ranked.map((id) => (
-                <li key={id} className="break-words">
-                  {teamLabel(id)}
-                </li>
-              ))}
+              {order.ranked.map((id) => {
+                const tag = c.isGroup ? categoryTag(teamCategory.get(id)) : null;
+                return (
+                  <li key={id} className="break-words">
+                    {teamLabel(id)}
+                    {tag && <CategoryBadge {...tag} />}
+                  </li>
+                );
+              })}
             </ol>
           </>
         )}
@@ -146,31 +152,41 @@ export function FinalsPanel(props: FinalsPanelProps) {
             onClick={() => {
               if (
                 !window.confirm(
-                  `Qualifier ${c.label} (${plural(order.ranked.length, "équipe")}) ? Le classement préliminaire ${c.isGroup ? "du groupe" : "de la catégorie"} sera verrouillé jusqu'à l'annulation de la qualification.`,
+                  `Qualifier ${words.name} (${plural(order.ranked.length, "équipe")}) ? Le classement préliminaire ${c.isGroup ? "du groupe" : "de la catégorie"} sera verrouillé jusqu'à l'annulation de la qualification.`,
                 )
               )
                 return;
               run(
                 () => qualifyCategory(tournamentId, c.id, order.ranked, order.teamCount),
-                `${c.label} qualifiée : tableau généré.`,
+                `${words.title} qualifié${words.e} : tableau généré.`,
               );
             }}
           >
-            Qualifier {c.label}
+            Qualifier {words.name}
           </button>
         )}
       </li>
     );
   };
 
-  const qualified = (c: Unit, cat: PublicFinalsCategory, state: "in_progress" | "done") => {
+  const qualified = (c: QualificationUnit, cat: PublicFinalsCategory, state: "in_progress" | "done") => {
     const started = cat.matches.some((m) => m.done || m.periods.some((p) => p.launchedAt !== null || p.entered));
     const prelimRank = new Map(cat.seeds.map((s) => [s.teamId, s.prelimRank]));
     const { rounds } = bracketView(cat, finals!);
+    const words = unitWords(c);
+    // Tableau d'un groupe : la catégorie de chaque équipe suit son nom (« n° 3 Les Lynx (Féminine) »).
+    const tags = unitTeamTags(cat, groups, props.categories);
+    const unitTeamLabel = (id: string) => {
+      const tag = tags?.get(id);
+      return tag ? `${teamLabel(id)} (${tag.label})` : teamLabel(id);
+    };
     return (
       <li key={c.id} className="flex flex-col gap-3 rounded border border-muted p-3">
         <h3 className="font-heading text-xl">
-          {c.label} · <span className="text-base text-muted">{state === "done" ? "terminée" : "qualifiée"}</span>
+          {words.title} ·{" "}
+          <span className="text-base text-muted">
+            {state === "done" ? `terminé${words.e}` : `qualifié${words.e}`}
+          </span>
         </h3>
         {rounds.map((r) => (
           <section key={r.round} aria-label={r.label} className="flex flex-col gap-2">
@@ -185,7 +201,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
                     card={card}
                     tieBreak={tieBreak}
                     prelimRank={prelimRank}
-                    teamLabel={teamLabel}
+                    teamLabel={unitTeamLabel}
                     workshops={props.workshops}
                     readOnly={readOnly}
                     onChanged={props.refresh}
@@ -203,11 +219,11 @@ export function FinalsPanel(props: FinalsPanelProps) {
             onClick={() => {
               if (
                 !window.confirm(
-                  `Annuler la qualification de ${c.label} ? Le tableau est supprimé et le classement préliminaire déverrouillé.`,
+                  `Annuler la qualification ${words.of} ? Le tableau est supprimé et le classement préliminaire déverrouillé.`,
                 )
               )
                 return;
-              run(() => cancelQualification(tournamentId, c.id), `Qualification de ${c.label} annulée.`);
+              run(() => cancelQualification(tournamentId, c.id), `Qualification ${words.of} annulée.`);
             }}
           >
             Annuler la qualification
@@ -220,9 +236,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
   const blocks = qualificationUnits(props.categories, groups)
     .filter(
       (u) =>
-        props.categoryFilter === "all" ||
-        u.id === props.categoryFilter ||
-        groups.some((g) => g.id === u.id && g.categoryIds.includes(props.categoryFilter)),
+        props.categoryFilter === "all" || u.categoryIds.includes(props.categoryFilter),
     )
     .map(unitBlock)
     .filter((b) => b !== null);

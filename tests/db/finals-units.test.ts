@@ -453,7 +453,7 @@ describe("tournoi existant (catégories seules)", () => {
     await db.query("update teams set bonus_points = 1 where id = $1", [s.w[0]]);
   });
 
-  it("suppression d'une catégorie d'un groupe qui a une unité qualifiée : PLAY_GROUPS_QUALIFIED", async () => {
+  it("suppression d'une catégorie d'un groupe qui a une unité qualifiée : CATEGORY_QUALIFIED", async () => {
     // Catégorie seule qualifiée (sans équipe : tableau écrit directement).
     const solo = await seed(null);
     const empty = (
@@ -466,7 +466,7 @@ describe("tournoi existant (catégories seules)", () => {
       "insert into final_brackets (tournament_id, category_id, seeds, prelim_ranks) values ($1, $2, $3, '{1,2}')",
       [solo.id, empty, [solo.m[0], solo.m[1]]],
     );
-    await expectRaise(db.query("delete from tournament_categories where id = $1", [empty]), "PLAY_GROUPS_QUALIFIED");
+    await expectRaise(db.query("delete from tournament_categories where id = $1", [empty]), "CATEGORY_QUALIFIED");
     await db.query("delete from final_brackets where tournament_id = $1", [solo.id]);
     await db.query("delete from tournament_categories where id = $1", [empty]);
 
@@ -488,7 +488,7 @@ describe("tournoi existant (catégories seules)", () => {
     );
     await expectRaise(
       db.query("delete from tournament_categories where id = $1", [merged.feminine]),
-      "PLAY_GROUPS_QUALIFIED",
+      "CATEGORY_QUALIFIED",
     );
     expect(await brackets(merged)).toHaveLength(1);
     // Catégorie d'un autre groupe : permise.

@@ -83,7 +83,7 @@ create trigger final_brackets_unit
   for each row execute function public._final_bracket_unit();
 
 -- Suppression d'une catégorie dont le groupe a une unité qualifiée (tableau de la catégorie,
--- d'une autre catégorie du groupe, ou du groupe fusionné jusqu'à la fin) : PLAY_GROUPS_QUALIFIED,
+-- d'une autre catégorie du groupe, ou du groupe fusionné jusqu'à la fin) : CATEGORY_QUALIFIED,
 -- plutôt qu'un tableau sans unité ou un classement figé qui change. La suppression en cascade
 -- d'un tournoi n'est pas bloquée (_group_qualified faux sans le tournoi).
 create function public._category_delete_qualified() returns trigger
@@ -93,7 +93,7 @@ set search_path = ''
 as $$
 begin
   if public._group_qualified(old.tournament_id, old.play_group_id) then
-    raise exception 'PLAY_GROUPS_QUALIFIED' using errcode = 'P0001';
+    raise exception 'CATEGORY_QUALIFIED' using errcode = 'P0001';
   end if;
   return old;
 end;

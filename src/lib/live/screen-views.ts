@@ -9,7 +9,8 @@ import type { PublicFinals } from "@/lib/finals/schemas";
 import { bracketView, categoryFinalStandings, finalsState, placeLabel, type FinalMatchCard } from "@/lib/finals/views";
 import type { PublicLive } from "@/lib/live/schemas";
 import { shiftSnapshot, type DayDelay } from "@/domain/live/shift";
-import type { StandingRow, StandingsSnapshot, TieBreaker } from "@/domain/ranking/standings";
+import { filterByCategory, type StandingRow, type StandingsSnapshot, type TieBreaker } from "@/domain/ranking/standings";
+import type { PlayGroup } from "@/domain/schedule/groups";
 import { standingsSnapshot } from "@/lib/results/public-standings";
 import type { PublicResults } from "@/lib/results/schemas";
 import type { PublishedSchedule } from "@/lib/schedule/published";
@@ -22,24 +23,25 @@ export const ROTATION_MS = 15_000;
 export const RECENT_LIMIT = 10;
 
 export type ScreenView =
-  | { kind: "standings"; categoryId: string; page: number; pages: number }
+  | { kind: "standings"; groupId: string; page: number; pages: number }
   | { kind: "recent" }
   | { kind: "next" };
 
 /**
- * Vues du défilement : une par page de classement de chaque catégorie (catégorie
- * sans équipe classée ignorée), puis derniers résultats, puis prochain évènement.
+ * Vues du défilement : une par page du classement de chaque groupe de rencontre (`standingsGroups` :
+ * la catégorie pour un groupe seul ; groupe sans équipe classée ignoré), puis derniers résultats,
+ * puis prochain évènement.
  */
 export function screenViews(input: {
-  categories: { id: string; label: string }[];
+  groups: { id: string; label: string }[];
   standings: Record<string, StandingRow[]>;
   rowsPerPage: number;
 }): ScreenView[] {
   const views: ScreenView[] = [];
-  for (const c of input.categories) {
-    const count = input.standings[c.id]?.length ?? 0;
+  for (const g of input.groups) {
+    const count = input.standings[g.id]?.length ?? 0;
     const pages = Math.ceil(count / input.rowsPerPage);
-    for (let page = 1; page <= pages; page++) views.push({ kind: "standings", categoryId: c.id, page, pages });
+    for (let page = 1; page <= pages; page++) views.push({ kind: "standings", groupId: g.id, page, pages });
   }
   views.push({ kind: "recent" }, { kind: "next" });
   return views;
@@ -48,6 +50,8 @@ export function screenViews(input: {
 /** Ligne du podium : classement préliminaire (points) ou final (place, ex æquo ; sans points). */
 export type PodiumRow = {
   teamId: string;
+  /** Catégorie de l'équipe (badge sur le podium d'un groupe fusionné jusqu'à la fin). */
+  categoryId: string;
   number: number | null;
   name: string;
   place: number;
@@ -58,16 +62,31 @@ export type PodiumRow = {
 };
 
 /**
- * Podium de chaque catégorie : place ≤ 3, ex æquo inclus. Classement final (places de la phase
- * finale) quand les finales de la catégorie sont terminées, sinon classement préliminaire (rang).
+ * Classement de chaque unité de qualification, d'après le classement par groupe : le groupe (seul, ou
+ * fusionné jusqu'à la fin), sinon chacune de ses catégories (`filterByCategory`, rangs dans la catégorie).
+ */
+function unitStandings(standings: Record<string, StandingRow[]>, groups: PlayGroup[]): [string, StandingRow[]][] {
+  return Object.entries(standings).flatMap(([groupId, rows]): [string, StandingRow[]][] => {
+    const group = groups.find((g) => g.id === groupId);
+    if (!group || group.finalsMerged || group.categoryIds.length < 2) return [[groupId, rows]];
+    return group.categoryIds.map((c) => [c, filterByCategory(rows, c)]);
+  });
+}
+
+/**
+ * Podium de chaque unité de qualification (indexé par unité : catégorie, ou groupe fusionné jusqu'à
+ * la fin ; `groups` : groupes de plusieurs catégories, ceux de `public_finals` par défaut) : place ≤ 3,
+ * ex æquo inclus. Classement final (places de la phase finale) quand les finales de l'unité sont
+ * terminées, sinon classement préliminaire (rang).
  */
 export function podiumRows(
   standings: Record<string, StandingRow[]>,
   finals: PublicFinals | null = null,
   tieBreakers: TieBreaker[] = [],
+  groups: PlayGroup[] = finals?.groups ?? [],
 ): Record<string, PodiumRow[]> {
   return Object.fromEntries(
-    Object.entries(standings).map(([id, rows]): [string, PodiumRow[]] => {
+    unitStandings(standings, groups).map(([id, rows]): [string, PodiumRow[]] => {
       const cat = finals?.categories.find((c) => c.categoryId === id);
       if (finals && finalsState(cat) === "done") {
         return [
@@ -76,6 +95,7 @@ export function podiumRows(
             .filter((r) => r.finalPlace <= 3)
             .map((r) => ({
               teamId: r.teamId,
+              categoryId: r.categoryId,
               number: r.number,
               name: r.name,
               place: r.finalPlace,
@@ -90,6 +110,7 @@ export function podiumRows(
           .filter((r) => r.rank <= 3)
           .map((r) => ({
             teamId: r.teamId,
+            categoryId: r.categoryId,
             number: r.number,
             name: r.name,
             place: r.rank,
@@ -103,17 +124,21 @@ export function podiumRows(
 
 /**
  * Mode « Phase finale » de l'écran : rencontres des périodes lancées ensemble (créneau `final` en
- * cours ou en pause), sinon tableau de la première catégorie non terminée, sinon (toutes terminées)
- * celui de la dernière catégorie qualifiée ; null quand aucune catégorie n'est qualifiée.
+ * cours ou en pause), sinon tableau de la première unité non terminée, sinon (toutes terminées)
+ * celui de la dernière unité qualifiée ; null quand aucune unité n'est qualifiée. `categoryId` :
+ * identifiant de l'unité (catégorie, ou groupe fusionné jusqu'à la fin), comme dans `public_finals`.
  */
 export function finalsScreenView(
   finals: PublicFinals,
   live: PublicLive,
+  /** Catégories de l'instantané : badges des équipes d'un groupe fusionné (`bracketView`). */
+  categories: { id: string; label: string }[] = [],
 ): { mode: "live"; matches: FinalMatchCard[] } | { mode: "bracket"; categoryId: string } | null {
   const { slot, status, finalSlots } = live.state;
   if (slot?.kind === "final" && (status === "running" || status === "paused")) {
     const cards = new Map<string, FinalMatchCard>();
-    for (const cat of finals.categories) for (const r of bracketView(cat, finals).rounds) for (const c of r.matches) cards.set(c.id, c);
+    for (const cat of finals.categories)
+      for (const r of bracketView(cat, finals, categories).rounds) for (const c of r.matches) cards.set(c.id, c);
     const matches: FinalMatchCard[] = [];
     for (const s of finalSlots) {
       const card = cards.get(s.matchId);

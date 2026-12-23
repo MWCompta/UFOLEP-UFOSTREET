@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { StandingsSnapshot } from "@/domain/ranking/standings";
+import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { useFinals } from "@/components/finals/useFinals";
-import { bracketView, finalsState, type FinalMatchCard } from "@/lib/finals/views";
+import { bracketView, finalsState, qualificationUnits, type FinalMatchCard } from "@/lib/finals/views";
+import { snapshotPlayGroups } from "@/lib/results/standings-tables";
+import type { CategoryTag } from "@/lib/schedule/views";
 
 /**
- * Phase finale publique (spec § 5.7) : onglets par catégorie, tableau en liste de tours (aucun défilement
- * horizontal sur téléphone), score cumulé, détail des périodes, rencontre en cours mise en avant.
+ * Phase finale publique (spec § 5.7) : onglets par unité de qualification (catégorie, ou groupe fusionné
+ * jusqu'à la fin, titré du nom du groupe, badge de catégorie par équipe), tableau en liste de tours (aucun
+ * défilement horizontal sur téléphone), score cumulé, détail des périodes, rencontre en cours mise en avant.
  * Lecture directe de `public_finals` toutes les 10 s, calcul dans le navigateur.
  */
 export function BracketView({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
@@ -18,7 +22,10 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
     [snapshot.teams],
   );
   const qualified = useMemo(
-    () => snapshot.categories.filter((c) => finalsState(finals?.categories.find((x) => x.categoryId === c.id)) !== "none"),
+    () =>
+      qualificationUnits(snapshot.categories, snapshotPlayGroups(snapshot.categories, finals?.groups)).filter(
+        (u) => finalsState(finals?.categories.find((x) => x.categoryId === u.id)) !== "none",
+      ),
     [snapshot.categories, finals],
   );
   const [active, setActive] = useState("");
@@ -50,7 +57,7 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
     tabs.current[next]?.focus();
   };
   const cat = finals.categories.find((x) => x.categoryId === current.id)!;
-  const { rounds } = bracketView(cat, finals);
+  const { rounds } = bracketView(cat, finals, snapshot.categories);
   const done = finalsState(cat) === "done";
   const teamName = (id: string | null) => (id ? (names.get(id) ?? "Équipe") : null);
 
@@ -114,13 +121,20 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
 }
 
 function MatchCard({ match: m, teamName }: { match: FinalMatchCard; teamName: (id: string | null) => string | null }) {
-  const side = (team: string | null, source: string, score: number, shoot: number | null) => {
+  const side = (
+    team: string | null,
+    category: CategoryTag | null | undefined,
+    source: string,
+    score: number,
+    shoot: number | null,
+  ) => {
     const won = m.done && m.winner !== null && m.winner === team;
     const forfeit = m.forfeitTeam !== null && m.forfeitTeam === team;
     return (
       <div className={`flex items-baseline justify-between gap-3 ${won ? "font-bold" : ""}`}>
         <span className="min-w-0 break-words">
           {team ? teamName(team) : <span className="font-normal text-muted italic">{source}</span>}
+          {team && category && <CategoryBadge {...category} />}
           {forfeit && (
             <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
           )}
@@ -150,8 +164,8 @@ function MatchCard({ match: m, teamName }: { match: FinalMatchCard; teamName: (i
         )}
         {m.done && <span className="text-muted">Terminée</span>}
       </header>
-      {side(m.teamA, m.sourceLabelA, m.score.a, m.shootout?.a ?? null)}
-      {side(m.teamB, m.sourceLabelB, m.score.b, m.shootout?.b ?? null)}
+      {side(m.teamA, m.categoryA, m.sourceLabelA, m.score.a, m.shootout?.a ?? null)}
+      {side(m.teamB, m.categoryB, m.sourceLabelB, m.score.b, m.shootout?.b ?? null)}
       {entered.length > 0 && (
         <ul className="flex flex-col gap-0.5 border-t border-muted pt-2 text-sm text-muted">
           {entered.map((p) => (

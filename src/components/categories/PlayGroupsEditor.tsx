@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { groupLabel, type PlayGroup } from "@/domain/schedule/groups";
 import { allGroups, composeGroups, type GroupAction, type GroupCategory } from "@/lib/tournaments/play-groups";
@@ -39,6 +39,14 @@ export function PlayGroupsEditor({
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [confirming, setConfirming] = useState<PlayGroup[] | null>(null);
   const [pending, startTransition] = useTransition();
+  // Confirmation affichée : le focus va sur son premier bouton (une fois par demande).
+  const dialog = useRef<HTMLDivElement>(null);
+  const focused = useRef<PlayGroup[] | null>(null);
+  useEffect(() => {
+    if (!confirming || pending || focused.current === confirming) return;
+    focused.current = confirming;
+    dialog.current?.querySelector("button")?.focus();
+  }, [confirming, pending]);
 
   const save = (next: PlayGroup[], clearSchedule: boolean) =>
     startTransition(async () => {
@@ -164,7 +172,11 @@ export function PlayGroupsEditor({
       </fieldset>
 
       {confirming && (
-        <div role="alertdialog" aria-labelledby="groupes-confirmation" className="flex flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3">
+        <div
+          ref={dialog}
+          role="alertdialog"
+          aria-labelledby="groupes-confirmation"
+          className="flex flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3">
           <p id="groupes-confirmation" className="text-sm font-semibold">
             Le planning enregistré sera supprimé : il faudra le régénérer.
           </p>

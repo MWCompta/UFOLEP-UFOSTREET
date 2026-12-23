@@ -100,9 +100,16 @@ export function globalGridDoc(input: GlobalGridInput): TDocumentDefinitions {
     ...eventLines(input.tournament),
     { text: cat ? `Planning global · ${cat}` : "Planning global", style: "title", margin: [0, 0, 0, 4] },
   ];
+  // Titre d'un groupe : la catégorie seule, ou le nom du groupe fusionné (« Mixte + Féminine »).
+  const groupTitle = (groupId: string): string | undefined => {
+    const cats = snapshot.categories.filter((c) => c.groupId === groupId);
+    if (cats.length <= 1) return cats[0]?.label;
+    return snapshot.matches.find((m) => m.groupId === groupId)?.groupLabel ?? cats.map((c) => c.label).join(" + ");
+  };
   const content: Content[] = [];
   if (!input.perCategory) {
-    const cat = input.categoryId ? snapshot.categories.find((c) => c.id === input.categoryId)?.label : undefined;
+    // Filtre sur une catégorie : la grille montre tout son groupe, le titre le nomme.
+    const cat = input.categoryId ? groupTitle(groupOfCategory(snapshot, input.categoryId)) : undefined;
     content.push(...heading(cat), ...gridContent(snapshot, input.categoryId));
   } else {
     // Un groupe par grille, dans l'ordre de sa première catégorie.
@@ -110,11 +117,10 @@ export function globalGridDoc(input: GlobalGridInput): TDocumentDefinitions {
     const groupIds = [...new Set(snapshot.categories.map((c) => c.groupId))].filter((g) => only === null || g === only);
     for (const groupId of groupIds) {
       const cats = snapshot.categories.filter((c) => c.groupId === groupId);
-      const match = snapshot.matches.find((m) => m.groupId === groupId);
-      if (!match) continue;
+      if (!snapshot.matches.some((m) => m.groupId === groupId)) continue;
       content.push({
         ...(content.length > 0 ? { pageBreak: "before" as const } : {}),
-        stack: [...heading(cats.length > 1 ? match.groupLabel : cats[0].label), ...gridContent(snapshot, cats[0].id)],
+        stack: [...heading(groupTitle(groupId)), ...gridContent(snapshot, cats[0].id)],
       });
     }
   }
