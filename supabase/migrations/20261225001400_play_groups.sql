@@ -195,7 +195,7 @@ $$;
 
 -- p_groups = [{ "categoryIds": [uuid...], "finalsMerged": bool }], chaque catégorie du
 -- tournoi exactement une fois (sinon PLAY_GROUPS_INVALID) ; tournoi terminé ou archivé :
--- SCHEDULE_TOURNAMENT_CLOSED. Une composition différente est refusée une fois le jeu
+-- PLAY_GROUPS_CLOSED. Une composition différente est refusée une fois le jeu
 -- commencé (résultat saisi, forfait déclaré, créneau lancé, catégorie qualifiée :
 -- PLAY_GROUPS_LOCKED) ; avec un planning enregistré, elle exige p_clear_schedule et
 -- supprime alors le planning (rencontres, blocs, jours, brouillon, version publiée,
@@ -232,7 +232,7 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
   if v_status in ('finished', 'archived') then
-    raise exception 'SCHEDULE_TOURNAMENT_CLOSED' using errcode = 'P0001';
+    raise exception 'PLAY_GROUPS_CLOSED' using errcode = 'P0001';
   end if;
 
   begin

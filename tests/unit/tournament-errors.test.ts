@@ -113,7 +113,12 @@ describe("tournamentErrorMessage", () => {
     const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
     expect(codes).toEqual(expect.arrayContaining(["CATEGORY_QUALIFIED", "FINAL_NEXT_STARTED", "CORRECTION_REASON_REQUIRED"]));
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
-    expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe("Annulez d'abord la qualification de la catégorie ou du groupe.");
+    expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe(
+      "Annulez d'abord la qualification de la catégorie ou d'une catégorie de son groupe de rencontre.",
+    );
+    expect(tournamentErrorMessage("PLAY_GROUPS_CLOSED")).toBe(
+      "Le tournoi est terminé : les groupes de rencontre ne peuvent plus changer.",
+    );
     expect(tournamentErrorMessage("FINALS_GROUP_OPEN")).toBe(
       "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
     );

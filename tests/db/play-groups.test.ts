@@ -335,10 +335,10 @@ describe("set_play_groups : composition", () => {
     expect(await db.query("select 1 from match_forfeits where team_id = $1", [u.m[0]])).toHaveLength(1);
   });
 
-  it("tournoi terminé ou archivé → SCHEDULE_TOURNAMENT_CLOSED", async () => {
+  it("tournoi terminé ou archivé → PLAY_GROUPS_CLOSED", async () => {
     for (const status of ["finished", "archived"]) {
       const s = await seedTournament(status);
-      await expectRaise(callAs(f.manager54, SET, [s.id, JSON.stringify(merged(s)), false]), "SCHEDULE_TOURNAMENT_CLOSED");
+      await expectRaise(callAs(f.manager54, SET, [s.id, JSON.stringify(merged(s)), false]), "PLAY_GROUPS_CLOSED");
       expect((await groupsOf(s)).every((c) => c.play_group_id === c.id)).toBe(true);
     }
   });

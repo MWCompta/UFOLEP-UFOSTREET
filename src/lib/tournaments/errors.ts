@@ -85,6 +85,7 @@ const MESSAGES: Record<string, string> = {
     "Un planning est enregistré : confirmez sa suppression pour changer les groupes.",
   PLAY_GROUPS_LOCKED:
     "Le tournoi a commencé (résultat saisi ou créneau lancé) : les groupes ne peuvent plus changer.",
+  PLAY_GROUPS_CLOSED: "Le tournoi est terminé : les groupes de rencontre ne peuvent plus changer.",
   PLAY_GROUPS_QUALIFIED:
     "Une catégorie de ce groupe est qualifiée pour la phase finale : l'option de fusion ne peut plus changer.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
@@ -117,7 +118,7 @@ const MESSAGES: Record<string, string> = {
     "Retard invalide : 6 heures au plus, à partir du début d'un tour ou d'un bloc de ce jour. Rechargez la page.",
   SCREEN_INVALID: "Affichage de l'écran invalide : une annonce doit contenir un texte de 280 caractères au plus.",
   // Phase finale
-  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie ou du groupe.",
+  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie ou d'une catégorie de son groupe de rencontre.",
   FINALS_FORMAT_UNSUPPORTED:
     "Ce format de phase finale ne se qualifie pas ici (aucune phase finale ou format « Personnalisé ») : modifiez-le dans l'onglet Format.",
   FINALS_INVALID_TEAMS:

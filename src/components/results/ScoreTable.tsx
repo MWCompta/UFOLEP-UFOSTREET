@@ -143,7 +143,7 @@ export function ScoreTable(props: ScoreTableProps) {
     () => (liveRead ? settledGroups(cells, closedWorkshopIds) : new Set<string>()),
     [cells, closedWorkshopIds, liveRead],
   );
-  const drawable = (categoryId: string) => readOnly || settled.has(categoryId);
+  const drawable = (groupId: string) => readOnly || settled.has(groupId);
   // Rencontres préliminaires encore à saisir par catégorie (ce qui manque pour qualifier).
   const openMatches = useMemo(() => {
     const open = new Map<string, number>();
