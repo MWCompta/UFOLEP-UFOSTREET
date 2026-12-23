@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { StandingRow } from "@/domain/ranking/standings";
+import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
+import type { PublicLive } from "@/lib/live/schemas";
 import {
+  finalPeriodJustEnded,
+  finalsScreenView,
   nextEvent,
   podiumRows,
   recentScreenResults,
@@ -168,5 +172,138 @@ describe("nextEvent", () => {
       "Repas",
     );
     expect(nextEvent({ timeline, delays: [], launched: [], now: new Date("2026-12-19T11:00:00Z") })).toBeNull();
+  });
+});
+
+describe("phase finale à l'écran", () => {
+  const period = (idx: number, p: Partial<PublicFinalPeriod> = {}): PublicFinalPeriod => ({
+    idx,
+    label: "Foot à 5",
+    workshopId: null,
+    minutes: 6,
+    mode: "score",
+    extra: false,
+    scoreA: null,
+    scoreB: null,
+    winnerSide: null,
+    launchedAt: null,
+    entered: false,
+    ...p,
+  });
+  const match = (idx: number, p: Partial<PublicFinalMatch> = {}): PublicFinalMatch => ({
+    id: `m${idx}`,
+    idx,
+    round: 1,
+    stage: "main",
+    label: `Demi-finale ${idx + 1}`,
+    teamA: `a${idx}`,
+    teamB: `b${idx}`,
+    sourceA: { kind: "seed", seed: 1 },
+    sourceB: { kind: "seed", seed: 2 },
+    places: null,
+    winner: null,
+    decidedBy: null,
+    forfeitTeam: null,
+    shootoutA: null,
+    shootoutB: null,
+    done: false,
+    periods: [period(0)],
+    ...p,
+  });
+  const cat = (categoryId: string, matches: PublicFinalMatch[]): PublicFinalsCategory => ({
+    categoryId,
+    seeds: [],
+    matches,
+  });
+  const finals = (categories: PublicFinalsCategory[]): PublicFinals => ({
+    seeding: "ranking",
+    versus: { win: 3, draw: 1, loss: 0 },
+    categories,
+  });
+  const live = (state: Partial<PublicLive["state"]>): PublicLive =>
+    ({
+      state: {
+        status: "idle",
+        slot: null,
+        startedAt: null,
+        pausedAt: null,
+        pausedSeconds: 0,
+        playSeconds: 0,
+        slotSeconds: 0,
+        finalSlots: [],
+        ...state,
+      },
+    }) as unknown as PublicLive;
+  const finalSlot = { dayIndex: 1, kind: "final", round: null, breakIndex: null } as const;
+
+  it("créneau final en cours : ses rencontres, dans l'ordre des créneaux", () => {
+    const f = finals([cat("A", [match(0), match(1)]), cat("B", [match(2)])]);
+    const v = finalsScreenView(
+      f,
+      live({
+        status: "running",
+        slot: finalSlot,
+        finalSlots: [
+          { matchId: "m2", idx: 0 },
+          { matchId: "m0", idx: 0 },
+        ],
+      }),
+    );
+    expect(v?.mode).toBe("live");
+    expect(v?.mode === "live" && v.matches.map((m) => m.id)).toEqual(["m2", "m0"]);
+  });
+
+  it("aucun créneau final : tableau de la première catégorie non terminée", () => {
+    const f = finals([cat("A", [match(0, { done: true, winner: "a0" })]), cat("B", [match(1)]), cat("C", [match(2)])]);
+    expect(finalsScreenView(f, live({ status: "idle" }))).toEqual({ mode: "bracket", categoryId: "B" });
+  });
+
+  it("créneau final terminé et toutes les catégories finies : tableau de la dernière", () => {
+    const f = finals([
+      cat("A", [match(0, { done: true, winner: "a0" })]),
+      cat("B", [match(1, { done: true, winner: "a1" })]),
+    ]);
+    expect(finalsScreenView(f, live({ status: "over", slot: finalSlot }))).toEqual({
+      mode: "bracket",
+      categoryId: "B",
+    });
+  });
+
+  it("aucune catégorie qualifiée : null (retour à la rotation)", () => {
+    expect(finalsScreenView(finals([cat("A", [])]), live({}))).toBeNull();
+  });
+
+  it("alerte de fin de période : 10 s après la fin d'un créneau final, jamais pour un tour", () => {
+    const state = live({
+      status: "running",
+      slot: finalSlot,
+      startedAt: "2026-12-23T10:00:00Z",
+      slotSeconds: 360,
+      pausedSeconds: 60,
+    }).state;
+    expect(finalPeriodJustEnded(state, new Date("2026-12-23T10:06:30Z"))).toBe(false);
+    expect(finalPeriodJustEnded(state, new Date("2026-12-23T10:07:05Z"))).toBe(true);
+    expect(finalPeriodJustEnded(state, new Date("2026-12-23T10:07:20Z"))).toBe(false);
+    const round = { ...state, slot: { ...finalSlot, kind: "round" as const, round: 1 } };
+    expect(finalPeriodJustEnded(round, new Date("2026-12-23T10:07:05Z"))).toBe(false);
+  });
+
+  it("podium final : deux 3e ex æquo ; préliminaire tant que la catégorie n'est pas terminée", () => {
+    // Demi-finales sans petite finale : les deux perdants partagent la 3e place.
+    const prelim = [row(1, 1), row(2, 2), row(3, 3), row(4, 4)];
+    const m = (idx: number, p: Partial<PublicFinalMatch>) =>
+      match(idx, { done: true, periods: [period(0, { scoreA: 2, scoreB: 0, entered: true })], ...p });
+    const done = cat("A", [
+      m(0, { teamA: "t1", teamB: "t4", winner: "t1", round: 1 }),
+      m(1, { teamA: "t2", teamB: "t3", winner: "t2", round: 1 }),
+      m(2, { teamA: "t1", teamB: "t2", winner: "t1", round: 2, places: [1, 2] }),
+    ]);
+    done.seeds = [1, 2, 3, 4].map((n) => ({ seed: n, teamId: `t${n}`, prelimRank: n }));
+    const final = podiumRows({ A: prelim }, finals([done]));
+    expect(final.A.map((r) => r.label)).toEqual(["1er", "2e", "3e ex æquo", "3e ex æquo"]);
+    expect(final.A.map((r) => r.teamId)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(final.A.every((r) => r.points === null)).toBe(true);
+    const inProgress = cat("A", [match(0)]);
+    expect(podiumRows({ A: prelim }, finals([inProgress])).A.map((r) => r.label)).toEqual(["1er", "2e", "3e"]);
   });
 });

@@ -181,16 +181,16 @@ export async function setWorkshopClosed(input: {
   return error ? rpcFailure(error) : { ok: true };
 }
 
-/** Écran géant : défilement, annonce (texte de 1 à 280 caractères) ou podium. */
+/** Écran géant : défilement, annonce (texte de 1 à 280 caractères), podium ou phase finale. */
 export async function setScreen(input: {
   tournamentId: string;
-  mode: "rotation" | "announcement" | "podium";
+  mode: "rotation" | "announcement" | "podium" | "finals";
   announcement?: string;
 }): Promise<Ok | ActionFailure> {
   const parsed = z
     .object({
       tournamentId: uuid,
-      mode: z.enum(["rotation", "announcement", "podium"]),
+      mode: z.enum(["rotation", "announcement", "podium", "finals"]),
       announcement: z.string().optional(),
     })
     .safeParse(input);

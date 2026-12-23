@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LiveClock } from "@/components/live/LiveClock";
 import { useLiveFeed } from "@/components/live/useLiveFeed";
+import { useFinals } from "@/components/finals/useFinals";
 import { useLiveResults } from "@/components/results/useLiveResults";
 import { clockAt } from "@/domain/live/clock";
 import { delayLabel } from "@/lib/live/display";
 import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
 import {
+  finalPeriodJustEnded,
+  finalsScreenView,
   nextEvent,
   podiumRows,
   RECENT_LIMIT,
@@ -20,11 +23,12 @@ import {
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import type { PublicResults } from "@/lib/results/schemas";
 import { ScreenAnnouncement } from "./ScreenAnnouncement";
+import { ScreenFinals } from "./ScreenFinals";
 import { ScreenNext } from "./ScreenNext";
 import { ScreenPodium } from "./ScreenPodium";
 import { ScreenRecent } from "./ScreenRecent";
 import { ScreenStandings } from "./ScreenStandings";
-import { StationAlert, useStationSound } from "./StationAlert";
+import { PeriodEndAlert, StationAlert, useStationSound } from "./StationAlert";
 
 const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
 const longDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -35,7 +39,8 @@ type Result = PublicResults["results"][number];
  * Écran géant public 16:9 (spec § 5.4) : bandeau (nom, chrono, retard du jour), vues
  * tournantes toutes les 15 s (classement paginé par catégorie, derniers résultats,
  * prochain évènement), annonce et podium pilotés par la table (`public_live.screen`),
- * alerte « Changement de station » à la fin de la phase de jeu (son optionnel).
+ * alerte « Changement de station » à la fin de la phase de jeu (« Fin de la période » pour un créneau
+ * de phase finale ; son optionnel), mode « Phase finale » (périodes en cours ou tableau).
  * Déroulé en temps réel (signal, relecture de secours toutes les 10 s) ; résultats
  * relus à chaque signal et toutes les 10 s ; classement calculé dans le navigateur.
  * Aucune donnée de joueur·se ni motif de fermeture.
@@ -45,6 +50,7 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
   const { live, offsetMs } = feed;
   const res = useLiveResults(slug, 10_000, live?.tournamentId ?? null);
   const { results, refreshedAt } = res;
+  const finals = useFinals(slug, { signalOf: live?.tournamentId ?? null, intervalMs: 10_000 });
   const sound = useStationSound();
 
   // Horloge locale (chaque seconde) corrigée de l'écart avec le serveur.
@@ -80,18 +86,23 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
     [categories, standings],
   );
 
+  // Phase finale : rien de qualifié (ou pas encore lue) → retour à la rotation ci-dessous.
+  const finalsView = live && finals ? finalsScreenView(finals, live) : null;
+
   // Défilement : une vue toutes les 15 s, en mode « rotation » seulement.
   const mode = live?.screen.mode ?? "rotation";
+  const rotating = mode === "rotation" || (mode === "finals" && !finalsView);
   const [step, setStep] = useState(0);
   useEffect(() => {
-    if (mode !== "rotation") return;
+    if (!rotating) return;
     const tick = setInterval(() => setStep((s) => s + 1), ROTATION_MS);
     return () => clearInterval(tick);
-  }, [mode]);
+  }, [rotating]);
   const view = views[step % views.length];
 
   // Alerte de fin de jeu : plein écran pendant `playJustEnded`, un bip par créneau lancé.
-  const playJustEnded = live ? clockAt(live.state, now).playJustEnded : false;
+  const finalEnded = live ? finalPeriodJustEnded(live.state, now) : false;
+  const playJustEnded = (live ? clockAt(live.state, now).playJustEnded : false) || finalEnded;
   const alertKey = playJustEnded ? (live?.state.startedAt ?? null) : null;
   const { beep } = sound;
   const beeped = useRef<string | null>(null);
@@ -127,7 +138,22 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
   if (live?.screen.mode === "announcement" && live.screen.announcement) {
     content = <ScreenAnnouncement text={live.screen.announcement} />;
   } else if (live?.screen.mode === "podium") {
-    content = <ScreenPodium categories={categories} podium={podiumRows(standings ?? {})} />;
+    content = (
+      <ScreenPodium
+        categories={categories}
+        podium={podiumRows(standings ?? {}, finals, results?.tieBreakers ?? [])}
+      />
+    );
+  } else if (live?.screen.mode === "finals" && finals && finalsView) {
+    content = (
+      <ScreenFinals
+        finals={finals}
+        view={finalsView}
+        slots={live.state.finalSlots}
+        categories={categories}
+        teamName={(id) => (id ? (teams.get(id)?.name ?? "Équipe") : null)}
+      />
+    );
   } else if (view.kind === "standings") {
     const rows = standings?.[view.categoryId] ?? [];
     const start = (view.page - 1) * SCREEN_ROWS_PER_PAGE;
@@ -215,7 +241,7 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
         )}
       </footer>
 
-      {playJustEnded && <StationAlert />}
+      {finalEnded ? <PeriodEndAlert /> : playJustEnded && <StationAlert />}
     </div>
   );
 }

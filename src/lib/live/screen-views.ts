@@ -3,9 +3,13 @@
  * prochain évènement, calculés sans React à partir des lectures du navigateur ;
  * et projection de l'instantané publié envoyée par la page (aucun calcul serveur).
  */
-import type { SlotRef } from "@/domain/live/clock";
+import type { LiveState, SlotRef } from "@/domain/live/clock";
+import { PLAY_ENDED_SECONDS } from "@/domain/live/clock";
+import type { PublicFinals } from "@/lib/finals/schemas";
+import { bracketView, categoryFinalStandings, finalsState, placeLabel, type FinalMatchCard } from "@/lib/finals/views";
+import type { PublicLive } from "@/lib/live/schemas";
 import { shiftSnapshot, type DayDelay } from "@/domain/live/shift";
-import type { StandingRow, StandingsSnapshot } from "@/domain/ranking/standings";
+import type { StandingRow, StandingsSnapshot, TieBreaker } from "@/domain/ranking/standings";
 import { standingsSnapshot } from "@/lib/results/public-standings";
 import type { PublicResults } from "@/lib/results/schemas";
 import type { PublishedSchedule } from "@/lib/schedule/published";
@@ -41,9 +45,93 @@ export function screenViews(input: {
   return views;
 }
 
-/** Podium de chaque catégorie : rang ≤ 3, ex æquo inclus. */
-export function podiumRows(standings: Record<string, StandingRow[]>): Record<string, StandingRow[]> {
-  return Object.fromEntries(Object.entries(standings).map(([id, rows]) => [id, rows.filter((r) => r.rank <= 3)]));
+/** Ligne du podium : classement préliminaire (points) ou final (place, ex æquo ; sans points). */
+export type PodiumRow = {
+  teamId: string;
+  number: number | null;
+  name: string;
+  place: number;
+  /** « 1er », « 2e », « 3e ex æquo »… */
+  label: string;
+  /** Points préliminaires ; null pour un classement final (les places viennent de la phase finale). */
+  points: number | null;
+};
+
+/**
+ * Podium de chaque catégorie : place ≤ 3, ex æquo inclus. Classement final (places de la phase
+ * finale) quand les finales de la catégorie sont terminées, sinon classement préliminaire (rang).
+ */
+export function podiumRows(
+  standings: Record<string, StandingRow[]>,
+  finals: PublicFinals | null = null,
+  tieBreakers: TieBreaker[] = [],
+): Record<string, PodiumRow[]> {
+  return Object.fromEntries(
+    Object.entries(standings).map(([id, rows]): [string, PodiumRow[]] => {
+      const cat = finals?.categories.find((c) => c.categoryId === id);
+      if (finals && finalsState(cat) === "done") {
+        return [
+          id,
+          categoryFinalStandings(rows, cat, finals, tieBreakers)
+            .filter((r) => r.finalPlace <= 3)
+            .map((r) => ({
+              teamId: r.teamId,
+              number: r.number,
+              name: r.name,
+              place: r.finalPlace,
+              label: placeLabel(r.finalPlace, r.tied),
+              points: null,
+            })),
+        ];
+      }
+      return [
+        id,
+        rows
+          .filter((r) => r.rank <= 3)
+          .map((r) => ({
+            teamId: r.teamId,
+            number: r.number,
+            name: r.name,
+            place: r.rank,
+            label: placeLabel(r.rank, false),
+            points: r.points,
+          })),
+      ];
+    }),
+  );
+}
+
+/**
+ * Mode « Phase finale » de l'écran : rencontres des périodes lancées ensemble (créneau `final` en
+ * cours ou en pause), sinon tableau de la première catégorie non terminée, sinon (toutes terminées)
+ * celui de la dernière catégorie qualifiée ; null quand aucune catégorie n'est qualifiée.
+ */
+export function finalsScreenView(
+  finals: PublicFinals,
+  live: PublicLive,
+): { mode: "live"; matches: FinalMatchCard[] } | { mode: "bracket"; categoryId: string } | null {
+  const { slot, status, finalSlots } = live.state;
+  if (slot?.kind === "final" && (status === "running" || status === "paused")) {
+    const cards = new Map<string, FinalMatchCard>();
+    for (const cat of finals.categories) for (const r of bracketView(cat, finals).rounds) for (const c of r.matches) cards.set(c.id, c);
+    const matches: FinalMatchCard[] = [];
+    for (const s of finalSlots) {
+      const card = cards.get(s.matchId);
+      if (card && !matches.includes(card)) matches.push(card);
+    }
+    if (matches.length > 0) return { mode: "live", matches };
+  }
+  const qualified = finals.categories.filter((c) => finalsState(c) !== "none");
+  const target = qualified.find((c) => finalsState(c) === "in_progress") ?? qualified[qualified.length - 1];
+  return target ? { mode: "bracket", categoryId: target.categoryId } : null;
+}
+
+/** Une période de phase finale vient de se terminer (alerte « Fin de la période » ; jamais de passage automatique). */
+export function finalPeriodJustEnded(state: LiveState, now: Date): boolean {
+  if (state.slot?.kind !== "final" || state.status !== "running" || !state.startedAt) return false;
+  const over = Date.parse(state.startedAt) + (state.pausedSeconds + state.slotSeconds) * 1000;
+  const elapsed = (now.getTime() - over) / 1000;
+  return elapsed >= 0 && elapsed < PLAY_ENDED_SECONDS;
 }
 
 type PublicResult = PublicResults["results"][number];

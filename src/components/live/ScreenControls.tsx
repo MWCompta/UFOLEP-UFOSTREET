@@ -25,7 +25,7 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
   const countId = useId();
   const count = [...text.trim()].length;
 
-  const send = (mode: "rotation" | "announcement" | "podium") =>
+  const send = (mode: "rotation" | "announcement" | "podium" | "finals") =>
     startTransition(async () => {
       const r = await setScreen({ tournamentId, mode, ...(mode === "announcement" && { announcement: text }) });
       if (!r.ok) {
@@ -96,6 +96,14 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
             onClick={() => send("podium")}
           >
             Podium
+          </button>
+          <button
+            type="button"
+            className={button}
+            disabled={pending || screen.mode === "finals"}
+            onClick={() => send("finals")}
+          >
+            Phase finale
           </button>
           <button
             type="button"
