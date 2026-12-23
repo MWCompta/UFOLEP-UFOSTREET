@@ -2,7 +2,6 @@
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { useFinals } from "@/components/finals/useFinals";
 import { useLive } from "@/components/live/LiveProvider";
 import {
@@ -17,14 +16,12 @@ import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import {
   groupStandingsView,
   standingsGroups,
-  type GroupStandingsView,
   type StandingsGroup,
 } from "@/lib/results/standings-tables";
+import { RankingTable } from "./RankingTable";
 import { useLiveResults } from "./useLiveResults";
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
-
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /**
  * Classement public en direct (spec § 6.5, § 5.3 des rencontres entre catégories) : onglets par
@@ -246,8 +243,11 @@ function GroupStandings({
           </p>
         );
       })}
-      <StandingsTable
-        rows={view.rows}
+      <RankingTable
+        rows={view.rows.map((r) => ({
+          ...r,
+          place: view.final && r.finalPlace !== undefined ? placeLabel(r.finalPlace, r.tied ?? false) : r.rank,
+        }))}
         caption={view.label}
         final={view.final}
         empty={
@@ -257,79 +257,5 @@ function GroupStandings({
         }
       />
     </div>
-  );
-}
-
-function StandingsTable({
-  rows,
-  caption,
-  final = false,
-  empty,
-}: {
-  rows: GroupStandingsView["rows"];
-  caption: string;
-  final?: boolean;
-  /** Texte d'un tableau sans équipe. */
-  empty: string;
-}) {
-  if (rows.length === 0) return <p className="text-muted">{empty}</p>;
-  const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
-  const num = `${th} text-right`;
-  const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
-  const showBonus = rows.some((r) => r.bonus > 0);
-  const tdNum = `${td} text-right`;
-  return (
-    <table className="w-full border-collapse text-sm sm:text-base">
-      <caption className="sr-only">{final ? "Classement final" : "Classement"} {caption}</caption>
-      <thead>
-        <tr className="border-b-2 border-text">
-          <th scope="col" className={`${th} text-left`}>
-            {final ? "Place" : <abbr title="Rang">#</abbr>}
-          </th>
-          <th scope="col" className={`${th} w-full text-left`}>
-            Équipe
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Points">Pts</abbr>
-          </th>
-          {showBonus && (
-            <th scope="col" className={num}>
-              <abbr title="Bonus qualificatif, compris dans les points">Bonus</abbr>
-            </th>
-          )}
-          <th scope="col" className={num}>
-            <abbr title="Rencontres jouées">J</abbr>
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Victoires, nuls, défaites">V-N-D</abbr>
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Différence de buts">Diff</abbr>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.teamId} className={`border-b border-muted ${r.forfeit ? "text-muted" : ""}`}>
-            <td className={`${td} text-left font-heading text-lg`}>{final && r.finalPlace !== undefined ? placeLabel(r.finalPlace, r.tied ?? false) : r.rank}</td>
-            <td className="px-1.5 py-2 break-words">
-              {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
-              {r.name}
-              {r.category && <CategoryBadge {...r.category} />}
-              {r.forfeit && (
-                <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
-              )}
-            </td>
-            <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
-            {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
-            <td className={tdNum}>{r.played}</td>
-            <td className={tdNum}>
-              {r.wins}-{r.draws}-{r.losses}
-            </td>
-            <td className={tdNum}>{signed(r.goalDiff)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }

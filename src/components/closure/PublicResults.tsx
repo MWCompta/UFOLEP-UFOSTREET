@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { z } from "zod";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { RankingTable } from "@/components/results/RankingTable";
 import { Button } from "@/components/ui/Button";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { fetchClosure } from "@/lib/closure/fetch";
@@ -22,8 +23,6 @@ type State =
   | { kind: "loading" }
   | { kind: "error"; reason: "no_schedule" | "read_error" }
   | { kind: "ready"; view: PublicResultsView };
-
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 /**
  * Résultats publics d'un tournoi terminé (spec module 6a § 5.1) : lus et calculés dans le navigateur
@@ -241,73 +240,11 @@ function ResultsTabs({ view }: { view: PublicResultsView }) {
 }
 
 function FinalTable({ table }: { table: PublicFinalTable }) {
-  const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
-  const num = `${th} text-right`;
-  const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
-  const tdNum = `${td} text-right`;
-  const showBonus = table.rows.some((r) => r.bonus > 0);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h3 className="text-2xl break-words">{table.label}</h3>
       {table.incomplete && <Incomplete />}
-      {table.rows.length === 0 ? (
-        <p className="text-muted">Aucune équipe classée.</p>
-      ) : (
-        <table className="w-full border-collapse text-sm sm:text-base">
-          <caption className="sr-only">Classement final {table.label}</caption>
-          <thead>
-            <tr className="border-b-2 border-text">
-              <th scope="col" className={`${th} text-left`}>
-                {table.final ? "Place" : <abbr title="Rang">#</abbr>}
-              </th>
-              <th scope="col" className={`${th} w-full text-left`}>
-                Équipe
-              </th>
-              <th scope="col" className={num}>
-                <abbr title="Points">Pts</abbr>
-              </th>
-              {showBonus && (
-                <th scope="col" className={num}>
-                  <abbr title="Bonus qualificatif, compris dans les points">Bonus</abbr>
-                </th>
-              )}
-              <th scope="col" className={num}>
-                <abbr title="Rencontres jouées">J</abbr>
-              </th>
-              <th scope="col" className={num}>
-                <abbr title="Victoires, nuls, défaites">V-N-D</abbr>
-              </th>
-              <th scope="col" className={num}>
-                <abbr title="Différence de buts">Diff</abbr>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {table.rows.map((r, i) => (
-              <tr key={i} className={`border-b border-muted ${r.forfeit ? "text-muted" : ""}`}>
-                <td className={`${td} text-left font-heading text-lg`}>{r.place}</td>
-                <td className="px-1.5 py-2 break-words">
-                  {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
-                  {r.name}
-                  {r.category && <CategoryBadge {...r.category} />}
-                  {r.forfeit && (
-                    <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">
-                      forfait
-                    </span>
-                  )}
-                </td>
-                <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
-                {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
-                <td className={tdNum}>{r.played}</td>
-                <td className={tdNum}>
-                  {r.wins}-{r.draws}-{r.losses}
-                </td>
-                <td className={tdNum}>{signed(r.goalDiff)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <RankingTable rows={table.rows} caption={table.label} final={table.final} empty="Aucune équipe classée." />
     </div>
   );
 }

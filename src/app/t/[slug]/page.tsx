@@ -117,11 +117,12 @@ export default async function PublicTournamentPage({ params }: { params: Promise
  */
 async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
   const supabase = await createServerSupabase();
-  const { data: categories } = await supabase
+  const { data: categories, error } = await supabase
     .from("tournament_categories")
     .select("id, label")
     .eq("tournament_id", t.id)
     .order("sort_order");
+  if (error) console.error("tournament_categories", error.message);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
@@ -138,7 +139,13 @@ async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
       </header>
 
       <div className="panel flex min-w-0 flex-col gap-6 p-5 sm:p-8">
-        <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+        {error ? (
+          <p role="alert" className="rounded border border-primary p-3">
+            Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
+          </p>
+        ) : (
+          <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+        )}
         <Link href={`/t/${t.slug}/planning`} className="self-end text-sm text-muted underline">
           Planning
         </Link>
