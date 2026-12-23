@@ -6,11 +6,11 @@ Mentions : **[Décidé]** = validé par le porteur ; **[Proposition]** = choix d
 
 ## 1. Intention
 
-Quand une catégorie a peu d'équipes (2 filles pour 10 garçons, par exemple), ses équipes jouent presque toujours les mêmes adversaires, ou restent au repos. L'organisateur veut pouvoir faire jouer plusieurs catégories ensemble, pour enrichir le tournoi, tout en voyant au classement à quelle catégorie appartient chaque équipe **[Décidé]**.
+Quand une catégorie a peu d'équipes (2 équipes en Féminine pour 10 en Mixte, par exemple), ses équipes jouent presque toujours les mêmes adversaires, ou restent au repos. L'organisateur veut pouvoir faire jouer plusieurs catégories ensemble, pour enrichir le tournoi, tout en voyant au classement à quelle catégorie appartient chaque équipe **[Décidé]**.
 
 La fusion est un choix d'organisation, qui dépend du nombre de joueurs et des volontés des organisateurs : le créateur choisit librement quelles catégories vont ensemble, toutes les combinaisons étant possibles (3 catégories : 2 fusionnées et 1 seule, par exemple) **[Décidé]**. Il choisit aussi si la fusion vaut pour la première phase seulement ou jusqu'à la fin, phase finale comprise **[Décidé]**.
 
-Succès : un tournoi avec 2 équipes filles et 10 garçons, Filles et Garçons fusionnées, produit un planning où les 12 équipes se rencontrent, un classement unique de 12 lignes avec la catégorie de chaque équipe visible, et — selon le choix — un tableau final à 12 ou une phase finale par catégorie.
+Succès : un tournoi avec 2 équipes en Féminine et 10 en Mixte, Féminine et Mixte fusionnées, produit un planning où les 12 équipes se rencontrent, un classement unique de 12 lignes avec la catégorie de chaque équipe visible, et — selon le choix — un tableau final à 12 ou une phase finale par catégorie.
 
 ## 2. Buts, non-buts, anti-buts
 
@@ -44,7 +44,7 @@ Anti-buts :
 ## 4. Approches
 
 - **A. Un vrai groupe de rencontre en base (retenue)** **[Décidé]**. Les catégories pointent vers un groupe ; rencontres, tirages d'égalité et tableaux finaux sont rattachés à l'unité de jeu (le groupe, ou la catégorie en mode « première phase seulement » pour la phase finale). Tout ce qui raisonne par catégorie raisonne par groupe. Notion explicite partout ; le plus de code touché.
-- **B. Le groupe représenté par une catégorie de tête** (écartée). Moins de schéma, mais une rencontre « Garçons » contient des filles et chaque filtre par catégorie (planning d'équipe, pages publiques, PDF) devient faux sans correction au cas par cas.
+- **B. Le groupe représenté par une catégorie de tête** (écartée). Moins de schéma, mais une rencontre « Mixte » contient des équipes de Féminine et chaque filtre par catégorie (planning d'équipe, pages publiques, PDF) devient faux sans correction au cas par cas.
 - **C. Une catégorie fusionnée fabriquée** (écartée). Les équipes y sont déplacées : on perd la catégorie d'origine.
 
 ## 5. Comportement
@@ -54,7 +54,7 @@ Anti-buts :
 Sur la page Catégories du tournoi, une section « Rencontres entre catégories » **[Proposition validée]** :
 - Liste des groupes ; par défaut une catégorie par groupe. L'organisateur regroupe des catégories (toutes combinaisons) et en sépare.
 - Pour chaque groupe d'au moins 2 catégories : choix « Première phase seulement » ou « Jusqu'à la fin » (défaut **[Proposition]** : « Première phase seulement », qui garde une phase finale par catégorie comme aujourd'hui).
-- Le nom affiché d'un groupe est la liste de ses catégories (« Filles + Garçons ») **[Proposition]**.
+- Le nom affiché d'un groupe est la liste de ses catégories (« Mixte + Féminine ») **[Proposition]**.
 - La composition des groupes est libre tant qu'aucun planning n'est enregistré **[Proposition validée]**. Une fois un planning enregistré, elle reste modifiable tant qu'aucun résultat n'est saisi et qu'aucun créneau n'est lancé ; après confirmation (« Le planning enregistré sera supprimé : il faudra le régénérer »), la modification vide le planning (rencontres, brouillon et version publiée) dans la même opération **[Proposition : choix du concepteur]**. Ensuite, refus.
 - Le choix « Première phase seulement » / « Jusqu'à la fin » ne touche pas la première phase : il reste modifiable jusqu'à la qualification d'une catégorie du groupe, comme le format de phase finale aujourd'hui **[Proposition : choix du concepteur]**.
 - Un groupe ne peut pas être modifié si une de ses catégories est qualifiée pour la phase finale (déjà couvert par la règle précédente en pratique).
@@ -73,7 +73,7 @@ Sur la page Catégories du tournoi, une section « Rencontres entre catégories 
 
 - Un classement par groupe : points et repos calculés sur toutes les rencontres du groupe (barème et règle de repos inchangés).
 - Chaque ligne porte un badge de la catégorie de l'équipe, de couleur stable par catégorie **[Proposition validée]**.
-- Filtre par catégorie : il masque les autres lignes et renumérote les rangs dans la catégorie (1re fille, 2e fille…), sans changer les points **[Proposition validée]**.
+- Filtre par catégorie : il masque les autres lignes et renumérote les rangs dans la catégorie (1re équipe de Féminine, 2e…), sans changer les points **[Proposition validée]**.
 - Départage et tirage au sort d'égalité : par groupe (le tirage existant est rattaché au groupe).
 - Pages concernées : classement public, table de marque, écran du direct, finale publique.
 
