@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import {
+  addedTeamFromRounds,
+  firstRecalculableRound,
+  frozenBreakIndexes,
+  rosterChanges,
+  type LaunchedSlot,
+} from "@/domain/schedule/rest";
+import type { PlannedMatch, ScheduleBreak, ScheduleDraft, TeamRef } from "@/domain/schedule/types";
+
+const day = (dayIndex: number, roundCount: number) => ({
+  dayIndex,
+  date: `2026-06-${19 + dayIndex}`,
+  startTime: "09:00",
+  targetEndTime: null,
+  roundCount,
+  categoryIds: null,
+});
+const brk = (afterRound: number, over: Partial<ScheduleBreak> = {}): ScheduleBreak => ({
+  dayIndex: 1,
+  afterRound,
+  kind: "pause",
+  label: `Bloc ${afterRound}`,
+  minutes: 10,
+  sortOrder: afterRound,
+  ...over,
+});
+const rot = (round: number, categoryId: string, ...ids: string[]): PlannedMatch => ({
+  phase: "rotation",
+  round,
+  workshopId: "w1",
+  categoryId,
+  teams: ids.map((teamId, i) => ({ teamId, position: i + 1 })),
+});
+const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
+  settings: { scenario: "single_day", oddTeamMode: "bye", seed: 1 },
+  roundMinutes: 10,
+  days: [day(1, 8)],
+  breaks: [],
+  matches: [],
+  ...over,
+});
+const team = (id: string, categoryId = "cA", status = "confirmed"): TeamRef => ({
+  id,
+  number: null,
+  name: id,
+  categoryId,
+  status,
+});
+
+const roundSlot = (round: number, dayIndex = 1): LaunchedSlot => ({
+  dayIndex,
+  kind: "round",
+  round,
+  breakIndex: null,
+});
+const breakSlot = (breakIndex: number): LaunchedSlot => ({ dayIndex: 1, kind: "break", round: null, breakIndex });
+const state = (over: { launched?: LaunchedSlot[]; lockedRounds?: number[]; lockedBreakIndexes?: number[] } = {}) => ({
+  launched: [],
+  lockedRounds: [],
+  lockedBreakIndexes: [],
+  ...over,
+});
+const launched = (...rounds: number[]) => state({ launched: rounds.map((r) => roundSlot(r)) });
+
+describe("firstRecalculableRound", () => {
+  it("vaut 1 quand rien n'est figé", () => {
+    expect(firstRecalculableRound(draft(), state())).toBe(1);
+  });
+
+  it("suit les tours lancés", () => {
+    expect(firstRecalculableRound(draft(), launched(1, 2, 3, 4))).toBe(5);
+  });
+
+  it("garde figé un tour lancé puis arrêté, sans résultat", () => {
+    expect(firstRecalculableRound(draft(), launched(4))).toBe(5);
+  });
+
+  it("fige tout ce qui précède un résultat", () => {
+    expect(firstRecalculableRound(draft(), state({ lockedRounds: [6] }))).toBe(7);
+  });
+
+  it("renvoie null quand tous les tours sont lancés", () => {
+    expect(firstRecalculableRound(draft(), launched(1, 2, 3, 4, 5, 6, 7, 8))).toBeNull();
+  });
+
+  it("ignore les blocs et les phases finales lancés", () => {
+    const s = state({ launched: [breakSlot(0), { dayIndex: 1, kind: "final", round: null, breakIndex: null }] });
+    expect(firstRecalculableRound(draft(), s)).toBe(1);
+  });
+
+  it("numérote les tours sur plusieurs jours", () => {
+    const two = draft({ days: [day(1, 4), day(2, 4)] });
+    expect(firstRecalculableRound(two, launched(1, 2, 3, 4))).toBe(5);
+  });
+});
+
+describe("frozenBreakIndexes", () => {
+  const d = draft({
+    breaks: [
+      brk(2, { kind: "rupture", ruptureFormat: "duels" }),
+      brk(3, { kind: "rupture", ruptureFormat: "passages" }),
+      brk(4, { kind: "rupture", ruptureFormat: "free" }),
+      brk(6, { kind: "rupture", ruptureFormat: "duels" }),
+    ],
+  });
+
+  it("retient les blocs lancés, avec résultat et au format libre", () => {
+    const frozen = frozenBreakIndexes(d, state({ launched: [roundSlot(4), breakSlot(0)], lockedBreakIndexes: [1] }));
+    expect([...frozen].sort()).toEqual([0, 1, 2]);
+  });
+});
+
+describe("rosterChanges", () => {
+  const saved = draft({
+    matches: [rot(1, "cA", "a1", "a2"), rot(6, "cA", "a1", "a3"), rot(1, "cB", "b1", "b2")],
+  });
+  const roster = [team("a1"), team("a2"), team("a3"), team("b1", "cB"), team("b2", "cB")];
+
+  it("ne signale rien quand la liste n'a pas changé", () => {
+    expect(rosterChanges(saved, roster, [])).toEqual({ added: [], removed: [], alone: [], qualifiedTouched: [] });
+  });
+
+  it("liste les équipes ajoutées, sans les équipes en attente", () => {
+    const changes = rosterChanges(saved, [...roster, team("a4", "cA", "present"), team("a5", "cA", "pending")], []);
+    expect(changes.added.map((t) => t.id)).toEqual(["a4"]);
+  });
+
+  it("liste les équipes forfait placées dans un tour recalculé", () => {
+    const teams = roster.map((t) => (t.id === "a3" ? { ...t, status: "forfeit" } : t));
+    expect(rosterChanges(saved, teams, [], 5).removed.map((t) => t.id)).toEqual(["a3"]);
+  });
+
+  it("ne signale plus une équipe forfait placée seulement dans des tours figés", () => {
+    const teams = roster.map((t) => (t.id === "a2" ? { ...t, status: "forfeit" } : t));
+    expect(rosterChanges(saved, teams, [], 5).removed).toEqual([]);
+    expect(rosterChanges(saved, teams, [], null).removed).toEqual([]);
+  });
+
+  it("signale l'équipe seule dans sa catégorie", () => {
+    const changes = rosterChanges(saved, [...roster, team("c1", "cC")], []);
+    expect(changes.alone.map((t) => t.id)).toEqual(["c1"]);
+  });
+
+  it("signale une catégorie qualifiée changée, sans lister ses équipes", () => {
+    const changes = rosterChanges(saved, [...roster, team("a4"), team("b3", "cB")], ["cA", "cC"]);
+    expect(changes.added.map((t) => t.id)).toEqual(["b3"]);
+    expect(changes.qualifiedTouched).toEqual(["cA"]);
+  });
+});
+
+describe("addedTeamFromRounds", () => {
+  const frozen = [rot(1, "cA", "a1", "a2"), rot(5, "cA", "a3", "a4")];
+  const next = [rot(5, "cA", "a1", "a4"), rot(6, "cA", "a2", "a3")];
+
+  it("donne le premier tour recalculé aux équipes absentes des tours figés", () => {
+    expect(addedTeamFromRounds(frozen, next, 5)).toEqual({ a3: 5, a4: 5 });
+  });
+
+  it("ne donne rien quand tout est recalculé", () => {
+    expect(addedTeamFromRounds(frozen, next, 1)).toEqual({});
+  });
+});

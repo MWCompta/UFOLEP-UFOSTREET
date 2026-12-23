@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
+import { standingsSnapshot } from "@/lib/results/public-standings";
+import { fullPublishedScheduleSchema } from "@/lib/results/schemas";
 import { publishedDays, publishedScheduleSchema } from "@/lib/schedule/published";
 
 const team = (n: number): TeamRef => ({ id: `t${n}`, number: n, name: `Équipe ${n}`, categoryId: "c1", status: "confirmed" });
@@ -59,5 +61,28 @@ describe("publishedDays", () => {
 
   it("refuse un instantané illisible", () => {
     expect(publishedScheduleSchema.safeParse({ version: 1, publishedAt: "x", snapshot: {} }).success).toBe(false);
+  });
+});
+
+describe("fromRound (équipe ajoutée en cours de tournoi)", () => {
+  const snapshot = buildSnapshot(draft, {
+    tournament: { id: "x", name: "T", slug: "t", startsOn: "2026-12-05", endsOn: "2026-12-05" },
+    teams: [1, 2, 3, 4].map((n) => (n === 3 ? { ...team(n), fromRound: 2 } : team(n))),
+    workshops: [workshop(1), workshop(2)],
+    categories: [{ id: "c1", label: "U13" }],
+    generatedAt: "2026-12-04T10:00:00.000Z",
+  });
+  const fromRounds = (teams: { teamId: string; fromRound?: number }[]) =>
+    Object.fromEntries(teams.filter((t) => "fromRound" in t).map((t) => [t.teamId, t.fromRound]));
+
+  it("est recopié par buildSnapshot, seulement pour les équipes concernées", () => {
+    expect(fromRounds(snapshot.teams)).toEqual({ t3: 2 });
+  });
+
+  it("arrive jusqu'au classement public et à celui de la table", () => {
+    const parsed = publishedScheduleSchema.parse({ ...published, snapshot });
+    expect(fromRounds(standingsSnapshot(parsed.snapshot).teams)).toEqual({ t3: 2 });
+    const full = fullPublishedScheduleSchema.parse({ ...published, snapshot });
+    expect(fromRounds(full.snapshot.teams)).toEqual({ t3: 2 });
   });
 });

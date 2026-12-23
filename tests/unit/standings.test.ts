@@ -84,6 +84,35 @@ describe("restSlots", () => {
   });
 });
 
+describe("restSlots : équipe ajoutée en cours de tournoi", () => {
+  const rounds = Array.from({ length: 8 }, (_, i) => ({
+    round: i + 1,
+    dayIndex: 1,
+    end: `2026-06-20T${String(10 + i)}:00:00+02:00`,
+  }));
+  const s = (fromRound?: number) => ({
+    days: [{ dayIndex: 1, categoryIds: null }],
+    rounds,
+    // « late » joue aux tours 5, 7 et 8 : repos au tour 6.
+    matches: rounds.map(({ round }) => ({
+      phase: "rotation" as const,
+      round,
+      categoryId: "cA",
+      teams: [{ teamId: "t1" }, { teamId: [5, 7, 8].includes(round) ? "late" : "t2" }],
+    })),
+    teams: [{ teamId: "late", number: 9, name: "Les Loups", categoryId: "cA", ...(fromRound && { fromRound }) }],
+    categories: [{ id: "cA", label: "11-14 ans" }],
+  });
+
+  it("une équipe ajoutée au tour 5 n'a pas de repos avant le tour 5", () => {
+    expect(restSlots(s(5)).map((r) => r.round)).toEqual([6]);
+  });
+
+  it("sans fromRound, tous les tours sans rencontre sont des repos", () => {
+    expect(restSlots(s()).map((r) => r.round)).toEqual([1, 2, 3, 4, 6]);
+  });
+});
+
 describe("computeStandings : repos", () => {
   it("compte le repos seulement une fois le tour terminé (end ≤ now)", () => {
     const at = (iso: string) => computeStandings(input({ now: new Date(iso) })).cB;

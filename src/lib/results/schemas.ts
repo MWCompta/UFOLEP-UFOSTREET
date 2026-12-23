@@ -209,7 +209,13 @@ const snapshotSchema = z.object({
     }),
   ),
   teams: z.array(
-    z.object({ teamId: z.string(), number: z.number().nullable(), name: z.string(), categoryId: z.string() }),
+    z.object({
+      teamId: z.string(),
+      number: z.number().nullable(),
+      name: z.string(),
+      categoryId: z.string(),
+      fromRound: z.number().int().optional(),
+    }),
   ),
   workshops: z.array(
     z.object({

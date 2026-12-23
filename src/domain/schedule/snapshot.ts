@@ -36,7 +36,8 @@ export type SnapshotContext = {
     startsOn: string;
     endsOn: string;
   };
-  teams: TeamRef[];
+  /** `fromRound` : premier tour d'une équipe ajoutée en cours de tournoi. */
+  teams: (TeamRef & { fromRound?: number })[];
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
   /** ISO ; fourni par l'appelant pour garder la fonction pure. */
@@ -48,6 +49,8 @@ export type SnapshotTeam = {
   number: number | null;
   name: string;
   categoryId: string;
+  /** Équipe ajoutée par un recalcul : aucun repos avant ce tour. Absent sinon. */
+  fromRound?: number;
 };
 
 export type SnapshotMatch = {
@@ -244,6 +247,7 @@ export function buildSnapshot(
         number: t.number,
         name: t.name,
         categoryId: t.categoryId,
+        ...(t.fromRound !== undefined && { fromRound: t.fromRound }),
       })),
     workshops: ctx.workshops
       .filter((w) => usedWorkshops.has(w.id))
