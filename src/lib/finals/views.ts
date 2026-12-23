@@ -244,7 +244,8 @@ export function finalLaunchDay(
 
 /**
  * Qualifiés d'une catégorie d'après le classement préliminaire calculé dans le navigateur : équipes
- * forfait exclues (le serveur ne compte que les confirmées ou présentes), puis les `qualifiersFor`
+ * forfait exclues (le serveur ne compte que les confirmées ou présentes du planning publié : les
+ * lignes du classement, hors forfaits), puis les `qualifiersFor`
  * premières. `tie` : équipes (non forfait) d'une égalité non départagée (`tiedGroups`, tirage requis)
  * qui touche les qualifiés — frontière de qualification ou têtes de série ; null sinon.
  */

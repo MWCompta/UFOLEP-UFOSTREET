@@ -11,9 +11,9 @@
 --
 -- Le tableau est construit dans le navigateur (buildBracket, src/domain/finals/bracket.ts)
 -- à partir de numéros de tête de série ; le serveur vérifie sa forme et la cohérence des
--- qualifiés (équipes confirmées ou présentes de la catégorie, sans doublon, nombre attendu)
--- sans recalculer le classement préliminaire. Il associe les équipes aux têtes de série
--- (ordre envoyé, ou tirage côté serveur) et enregistre leur rang préliminaire : la règle
+-- qualifiés (équipes confirmées ou présentes de la catégorie présentes dans le planning
+-- publié, sans doublon, nombre attendu) sans recalculer le classement préliminaire. Il
+-- associe les équipes aux têtes de série (ordre envoyé, ou tirage côté serveur) et enregistre leur rang préliminaire : la règle
 -- d'égalité « meilleur classement préliminaire » et le double forfait utilisent ce rang,
 -- jamais le numéro de tête de série (différents après un tirage).
 --
@@ -822,6 +822,7 @@ declare
   v_format text;
   v_n int := coalesce(cardinality(p_ranked), 0);
   v_eligible int;
+  v_eligible_ids uuid[];
   v_expected int;
   v_seeds uuid[];
   v_ranks int[];
@@ -848,11 +849,24 @@ begin
     raise exception 'CATEGORY_QUALIFIED' using errcode = 'P0001';
   end if;
 
-  -- Effectif attendu (qualifiersFor) : borné aux équipes confirmées ou présentes.
-  select count(*) into v_eligible
+  -- Équipes éligibles : confirmées ou présentes de la catégorie ET présentes dans les équipes
+  -- du planning publié (published_snapshot -> 'teams', la liste que le navigateur classe) ;
+  -- une équipe inscrite sur place après la publication n'est pas classée : elle ne se qualifie
+  -- pas et ne bloque pas la qualification. Effectif attendu (qualifiersFor) borné à ces équipes.
+  select coalesce(array_agg(tm.id), '{}') into v_eligible_ids
   from public.teams tm
   where tm.tournament_id = p_tournament_id and tm.category_id = p_category_id
-    and tm.status in ('confirmed', 'present');
+    and tm.status in ('confirmed', 'present')
+    and exists (
+      select 1
+      from public.schedules s
+      cross join lateral jsonb_array_elements(
+        case when jsonb_typeof(s.published_snapshot -> 'teams') = 'array'
+          then s.published_snapshot -> 'teams' else '[]'::jsonb end
+      ) st
+      where s.tournament_id = p_tournament_id and st.value ->> 'teamId' = tm.id::text
+    );
+  v_eligible := cardinality(v_eligible_ids);
   v_expected := least(v_eligible, case v_format
     when 'final' then 2
     when 'semis' then 4
@@ -864,12 +878,7 @@ begin
   if v_expected < 2
      or v_n <> v_expected
      or (select count(distinct u.id) from unnest(p_ranked) as u(id)) <> v_n
-     or (
-       select count(*) from unnest(p_ranked) as u(id)
-       join public.teams tm on tm.id = u.id
-       where tm.tournament_id = p_tournament_id and tm.category_id = p_category_id
-         and tm.status in ('confirmed', 'present')
-     ) <> v_n then
+     or (select count(*) from unnest(p_ranked) as u(id) where u.id = any(v_eligible_ids)) <> v_n then
     raise exception 'FINALS_INVALID_TEAMS' using errcode = 'P0001';
   end if;
 

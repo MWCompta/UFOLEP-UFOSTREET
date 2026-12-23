@@ -41,7 +41,8 @@ async function call(rpc: string, args: Record<string, unknown>): Promise<Ok | Ac
  * préliminaire calculé par la table (équipes forfait exclues), `teamCount` = nombre
  * d'équipes classées non forfait de la catégorie vues par la table. L'ordre doit compter
  * exactement `qualifiersFor(finals, teamCount)` équipes (sinon FINALS_INVALID_TEAMS sans
- * appel) ; la base recompte les équipes confirmées ou présentes et refuse tout écart.
+ * appel) ; la base recompte les équipes confirmées ou présentes du planning publié (celles
+ * que la table classe) et refuse tout écart.
  */
 export async function qualifyCategory(
   tournamentId: string,

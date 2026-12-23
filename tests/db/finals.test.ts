@@ -265,6 +265,14 @@ async function seed(
     ],
     generatedAt: new Date().toISOString(),
   });
+  // Toutes les équipes classées figurent au planning publié (comme en vrai, où chacune a des
+  // rencontres) : final_qualify ne retient que les équipes de l'instantané publié.
+  snapshot.teams = allTeams.map(([id, categoryId], i) => ({
+    teamId: id,
+    number: i + 1,
+    name: `Équipe ${i + 1}`,
+    categoryId,
+  }));
   await callAs(f.manager54, "select public.publish_schedule($1, 1, $2)", [
     t.id,
     JSON.stringify(snapshot),
@@ -804,6 +812,26 @@ describe("final_qualify", () => {
       qualify(f.manager54, q, [q.b[0]], plan("quarters", 2), q.catB),
       "FINALS_INVALID_TEAMS",
     );
+  });
+
+  it("équipe inscrite sur place après la publication (absente du planning publié) : ne bloque pas, ne se qualifie pas", async () => {
+    const s = await seed({ nA: 4, finals: { format: "full_bracket" } });
+    const { id: late } = await one<{ id: string }>(
+      `insert into teams (tournament_id, category_id, number, name, referent_name, referent_email, status, registered_via)
+       values ($1, $2, 97, 'Équipe tardive', 'Sam Durand', 'sam@example.org', 'confirmed', 'onsite') returning id`,
+      [s.id, s.catA],
+    );
+    // Hors des équipes classées : ni dans l'ordre, ni dans l'effectif attendu (4, pas 5).
+    await expectRaise(
+      qualify(f.manager54, s, [...s.a, late], plan("full_bracket", 5)),
+      "FINALS_INVALID_TEAMS",
+    );
+    await expectRaise(
+      qualify(f.manager54, s, [s.a[0], s.a[1], s.a[2], late], plan("full_bracket", 4)),
+      "FINALS_INVALID_TEAMS",
+    );
+    await qualify(f.manager54, s, s.a, plan("full_bracket", 4));
+    expect(await bracket(s)).toMatchObject({ seeds: s.a });
   });
 
   it("format aucun / personnalisé / absent : FINALS_FORMAT_UNSUPPORTED", async () => {
