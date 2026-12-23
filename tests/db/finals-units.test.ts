@@ -364,17 +364,31 @@ describe("première phase seulement", () => {
     ]);
   });
 
-  it("Féminine qualifiée : rencontres et tirage du groupe verrouillés ; bonus Mixte permis, bonus Féminine refusé", async () => {
+  it("Féminine qualifiée : rencontres verrouillées, tirage Mixte permis ; bonus Mixte permis, bonus Féminine refusé", async () => {
     const s = await seed(false);
     await settle([...s.round1, ...s.round2]);
+    // Tirage enregistré avant la qualification : Féminine w1 avant w0.
+    await db.query("insert into tie_draws (tournament_id, play_group_id, team_ids) values ($1, $2, $3)", [
+      s.id,
+      s.group,
+      [s.w[1], s.w[0]],
+    ]);
     await qualify(s, s.feminine, [s.w[0], s.w[1], s.w[2], s.w[3]]);
     await expectRaise(db.query("delete from match_results where match_id = $1", [s.round1[0]]), "CATEGORY_QUALIFIED");
-    await expectRaise(
-      db.query("insert into tie_draws (tournament_id, play_group_id, team_ids) values ($1, $2, $3)", [
+    // Tirage des seules équipes Mixte ajouté : ordre des Féminine inchangé, permis.
+    const setDraw = (ids: string[]) =>
+      db.query("update tie_draws set team_ids = $3 where tournament_id = $1 and play_group_id = $2", [
         s.id,
         s.group,
-        [s.m[4], s.m[5]],
-      ]),
+        ids,
+      ]);
+    await setDraw([s.w[1], s.w[0], s.m[5], s.m[4]]);
+    await setDraw([s.m[4], s.w[1], s.m[5], s.w[0]]);
+    // Deux Féminine réordonnées, ou une Féminine retirée : refusé.
+    await expectRaise(setDraw([s.m[4], s.w[0], s.m[5], s.w[1]]), "CATEGORY_QUALIFIED");
+    await expectRaise(setDraw([s.m[4], s.w[1], s.m[5]]), "CATEGORY_QUALIFIED");
+    await expectRaise(
+      db.query("delete from tie_draws where tournament_id = $1 and play_group_id = $2", [s.id, s.group]),
       "CATEGORY_QUALIFIED",
     );
     await db.query("update teams set bonus_points = 2 where id = $1", [s.m[7]]);
@@ -439,19 +453,45 @@ describe("tournoi existant (catégories seules)", () => {
     await db.query("update teams set bonus_points = 1 where id = $1", [s.w[0]]);
   });
 
-  it("suppression d'une catégorie : son tableau est supprimé avec elle (ancienne cascade)", async () => {
-    const s = await seed(null);
+  it("suppression d'une catégorie d'un groupe qui a une unité qualifiée : PLAY_GROUPS_QUALIFIED", async () => {
+    // Catégorie seule qualifiée (sans équipe : tableau écrit directement).
+    const solo = await seed(null);
     const empty = (
       await one<{ id: string }>(
         "insert into tournament_categories (tournament_id, label, sort_order) values ($1, 'Vide', 5) returning id",
-        [s.id],
+        [solo.id],
       )
     ).id;
     await db.query(
       "insert into final_brackets (tournament_id, category_id, seeds, prelim_ranks) values ($1, $2, $3, '{1,2}')",
-      [s.id, empty, [s.m[0], s.m[1]]],
+      [solo.id, empty, [solo.m[0], solo.m[1]]],
     );
+    await expectRaise(db.query("delete from tournament_categories where id = $1", [empty]), "PLAY_GROUPS_QUALIFIED");
+    await db.query("delete from final_brackets where tournament_id = $1", [solo.id]);
     await db.query("delete from tournament_categories where id = $1", [empty]);
-    expect(await brackets(s)).toEqual([]);
+
+    // Groupe fusionné jusqu'à la fin, qualifié : aucune de ses catégories ne se supprime.
+    const merged = await seed(true);
+    const extra = (
+      await one<{ id: string }>(
+        "insert into tournament_categories (tournament_id, label, sort_order) values ($1, 'U18', 2) returning id",
+        [merged.id],
+      )
+    ).id;
+    await callAs(f.manager54, "select public.set_play_groups($1, $2::jsonb, true)", [
+      merged.id,
+      JSON.stringify([{ categoryIds: [merged.mixte, merged.feminine], finalsMerged: true }, { categoryIds: [extra] }]),
+    ]);
+    await db.query(
+      "insert into final_brackets (tournament_id, category_id, seeds, prelim_ranks) values ($1, $2, $3, '{1,2}')",
+      [merged.id, merged.group, [merged.m[0], merged.w[0]]],
+    );
+    await expectRaise(
+      db.query("delete from tournament_categories where id = $1", [merged.feminine]),
+      "PLAY_GROUPS_QUALIFIED",
+    );
+    expect(await brackets(merged)).toHaveLength(1);
+    // Catégorie d'un autre groupe : permise.
+    await db.query("delete from tournament_categories where id = $1", [extra]);
   });
 });

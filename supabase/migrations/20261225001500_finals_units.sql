@@ -11,9 +11,11 @@
 -- signature, p_category_id désignant l'unité.
 --
 -- Verrous : une catégorie est verrouillée si son unité est qualifiée (_category_qualified :
--- équipes, 11 Story) ; une rencontre, un tirage d'égalité ou un atelier si son groupe a une
--- unité qualifiée (_group_qualified : le classement du groupe entier est figé, comme pour
--- le recalcul de la suite et les blocs figés).
+-- équipes, 11 Story) ; une rencontre ou un atelier si son groupe a une unité qualifiée
+-- (_group_qualified : le classement du groupe entier est figé, comme pour le recalcul de la
+-- suite et les blocs figés) ; un tirage d'égalité s'il change l'ordre relatif des équipes
+-- d'une unité qualifiée du groupe ; la suppression d'une catégorie d'un groupe qui a une
+-- unité qualifiée (PLAY_GROUPS_QUALIFIED).
 --
 -- « Première phase seulement » (groupe de plusieurs catégories, unité = catégorie) :
 -- qualification possible seulement quand toutes les rencontres du groupe ont un résultat
@@ -58,7 +60,8 @@ $$;
 
 -- final_brackets.category_id : identifiant d'unité (catégorie ou groupe fusionné jusqu'à
 -- la fin). La clé étrangère vers tournament_categories est remplacée par ce contrôle
--- (CATEGORY_NOT_FOUND) et par la suppression du tableau avec son unité (ci-dessous).
+-- (CATEGORY_NOT_FOUND) ; une catégorie d'un groupe qui a une unité qualifiée ne se supprime
+-- pas (ci-dessous), aucun tableau n'est donc laissé sans unité.
 -- final_matches suit par sa clé vers final_brackets.
 alter table public.final_brackets drop constraint final_brackets_category_id_fkey;
 
@@ -79,26 +82,26 @@ create trigger final_brackets_unit
   before insert or update of tournament_id, category_id on public.final_brackets
   for each row execute function public._final_bracket_unit();
 
--- Suppression d'une catégorie ou d'un groupe : tableau de l'unité supprimé (cascade de
--- l'ancienne clé étrangère, étendue aux groupes).
-create function public._final_bracket_unit_cleanup() returns trigger
+-- Suppression d'une catégorie dont le groupe a une unité qualifiée (tableau de la catégorie,
+-- d'une autre catégorie du groupe, ou du groupe fusionné jusqu'à la fin) : PLAY_GROUPS_QUALIFIED,
+-- plutôt qu'un tableau sans unité ou un classement figé qui change. La suppression en cascade
+-- d'un tournoi n'est pas bloquée (_group_qualified faux sans le tournoi).
+create function public._category_delete_qualified() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  delete from public.final_brackets fb
-  where fb.tournament_id = old.tournament_id and fb.category_id = old.id;
-  return null;
+  if public._group_qualified(old.tournament_id, old.play_group_id) then
+    raise exception 'PLAY_GROUPS_QUALIFIED' using errcode = 'P0001';
+  end if;
+  return old;
 end;
 $$;
 
-create trigger tournament_categories_final_bracket_cleanup
-  after delete on public.tournament_categories
-  for each row execute function public._final_bracket_unit_cleanup();
-create trigger play_groups_final_bracket_cleanup
-  after delete on public.play_groups
-  for each row execute function public._final_bracket_unit_cleanup();
+create trigger tournament_categories_finals_lock_delete
+  before delete on public.tournament_categories
+  for each row execute function public._category_delete_qualified();
 
 -- ---------------------------------------------------------------------------
 -- Verrous : unité qualifiée (redéfinies depuis 20261223001200 et 20261225001400)
@@ -168,15 +171,53 @@ begin
 end;
 $$;
 
--- tie_draws : groupe de la ligne.
+-- Ordre relatif, dans p_team_ids, des équipes des catégories p_categories.
+create function public._draw_projection(p_team_ids uuid[], p_categories uuid[]) returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.id order by x.ord), '{}')
+  from unnest(coalesce(p_team_ids, '{}')) with ordinality as x(id, ord)
+  join public.teams tm on tm.id = x.id
+  where tm.category_id = any (p_categories);
+$$;
+
+-- tie_draws : refusé si l'écriture change, pour une unité qualifiée du groupe de la ligne,
+-- l'ordre relatif de ses équipes (projection du tirage avant et après sur les équipes de
+-- l'unité) ; un tirage qui n'en contient aucune, ou qui garde leur ordre, est permis (tirage
+-- des équipes Mixte après la qualification de Féminine). Changement de groupe ou de tournoi
+-- d'une ligne : refusé si l'un des deux groupes a une unité qualifiée. Sans le tournoi ou les
+-- catégories de l'unité (suppression en cascade) : permis.
 create or replace function public._finals_lock_by_category() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_tournament uuid := case when tg_op = 'DELETE' then old.tournament_id else new.tournament_id end;
+  v_group uuid := case when tg_op = 'DELETE' then old.play_group_id else new.play_group_id end;
+  v_old uuid[] := case when tg_op = 'INSERT' then '{}'::uuid[] else old.team_ids end;
+  v_new uuid[] := case when tg_op = 'DELETE' then '{}'::uuid[] else new.team_ids end;
 begin
-  if (tg_op <> 'INSERT' and public._group_qualified(old.tournament_id, old.play_group_id))
-     or (tg_op <> 'DELETE' and public._group_qualified(new.tournament_id, new.play_group_id)) then
+  if tg_op = 'UPDATE'
+     and (old.play_group_id is distinct from new.play_group_id or old.tournament_id is distinct from new.tournament_id)
+     and (public._group_qualified(old.tournament_id, old.play_group_id)
+          or public._group_qualified(new.tournament_id, new.play_group_id)) then
+    raise exception 'CATEGORY_QUALIFIED' using errcode = 'P0001';
+  end if;
+  if exists (
+    select 1
+    from public.final_brackets fb
+    join public.tournaments t on t.id = fb.tournament_id
+    cross join lateral (select public._unit_categories(fb.tournament_id, fb.category_id) as cats) u
+    where fb.tournament_id = v_tournament
+      and exists (
+        select 1 from public.tournament_categories c where c.play_group_id = v_group and c.id = any (u.cats)
+      )
+      and public._draw_projection(v_old, u.cats) is distinct from public._draw_projection(v_new, u.cats)
+  ) then
     raise exception 'CATEGORY_QUALIFIED' using errcode = 'P0001';
   end if;
   return case when tg_op = 'DELETE' then old else new end;
@@ -293,7 +334,11 @@ begin
   end if;
 
   -- « Première phase seulement » : le classement du groupe ne bouge plus une fois toutes ses
-  -- rencontres saisies ; les rangs des qualifiés restent alors figés.
+  -- rencontres saisies ; les rangs des qualifiés restent alors figés. Rencontres enregistrées
+  -- (matches) et non celles de l'instantané publié : _finals_guard exige un planning publié à
+  -- jour (_results_open : schedules.status 'published'), les deux listes sont alors les mêmes,
+  -- rencontres libres de la table comprises (créées avec leur résultat). Ateliers fermés
+  -- exclus, comme le panneau (settledGroups).
   select c.play_group_id into v_group from public.tournament_categories c where c.id = p_category_id;
   if v_group is not null
      and (select count(*) from public.tournament_categories c where c.play_group_id = v_group) > 1
@@ -541,4 +586,5 @@ $$;
 revoke all on function public._unit_of_category(uuid) from public, anon, authenticated, service_role;
 revoke all on function public._unit_categories(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public._final_bracket_unit() from public, anon, authenticated, service_role;
-revoke all on function public._final_bracket_unit_cleanup() from public, anon, authenticated, service_role;
+revoke all on function public._category_delete_qualified() from public, anon, authenticated, service_role;
+revoke all on function public._draw_projection(uuid[], uuid[]) from public, anon, authenticated, service_role;

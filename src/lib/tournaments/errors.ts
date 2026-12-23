@@ -122,8 +122,7 @@ const MESSAGES: Record<string, string> = {
     "Ce format de phase finale ne se qualifie pas ici (aucune phase finale ou format « Personnalisé ») : modifiez-le dans l'onglet Format.",
   FINALS_INVALID_TEAMS:
     "Les qualifiés ne correspondent pas à la catégorie (équipe absente, en double, d'une autre catégorie, ou nombre de qualifiés différent du format). Rechargez la page.",
-  FINALS_GROUP_OPEN:
-    "Non qualifiable : toutes les rencontres du groupe (catégories qui jouent ensemble) doivent d'abord être saisies.",
+  FINALS_GROUP_OPEN: "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
   FINAL_STARTED: "La phase finale a commencé : une période a déjà été lancée ou saisie, ou une rencontre est terminée.",
   FINAL_NOT_READY:
     "Rencontre pas prête : ses deux équipes ne sont pas encore connues, ou toutes ses périodes ne sont pas saisies.",

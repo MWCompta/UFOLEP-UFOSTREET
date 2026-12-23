@@ -114,6 +114,9 @@ describe("tournamentErrorMessage", () => {
     expect(codes).toEqual(expect.arrayContaining(["CATEGORY_QUALIFIED", "FINAL_NEXT_STARTED", "CORRECTION_REASON_REQUIRED"]));
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
     expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe("Annulez d'abord la qualification de la catégorie.");
+    expect(tournamentErrorMessage("FINALS_GROUP_OPEN")).toBe(
+      "Non qualifiable : toutes les rencontres du groupe de rencontre doivent d'abord être saisies.",
+    );
   });
 
   it("recalcul de la suite : chaque code levé par la migration a un message dédié", () => {

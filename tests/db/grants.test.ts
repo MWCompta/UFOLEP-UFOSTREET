@@ -491,7 +491,8 @@ describe("droits de table explicites", () => {
       "public._unit_of_category(uuid)",
       "public._unit_categories(uuid, uuid)",
       "public._final_bracket_unit()",
-      "public._final_bracket_unit_cleanup()",
+      "public._category_delete_qualified()",
+      "public._draw_projection(uuid[], uuid[])",
       "public._group_qualified(uuid, uuid)",
     ]) {
       const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
