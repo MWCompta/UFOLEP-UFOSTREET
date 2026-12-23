@@ -3,6 +3,15 @@ import { bracketView, type FinalMatchCard } from "@/lib/finals/views";
 
 type Team = (id: string | null) => string | null;
 
+/** Taille du texte selon le nombre de cartes visibles ensemble (lisible à 10 m tant que ça tient). */
+type Density = "large" | "compact" | "tiny";
+const densityOf = (count: number): Density => (count <= 2 ? "large" : count <= 4 ? "compact" : "tiny");
+const SIZE = {
+  large: { label: "text-3xl", name: "text-4xl", score: "text-5xl", sub: "text-3xl", pad: "p-3", gap: "gap-1" },
+  compact: { label: "text-2xl", name: "text-3xl", score: "text-4xl", sub: "text-2xl", pad: "p-2", gap: "gap-0.5" },
+  tiny: { label: "text-xl", name: "text-2xl", score: "text-3xl", sub: "text-xl", pad: "p-2", gap: "gap-0" },
+} as const;
+
 function Side({
   name,
   source,
@@ -10,6 +19,7 @@ function Side({
   won,
   forfeit,
   shootout,
+  size,
 }: {
   name: string | null;
   source: string;
@@ -17,29 +27,41 @@ function Side({
   won: boolean;
   forfeit: boolean;
   shootout: number | null;
+  size: (typeof SIZE)[Density];
 }) {
   return (
-    <div className={`flex items-baseline gap-3 rounded px-3 py-2 ${won ? "bg-primary text-on-primary" : ""}`}>
-      <span className={`min-w-0 flex-1 truncate text-4xl ${name ? "font-semibold" : "text-muted italic"}`}>
+    <div className={`flex items-baseline gap-3 rounded px-3 py-1 ${won ? "bg-primary text-on-primary" : ""}`}>
+      <span className={`min-w-0 flex-1 truncate ${size.name} ${name ? "font-semibold" : "text-muted italic"}`}>
         {name ?? source}
         {forfeit && " (forfait)"}
       </span>
       {score !== null && (
-        <span className="shrink-0 font-heading text-5xl tabular-nums">
+        <span className={`shrink-0 font-heading ${size.score} tabular-nums`}>
           {score}
-          {shootout !== null && <span className="ml-2 text-3xl">({shootout})</span>}
+          {shootout !== null && <span className="ml-2 text-[0.6em]">({shootout})</span>}
         </span>
       )}
     </div>
   );
 }
 
-function MatchCard({ card, teamName, note }: { card: FinalMatchCard; teamName: Team; note?: string | null }) {
+function MatchCard({
+  card,
+  teamName,
+  note,
+  density,
+}: {
+  card: FinalMatchCard;
+  teamName: Team;
+  note?: string | null;
+  density: Density;
+}) {
+  const size = SIZE[density];
   const started = card.live || card.done || card.periods.some((p) => p.entered);
   const won = (id: string | null) => card.done && id !== null && card.winner === id;
   return (
-    <div className="flex flex-col gap-1 rounded border-2 border-text p-3">
-      <p className="font-heading text-3xl">
+    <div className={`flex min-w-0 flex-col ${size.gap} rounded border-2 border-text ${size.pad}`}>
+      <p className={`font-heading ${size.label}`}>
         {card.label}
         {card.live && <span className="ml-3 rounded bg-secondary px-2 text-on-secondary">En cours</span>}
       </p>
@@ -50,6 +72,7 @@ function MatchCard({ card, teamName, note }: { card: FinalMatchCard; teamName: T
         won={won(card.teamA)}
         forfeit={card.forfeitTeam !== null && card.forfeitTeam === card.teamA}
         shootout={card.shootout?.a ?? null}
+        size={size}
       />
       <Side
         name={teamName(card.teamB)}
@@ -58,8 +81,9 @@ function MatchCard({ card, teamName, note }: { card: FinalMatchCard; teamName: T
         won={won(card.teamB)}
         forfeit={card.forfeitTeam !== null && card.forfeitTeam === card.teamB}
         shootout={card.shootout?.b ?? null}
+        size={size}
       />
-      {note && <p className="text-3xl font-semibold">{note}</p>}
+      {note && <p className={`${size.sub} truncate font-semibold`}>{note}</p>}
     </div>
   );
 }
@@ -93,19 +117,21 @@ export function ScreenFinals({
   teamName: Team;
 }) {
   if (view.mode === "live") {
-    const cols = view.matches.length > 2 ? 2 : 1;
+    const n = view.matches.length;
+    const density = densityOf(n);
+    const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 4 : 5;
     return (
       <section aria-label="Phase finale" className="flex min-h-0 flex-1 flex-col gap-6">
         <h2 className="text-center text-7xl">Phase finale</h2>
-        <div className="grid min-h-0 flex-1 content-center gap-6" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+        <div className="grid min-h-0 flex-1 content-center gap-4 overflow-hidden" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
           {view.matches.map((card) => {
             const idxs = slots.filter((s) => s.matchId === card.id).map((s) => s.idx);
             const period = card.periods.find((p) => idxs.includes(p.idx));
             const cat = finals.categories.find((c) => c.matches.some((m) => m.id === card.id));
             return (
-              <div key={card.id} className="flex flex-col gap-2">
-                <p className="text-4xl text-muted">{categories.find((c) => c.id === cat?.categoryId)?.label}</p>
-                <MatchCard card={card} teamName={teamName} note={periodNote(card, period, teamName)} />
+              <div key={card.id} className="flex min-w-0 flex-col gap-1">
+                <p className={`${SIZE[density].label} truncate text-muted`}>{categories.find((c) => c.id === cat?.categoryId)?.label}</p>
+                <MatchCard card={card} teamName={teamName} note={periodNote(card, period, teamName)} density={density} />
               </div>
             );
           })}
@@ -116,20 +142,21 @@ export function ScreenFinals({
 
   const cat = finals.categories.find((c) => c.categoryId === view.categoryId);
   const rounds = cat ? bracketView(cat, finals).rounds : [];
+  const density = densityOf(Math.max(1, ...rounds.map((r) => r.matches.length)));
   return (
     <section aria-label="Phase finale" className="flex min-h-0 flex-1 flex-col gap-6">
       <h2 className="text-center text-7xl">
         Phase finale · {categories.find((c) => c.id === view.categoryId)?.label}
       </h2>
       <div
-        className="grid min-h-0 flex-1 content-center gap-8"
+        className="grid min-h-0 flex-1 content-center gap-6 overflow-hidden"
         style={{ gridTemplateColumns: `repeat(${Math.max(rounds.length, 1)}, 1fr)` }}
       >
         {rounds.map((r) => (
-          <div key={r.round} className="flex min-w-0 flex-col justify-center gap-5">
-            <h3 className="border-b-4 border-secondary pb-1 text-4xl">{r.label}</h3>
+          <div key={r.round} className="flex min-w-0 flex-col justify-center gap-3">
+            <h3 className={`border-b-4 border-secondary pb-1 ${density === "tiny" ? "text-2xl" : "text-4xl"}`}>{r.label}</h3>
             {r.matches.map((m) => (
-              <MatchCard key={m.id} card={m} teamName={teamName} />
+              <MatchCard key={m.id} card={m} teamName={teamName} density={density} />
             ))}
           </div>
         ))}

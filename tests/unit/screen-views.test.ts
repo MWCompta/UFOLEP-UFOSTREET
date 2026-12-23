@@ -253,6 +253,18 @@ describe("phase finale à l'écran", () => {
     expect(v?.mode === "live" && v.matches.map((m) => m.id)).toEqual(["m2", "m0"]);
   });
 
+  it("créneau final en pause : ses rencontres restent affichées", () => {
+    const f = finals([cat("A", [match(0), match(1)])]);
+    const v = finalsScreenView(f, live({ status: "paused", slot: finalSlot, finalSlots: [{ matchId: "m1", idx: 0 }] }));
+    expect(v?.mode === "live" && v.matches.map((m) => m.id)).toEqual(["m1"]);
+  });
+
+  it("créneau final en cours dont les rencontres sont introuvables : tableau", () => {
+    const f = finals([cat("A", [match(0)])]);
+    const v = finalsScreenView(f, live({ status: "running", slot: finalSlot, finalSlots: [{ matchId: "zz", idx: 0 }] }));
+    expect(v).toEqual({ mode: "bracket", categoryId: "A" });
+  });
+
   it("aucun créneau final : tableau de la première catégorie non terminée", () => {
     const f = finals([cat("A", [match(0, { done: true, winner: "a0" })]), cat("B", [match(1)]), cat("C", [match(2)])]);
     expect(finalsScreenView(f, live({ status: "idle" }))).toEqual({ mode: "bracket", categoryId: "B" });

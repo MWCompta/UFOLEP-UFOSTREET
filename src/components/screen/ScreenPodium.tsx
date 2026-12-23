@@ -27,7 +27,7 @@ export function ScreenPodium({
                       r.place === 1 ? "bg-primary text-on-primary" : "border-2 border-text"
                     }`}
                   >
-                    <span className="w-56 shrink-0 font-heading text-5xl">{r.label}</span>
+                    <span className="min-w-24 shrink-0 font-heading text-4xl">{r.label}</span>
                     <span className="min-w-0 flex-1 truncate text-4xl font-semibold">
                       {r.number !== null && `n° ${r.number} `}
                       {r.name}
