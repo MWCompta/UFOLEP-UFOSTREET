@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { launchFinalPeriods } from "@/app/staff/table/finals-actions";
 import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/staff/table/live-actions";
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
+import type { PublicFinals } from "@/lib/finals/schemas";
+import { defaultFinalSeries, finalLaunchDay, finalPeriodCandidates } from "@/lib/finals/views";
 import { daySeconds, panelActions } from "@/lib/live/display";
 import type { PublicLive } from "@/lib/live/schemas";
 import { nowFromServer } from "@/lib/live/server-clock";
@@ -47,6 +50,12 @@ export type LivePanelProps = {
   refresh: () => void;
   /** Tournoi terminé : seul l'écran géant se pilote encore (podium). */
   readOnly: boolean;
+  /** Phase finale lue (`public_finals`) : périodes à lancer ; null sans tableau. */
+  finals: PublicFinals | null;
+  /** Relit la phase finale après un lancement de périodes. */
+  refreshFinals: () => void;
+  teamLabel: (teamId: string) => string;
+  categoryLabel: (categoryId: string) => string;
 };
 
 /**
@@ -68,6 +77,10 @@ export function LivePanel(props: LivePanelProps) {
   const [fromInput, setFromInput] = useState<string | null>(null);
   // Créneau lancé par ce panneau, en attendant que la relecture le montre.
   const [justLaunched, setJustLaunched] = useState<SlotRef | null>(null);
+  // Périodes de phase finale cochées par la table (null : série proposée par défaut).
+  const [pickedFinals, setPickedFinals] = useState<Set<string> | null>(null);
+  // Périodes lancées par ce panneau, en attendant que la relecture les montre lancées.
+  const [justLaunchedFinals, setJustLaunchedFinals] = useState<Set<string> | null>(null);
   const [, setTick] = useState(0);
   useEffect(() => {
     const tick = setInterval(() => setTick((n) => n + 1), 1_000);
@@ -91,6 +104,14 @@ export function LivePanel(props: LivePanelProps) {
         nextSlot(snapshot, today, launched));
   const selectedKey = picked ?? (proposed ? keyOf(proposed) : (entries[0] && keyOf(entries[0].slot)) || "");
   const selected = entries.find((x) => keyOf(x.slot) === selectedKey) ?? null;
+
+  const finalKey = (s: { matchId: string; idx: number }) => `${s.matchId}:${s.idx}`;
+  const finalCandidates = props.finals ? finalPeriodCandidates(props.finals) : [];
+  const checkedFinals =
+    pickedFinals ?? new Set(props.finals ? defaultFinalSeries(props.finals).map(finalKey) : []);
+  const finalSeries = finalCandidates.filter((c) => checkedFinals.has(finalKey(c)));
+  const awaitingFinals =
+    justLaunchedFinals !== null && finalCandidates.some((c) => justLaunchedFinals.has(finalKey(c)));
 
   const state = live?.state;
   const actions = panelActions(state ?? null, nowFromServer(offsetMs));
@@ -133,6 +154,23 @@ export function LivePanel(props: LivePanelProps) {
     );
   };
 
+  const launchFinals = () => {
+    if (finalSeries.length === 0 || awaitingFinals) return;
+    if (actions.confirmLaunch && !window.confirm("Le créneau en cours sera terminé. Lancer la période ?")) return;
+    const slots = finalSeries.map(({ matchId, idx }) => ({ matchId, idx }));
+    const dayIndex = finalLaunchDay(snapshot, now);
+    const longest = Math.max(...finalSeries.map((c) => c.minutes));
+    run(
+      () => launchFinalPeriods(tournamentId, dayIndex, slots),
+      `Période lancée (${longest} min) : ${slots.length} rencontre${slots.length > 1 ? "s" : ""}.`,
+      () => {
+        setPickedFinals(null);
+        setJustLaunchedFinals(new Set(slots.map(finalKey)));
+        props.refreshFinals();
+      },
+    );
+  };
+
   const saveDelay = (minutes: number, from: string) =>
     run(
       () => setDelay({ tournamentId, dayIndex: today as number, minutes, fromStart: from }),
@@ -155,7 +193,13 @@ export function LivePanel(props: LivePanelProps) {
     <section aria-label="Déroulé en direct" className="flex flex-col gap-3 rounded border-2 border-primary p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-2xl">Déroulé en direct</h2>
-        <p className="text-sm font-semibold">{live ? STATUS_TEXT[status] : "Lecture du déroulé…"}</p>
+        <p className="text-sm font-semibold">
+          {!live
+            ? "Lecture du déroulé…"
+            : status === "over" && state?.slot?.kind === "final"
+              ? "Fin de la période"
+              : STATUS_TEXT[status]}
+        </p>
       </div>
       <LiveClock live={live} offsetMs={offsetMs} snapshot={snapshot} size="large" />
       {today !== null && <DelayBanner delays={delays} dayIndex={today} />}
@@ -201,6 +245,50 @@ export function LivePanel(props: LivePanelProps) {
           )}
           {!proposed && today !== null && (
             <p className="text-sm text-muted">Tous les créneaux du jour ont été lancés.</p>
+          )}
+
+          {finalCandidates.length > 0 && (
+            <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+              <legend className="px-1 text-sm font-semibold">Phase finale : périodes à lancer</legend>
+              <ul className="flex flex-col gap-1">
+                {finalCandidates.map((c) => {
+                  const key = finalKey(c);
+                  return (
+                    <li key={key}>
+                      <label className="flex min-h-11 items-start gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={checkedFinals.has(key)}
+                          onChange={(e) => {
+                            const next = new Set(checkedFinals);
+                            if (e.target.checked) next.add(key);
+                            else next.delete(key);
+                            setPickedFinals(next);
+                          }}
+                        />
+                        <span className="min-w-0 break-words">
+                          {props.categoryLabel(c.categoryId)} · {c.matchLabel} : {props.teamLabel(c.teamA)} contre{" "}
+                          {props.teamLabel(c.teamB)} · période {c.idx + 1} « {c.periodLabel} » ({c.minutes} min)
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                type="button"
+                className={`${primary} self-start`}
+                disabled={pending || finalSeries.length === 0 || awaitingFinals}
+                onClick={launchFinals}
+              >
+                Lancer la période
+              </button>
+              <p className="text-xs text-muted">
+                Durée : la plus longue des périodes cochées. Le retard du jour ne change pas ; « Fin de la période »
+                s&apos;affiche à l&apos;échéance, sans enchaînement automatique.
+              </p>
+            </fieldset>
           )}
 
           <div className="flex flex-wrap gap-2">

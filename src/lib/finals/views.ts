@@ -6,6 +6,9 @@
 import { finalPlacements, finalStandings, type FinalMatchView, type FinalStandingRow } from "@/domain/finals/placements";
 import { matchScore } from "@/domain/finals/score";
 import type { StandingRow, TieBreaker } from "@/domain/ranking/standings";
+import type { BreakKind } from "@/domain/schedule/types";
+import { qualifiersFor, type FinalsConfig } from "@/domain/tournament/finals";
+import type { TiedGroup } from "@/lib/results/table";
 import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "./schemas";
 
 /** Ce que la lecture publique apporte à toutes les catégories (`public_finals` : seeding, versus). */
@@ -166,4 +169,101 @@ export function categoryFinalStandings(
     Object.fromEntries(ordered.map((s) => [s.teamId, s.prelimRank])),
   );
   return finalStandings(prelim, placements);
+}
+
+/** Période d'une rencontre à lancer au chrono : (rencontre, indice de période). */
+export type FinalSlotRef = { matchId: string; idx: number };
+
+export type FinalPeriodCandidate = FinalSlotRef & {
+  categoryId: string;
+  round: number;
+  matchLabel: string;
+  teamA: string;
+  teamB: string;
+  periodLabel: string;
+  minutes: number;
+  extra: boolean;
+};
+
+/**
+ * Périodes lançables (spec § 5.5) : rencontres prêtes (deux équipes connues) non terminées, chacune
+ * avec sa prochaine période ni lancée ni saisie (une prolongation ajoutée est simplement la suivante).
+ * Une rencontre dont toutes les périodes sont lancées attend sa saisie : rien à lancer. Ordre :
+ * catégories de `public_finals`, rencontres dans l'ordre du tableau.
+ */
+export function finalPeriodCandidates(finals: PublicFinals): FinalPeriodCandidate[] {
+  const out: FinalPeriodCandidate[] = [];
+  for (const cat of finals.categories) {
+    for (const m of [...cat.matches].sort((x, y) => x.idx - y.idx)) {
+      if (m.done || m.teamA === null || m.teamB === null) continue;
+      const next = [...m.periods].sort((x, y) => x.idx - y.idx).find((p) => p.launchedAt === null && !p.entered);
+      if (!next) continue;
+      out.push({
+        matchId: m.id,
+        idx: next.idx,
+        categoryId: cat.categoryId,
+        round: m.round,
+        matchLabel: m.label,
+        teamA: m.teamA,
+        teamB: m.teamB,
+        periodLabel: next.label,
+        minutes: next.minutes,
+        extra: next.extra,
+      });
+    }
+  }
+  return out;
+}
+
+/** Série proposée par défaut : parmi les périodes lançables, celles du tour le moins avancé de chaque catégorie. */
+export function defaultFinalSeries(finals: PublicFinals): FinalSlotRef[] {
+  const candidates = finalPeriodCandidates(finals);
+  const minRound = new Map<string, number>();
+  for (const c of candidates) minRound.set(c.categoryId, Math.min(minRound.get(c.categoryId) ?? c.round, c.round));
+  return candidates
+    .filter((c) => c.round === minRound.get(c.categoryId))
+    .map(({ matchId, idx }) => ({ matchId, idx }));
+}
+
+const parisDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+
+/**
+ * Jour (`day_index`) d'un lancement de périodes : celui d'un bloc « Phase finale » du planning publié
+ * (celui du jour s'il y en a plusieurs), sinon le jour du planning daté d'aujourd'hui (Paris), sinon le
+ * dernier jour.
+ */
+export function finalLaunchDay(
+  snapshot: { days: { dayIndex: number; date: string }[]; breaks: { dayIndex: number; kind: BreakKind | string }[] },
+  now: Date,
+): number {
+  const today = snapshot.days.find((d) => d.date === parisDay.format(now))?.dayIndex ?? null;
+  const finalsDays = snapshot.breaks.filter((b) => b.kind === "finals").map((b) => b.dayIndex);
+  if (finalsDays.length > 0) return today !== null && finalsDays.includes(today) ? today : finalsDays[0];
+  return today ?? snapshot.days[snapshot.days.length - 1]?.dayIndex ?? 0;
+}
+
+/**
+ * Qualifiés d'une catégorie d'après le classement préliminaire calculé dans le navigateur : équipes
+ * forfait exclues (le serveur ne compte que les confirmées ou présentes), puis les `qualifiersFor`
+ * premières. `tie` : équipes (non forfait) d'une égalité non départagée (`tiedGroups`, tirage requis)
+ * qui touche les qualifiés — frontière de qualification ou têtes de série ; null sinon.
+ */
+export function qualificationOrder(
+  rows: StandingRow[],
+  cfg: FinalsConfig,
+  ties: TiedGroup[],
+): { teamCount: number; ranked: string[]; tie: string[] | null } {
+  const eligible = [...rows].filter((r) => !r.forfeit).sort((x, y) => x.rank - y.rank);
+  const ranked = eligible.slice(0, qualifiersFor(cfg, eligible.length)).map((r) => r.teamId);
+  const isEligible = new Set(eligible.map((r) => r.teamId));
+  const qualified = new Set(ranked);
+  let tie: string[] | null = null;
+  for (const g of ties) {
+    const members = g.teamIds.filter((teamId) => isEligible.has(teamId));
+    if (members.length > 1 && members.some((teamId) => qualified.has(teamId))) {
+      tie = members;
+      break;
+    }
+  }
+  return { teamCount: eligible.length, ranked, tie };
 }

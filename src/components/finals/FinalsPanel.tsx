@@ -1,0 +1,205 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { cancelQualification, qualifyCategory } from "@/app/staff/table/finals-actions";
+import type { StandingRow } from "@/domain/ranking/standings";
+import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
+import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
+import { bracketView, finalsState, qualificationOrder } from "@/lib/finals/views";
+import type { TiedGroup } from "@/lib/results/table";
+import { FinalMatchEntry } from "./FinalMatchEntry";
+
+export type FinalsPanelProps = {
+  tournamentId: string;
+  /** Phase finale lue (`public_finals`) ; null avant la première lecture ou sans tableau lisible. */
+  finals: PublicFinals | null;
+  /** Une lecture valide au moins : avant, l'état des catégories est inconnu. */
+  loaded: boolean;
+  /** Configuration `finals` du tournoi (format, règle d'égalité). */
+  config: FinalsConfig;
+  categories: { id: string; label: string }[];
+  /** Classement préliminaire par catégorie calculé dans le navigateur ; null tant qu'il n'est pas lu. */
+  standings: Record<string, StandingRow[]> | null;
+  /** Égalités non départagées à trancher par tirage au sort (`tiedGroups`). */
+  ties: TiedGroup[];
+  /** Catégories « réglées » (`settledCategories`). */
+  settled: Set<string>;
+  /** Rencontres préliminaires encore à saisir, par catégorie (ateliers fermés exclus). */
+  openMatches: Map<string, number>;
+  teamLabel: (teamId: string) => string;
+  workshops: { id: string; label: string }[];
+  /** Tournoi terminé : consultation seulement. */
+  readOnly: boolean;
+  /** Relit la phase finale après une action. */
+  refresh: () => void;
+};
+
+const button = "min-h-11 rounded border px-3 font-semibold disabled:opacity-50";
+const primary = `${button} border-primary bg-primary text-on-primary`;
+const secondary = `${button} border-primary text-primary`;
+
+const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
+/**
+ * Bloc « Phase finale » de la table de marque (spec § 5.1, 5.3–5.5, 5.7) : par catégorie, état (non
+ * qualifiable avec ce qui manque, qualifiable, qualifiée, terminée), « Qualifier » avec l'ordre du
+ * classement préliminaire calculé ici (équipes forfait exclues ; une égalité à tirer au sort qui touche
+ * les qualifiés bloque), tableau et saisie des rencontres, « Annuler la qualification » tant que rien
+ * n'a commencé. Le lancement des périodes se fait dans le bloc « Déroulé en direct ».
+ */
+export function FinalsPanel(props: FinalsPanelProps) {
+  const { tournamentId, finals, loaded, config, standings, readOnly, teamLabel } = props;
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
+  const supported = config.format !== "none" && config.format !== "custom";
+
+  const run = (action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string) =>
+    startTransition(async () => {
+      const r = await action();
+      setMessage(r.ok ? { alert: false, text: done } : { alert: true, text: r.message });
+      if (r.ok) props.refresh();
+    });
+
+  const categoryBlock = (c: { id: string; label: string }) => {
+    const cat: PublicFinalsCategory | undefined = finals?.categories.find((x) => x.categoryId === c.id);
+    const state = finalsState(cat);
+    if (cat && state !== "none") return qualified(c, cat, state);
+    if (!supported || !loaded || !standings) return null;
+
+    const order = qualificationOrder(standings[c.id] ?? [], config, props.ties.filter((g) => g.categoryId === c.id));
+    const open = props.openMatches.get(c.id) ?? 0;
+    let blocker: string | null = null;
+    if (!props.settled.has(c.id))
+      blocker =
+        open > 0
+          ? `Non qualifiable : ${plural(open, "rencontre")} du classement préliminaire à saisir.`
+          : "Non qualifiable : aucune rencontre de cette catégorie dans le planning publié.";
+    else if (order.ranked.length < 2)
+      blocker = "Moins de 2 équipes classées (hors forfaits) : pas de phase finale, le classement préliminaire est final.";
+    else if (order.tie)
+      blocker = `Égalité à départager par tirage au sort (${order.tie.map(teamLabel).join(", ")}) : faites d'abord le tirage dans « Égalités et tirages au sort ».`;
+
+    return (
+      <li key={c.id} className="flex flex-col gap-2 rounded border border-muted p-3">
+        <h3 className="font-heading text-xl">
+          {c.label} · <span className="text-base text-muted">{blocker ? "non qualifiable" : "qualifiable"}</span>
+        </h3>
+        {blocker ? (
+          <p className="text-sm">{blocker}</p>
+        ) : (
+          <>
+            <p className="text-sm">
+              Qualifiés dans l&apos;ordre du classement préliminaire ({FINALS_LABELS[config.format]}) :
+            </p>
+            <ol className="list-decimal pl-6 text-sm">
+              {order.ranked.map((id) => (
+                <li key={id} className="break-words">
+                  {teamLabel(id)}
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+        {!readOnly && (
+          <button
+            type="button"
+            className={`${primary} self-start`}
+            disabled={pending || blocker !== null}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  `Qualifier ${c.label} (${plural(order.ranked.length, "équipe")}) ? Le classement préliminaire de la catégorie sera verrouillé jusqu'à l'annulation de la qualification.`,
+                )
+              )
+                return;
+              run(
+                () => qualifyCategory(tournamentId, c.id, order.ranked, order.teamCount),
+                `${c.label} qualifiée : tableau généré.`,
+              );
+            }}
+          >
+            Qualifier {c.label}
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const qualified = (c: { id: string; label: string }, cat: PublicFinalsCategory, state: "in_progress" | "done") => {
+    const started = cat.matches.some((m) => m.done || m.periods.some((p) => p.launchedAt !== null || p.entered));
+    const prelimRank = new Map(cat.seeds.map((s) => [s.teamId, s.prelimRank]));
+    const { rounds } = bracketView(cat, finals!);
+    return (
+      <li key={c.id} className="flex flex-col gap-3 rounded border border-muted p-3">
+        <h3 className="font-heading text-xl">
+          {c.label} · <span className="text-base text-muted">{state === "done" ? "terminée" : "qualifiée"}</span>
+        </h3>
+        {rounds.map((r) => (
+          <section key={r.round} aria-label={r.label} className="flex flex-col gap-2">
+            <h4 className="font-semibold">{r.label}</h4>
+            <ul className="grid gap-2 md:grid-cols-2">
+              {r.matches.map((card) => {
+                const m = cat.matches.find((x) => x.id === card.id)!;
+                return (
+                  <FinalMatchEntry
+                    key={card.id}
+                    match={m}
+                    card={card}
+                    tieBreak={config.tieBreak}
+                    prelimRank={prelimRank}
+                    teamLabel={teamLabel}
+                    workshops={props.workshops}
+                    readOnly={readOnly}
+                    onChanged={props.refresh}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {!readOnly && !started && (
+          <button
+            type="button"
+            className={`${secondary} self-start`}
+            disabled={pending}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  `Annuler la qualification de ${c.label} ? Le tableau est supprimé et le classement préliminaire déverrouillé.`,
+                )
+              )
+                return;
+              run(() => cancelQualification(tournamentId, c.id), `Qualification de ${c.label} annulée.`);
+            }}
+          >
+            Annuler la qualification
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const blocks = props.categories.map(categoryBlock).filter((b) => b !== null);
+
+  return (
+    <section aria-label="Phase finale" className="flex flex-col gap-3 rounded border-2 border-primary p-3">
+      <h2 className="font-heading text-2xl">Phase finale</h2>
+      {message && (
+        <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+          {message.text}
+        </p>
+      )}
+      {config.format === "none" && (
+        <p className="text-sm">Aucune phase finale prévue (classement seul) : le format se modifie dans l&apos;onglet Format.</p>
+      )}
+      {config.format === "custom" && (
+        <p className="text-sm">
+          Format « Personnalisé » : la phase finale ne se conduit pas ici. Choisissez un autre format dans l&apos;onglet
+          Format pour qualifier les catégories.
+        </p>
+      )}
+      {supported && (!loaded || !standings) && <p className="text-sm text-muted">Lecture de la phase finale…</p>}
+      {blocks.length > 0 && <ul className="flex flex-col gap-3">{blocks}</ul>}
+    </section>
+  );
+}

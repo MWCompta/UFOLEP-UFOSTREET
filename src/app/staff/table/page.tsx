@@ -141,6 +141,7 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
         snapshot={page.snapshot}
         settings={page.settings}
         rules={page.rules}
+        finals={page.finals}
         readOnly={page.status === "finished"}
       />
     </Shell>
