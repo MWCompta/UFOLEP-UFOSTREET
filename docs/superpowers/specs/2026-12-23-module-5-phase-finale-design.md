@@ -58,6 +58,7 @@ Anti-buts : une rencontre de phase finale qui modifie le classement préliminair
 - Nombre de qualifiés borné au nombre d'équipes classées de la catégorie (`qualifiersFor`). Moins de 2 équipes : pas de phase finale pour cette catégorie (classement final = préliminaire).
 - Effectif inférieur à celui du format (ex. demi-finales à 3 équipes, quarts à 5–7) : le tableau garde sa forme et les meilleures têtes de série sont exemptées du premier tour, comme le tableau complet ; une rencontre de classement sans adversaire n'est pas créée et l'équipe garde la place correspondante **[Proposition]**.
 - Le classement préliminaire et l'état « réglé » sont calculés dans le navigateur de la table (fonctions existantes) et envoyés à la qualification ; le serveur vérifie seulement la cohérence (équipes confirmées ou présentes de la catégorie, sans doublon, nombre attendu) **[Proposition]** : pas de recalcul SQL du classement.
+- Catégorie qualifiée : le classement préliminaire est **verrouillé** **[Décidé]**. Sont refusés (code d'erreur dédié, message « Annulez d'abord la qualification de la catégorie ») : saisie tardive et correction d'une rencontre de rotation ou de rupture de la catégorie, forfait de journée d'une de ses équipes, modification de son 11 Story ou de son bonus, nouveau tirage de départage, et fermeture ou réouverture d'un atelier qui a des rencontres dans la catégorie. Les fonctions concernées du module 4a/4b sont redéfinies dans la nouvelle migration.
 - « Annuler la qualification » est possible tant qu'aucune période de la catégorie n'a été lancée ni saisie ; elle supprime le tableau. Modifier le format ou les gabarits passe ensuite par la page « Format » puis une nouvelle qualification.
 - La page « Format » reste modifiable tant qu'aucune catégorie n'est qualifiée ; une phase finale peut donc être choisie le jour J. Une fois une catégorie qualifiée, la page indique que le format est figé jusqu'à annulation des qualifications.
 
@@ -115,7 +116,7 @@ Selon `finals.tieBreak` du tournoi :
 ### 5.9 Droits
 - Qualifier, annuler, modifier une composition, saisir, corriger, lancer une période : table de marque et chargé du tournoi (mêmes droits que la saisie du module 4a côté table).
 - Gabarits : chargé (page « Format »).
-- Lecture publique : anonyme, tournoi non brouillon et planning publié (même condition que le classement).
+- Lecture publique : anonyme, tournoi non  et planning publié (même condition que le classement).
 
 ## 6. Laissé au constructeur
 - Découpage exact des tables (`final_matches`, `final_periods`, instantané des qualifiés), noms des RPC et codes d'erreur.
