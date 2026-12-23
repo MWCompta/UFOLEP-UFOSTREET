@@ -8,8 +8,9 @@
 -- - premier tour recalculable F = plus petit tour tel que ni lui ni aucun tour suivant n'a
 --   été lancé au chrono (live_state.launched, tous jours confondus, même arrêté depuis) ni
 --   n'a de rencontre de rotation avec un résultat (matches.result_locked) ;
--- - bloc figé : lancé, avec une rencontre qui a un résultat, ou au format « libre » (ses
---   rencontres sont créées par la table, create_free_match : jamais supprimées).
+-- - bloc figé : lancé, avec une rencontre qui a un résultat, au format « libre » (ses
+--   rencontres sont créées par la table, create_free_match : jamais supprimées), ou avec
+--   une rencontre d'une catégorie qualifiée (final_brackets : jamais modifiée).
 --
 -- Premier tour d'une équipe ajoutée (teams.schedule_from_round) : le classement ne lui
 -- compte aucun repos avant ce tour. Écrit seulement par save_schedule_rest ; lisible par
@@ -76,7 +77,9 @@ as $$
   where sb.tournament_id = p_tournament_id;
 $$;
 
--- Indices des blocs figés (triés) : lancés, avec un résultat, ou au format libre.
+-- Indices des blocs figés (triés) : lancés, avec un résultat, au format libre, ou avec une
+-- rencontre d'une catégorie qualifiée (le navigateur fige aussi ces blocs : la catégorie ne
+-- change pas).
 create function public._frozen_break_indexes(p_tournament_id uuid) returns int[]
 language sql
 stable
@@ -88,7 +91,8 @@ as $$
   where b.rupture_format = 'free'
      or exists (
        select 1 from public.matches m
-       where m.break_id = b.break_id and m.result_locked
+       where m.break_id = b.break_id
+         and (m.result_locked or public._category_qualified(p_tournament_id, m.category_id))
      )
      or exists (
        select 1

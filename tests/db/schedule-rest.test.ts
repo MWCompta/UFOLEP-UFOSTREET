@@ -61,13 +61,15 @@ const rot = (round: number, workshopId: string, categoryId: string, a: string, b
 
 /**
  * Tournoi de 8 tours (10 min).
+ * - `bDoneAt4` : la catégorie B ne joue que les tours 1 à 4, et joue aussi la rupture
+ *   « duels » (bloc 1).
  * - Un jour (défaut) : catégorie A (t1..t4, ateliers w1 et w2), catégorie B (b1, b2, atelier
  *   w3) ; bloc libre après le tour 4 (bloc 0), rupture « duels » après le tour 6 (bloc 1).
  * - Deux jours (`twoDays`, scénario category_per_day) : A joue le jour 1 (tours 1 à 4), B le
  *   jour 2 (tours 5 à 8), sans bloc.
  * Planning enregistré et publié ; statut final `status` (in_progress par défaut).
  */
-async function seed(opts: { status?: string; twoDays?: boolean } = {}): Promise<Seeded> {
+async function seed(opts: { status?: string; twoDays?: boolean; bDoneAt4?: boolean } = {}): Promise<Seeded> {
   const slug = `sr-${crypto.randomUUID().slice(0, 12)}`;
   const t = await one<{ id: string }>(
     `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type,
@@ -120,7 +122,7 @@ async function seed(opts: { status?: string; twoDays?: boolean } = {}): Promise<
       const [a, b, c, d] = pairsA[(r - 1) % 3];
       matches.push(rot(r, w1, catA, teams[a], teams[b]), rot(r, w2, catA, teams[c], teams[d]));
     }
-    if (!opts.twoDays || r > 4) matches.push(rot(r, w3, catB, bs[1], bs[2]));
+    if (opts.bDoneAt4 ? r <= 4 : !opts.twoDays || r > 4) matches.push(rot(r, w3, catB, bs[1], bs[2]));
   }
   const draft: ScheduleDraft = opts.twoDays
     ? {
@@ -153,6 +155,20 @@ async function seed(opts: { status?: string; twoDays?: boolean } = {}): Promise<
               { teamId: teams[4], position: 2 },
             ],
           },
+          ...(opts.bDoneAt4
+            ? [
+                {
+                  phase: "rupture" as const,
+                  breakIndex: 1,
+                  workshopId: wr,
+                  categoryId: catB,
+                  teams: [
+                    { teamId: bs[1], position: 1 },
+                    { teamId: bs[2], position: 2 },
+                  ],
+                },
+              ]
+            : []),
         ],
       };
   await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
@@ -587,6 +603,40 @@ describe("save_schedule_rest : refus", () => {
     // Supprimée (absente de la charge utile).
     const noB = restMatches(s, t5).filter((m) => m.categoryId !== s.catB);
     await expectRaise(saveRest(f.manager54, s, rev, 5, noB, snap), "CATEGORY_QUALIFIED");
+  });
+
+  it("catégorie qualifiée dans un bloc de rupture pas commencé : bloc figé, rencontre fournie refusée", async () => {
+    const s = await seed({ bDoneAt4: true });
+    const t5 = await midTournament(s);
+    await db.query(
+      "insert into final_brackets (tournament_id, category_id, seeds, prelim_ranks) values ($1, $2, $3, '{1,2}')",
+      [s.id, s.catB, [s.b[1], s.b[2]]],
+    );
+    expect((await one<{ r: number[] }>("select public._frozen_break_indexes($1) r", [s.id])).r).toEqual([0, 1]);
+    const rest = restMatches(s, t5).filter((m) => m.categoryId !== s.catB && m.phase === "rotation");
+    const block = await matchIds(s, "phase = 'rupture'");
+    expect(block).toHaveLength(2);
+    const rev = (await scheduleRow(s)).revision;
+    const frozen = s.draft.matches.filter((m) => m.phase === "rupture" || (m.round ?? 0) < 5);
+    const snap = await snapshotOf(s, { ...s.draft, matches: [...frozen, ...rest] }, { [t5]: 5 });
+    // Rencontre fournie dans le bloc figé.
+    const withBlock = restMatches(s, t5).filter((m) => m.categoryId !== s.catB);
+    await expectRaise(saveRest(f.manager54, s, rev, 5, withBlock, snap), "SCHEDULE_INVALID");
+    expect((await scheduleRow(s)).revision).toBe(rev);
+    // Sans elle : le recalcul réussit, le bloc est inchangé.
+    expect(await saveRest(f.manager54, s, rev, 5, rest, snap)).toBe(rev + 1);
+    expect(await matchIds(s, "phase = 'rupture'")).toEqual(block);
+    expect(
+      await db.query(
+        `select m.category_id, array_agg(mt.team_id order by mt.position) teams
+         from matches m join match_teams mt on mt.match_id = m.id
+         where m.tournament_id = $1 and m.phase = 'rupture' group by m.id, m.category_id order by m.category_id = $2`,
+        [s.id, s.catB],
+      ),
+    ).toEqual([
+      { category_id: s.catA, teams: [s.t[1], s.t[4]] },
+      { category_id: s.catB, teams: [s.b[1], s.b[2]] },
+    ]);
   });
 
   it("tous les tours lancés : rien à recalculer", async () => {
