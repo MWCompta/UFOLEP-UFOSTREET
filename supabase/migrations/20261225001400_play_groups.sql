@@ -49,6 +49,9 @@ alter table public.tournament_categories
     constraint tournament_categories_play_group_id_fkey references public.play_groups
     deferrable initially deferred;
 update public.tournament_categories set play_group_id = id;
+-- Contrôle immédiat de la clé différée : sinon l'alter table suivant échoue sur une base
+-- avec des données (« pending trigger events »).
+set constraints public.tournament_categories_play_group_id_fkey immediate;
 alter table public.tournament_categories alter column play_group_id set not null;
 create index tournament_categories_play_group_idx on public.tournament_categories (play_group_id);
 
@@ -66,6 +69,9 @@ alter table public.matches
     constraint matches_play_group_id_fkey references public.play_groups
     deferrable initially deferred;
 update public.matches set play_group_id = category_id;
+-- Contrôle immédiat de la clé différée : sinon l'alter table suivant échoue sur une base
+-- avec des données (« pending trigger events »).
+set constraints public.matches_play_group_id_fkey immediate;
 alter table public.matches
   alter column play_group_id set not null,
   alter column category_id drop not null,
