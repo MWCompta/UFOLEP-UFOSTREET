@@ -106,6 +106,22 @@ const MESSAGES: Record<string, string> = {
   DELAY_INVALID:
     "Retard invalide : 6 heures au plus, à partir du début d'un tour ou d'un bloc de ce jour. Rechargez la page.",
   SCREEN_INVALID: "Affichage de l'écran invalide : une annonce doit contenir un texte de 280 caractères au plus.",
+  // Phase finale
+  CATEGORY_QUALIFIED: "Annulez d'abord la qualification de la catégorie.",
+  FINALS_FORMAT_UNSUPPORTED:
+    "Ce format de phase finale ne se qualifie pas ici (aucune phase finale ou format « Personnalisé ») : modifiez-le dans l'onglet Format.",
+  FINALS_INVALID_TEAMS:
+    "Les qualifiés ne correspondent pas à la catégorie (équipe absente, en double, d'une autre catégorie, ou nombre de qualifiés différent du format). Rechargez la page.",
+  FINAL_STARTED: "La phase finale a commencé : une période a déjà été lancée ou saisie, ou une rencontre est terminée.",
+  FINAL_NOT_READY:
+    "Rencontre pas prête : ses deux équipes ne sont pas encore connues, ou toutes ses périodes ne sont pas saisies.",
+  FINAL_NEXT_STARTED:
+    "Correction impossible : la rencontre suivante a déjà commencé. Corrigez d'abord la rencontre suivante ou annulez ses saisies.",
+  FINAL_EXTRA_INVALID:
+    "Prolongation impossible : elle n'est prévue qu'en cas d'égalité au cumul, une fois toutes les périodes saisies, et une seule fois.",
+  FINAL_WINNER_REQUIRED:
+    "Égalité au cumul : appliquez la règle d'égalité du tournoi (ajoutez la prolongation si elle est prévue, sinon désignez le vainqueur).",
+  CORRECTION_REASON_REQUIRED: "Cette rencontre est terminée : indiquez le motif de la correction.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:

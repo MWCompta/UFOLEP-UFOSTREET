@@ -107,4 +107,12 @@ describe("tournamentErrorMessage", () => {
     );
     for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
   });
+
+  it("module 5 : chaque code levé par la migration de la phase finale a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261223001200_finals.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes).toEqual(expect.arrayContaining(["CATEGORY_QUALIFIED", "FINAL_NEXT_STARTED", "CORRECTION_REASON_REQUIRED"]));
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
+    expect(tournamentErrorMessage("CATEGORY_QUALIFIED")).toBe("Annulez d'abord la qualification de la catégorie.");
+  });
 });

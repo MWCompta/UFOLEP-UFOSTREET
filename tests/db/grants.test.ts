@@ -418,6 +418,76 @@ describe("droits de table explicites", () => {
       expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
     }
   });
+  it("phase finale : quatre tables sans droit anon ni écriture directe ; anon n'exécute que public_finals", async () => {
+    const tables = ["final_brackets", "final_corrections", "final_matches", "final_periods"];
+    const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_sel: boolean; svc_write: boolean; rls: boolean }>(`
+      select c.relname,
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_table_privilege('authenticated', c.oid, 'select') auth_sel,
+        has_any_column_privilege('authenticated', c.oid, 'insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_write,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        has_any_column_privilege('service_role', c.oid, 'insert, update')
+          or has_table_privilege('service_role', c.oid, 'delete') svc_write,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = any ($1) order by 1`, [tables]);
+    expect(rows.map((r) => r.relname)).toEqual(tables);
+    for (const r of rows) {
+      expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
+    }
+    const fns: [string, boolean][] = [
+      ["public.public_finals(text)", true],
+      ["public.final_qualify(uuid, uuid, uuid[], jsonb)", false],
+      ["public.final_cancel(uuid, uuid)", false],
+      ["public.final_set_periods(uuid, jsonb)", false],
+      ["public.final_save_period(uuid, int, int, int, text, text)", false],
+      ["public.final_add_extra(uuid)", false],
+      ["public.final_finish(uuid, uuid, int, int, text)", false],
+      ["public.final_forfeit(uuid, uuid, text)", false],
+    ];
+    for (const [fn, anon] of fns) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon, auth: true, svc: false });
+    }
+    for (const fn of [
+      "public._category_qualified(uuid, uuid)",
+      "public._finals_lock_by_match()",
+      "public._finals_lock_by_team()",
+      "public._finals_lock_by_category()",
+      "public._finals_lock_team_row()",
+      "public._finals_lock_workshop()",
+      "public._finals_lock_new_match()",
+      "public._live_signal_by_final_match()",
+      "public._finals_guard(uuid, boolean)",
+      "public._final_tie_rule(uuid)",
+      "public._final_score(uuid)",
+      "public._final_decide(int, int, text, int, int, text, boolean)",
+      "public._final_prelim_rank(uuid, uuid)",
+      "public._final_match_state(uuid)",
+      "public._final_match_started(uuid)",
+      "public._final_propagate(uuid)",
+      "public._final_match_for_update(uuid)",
+      "public._final_reason(text)",
+      "public._final_default_templates()",
+      "public._final_write_periods(uuid, jsonb, boolean)",
+      "public._final_check_plan(jsonb, int)",
+    ]) {
+      const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') anon,
+           has_function_privilege('authenticated', $1, 'execute') auth,
+           has_function_privilege('service_role', $1, 'execute') svc`,
+        [fn],
+      );
+      expect(r, fn).toEqual({ anon: false, auth: false, svc: false });
+    }
+  });
   it("workshops : droits authenticated colonne par colonne ; motif illisible, fermeture par RPC seulement", async () => {
     // Toute colonne de workshops (y compris une colonne ajoutée plus tard) est lisible et
     // modifiable par authenticated, sauf le motif (closed_reason, jamais lisible) et la
