@@ -19,6 +19,7 @@ Objectifs
 - Page de résultats publique permanente dès que le tournoi est « Terminé ».
 - Exports Excel (résultats, participants), palmarès PDF, export des qualifiées.
 - Qualification nationale : une équipe par catégorie, proposée par l'outil, confirmée par le chargé.
+- Bouton « Terminer le tournoi / voir les résultats » avec avertissement.
 - Correction d'un score après la clôture, avec motif obligatoire.
 
 Non-objectifs (6a)
@@ -54,6 +55,27 @@ Anti-objectifs
 
 ## 5. Conception
 
+### 5.0 Terminer le tournoi
+
+- Pendant « En cours », tout ce qui compose le classement reste modifiable par le chargé et la
+  table de marque (scores, forfaits, 11 Story, bonus, cartes coachs, statuts d'équipe) : le temps
+  laissé pour compléter ou finaliser des résultats après le dernier match est à leur main.
+  [Décidé]
+- Le chargé clique sur **« Terminer le tournoi / voir les résultats »** (remplace le simple
+  changement de statut vers « Terminé »). C'est l'étape qui grave les résultats. [Décidé]
+- Le bouton reste utilisable à tout moment, même si tout n'est pas joué (par exemple pour tester
+  un tournoi en un clic). [Décidé : option c] Avant validation, un **avertissement** liste ce qui
+  n'est pas terminé : rencontres préliminaires sans résultat, phases finales non qualifiées ou non
+  terminées, par catégorie / groupe. Rien n'est bloqué.
+- Une catégorie (ou un groupe) incomplète est affichée **« Résultats incomplets »** sur la page
+  publique, dans les exports et le palmarès ; aucune qualifiée nationale n'y est proposée (le chargé
+  peut toujours en désigner une, avec motif).
+- Après « Terminé », **tout ce qui change le classement est figé** en base : statut d'une équipe,
+  bonus, changement de catégorie, suppression d'équipe, 11 Story, cartes coachs. Restent possibles :
+  les tirages au sort d'égalité (déjà permis après la fin, module 4a) et la modification des
+  coordonnées des joueur·ses (utile à l'export national). [Mon choix, à vérifier]
+- Seule exception : la correction avec motif du §5.4.
+
 ### 5.1 Page de résultats publique
 
 - À l'adresse publique du tournoi (`/t/<slug>`), quand le statut est « Terminé » ou « Archivé »,
@@ -79,7 +101,10 @@ tournoi et à l'architecte.
   - *Résultats (Excel)* : une feuille par catégorie / groupe avec le classement final (place,
     équipe, points, victoires / nuls / défaites, bonus) ; une feuille « Rencontres » (tour, atelier,
     équipes, score, forfait), phase finale comprise.
-  - *Participants (Excel)* : équipes et joueur·ses avec toutes leurs données d'inscription.
+  - *Participants (Excel)* : équipes qui ont pris part au tournoi (confirmées, présentes ou
+    forfait) et leurs joueur·ses, avec toutes leurs données d'inscription ; inscriptions en attente,
+    refusées, en liste d'attente et inscrit·es individuel·les sans équipe exclues (moins de données
+    de mineurs en circulation). [Mon choix, à vérifier]
     Avertissement avant téléchargement : le fichier contient des données de mineurs.
   - *Palmarès (PDF)* : aux couleurs UFOSTREET, podiums de chaque catégorie / groupe, classement
     final, qualifiées confirmées.
@@ -107,8 +132,9 @@ tournoi et à l'architecte.
 
 - Un tournoi « Terminé » se corrige directement, sans changer de statut, **motif obligatoire**.
   [Décidé]
-- Corrigeables : rencontres préliminaires et rencontres de phase finale, avec **les mêmes verrous
-  que pendant le tournoi** (par exemple, une rencontre préliminaire d'une catégorie qualifiée pour la
+- Corrigeables : **scores et forfaits** des rencontres préliminaires et de phase finale
+  (un résultat peut devenir forfait ou l'inverse) — pas 11 Story, bonus ni cartes coachs —, avec
+  **les mêmes verrous que pendant le tournoi** (par exemple, une rencontre préliminaire d'une catégorie qualifiée pour la
   phase finale reste verrouillée). [Proposition validée]
 - La correction est inscrite au journal des corrections existant (`result_corrections`, avant /
   après / motif) ; page publique, exports et palmarès en tiennent compte.
@@ -117,6 +143,9 @@ tournoi et à l'architecte.
 ## 6. Ce qui reste au constructeur
 
 - Mise en page exacte de la page de résultats, de l'onglet et du palmarès (dans la charte existante).
+- Égalité ou forfait de l'équipe la mieux classée pour la qualification nationale : l'onglet le
+  signale et le chargé choisit.
+- Seuls le chargé du tournoi et l'architecte corrigent après la clôture.
 - Le point d'entrée de la correction après clôture (réutiliser la saisie existante de la table de
   marque ou un formulaire de l'onglet), tant que le motif est obligatoire et les verrous identiques.
 - Noms des fichiers exportés, ordre des colonnes non listées ci-dessus.
