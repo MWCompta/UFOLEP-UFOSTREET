@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { publishSchedule, saveSchedule, unpublishSchedule } from "@/app/espace/tournois/[id]/planning/actions";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  publishSchedule,
+  saveSchedule,
+  saveScheduleRest,
+  unpublishSchedule,
+} from "@/app/espace/tournois/[id]/planning/actions";
 import { Button } from "@/components/ui/Button";
 import { detectConflicts } from "@/domain/schedule/conflicts";
 import { applyEdit, createHistory, redo, undo, type History } from "@/domain/schedule/edits";
@@ -14,12 +20,25 @@ import {
   setDayRoundCount,
   unchangedRotation,
 } from "@/lib/schedule/build";
-import type { GenerateRequest } from "@/lib/schedule/generate";
 import { clearLocalDraft, readLocalDraft, sessionStore, writeLocalDraft } from "@/lib/schedule/local-draft";
+import {
+  closedWorkshopConflicts,
+  keepsFrozen,
+  rebuildRestRuptures,
+  restAbsences,
+  restBlockingConflicts,
+  restFromRounds,
+  restPayload,
+  restPlan,
+  restSnapshotDraft,
+  withRestRounds,
+  type RestData,
+} from "@/lib/schedule/rest-plan";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
-import type { WorkerResponse } from "./generate.worker";
+import type { WorkerMessage, WorkerResponse } from "./generate.worker";
 import { PlanningDocuments } from "./PlanningDocuments";
 import { QualityPanel } from "./QualityPanel";
+import { RecalculateButton, RestBanner, RestConfirmation } from "./RecalculateRest";
 import { RotationGrid } from "./RotationGrid";
 import { ScheduleWizard, type WizardTournament } from "./ScheduleWizard";
 import { TimelineEditor } from "./TimelineEditor";
@@ -36,7 +55,17 @@ export type PlanningWorkspaceProps = {
   publishedAt: string | null;
   publishedRevision: number | null;
   status: "draft" | "published" | "none";
+  /** État figé et liste précédente (recalcul de la suite du planning). */
+  rest: RestData;
 };
+
+const FROZEN_EDIT_MESSAGE =
+  "Modification refusée : elle touche un tour ou un bloc déjà commencé, qui ne change plus.";
+const FROZEN_SAVE_MESSAGE =
+  "Les tours ou blocs déjà commencés ne correspondent plus au planning enregistré (saisie restaurée ou ancienne) : rechargez la page, puis relancez le recalcul.";
+
+/** Tours et blocs figés de la suite du planning en cours d'édition. */
+type RestScope = { fromRound: number; frozenBreaks: Set<number> };
 
 /** Version en ligne : numéro, date, révision enregistrée qu'elle reproduit. */
 type Publication = { version: number; at: string; revision: number } | null;
@@ -47,7 +76,7 @@ type SaveState =
   | { kind: "idle" }
   | { kind: "saving" }
   | { kind: "saved"; revision: number }
-  | { kind: "error"; message: string }
+  | { kind: "error"; code: string; message: string }
   | { kind: "stale" };
 
 const publishedFormat = new Intl.DateTimeFormat("fr-FR", {
@@ -93,6 +122,28 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
   const workerRef = useRef<Worker | null>(null);
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+
+  // Recalcul de la suite du planning : ce qui est figé, d'après le planning enregistré et l'état du tournoi.
+  const plan = useMemo(
+    () => (props.draft ? restPlan(props.draft, props.teams, props.rest) : null),
+    [props.draft, props.teams, props.rest],
+  );
+  // Un tour, un bloc lancé ou un résultat : le planning ne se modifie plus que par sa suite.
+  const started =
+    props.rest.launched.length > 0 || props.rest.lockedRounds.length > 0 || props.rest.lockedBreakIndexes.length > 0;
+  // Recalcul fait dans cet onglet (premier tour et blocs figés du calcul), pas encore enregistré.
+  const [restCalc, setRestCalc] = useState<RestScope | null>(null);
+  const [confirmingRest, setConfirmingRest] = useState(false);
+  // Retouche refusée parce qu'elle touchait un tour ou un bloc commencé.
+  const [frozenNotice, setFrozenNotice] = useState<string | null>(null);
+  const restScope: RestScope | null =
+    restCalc ??
+    (started && plan ? { fromRound: plan.fromRound ?? plan.totalRounds + 1, frozenBreaks: plan.frozenBreaks } : null);
+  // Pendant le tournoi, enregistrer et publier vont ensemble (la table de marque exige un planning publié).
+  // Dès qu'un créneau est lancé ou un résultat saisi, même avec F = 1 : sinon le planning repasse en brouillon.
+  const publishWithSave = restScope !== null && (started || restScope.fromRound > 1);
   // Saisie non enregistrée retrouvée dans l'onglet (rechargement, session expirée) : restauration proposée.
   const [restorable, setRestorable] = useState<ScheduleDraft | null>(() => {
     const local = readLocalDraft(sessionStore(), tournament.id);
@@ -138,8 +189,21 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     if (save.kind === "saved" || save.kind === "error") setSave({ kind: "idle" });
   }
 
-  /** Modification manuelle : la rotation est gardée, les ruptures recalculées. */
+  /**
+   * Modification manuelle : la rotation est gardée, les ruptures recalculées.
+   * Suite du planning : les tours et blocs figés ne changent pas, les autres
+   * ruptures sont reconstruites avec les seules équipes du calcul.
+   */
   function edit(next: ScheduleDraft) {
+    if (restScope && plan) {
+      if (draft && !keepsFrozen(draft, next, restScope.fromRound, restScope.frozenBreaks)) {
+        setFrozenNotice(FROZEN_EDIT_MESSAGE);
+        return;
+      }
+      setFrozenNotice(null);
+      replace(rebuildRestRuptures(next, plan.calcTeams, restScope.frozenBreaks, props.rest.closedWorkshopIds));
+      return;
+    }
     replace(rebuildRuptures(next, teams).draft);
   }
 
@@ -149,6 +213,32 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   }
 
   function generate(answers: ScheduleDraft) {
+    runWorker(answers, { draft: answers, teams, workshops }, null);
+  }
+
+  /** Recalcul de la suite du planning enregistré, avec la liste d'équipes à jour. */
+  function recalculate() {
+    setConfirmingRest(false);
+    if (!props.draft || !plan || plan.fromRound === null) return;
+    const scope: RestScope = { fromRound: plan.fromRound, frozenBreaks: new Set(plan.frozenBreaks) };
+    runWorker(
+      props.draft,
+      {
+        kind: "rest",
+        request: {
+          draft: props.draft,
+          teams: plan.calcTeams,
+          workshops,
+          fromRound: scope.fromRound,
+          frozenBreakIndexes: [...scope.frozenBreaks],
+          closedWorkshopIds: props.rest.closedWorkshopIds,
+        },
+      },
+      scope,
+    );
+  }
+
+  function runWorker(answers: ScheduleDraft, message: WorkerMessage, scope: RestScope | null) {
     workerRef.current?.terminate();
     setGenerating(true);
     setGenerationError(null);
@@ -161,10 +251,15 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       const response = event.data;
       if (!response.ok) {
         setGenerationError(
-          tournamentErrorMessage(response.code === "NO_ROTATION_WORKSHOP" ? response.code : "GENERATION_FAILED"),
+          tournamentErrorMessage(
+            response.code === "NO_ROTATION_WORKSHOP" || response.code === "SCHEDULE_NOTHING_TO_RECALCULATE"
+              ? response.code
+              : "GENERATION_FAILED",
+          ),
         );
         return;
       }
+      setRestCalc(scope);
       replace({ ...answers, matches: response.result.matches });
       setTruncated(response.result.truncated);
       setOptimalRotation(
@@ -179,8 +274,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       setGenerating(false);
       setGenerationError(tournamentErrorMessage("GENERATION_FAILED"));
     };
-    const request: GenerateRequest = { draft: answers, teams, workshops };
-    worker.postMessage(request);
+    worker.postMessage(message);
   }
 
   function cancelGeneration() {
@@ -194,7 +288,42 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       draft ? detectConflicts(draft, { teams: props.teams, workshops, categories, previouslyScheduledTeamIds }) : [],
     [draft, props.teams, workshops, categories, previouslyScheduledTeamIds],
   );
-  const blocking = conflicts.filter((c) => c.level === "blocking");
+  const restFrom = restScope?.fromRound;
+  const restFrozen = restScope?.frozenBreaks;
+  const closedWorkshopIds = props.rest.closedWorkshopIds;
+  // Suite du planning : un conflit entièrement dans un tour ou un bloc figé ne bloque pas ; une
+  // rencontre recalculée sur un atelier fermé bloque.
+  const blocking = useMemo(
+    () =>
+      draft && restFrom !== undefined && restFrozen
+        ? restBlockingConflicts(
+            draft,
+            { teams: props.teams, workshops, categories, previouslyScheduledTeamIds },
+            restFrom,
+            restFrozen,
+            closedWorkshopIds,
+          )
+        : conflicts.filter((c) => c.level === "blocking"),
+    [
+      draft,
+      conflicts,
+      restFrom,
+      restFrozen,
+      closedWorkshopIds,
+      props.teams,
+      workshops,
+      categories,
+      previouslyScheduledTeamIds,
+    ],
+  );
+  // Conflits marqués dans la grille : ateliers fermés compris dans la suite du planning.
+  const gridConflicts = useMemo(
+    () =>
+      draft && restFrom !== undefined && restFrozen
+        ? [...conflicts, ...closedWorkshopConflicts(draft, workshops, restFrom, restFrozen, closedWorkshopIds)]
+        : conflicts,
+    [draft, conflicts, restFrom, restFrozen, closedWorkshopIds, workshops],
+  );
   // Dépassements seuls : les rencontres de rupture sont déjà recalculées à chaque modification.
   const overruns = useMemo(() => (draft ? ruptureOverruns(draft, teams) : []), [draft, teams]);
   // Planning en décalage avec les équipes inscrites (ajout, forfait, retrait).
@@ -210,7 +339,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       result = await saveSchedule(tournament.id, revision, saving);
     } catch {
       // Réseau coupé, serveur indisponible : la saisie reste sur la page (et dans l'onglet).
-      setSave({ kind: "error", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
       return;
     }
     if (result.ok) {
@@ -220,7 +349,89 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     } else if (result.code === "SCHEDULE_STALE") {
       setSave({ kind: "stale" });
     } else {
-      setSave({ kind: "error", message: result.message });
+      setSave({ kind: "error", code: result.code, message: result.message });
+    }
+  }
+
+  /** Contexte de l'instantané publié : premiers tours des équipes ajoutées et absences compris. */
+  function snapshotContext(fromRounds: Record<string, number>, absences: RestData["absences"]) {
+    return {
+      tournament: {
+        id: tournament.id,
+        name: tournament.name,
+        slug: tournament.slug,
+        startsOn: tournament.startsOn,
+        endsOn: tournament.endsOn,
+      },
+      teams: withRestRounds(props.teams, fromRounds, absences),
+      workshops,
+      categories,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Enregistrement de la suite du planning (save_schedule_rest) : seules les
+   * rencontres des tours ≥ F et des blocs non figés partent. Pendant le
+   * tournoi (F > 1), l'instantané est publié dans la même opération.
+   */
+  async function onSaveRest() {
+    if (!draft || !restScope || !plan || blocking.length > 0) return;
+    const fromRound = restScope.fromRound;
+    // Un tour a démarré depuis le calcul (données rechargées) : le serveur refuserait.
+    if (plan.fromRound === null || plan.fromRound > fromRound) {
+      setSave({ kind: "error", code: "SCHEDULE_ROUND_STARTED", message: tournamentErrorMessage("SCHEDULE_ROUND_STARTED") });
+      return;
+    }
+    // Le brouillon doit garder les rencontres figées de la base : sinon l'instantané publié mentirait.
+    if (!props.draft || !keepsFrozen(props.draft, draft, fromRound, restScope.frozenBreaks)) {
+      setSave({ kind: "error", code: "SCHEDULE_FROZEN_MISMATCH", message: FROZEN_SAVE_MESSAGE });
+      return;
+    }
+    const saved = props.draft;
+    const payload = restPayload(draft, fromRound, restScope.frozenBreaks);
+    const withPublish = publishWithSave;
+    const next = lastVersion + 1;
+    if (
+      withPublish &&
+      !window.confirm(`Valider et publier la version ${next} ? Le public, le staff et l'écran verront ce planning.`)
+    )
+      return;
+    setSave({ kind: "saving" });
+    setCopied(false);
+    const saving = draft;
+    let result: Awaited<ReturnType<typeof saveScheduleRest>>;
+    try {
+      const snapshot = withPublish
+        ? buildSnapshot(
+            restSnapshotDraft(saved, draft, fromRound, restScope.frozenBreaks),
+            snapshotContext(
+              restFromRounds(plan, payload, fromRound, props.rest.fromRounds),
+              restAbsences(plan, props.teams, payload, fromRound, props.rest.absences),
+            ),
+          )
+        : null;
+      result = await saveScheduleRest(tournament.id, revision, fromRound, { ...draft, matches: payload }, snapshot);
+    } catch {
+      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      return;
+    }
+    if (result.ok) {
+      setRevision(result.revision);
+      setSavedDraft(saving);
+      setSave({ kind: "saved", revision: result.revision });
+      setRestCalc(null);
+      if (withPublish) {
+        setPublication({ version: next, at: new Date().toISOString(), revision: result.revision });
+        setLastVersion(next);
+        setPublish({ kind: "idle" });
+      }
+    } else if (result.code === "SCHEDULE_STALE") {
+      setSave({ kind: "stale" });
+    } else {
+      setSave({ kind: "error", code: result.code, message: result.message });
+      // Tour commencé pendant le calcul : données rechargées pour relancer le recalcul avec le bon tour.
+      if (result.code === "SCHEDULE_ROUND_STARTED") startRefresh(() => router.refresh());
     }
   }
 
@@ -241,19 +452,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     setPublish({ kind: "busy" });
     let result: Awaited<ReturnType<typeof publishSchedule>>;
     try {
-      const snapshot = buildSnapshot(draft, {
-        tournament: {
-          id: tournament.id,
-          name: tournament.name,
-          slug: tournament.slug,
-          startsOn: tournament.startsOn,
-          endsOn: tournament.endsOn,
-        },
-        teams: props.teams,
-        workshops,
-        categories,
-        generatedAt: new Date().toISOString(),
-      });
+      // Premiers tours et absences enregistrés (teams.schedule_from_round, schedule_absences) : à chaque publication.
+      const snapshot = buildSnapshot(draft, snapshotContext(props.rest.fromRounds, props.rest.absences));
       result = await publishSchedule(tournament.id, revision, snapshot);
     } catch {
       // Instantané impossible à construire, réseau coupé : jamais bloqué sur « Publication… ».
@@ -317,6 +517,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
               : null;
 
   const restoreBanner = restorable && <RestoreBanner onRestore={restoreLocalDraft} onDiscard={discardLocalDraft} />;
+  // Une requête en cours (calcul, enregistrement, publication, rechargement) : aucune autre action.
+  const busy = generating || save.kind === "saving" || publish.kind === "busy" || refreshing;
+  const showRestBanner = plan !== null && plan.bannerNeeded && plan.totalRounds > 0 && restCalc === null;
+  const nothingToSave = restScope !== null && plan?.fromRound === null;
+  const openRestConfirmation = () => setConfirmingRest(true);
 
   if (mode === "wizard" || !draft) {
     return (
@@ -340,6 +545,19 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
   return (
     <div className="flex flex-col gap-6">
       {restoreBanner}
+      {showRestBanner && <RestBanner plan={plan} busy={busy} onRecalculate={openRestConfirmation} />}
+      {confirmingRest && plan && props.draft && (
+        <RestConfirmation
+          plan={plan}
+          saved={props.draft}
+          teams={props.teams}
+          categories={categories}
+          absences={props.rest.absences}
+          dirty={dirty}
+          onCancel={() => setConfirmingRest(false)}
+          onConfirm={recalculate}
+        />
+      )}
       <section
         aria-labelledby="planning-etat"
         className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
@@ -350,22 +568,65 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         <p className="text-sm" role="status">
           {statusLine}
         </p>
+        {restScope && plan && (
+          <p className="text-sm">
+            {restScope.fromRound > plan.totalRounds
+              ? "Tous les tours ont commencé : ils ne sont plus modifiables."
+              : restScope.fromRound > 1
+                ? `Tours 1 à ${restScope.fromRound - 1} commencés : ils ne sont plus modifiables, comme les blocs déjà lancés. Le déroulé (horaires, blocs) est figé.`
+                : "Suite du planning : le déroulé (horaires, blocs) est figé ; seules les rencontres se retouchent."}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={onSave} disabled={save.kind === "saving" || blocking.length > 0 || generating}>
-            {save.kind === "saving" ? "Enregistrement…" : "Enregistrer"}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={generating}
-            onClick={() => {
-              if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?"))
-                setMode("wizard");
-            }}
-          >
-            Modifier les réponses et régénérer
-          </Button>
+          {publishWithSave ? (
+            <Button
+              type="button"
+              onClick={onSaveRest}
+              disabled={busy || blocking.length > 0 || !dirty || nothingToSave}
+            >
+              {save.kind === "saving" ? "Publication…" : "Valider et publier"}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={restScope ? onSaveRest : onSave}
+              disabled={busy || blocking.length > 0 || nothingToSave}
+            >
+              {save.kind === "saving" ? "Enregistrement…" : "Enregistrer"}
+            </Button>
+          )}
+          {!started && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?"))
+                  setMode("wizard");
+              }}
+            >
+              Modifier les réponses et régénérer
+            </Button>
+          )}
         </div>
+        {publishWithSave && (
+          <p className="text-xs text-muted">
+            Pendant le tournoi, la suite du planning est enregistrée et publiée en une seule opération : la table de
+            marque et l&apos;écran suivent la nouvelle version.
+          </p>
+        )}
+        {plan && plan.totalRounds > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold">Plus d&apos;actions</summary>
+            <div className="mt-2 flex flex-col gap-1">
+              <p>
+                Recalcule les tours pas encore commencés avec la liste d&apos;équipes à jour (ajouts sur place,
+                forfaits).
+              </p>
+              <RecalculateButton plan={plan} busy={busy} variant="secondary" onClick={openRestConfirmation} />
+            </div>
+          </details>
+        )}
         {blocking.length > 0 && (
           <div role="alert" className="text-sm">
             <p className="font-semibold">Enregistrement impossible tant que ces problèmes demeurent :</p>
@@ -383,6 +644,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           <p role="alert" className="text-sm font-semibold">
             {save.message}
           </p>
+        )}
+        {save.kind === "error" && save.code === "SCHEDULE_ROUND_STARTED" && plan && (
+          <RecalculateButton plan={plan} busy={busy} onClick={openRestConfirmation} />
         )}
         {save.kind === "stale" && (
           <div role="alert" className="flex flex-col gap-2 text-sm">
@@ -430,11 +694,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={onPublish} disabled={publish.kind === "busy" || publishBlocker !== null}>
+          <Button type="button" onClick={onPublish} disabled={busy || publishBlocker !== null}>
             {publish.kind === "busy" ? "Publication…" : `Publier le planning (version ${lastVersion + 1})`}
           </Button>
           {publication && (
-            <Button type="button" variant="danger" onClick={onUnpublish} disabled={publish.kind === "busy"}>
+            <Button type="button" variant="danger" onClick={onUnpublish} disabled={busy}>
               Dépublier
             </Button>
           )}
@@ -456,7 +720,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         publishedVersion={publication?.version ?? null}
       />
 
-      {outOfSync.length > 0 && (
+      {outOfSync.length > 0 && !showRestBanner && restScope === null && (
         <section
           aria-labelledby="decalage-titre"
           className="flex flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3 text-sm"
@@ -475,7 +739,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             <Button
               type="button"
               variant="secondary"
-              disabled={generating}
+              disabled={busy}
               onClick={() => {
                 if (window.confirm("Les ajustements manuels seront perdus. Régénérer le planning ?")) generate(draft);
               }}
@@ -492,13 +756,19 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         <h2 id="grille-titre" className="font-heading text-xl">
           Grille de rotation
         </h2>
+        {frozenNotice && restScope && (
+          <p role="alert" className="text-sm font-semibold">
+            {frozenNotice}
+          </p>
+        )}
         <RotationGrid
           draft={draft}
-          teams={teams}
+          teams={restScope && plan ? plan.calcTeams : teams}
+          frozenBefore={restScope?.fromRound}
           allTeams={props.teams}
           workshops={workshops}
           categories={categories}
-          conflicts={conflicts}
+          conflicts={gridConflicts}
           canUndo={(history?.past.length ?? 0) > 0}
           canRedo={(history?.future.length ?? 0) > 0}
           onEdit={edit}
@@ -519,20 +789,22 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         <h2 id="deroule-titre" className="font-heading text-xl">
           Déroulé
         </h2>
-        <TimelineEditor
-          draft={draft}
-          startsOn={tournament.startsOn}
-          endsOn={tournament.endsOn}
-          teams={teams}
-          workshops={workshops}
-          categories={categories}
-          overruns={overruns}
-          onChange={edit}
-          onRemoveRounds={(dayIndex, roundCount) => {
-            if (!window.confirm("Retirer des tours régénère la rotation (même graine). Continuer ?")) return;
-            generate(setDayRoundCount(draft, dayIndex, roundCount));
-          }}
-        />
+        <fieldset disabled={restScope !== null} className="contents">
+          <TimelineEditor
+            draft={draft}
+            startsOn={tournament.startsOn}
+            endsOn={tournament.endsOn}
+            teams={teams}
+            workshops={workshops}
+            categories={categories}
+            overruns={overruns}
+            onChange={edit}
+            onRemoveRounds={(dayIndex, roundCount) => {
+              if (!window.confirm("Retirer des tours régénère la rotation (même graine). Continuer ?")) return;
+              generate(setDayRoundCount(draft, dayIndex, roundCount));
+            }}
+          />
+        </fieldset>
       </section>
     </div>
   );

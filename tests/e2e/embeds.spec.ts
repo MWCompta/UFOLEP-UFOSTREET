@@ -16,8 +16,15 @@ const EMBEDS: [table: string, select: string][] = [
   ["role_assignments", "id, user_id, role, committee_id, committees(code, name)"],
   ["role_assignments", "profiles!role_assignments_user_id_fkey(email)"],
   ["teams", "id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver, in_qpv, in_frr)"],
-  ["workshops", "id, label, location_label, rule, duration_minutes, in_rotation, activities(family_id, rupture_format)"],
-  ["matches", "id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)"],
+  [
+    "workshops",
+    "id, label, location_label, rule, duration_minutes, in_rotation, closed_at, activities(family_id, rupture_format)",
+  ],
+  // Page Planning : forfaits déclarés d'avance (match_forfeits → match_teams, clé composée).
+  [
+    "matches",
+    "id, phase, round, break_id, workshop_id, category_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
+  ],
   // Module 5 : l'application lit la phase finale par RPC (public_finals), sans embarquement. Les nouvelles
   // tables relient teams et tournaments par des relations nommées : elles restent désignables sans ambiguïté.
   [

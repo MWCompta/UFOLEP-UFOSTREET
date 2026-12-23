@@ -89,6 +89,7 @@ export default async function PlanningPage({
           publishedAt={ctx.publishedAt}
           publishedRevision={ctx.publishedRevision}
           status={ctx.status}
+          rest={ctx.rest}
         />
       )}
     </>

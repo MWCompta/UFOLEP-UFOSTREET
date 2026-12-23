@@ -44,7 +44,14 @@ const snapshotSchema = z.object({
   ),
   workshops: z.array(z.object({ id: z.string(), label: z.string(), locationLabel: z.string() })),
   teams: z.array(
-    z.object({ teamId: z.string(), number: z.number().nullable(), name: z.string(), categoryId: z.string() }),
+    z.object({
+      teamId: z.string(),
+      number: z.number().nullable(),
+      name: z.string(),
+      categoryId: z.string(),
+      fromRound: z.number().int().optional(),
+      absentRounds: z.array(z.tuple([z.number().int(), z.number().int().nullable()])).optional(),
+    }),
   ),
   categories: z.array(z.object({ id: z.string(), label: z.string() })),
   /** Horaires des tours (classement public : repos acquis à la fin du tour). */

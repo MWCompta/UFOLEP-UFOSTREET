@@ -18,7 +18,7 @@ import {
   forfeitTeam,
   staffSignOut,
 } from "./actions";
-import { OnsiteTeam } from "./OnsiteTeam";
+import { OnsiteTeam, PlanningReminder } from "./OnsiteTeam";
 import { StaffSchedule } from "./StaffSchedule";
 
 export const metadata: Metadata = {
@@ -139,13 +139,16 @@ async function Reception({
   access,
   q,
   showSearch,
+  forfeited,
 }: {
   access: Access;
   q: string;
   showSearch: boolean;
+  /** Forfait enregistré à l'instant sur ce tournoi : rappel de recalculer le planning. */
+  forfeited: boolean;
 }) {
   const supabase = await createServerSupabase();
-  const [{ data: teamRows }, { data: row }, { data: cats }] = await Promise.all(
+  const [{ data: teamRows }, { data: row }, { data: cats }, { data: manages }] = await Promise.all(
     [
       supabase.rpc("staff_team_list", {
         p_tournament_id: access.tournament_id,
@@ -160,8 +163,16 @@ async function Reception({
         .select("id, label, birth_year_min, birth_year_max, gender_rule")
         .eq("tournament_id", access.tournament_id)
         .order("sort_order"),
+      // Chargé du tournoi : le rappel mène à la page Planning.
+      supabase.rpc("can_manage_tournament", {
+        p_tournament_id: access.tournament_id,
+      }),
     ],
   );
+  const planningHref =
+    manages === true
+      ? `/espace/tournois/${access.tournament_id}/planning`
+      : undefined;
   const teams = (teamRows ?? []) as StaffTeam[];
   const needle = q.trim().toLowerCase();
   const shown = needle
@@ -186,6 +197,7 @@ async function Reception({
 
   return (
     <>
+      {forfeited && <PlanningReminder planningHref={planningHref} />}
       {showSearch && (
         <form
           method="get"
@@ -274,6 +286,7 @@ async function Reception({
               categories={categories}
               rules={tournament.settings.registration}
               submitAction={addOnsiteTeam.bind(null, tournament.id)}
+              planningHref={planningHref}
             />
           )}
         </div>
@@ -285,9 +298,9 @@ async function Reception({
 export default async function StaffPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erreur?: string; ok?: string; q?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; q?: string; t?: string }>;
 }) {
-  const { erreur, ok, q } = await searchParams;
+  const { erreur, ok, q, t } = await searchParams;
   const supabase = await createServerSupabase();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user?.is_anonymous) return <Expired />;
@@ -359,6 +372,7 @@ export default async function StaffPage({
               access={a}
               q={a === firstReception ? (q ?? "") : ""}
               showSearch={a === firstReception}
+              forfeited={ok === "forfait" && t === a.tournament_id}
             />
           )}
           {a.staff_role !== "reception" && showsScores(a) && (

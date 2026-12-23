@@ -11,6 +11,8 @@ import type {
   TeamRef,
   WorkshopRef,
 } from "@/domain/schedule/types";
+import type { Absence, LaunchedSlot } from "@/domain/schedule/rest";
+import type { AdvanceForfeit, RestData } from "@/lib/schedule/rest-plan";
 import { isoToParisLocal } from "@/lib/tournaments/paris-time";
 import { fetchAllPages } from "@/lib/supabase/paging";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -120,7 +122,17 @@ type MatchRow = {
   break_id: string | null;
   workshop_id: string;
   category_id: string;
-  match_teams: { team_id: string; position: number; planned_at: string | null }[];
+  result_locked?: boolean;
+  match_teams: {
+    team_id: string;
+    position: number;
+    planned_at: string | null;
+    /**
+     * Forfait déclaré d'avance pour cette équipe (relation embarquée). Même clé
+     * que match_teams : PostgREST renvoie un objet (ou null), pas un tableau.
+     */
+    match_forfeits?: { team_id: string } | { team_id: string }[] | null;
+  }[];
 };
 
 const SCENARIOS: Scenario[] = [
@@ -137,6 +149,109 @@ function settingsOf(row: ScheduleRow): ScheduleDraft["settings"] {
   const odd = s.oddTeamMode === "bye" || s.oddTeamMode === "trio" ? s.oddTeamMode : row.odd_team_mode;
   const seed = typeof s.seed === "number" && Number.isFinite(s.seed) ? s.seed : Number(row.seed);
   return { scenario, oddTeamMode: odd as "bye" | "trio", seed };
+}
+
+/** Blocs dans l'ordre du brouillon (breakIndex) : jour, tour, ordre d'affichage, identifiant. */
+function orderBreaks<T extends Pick<BreakRow, "id" | "day_index" | "after_round" | "sort_order">>(breaks: T[]): T[] {
+  return [...breaks].sort(
+    (a, b) =>
+      a.day_index - b.day_index ||
+      a.after_round - b.after_round ||
+      a.sort_order - b.sort_order ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+const SLOT_KINDS = new Set(["round", "break", "final"]);
+
+/** Créneaux lancés lisibles de `live_state.launched` (les autres sont ignorés). */
+function launchedSlots(value: unknown): LaunchedSlot[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v): LaunchedSlot[] => {
+    if (!v || typeof v !== "object") return [];
+    const s = v as Record<string, unknown>;
+    if (typeof s.dayIndex !== "number" || typeof s.kind !== "string" || !SLOT_KINDS.has(s.kind)) return [];
+    return [
+      {
+        dayIndex: s.dayIndex,
+        kind: s.kind as LaunchedSlot["kind"],
+        round: typeof s.round === "number" ? s.round : null,
+        breakIndex: typeof s.breakIndex === "number" ? s.breakIndex : null,
+      },
+    ];
+  });
+}
+
+/** Absences lisibles de `teams.schedule_absences` ([début, fin ou null], entiers ; les autres sont ignorées). */
+function absenceList(value: unknown): Absence[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((a): Absence[] =>
+    Array.isArray(a) && a.length === 2 && Number.isInteger(a[0]) && (a[1] === null || Number.isInteger(a[1]))
+      ? [[a[0] as number, a[1] as number | null]]
+      : [],
+  );
+}
+
+/**
+ * État figé et liste précédente pour le recalcul de la suite du planning :
+ * créneaux lancés, tours et blocs avec un résultat, ateliers fermés,
+ * catégories qualifiées, premiers tours des équipes ajoutées, absences des
+ * équipes parties, équipes de l'instantané publié et forfaits déclarés d'avance.
+ */
+export function toRestData(input: {
+  breaks: BreakRow[];
+  matches: MatchRow[];
+  launched: unknown;
+  workshops: { id: string; closed_at?: string | null }[];
+  qualifiedCategoryIds: string[];
+  teams: { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[];
+  snapshotTeams: unknown;
+}): RestData {
+  const breakIndex = new Map(orderBreaks(input.breaks).map((b, i) => [b.id, i]));
+  const lockedRounds = new Set<number>();
+  const lockedBreakIndexes = new Set<number>();
+  const advanceForfeits: AdvanceForfeit[] = [];
+  for (const m of input.matches) {
+    const rotation = m.phase === "rotation";
+    const index = m.break_id !== null ? breakIndex.get(m.break_id) : undefined;
+    if (m.result_locked) {
+      if (rotation && m.round !== null) lockedRounds.add(m.round);
+      else if (!rotation && index !== undefined) lockedBreakIndexes.add(index);
+    }
+    for (const t of m.match_teams)
+      for (const f of [t.match_forfeits ?? []].flat())
+        advanceForfeits.push({
+          teamId: f.team_id,
+          phase: rotation ? "rotation" : "rupture",
+          round: rotation ? m.round : null,
+          breakIndex: rotation ? null : (index ?? null),
+        });
+  }
+  const snapshotTeams = Array.isArray(input.snapshotTeams) ? input.snapshotTeams : [];
+  return {
+    launched: launchedSlots(input.launched),
+    lockedRounds: [...lockedRounds].sort((a, b) => a - b),
+    lockedBreakIndexes: [...lockedBreakIndexes].sort((a, b) => a - b),
+    closedWorkshopIds: input.workshops.filter((w) => w.closed_at).map((w) => w.id),
+    qualifiedCategoryIds: input.qualifiedCategoryIds,
+    fromRounds: Object.fromEntries(
+      input.teams.flatMap((t) =>
+        typeof t.schedule_from_round === "number" ? [[t.id, t.schedule_from_round] as const] : [],
+      ),
+    ),
+    absences: Object.fromEntries(
+      input.teams.flatMap((t) => {
+        const list = absenceList(t.schedule_absences);
+        return list.length > 0 ? [[t.id, list] as const] : [];
+      }),
+    ),
+    publishedTeamIds: snapshotTeams.flatMap((t) =>
+      t && typeof t === "object" && typeof (t as { teamId?: unknown }).teamId === "string"
+        ? [(t as { teamId: string }).teamId]
+        : [],
+    ),
+    advanceForfeits,
+  };
 }
 
 /** Brouillon enregistré (null sans planning). Blocs ordonnés par jour, tour puis ordre d'affichage. */
@@ -159,13 +274,7 @@ export function toScheduleDraft(input: {
       categoryIds: d.category_ids,
     }));
 
-  const orderedBreaks = [...input.breaks].sort(
-    (a, b) =>
-      a.day_index - b.day_index ||
-      a.after_round - b.after_round ||
-      a.sort_order - b.sort_order ||
-      a.id.localeCompare(b.id),
-  );
+  const orderedBreaks = orderBreaks(input.breaks);
   const breakIndex = new Map(orderedBreaks.map((b, i) => [b.id, i]));
   const breaks: ScheduleBreak[] = orderedBreaks.map((b) => ({
     dayIndex: b.day_index,
@@ -264,6 +373,8 @@ export type ScheduleContext = ScheduleState & {
   workshops: WorkshopRef[];
   categories: { id: string; label: string }[];
   draft: ScheduleDraft | null;
+  /** État figé et liste précédente (recalcul de la suite du planning). */
+  rest: RestData;
 };
 
 /**
@@ -274,12 +385,12 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
   const { tournament } = await requireTournamentManager(tournamentId);
   const id = tournament.id;
   const supabase = await createServerSupabase();
-  const [teams, workshops, categories, schedule, published, days, breaks, matches] = await Promise.all([
+  const results = await Promise.all([
     // Équipes, blocs et rencontres peuvent dépasser max_rows (1000) : lecture paginée.
     fetchAllPages((from, to) =>
       supabase
         .from("teams")
-        .select("id, number, name, category_id, status")
+        .select("id, number, name, category_id, status, schedule_from_round, schedule_absences")
         .eq("tournament_id", id)
         .order("number", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true })
@@ -288,7 +399,9 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
     ),
     supabase
       .from("workshops")
-      .select("id, label, location_label, rule, duration_minutes, in_rotation, activities(family_id, rupture_format)")
+      .select(
+        "id, label, location_label, rule, duration_minutes, in_rotation, closed_at, activities(family_id, rupture_format)",
+      )
       .eq("tournament_id", id)
       .order("sort_order")
       .order("id"),
@@ -320,13 +433,27 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
     fetchAllPages((from, to) =>
       supabase
         .from("matches")
-        .select("id, phase, round, break_id, workshop_id, category_id, match_teams(team_id, position, planned_at)")
+        .select(
+          "id, phase, round, break_id, workshop_id, category_id, result_locked, match_teams(team_id, position, planned_at, match_forfeits(team_id))",
+        )
         .eq("tournament_id", id)
         .order("id")
         .range(from, to),
     ),
+    // Créneaux lancés au chrono (même arrêtés depuis) : tours figés.
+    supabase.from("live_state").select("launched").eq("tournament_id", id).maybeSingle(),
+    supabase.from("final_brackets").select("category_id").eq("tournament_id", id),
+    // Liste des équipes de la version publiée seulement, pas tout l'instantané.
+    supabase
+      .from("schedules")
+      .select("teams:published_snapshot->teams")
+      .eq("tournament_id", id)
+      .not("published_snapshot", "is", null)
+      .maybeSingle(),
   ]);
-  const failed = [teams, workshops, categories, schedule, published, days, breaks, matches].find((r) => r.error);
+  const [teams, workshops, categories, schedule, published, days, breaks, matches, live, finals, snapshotTeams] =
+    results;
+  const failed = results.find((r) => r.error);
   if (failed?.error) throw new Error(`SCHEDULE_LOAD_FAILED: ${failed.error.message}`);
 
   const scheduleRow = schedule.data as (ScheduleRow & Parameters<typeof scheduleState>[0]) | null;
@@ -349,6 +476,15 @@ export async function loadScheduleContext(tournamentId: string): Promise<Schedul
       days: (days.data ?? []) as DayRow[],
       breaks: (breaks.data ?? []) as BreakRow[],
       matches: (matches.data ?? []) as MatchRow[],
+    }),
+    rest: toRestData({
+      breaks: (breaks.data ?? []) as BreakRow[],
+      matches: (matches.data ?? []) as MatchRow[],
+      launched: (live.data as { launched?: unknown } | null)?.launched,
+      workshops: (workshops.data ?? []) as { id: string; closed_at?: string | null }[],
+      qualifiedCategoryIds: ((finals.data ?? []) as { category_id: string }[]).map((f) => f.category_id),
+      teams: (teams.data ?? []) as { id: string; schedule_from_round?: number | null; schedule_absences?: unknown }[],
+      snapshotTeams: (snapshotTeams.data as { teams?: unknown } | null)?.teams,
     }),
     ...scheduleState(scheduleRow, (published.count ?? 0) > 0),
   };
