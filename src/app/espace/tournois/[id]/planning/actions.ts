@@ -9,7 +9,6 @@ import { canTransition } from "@/domain/tournament/status";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { appBaseUrl } from "@/lib/app-url";
-import { schedulePayload } from "@/lib/schedule/build";
 import { getSessionUser } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -119,7 +118,7 @@ export async function saveSchedule(
   const { data, error } = await supabase.rpc("save_schedule", {
     p_tournament_id: tournament.id,
     p_expected_revision: expectedRevision,
-    p_schedule: schedulePayload(parsed.data),
+    p_schedule: parsed.data,
   });
   if (error) return rpcFailure(error);
   revalidate(tournament.id);
@@ -154,7 +153,7 @@ export async function saveScheduleRest(
     p_tournament_id: tournament.id,
     p_expected_revision: expectedRevision,
     p_from_round: fromRound,
-    p_schedule: schedulePayload(parsed.data),
+    p_schedule: parsed.data,
     p_snapshot: parsedSnapshot ? parsedSnapshot.data : null,
   });
   if (error) return rpcFailure(error);

@@ -19,16 +19,6 @@ import type {
 
 const SCHEDULABLE = new Set(["confirmed", "present"]);
 
-/**
- * Charge utile de save_schedule et save_schedule_rest : chaque rencontre
- * porte aussi `categoryId`, lu par ces fonctions (migration 20261205000900)
- * avant les groupes de rencontre ; pour un groupe d'une seule catégorie,
- * c'est le même identifiant que le groupe.
- */
-export function schedulePayload<D extends { matches: { groupId: string }[] }>(draft: D) {
-  return { ...draft, matches: draft.matches.map((m) => ({ ...m, categoryId: m.groupId })) };
-}
-
 /** Équipes à planifier : confirmées, présentes, et forfaits déjà au planning (ils y restent). */
 export function schedulableTeams(teams: TeamRef[], saved: ScheduleDraft | null): TeamRef[] {
   const inSchedule = new Set(saved?.matches.flatMap((m) => m.teams.map((t) => t.teamId)) ?? []);

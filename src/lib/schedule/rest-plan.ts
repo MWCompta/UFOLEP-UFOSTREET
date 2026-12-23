@@ -103,10 +103,13 @@ export function restPlan(saved: ScheduleDraft, teams: TeamRef[], data: RestData)
   };
   const fromRound = firstRecalculableRound(saved, state);
   const qualified = new Set(data.qualifiedCategoryIds);
+  // Groupe qualifié : une de ses catégories l'est (même règle que _frozen_break_indexes).
+  const qualifiedGroups = new Set([...qualified, ...teams.filter((t) => qualified.has(t.categoryId)).map((t) => t.groupId)]);
   const frozenBreaks = frozenBreakIndexes(saved, state);
-  // Une catégorie qualifiée ne change pas : ses blocs ne sont pas reconstruits.
+  // Un groupe qualifié ne change pas : ses blocs ne sont pas reconstruits.
   for (const m of saved.matches)
-    if (m.phase === "rupture" && m.breakIndex !== undefined && qualified.has(m.groupId)) frozenBreaks.add(m.breakIndex);
+    if (m.phase === "rupture" && m.breakIndex !== undefined && qualifiedGroups.has(m.groupId))
+      frozenBreaks.add(m.breakIndex);
 
   // La table peut placer dans un bloc libre une équipe jamais planifiée : ces rencontres ne comptent pas.
   const counted = { ...saved, matches: saved.matches.filter((m) => !isFreeBlock(saved, m)) };

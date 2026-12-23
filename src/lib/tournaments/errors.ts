@@ -66,8 +66,8 @@ const MESSAGES: Record<string, string> = {
     "Une équipe du planning n'est pas planifiable (refusée, en attente, d'un autre tournoi) ou une rencontre n'a pas le bon nombre d'équipes.",
   SCHEDULE_TEAM_TWICE_IN_ROUND: "Une équipe joue deux fois au même tour.",
   SCHEDULE_WORKSHOP_TWICE_IN_ROUND: "Un atelier accueille deux rencontres au même tour.",
-  SCHEDULE_CATEGORY_MIX:
-    "Une rencontre mélange deux catégories, ou une catégorie est planifiée un jour où elle ne joue pas.",
+  SCHEDULE_CATEGORY_MIX: "Une équipe est placée dans une rencontre d'un autre groupe.",
+  SCHEDULE_GROUP_SPLIT_DAY: "Les catégories d'un même groupe doivent jouer les mêmes jours.",
   SCHEDULE_WORKSHOP_INVALID:
     "Un atelier du planning n'est pas utilisable ici (hors rotation, hors tournoi, ou pas une rupture).",
   SCHEDULE_TRIO_NOT_ALLOWED:
@@ -79,6 +79,14 @@ const MESSAGES: Record<string, string> = {
   SCHEDULE_TOURNAMENT_DRAFT: "Le tournoi est encore en brouillon : ouvrez-le avant de publier son planning.",
   SCHEDULE_ROUND_STARTED: "Un tour a commencé pendant le calcul : relancez le recalcul.",
   SCHEDULE_NOTHING_TO_RECALCULATE: "Tous les tours ont commencé : rien à recalculer.",
+  // Rencontres entre catégories (groupes de rencontre)
+  PLAY_GROUPS_INVALID: "Composition des groupes invalide : chaque catégorie doit appartenir à un seul groupe.",
+  PLAY_GROUPS_SCHEDULE_EXISTS:
+    "Un planning est enregistré : confirmez sa suppression pour changer les groupes.",
+  PLAY_GROUPS_LOCKED:
+    "Le tournoi a commencé (résultat saisi ou créneau lancé) : les groupes ne peuvent plus changer.",
+  PLAY_GROUPS_QUALIFIED:
+    "Une catégorie de ce groupe est qualifiée pour la phase finale : l'option de fusion ne peut plus changer.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
   SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
   // Résultats, table de marque

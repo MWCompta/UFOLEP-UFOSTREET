@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { editDeadline } from "@/domain/ranking/deadlines";
 import { shiftSnapshot, type DayDelay } from "@/domain/live/shift";
 import { buildSnapshot, type PublishedSnapshot } from "@/domain/schedule/snapshot";
-import { schedulePayload } from "@/lib/schedule/build";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { beginAsUser, createUser, db, expectDenied, expectRaise } from "./harness";
 
@@ -192,7 +191,7 @@ async function seed(opts: { day1?: string; day2?: string; status?: string; live?
       { phase: "rupture", breakIndex: 0, workshopId: wr, groupId: catA, teams: pair(1, 4) },
     ],
   };
-  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(schedulePayload(draft))]);
+  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
   const wref = (id: string, label: string, inRotation: boolean, isRupture: boolean, durationMinutes = 10) => ({
     id,
     label,

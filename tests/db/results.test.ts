@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { editDeadline } from "@/domain/ranking/deadlines";
 import { buildSnapshot, type PublishedSnapshot } from "@/domain/schedule/snapshot";
-import { schedulePayload } from "@/lib/schedule/build";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import { beginAsUser, createUser, db, expectDenied, expectRaise, waitForLockWait } from "./harness";
 
@@ -186,7 +185,7 @@ async function seed(opts: SeedOpts = {}): Promise<Seeded> {
   };
   const tx = await beginAsUser(f.manager54);
   try {
-    await tx.q("select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(schedulePayload(draft))]);
+    await tx.q("select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
     await tx.commit();
   } finally {
     await tx.rollback();
@@ -940,7 +939,7 @@ describe("lecture des résultats", () => {
     expect(r.results).toHaveLength(2);
     const rot = r.results.find((x) => x.matchId === s.m.r1w1)!;
     expect(Object.keys(rot).sort()).toEqual(
-      ["breakIndex", "categoryId", "matchId", "phase", "round", "teams", "updatedAt", "workshopId"].sort(),
+      ["breakIndex", "categoryId", "groupId", "matchId", "phase", "round", "teams", "updatedAt", "workshopId"].sort(),
     );
     expect(rot).toMatchObject({ phase: "rotation", round: 1, breakIndex: null, workshopId: s.w1, categoryId: s.catA });
     expect(rot.teams).toEqual([
@@ -1064,6 +1063,7 @@ describe("lecture des résultats", () => {
       round: 1,
       breakIndex: null,
       workshopId: s.w1,
+      groupId: s.catA,
       categoryId: s.catA,
       teamIds: [s.t[1], s.t[2]],
     });

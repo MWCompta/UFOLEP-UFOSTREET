@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { teamAbsences } from "@/domain/schedule/rest";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
-import { schedulePayload } from "@/lib/schedule/build";
 import type { PlannedMatch, ScheduleDraft } from "@/domain/schedule/types";
 import { beginAsUser, createUser, db, expectRaise } from "./harness";
 
@@ -173,7 +172,7 @@ async function seed(opts: { status?: string; twoDays?: boolean; bDoneAt4?: boole
             : []),
         ],
       };
-  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(schedulePayload(draft))]);
+  await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [t.id, JSON.stringify(draft)]);
   const s: Seeded = { id: t.id, slug, catA, catB, w1, w2, w3, wr, wf, t: teams, b: bs, draft };
   await callAs(f.manager54, "select public.publish_schedule($1, 1, $2)", [t.id, JSON.stringify(await snapshotOf(s, draft))]);
   if ((opts.status ?? "in_progress") === "in_progress")
@@ -279,7 +278,7 @@ function restMatches(s: Seeded, t5: string): PlannedMatch[] {
   return out;
 }
 
-const payload = (s: Seeded, matches: PlannedMatch[]) => JSON.stringify(schedulePayload({ ...s.draft, matches }));
+const payload = (s: Seeded, matches: PlannedMatch[]) => JSON.stringify({ ...s.draft, matches });
 
 const REST = "select public.save_schedule_rest($1, $2, $3, $4, $5) v";
 const saveRest = async (

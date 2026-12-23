@@ -3,7 +3,6 @@ import { buildBracket, type BracketOptions } from "@/domain/finals/bracket";
 import { decideWinner } from "@/domain/finals/score";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
-import { schedulePayload } from "@/lib/schedule/build";
 import type { ScheduleDraft } from "@/domain/schedule/types";
 import {
   beginAsUser,
@@ -222,7 +221,7 @@ async function seed(
   };
   await callAs(f.manager54, "select public.save_schedule($1, 0, $2)", [
     t.id,
-    JSON.stringify(schedulePayload(draft)),
+    JSON.stringify(draft),
   ]);
   const wref = (
     id: string,
@@ -2367,7 +2366,7 @@ describe("écran « finals » et bloc « Phase finale »", () => {
     await callAs(f.manager54, "select public.save_schedule($1, $2, $3)", [
       s.id,
       rev,
-      JSON.stringify(schedulePayload(draft)),
+      JSON.stringify(draft),
     ]);
     expect(
       await db.query(

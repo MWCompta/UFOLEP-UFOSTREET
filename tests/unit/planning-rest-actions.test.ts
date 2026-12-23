@@ -54,8 +54,7 @@ describe("saveScheduleRest", () => {
       p_tournament_id: ID,
       p_expected_revision: 8,
       p_from_round: 5,
-      // save_schedule_rest (20261224001300) lit encore categoryId : même identifiant que le groupe.
-      p_schedule: { ...draft, matches: [{ ...draft.matches[0], categoryId: CAT }] },
+      p_schedule: draft,
       p_snapshot: snapshot,
     });
   });

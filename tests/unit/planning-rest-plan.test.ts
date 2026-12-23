@@ -116,6 +116,14 @@ describe("restPlan", () => {
     expect(plan.frozenBreaks.has(0)).toBe(true);
   });
 
+  it("groupe fusionné dont une catégorie est qualifiée : ses blocs figés", () => {
+    const draft = saved([...base.matches, rup(0, "g", "q1", "m1")], [brk(3)]);
+    const teams = [...four, { ...team("q1", "cq"), groupId: "g" }, { ...team("m1", "cm"), groupId: "g" }];
+    const plan = restPlan(draft, teams, data({ ...started, qualifiedCategoryIds: ["cq"] }));
+    expect(plan.frozenBreaks.has(0)).toBe(true);
+    expect(restPlan(draft, teams, data(started)).frozenBreaks.has(0)).toBe(false);
+  });
+
   it("forfaits déclarés d'avance perdus : rencontres des tours ≥ F et des blocs non figés", () => {
     const draft = saved(base.matches, [brk(2), brk(3)]);
     const plan = restPlan(

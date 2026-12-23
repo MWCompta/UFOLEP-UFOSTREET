@@ -254,7 +254,7 @@ describe("droits de table explicites", () => {
       { relname: "workshops", anon_table: false, anon_write: false },
     ]);
   });
-  it("planning : cinq tables sans aucun droit anon ni écriture directe ; RPC réservées aux utilisateurs connectés", async () => {
+  it("planning : six tables sans aucun droit anon ni écriture directe ; RPC réservées aux utilisateurs connectés", async () => {
     const rows = await db.query<{ relname: string; anon_any: boolean; auth_sel: boolean; auth_write: boolean; svc_sel: boolean; svc_write: boolean; rls: boolean }>(`
       select c.relname,
         has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
@@ -268,8 +268,11 @@ describe("droits de table explicites", () => {
         c.relrowsecurity rls
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public'
-        and c.relname in ('schedules', 'schedule_days', 'schedule_breaks', 'matches', 'match_teams') order by 1`);
-    expect(rows.map((r) => r.relname)).toEqual(["match_teams", "matches", "schedule_breaks", "schedule_days", "schedules"]);
+        and c.relname in ('schedules', 'schedule_days', 'schedule_breaks', 'matches', 'match_teams', 'play_groups')
+      order by 1`);
+    expect(rows.map((r) => r.relname)).toEqual([
+      "match_teams", "matches", "play_groups", "schedule_breaks", "schedule_days", "schedules",
+    ]);
     for (const r of rows) {
       expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
     }
@@ -288,7 +291,10 @@ describe("droits de table explicites", () => {
         has_function_privilege('authenticated', 'public.public_schedule(text)', 'execute') pubread_auth,
         has_function_privilege('anon', 'public.staff_schedule(uuid)', 'execute') staff_anon,
         has_function_privilege('authenticated', 'public.staff_schedule(uuid)', 'execute') staff_auth,
-        has_function_privilege('service_role', 'public.staff_schedule(uuid)', 'execute') staff_svc`);
+        has_function_privilege('service_role', 'public.staff_schedule(uuid)', 'execute') staff_svc,
+        has_function_privilege('anon', 'public.set_play_groups(uuid, jsonb, boolean)', 'execute') groups_anon,
+        has_function_privilege('authenticated', 'public.set_play_groups(uuid, jsonb, boolean)', 'execute') groups_auth,
+        has_function_privilege('service_role', 'public.set_play_groups(uuid, jsonb, boolean)', 'execute') groups_svc`);
     expect(fn).toEqual([
       {
         save_anon: false, save_auth: true, save_svc: false,
@@ -296,6 +302,7 @@ describe("droits de table explicites", () => {
         unpub_anon: false, unpub_auth: true, unpub_svc: false,
         pubread_anon: true, pubread_auth: true,
         staff_anon: false, staff_auth: true, staff_svc: false,
+        groups_anon: false, groups_auth: true, groups_svc: false,
       },
     ]);
   });
