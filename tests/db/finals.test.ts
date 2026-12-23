@@ -1636,7 +1636,15 @@ describe("public_finals et bonus", () => {
       await callAs<{ p: unknown }>(null, "select public.public_finals($1) p", [
         s.slug,
       ]),
-    ).toEqual([{ p: { categories: [] } }]);
+    ).toEqual([
+      {
+        p: {
+          seeding: "ranking",
+          versus: { win: 4, draw: 2, loss: 2 },
+          categories: [],
+        },
+      },
+    ]);
     await qualify(f.manager54, s, s.a, plan("semis", 4, { thirdPlace: true }));
     const [semi] = await matches(s);
     await playScore(f.manager54, semi.id, 2, 1);
@@ -1660,6 +1668,16 @@ describe("public_finals et bonus", () => {
         s.slug,
       ])
     )[0].p;
+    expect(Object.keys(pub).sort()).toEqual(["categories", "seeding", "versus"]);
+    // Tirage au sort : seeding "draw" lu dans la configuration du tournoi.
+    await db.query(
+      "update tournaments set finals = jsonb_set(finals, '{seeding}', '\"draw\"') where id = $1",
+      [s.id],
+    );
+    const drawn = (
+      await callAs<{ p: { seeding: string } }>(null, "select public.public_finals($1) p", [s.slug])
+    )[0].p;
+    expect(drawn.seeding).toBe("draw");
     const text = JSON.stringify(pub);
     expect(text).not.toContain("Motif secret");
     expect(text).not.toMatch(/reason|author|entered_?[bB]y/);

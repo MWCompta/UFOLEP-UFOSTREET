@@ -73,21 +73,24 @@ function semis(plays: Record<number, Played> = {}, prelimRanks = [1, 2, 3, 4]): 
   };
 }
 
+const ctx = { seeding: "ranking" as const, versus: { win: 4, draw: 2, loss: 2 } };
+
 const prelim = (ids: string[]): StandingRow[] =>
   ids.map((teamId, i) => ({ teamId, rank: i + 1, points: 10 - i, bonus: 0 }) as unknown as StandingRow);
 
 describe("publicFinalsSchema", () => {
   it("accepte la forme de public_finals", () => {
-    expect(publicFinalsSchema.safeParse({ categories: [semis()] }).success).toBe(true);
+    expect(publicFinalsSchema.safeParse({ ...ctx, categories: [semis()] }).success).toBe(true);
   });
   it("refuse une forme illisible", () => {
-    expect(publicFinalsSchema.safeParse({ categories: [{ categoryId: "c" }] }).success).toBe(false);
+    expect(publicFinalsSchema.safeParse({ categories: [semis()] }).success).toBe(false); // seeding et versus requis
+    expect(publicFinalsSchema.safeParse({ ...ctx, categories: [{ categoryId: "c" }] }).success).toBe(false);
   });
 });
 
 describe("bracketView", () => {
   it("regroupe par tour avec libellés et provenance « préliminaire »", () => {
-    const { rounds } = bracketView(semis());
+    const { rounds } = bracketView(semis(), ctx);
     expect(rounds.map((r) => r.label)).toEqual(["Demi-finales", "Finale / Petite finale"]);
     const [semi1, semi2] = rounds[0].matches;
     expect(semi1.label).toBe("Demi-finale 1");
@@ -101,16 +104,16 @@ describe("bracketView", () => {
 
   it("sous tirage au sort : « Tête de série N », jamais le rang préliminaire", () => {
     const cat = semis({}, [3, 1, 4, 2]);
-    const [semi1] = bracketView(cat, { seeding: "draw" }).rounds[0].matches;
+    const [semi1] = bracketView(cat, { ...ctx, seeding: "draw" }).rounds[0].matches;
     expect([semi1.sourceLabelA, semi1.sourceLabelB]).toEqual(["Tête de série 1", "Tête de série 4"]);
     // Par classement, le rang préliminaire de la tête de série est lu dans `seeds`.
-    const [r1] = bracketView(cat).rounds[0].matches;
+    const [r1] = bracketView(cat, ctx).rounds[0].matches;
     expect([r1.sourceLabelA, r1.sourceLabelB]).toEqual(["3e préliminaire", "2e préliminaire"]);
   });
 
   it("score cumulé des périodes, points au vainqueur compris", () => {
     const cat = semis({ 0: { scores: [[3, 1], [2, 2]] } });
-    const card = bracketView(cat).rounds[0].matches[0];
+    const card = bracketView(cat, ctx).rounds[0].matches[0];
     expect(card.score).toEqual({ a: 5, b: 3 });
     expect(card.done).toBe(true);
     expect(card.winner).toBe("t1");
@@ -120,22 +123,22 @@ describe("bracketView", () => {
       period(1, { mode: "winner_point", winnerSide: "b", entered: true }),
       period(2, { mode: "winner_point", winnerSide: "b", entered: true }),
     ];
-    expect(bracketView(wp).rounds[0].matches[0].score).toEqual({ a: 1, b: 2 });
+    expect(bracketView(wp, ctx).rounds[0].matches[0].score).toEqual({ a: 1, b: 2 });
   });
 
   it("live : période lancée et rencontre non terminée seulement", () => {
     const cat = semis({ 0: { scores: [[1, 0]] }, 1: { scores: [[1, 0], [0, 1]] } });
-    const semis12 = bracketView(cat).rounds[0].matches;
+    const semis12 = bracketView(cat, ctx).rounds[0].matches;
     expect(semis12[0].live).toBe(true); // période 0 lancée, rencontre non terminée
     expect(semis12[1].live).toBe(false); // terminée
-    const fresh = bracketView(semis()).rounds[0].matches;
+    const fresh = bracketView(semis(), ctx).rounds[0].matches;
     expect(fresh.every((m) => !m.live)).toBe(true); // rien lancé
   });
 
   it("tirs au but et forfait exposés", () => {
     const cat = semis();
     cat.matches[0] = { ...cat.matches[0], shootoutA: 4, shootoutB: 3, forfeitTeam: "t4" };
-    const card = bracketView(cat).rounds[0].matches[0];
+    const card = bracketView(cat, ctx).rounds[0].matches[0];
     expect(card.shootout).toEqual({ a: 4, b: 3 });
     expect(card.forfeitTeam).toBe("t4");
   });
@@ -152,21 +155,21 @@ describe("finalsState et categoryFinalStandings", () => {
 
   it("sans tableau : préliminaire", () => {
     expect(finalsState(undefined)).toBe("none");
-    const rows = categoryFinalStandings(prelim(order), undefined);
+    const rows = categoryFinalStandings(prelim(order), undefined, ctx);
     expect(rows.map((r) => `${r.teamId}:${r.finalPlace}`)).toEqual(["t1:1", "t2:2", "t3:3", "t4:4", "t5:5"]);
   });
 
   it("en cours : préliminaire", () => {
     const cat = semis({ 0: full[0] });
     expect(finalsState(cat)).toBe("in_progress");
-    const rows = categoryFinalStandings(prelim(order), cat);
+    const rows = categoryFinalStandings(prelim(order), cat, ctx);
     expect(rows.map((r) => r.teamId)).toEqual(order);
   });
 
   it("terminé : places de la phase finale, puis les non qualifiés", () => {
     const cat = semis(full);
     expect(finalsState(cat)).toBe("done");
-    const rows = categoryFinalStandings(prelim(order), cat);
+    const rows = categoryFinalStandings(prelim(order), cat, ctx);
     expect(rows.map((r) => `${r.teamId}:${r.finalPlace}`)).toEqual(["t1:1", "t3:2", "t4:3", "t2:4", "t5:5"]);
     expect(rows.every((r) => !r.tied)).toBe(true);
   });
@@ -203,7 +206,7 @@ describe("categoryFinalStandings : poule finale sous tirage au sort", () => {
       ],
       matches: [pm(0, "t1", "t2"), pm(1, "t1", "t3"), pm(2, "t2", "t3")],
     };
-    const rows = categoryFinalStandings(prelim(["t2", "t3", "t1"]), cat);
+    const rows = categoryFinalStandings(prelim(["t2", "t3", "t1"]), cat, ctx);
     expect(rows.map((r) => r.teamId)).toEqual(["t2", "t3", "t1"]);
   });
 });

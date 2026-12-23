@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFinalsFeed, type FinalsFeedState } from "@/lib/finals/live";
 
 const doc = { hidden: false, addEventListener: () => {}, removeEventListener: () => {} };
+const empty = { seeding: "ranking", versus: { win: 4, draw: 2, loss: 2 }, categories: [] };
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("startFinalsFeed", () => {
@@ -10,7 +11,7 @@ describe("startFinalsFeed", () => {
 
   it("lecture au démarrage, toutes les 10 s, null accepté (tournoi non publié), illisible = stale", async () => {
     const responses: { data: unknown; error: unknown }[] = [
-      { data: { categories: [] }, error: null },
+      { data: empty, error: null },
       { data: { categories: "?" }, error: null },
       { data: null, error: null },
     ];
@@ -18,9 +19,9 @@ describe("startFinalsFeed", () => {
     const states: FinalsFeedState[] = [];
     const stop = startFinalsFeed({ fetch, onState: (s) => states.push(s), intervalMs: 10_000, document: doc });
     await flush();
-    expect(states.at(-1)).toEqual({ finals: { categories: [] }, stale: false, loaded: true });
+    expect(states.at(-1)).toEqual({ finals: empty, stale: false, loaded: true });
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(states.at(-1)).toEqual({ finals: { categories: [] }, stale: true, loaded: true });
+    expect(states.at(-1)).toEqual({ finals: empty, stale: true, loaded: true });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(states.at(-1)).toEqual({ finals: null, stale: false, loaded: true });
     stop();
@@ -29,7 +30,7 @@ describe("startFinalsFeed", () => {
   });
 
   it("un signal relit 1 s plus tard, une rafale ne relit qu'une fois", async () => {
-    const fetch = vi.fn(async () => ({ data: { categories: [] }, error: null }));
+    const fetch = vi.fn(async () => ({ data: empty, error: null }));
     let signal = () => {};
     const stop = startFinalsFeed({
       fetch,

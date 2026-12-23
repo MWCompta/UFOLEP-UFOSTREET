@@ -54,7 +54,13 @@ const categorySchema = z.object({
   matches: z.array(matchSchema),
 });
 
-export const publicFinalsSchema = z.object({ categories: z.array(categorySchema) });
+export const publicFinalsSchema = z.object({
+  /** Appariements du tournoi : sous tirage au sort, le numéro de tête de série n'est pas le rang préliminaire. */
+  seeding: z.enum(["ranking", "draw"]),
+  /** Barème d'un affrontement (points de la poule finale). */
+  versus: z.object({ win: count, draw: count, loss: count }),
+  categories: z.array(categorySchema),
+});
 export type PublicFinals = z.infer<typeof publicFinalsSchema>;
 export type PublicFinalsCategory = PublicFinals["categories"][number];
 export type PublicFinalMatch = PublicFinalsCategory["matches"][number];

@@ -1323,15 +1323,22 @@ set search_path = ''
 as $$
 declare
   v_id uuid;
+  v_seeding text;
 begin
-  select t.id into v_id
+  select t.id, case when t.finals ->> 'seeding' = 'draw' then 'draw' else 'ranking' end
+  into v_id, v_seeding
   from public.tournaments t
   join public.schedules s on s.tournament_id = t.id
   where t.slug = p_slug and t.status <> 'draft' and s.published_snapshot is not null;
   if v_id is null then
     return null;
   end if;
-  return jsonb_build_object('categories', coalesce((
+  -- versus : barème d'un affrontement (défaut du livret UFOSTREET, comme REST_POINTS côté navigateur) ;
+  -- le tournoi n'a pas de barème propre pour la poule finale.
+  return jsonb_build_object(
+    'seeding', v_seeding,
+    'versus', jsonb_build_object('win', 4, 'draw', 2, 'loss', 2),
+    'categories', coalesce((
     select jsonb_agg(jsonb_build_object(
         'categoryId', fb.category_id,
         'seeds', (

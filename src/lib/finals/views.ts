@@ -6,13 +6,10 @@
 import { finalPlacements, finalStandings, type FinalMatchView, type FinalStandingRow } from "@/domain/finals/placements";
 import { matchScore } from "@/domain/finals/score";
 import type { StandingRow, TieBreaker } from "@/domain/ranking/standings";
-import { UFOSTREET_DEFAULT_RULES, type ScoringRule } from "@/domain/scoring/rules";
-import type { PublicFinalMatch, PublicFinalPeriod, PublicFinalsCategory } from "./schemas";
+import type { PublicFinalMatch, PublicFinalPeriod, PublicFinals, PublicFinalsCategory } from "./schemas";
 
-type VersusRule = Extract<ScoringRule, { type: "versus" }>;
-const DEFAULT_VERSUS = UFOSTREET_DEFAULT_RULES.versus as VersusRule;
-
-export type FinalsSeeding = "ranking" | "draw";
+/** Ce que la lecture publique apporte à toutes les catégories (`public_finals` : seeding, versus). */
+export type FinalsContext = Pick<PublicFinals, "seeding" | "versus">;
 
 export type FinalMatchCard = {
   id: string;
@@ -66,15 +63,15 @@ function roundLabel(matches: PublicFinalMatch[]): string {
 }
 
 /**
- * Tableau d'une catégorie : tours dans l'ordre, rencontres dans l'ordre du tableau. `seeding` = mode
- * d'appariement du tournoi : sous tirage au sort le numéro de tête de série n'est pas le rang
+ * Tableau d'une catégorie : tours dans l'ordre, rencontres dans l'ordre du tableau. `finals.seeding` =
+ * mode d'appariement du tournoi (lu dans `public_finals`) : sous tirage au sort le numéro de tête de série n'est pas le rang
  * préliminaire, la provenance est alors « Tête de série N » ; sinon « 1er préliminaire ».
  */
 export function bracketView(
   cat: PublicFinalsCategory,
-  opts: { seeding?: FinalsSeeding } = {},
+  finals: Pick<FinalsContext, "seeding">,
 ): { rounds: FinalRoundView[] } {
-  const seeding = opts.seeding ?? "ranking";
+  const seeding = finals.seeding;
   const labelOf = new Map(cat.matches.map((m) => [m.idx, m.label]));
   const prelimOf = new Map(cat.seeds.map((s) => [s.seed, s.prelimRank]));
   const sourceLabel = (s: PublicFinalMatch["sourceA"]): string => {
@@ -131,16 +128,17 @@ export function finalsState(cat: PublicFinalsCategory | undefined): "none" | "in
 
 /**
  * Classement final d'une catégorie : préliminaire tant que la phase finale n'est pas terminée (ou
- * absente), puis places décidées par la phase finale. `tieBreakers` (ordre du tournoi) et `versus`
- * (barème d'un affrontement, défaut livret UFOSTREET) servent au classement d'une poule finale.
+ * absente), puis places décidées par la phase finale. `finals.versus` (barème d'un affrontement, lu
+ * dans `public_finals`) et `tieBreakers` (ordre du tournoi) servent au classement d'une poule finale.
  */
 export function categoryFinalStandings(
   prelim: StandingRow[],
   cat: PublicFinalsCategory | undefined,
-  opts: { tieBreakers?: TieBreaker[]; versus?: { win: number; draw: number; loss: number } } = {},
+  finals: Pick<FinalsContext, "versus">,
+  tieBreakers: TieBreaker[] = [],
 ): FinalStandingRow[] {
   if (!cat || finalsState(cat) !== "done") return finalStandings(prelim, null);
-  const versus = opts.versus ?? DEFAULT_VERSUS;
+  const { versus } = finals;
   const views: FinalMatchView[] = cat.matches.map((m) => {
     const score = matchScore(m.periods.map(periodResult));
     const draw = m.done && m.winner === null;
@@ -164,7 +162,7 @@ export function categoryFinalStandings(
   const placements = finalPlacements(
     views,
     ordered.map((s) => s.teamId),
-    opts.tieBreakers ?? [],
+    tieBreakers,
     Object.fromEntries(ordered.map((s) => [s.teamId, s.prelimRank])),
   );
   return finalStandings(prelim, placements);
