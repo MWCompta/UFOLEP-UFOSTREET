@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { checkEligibility, type CategoryRule, type EligibilityIssue } from "@/domain/tournament/eligibility";
 import type { TeamStatus } from "@/domain/tournament/team-status";
-import { AFFILIATIONS } from "@/lib/registration/forms";
+import { AFFILIATIONS, hasAffiliationNumber } from "@/lib/registration/forms";
 
 export type WarningCategory = CategoryRule;
 
@@ -153,7 +153,7 @@ export function buildPlayerUpdate(stored: StoredPlayerAddress, edited: z.infer<t
     parental_consent: edited.parentalConsent,
     image_consent: edited.imageConsent,
     affiliation: edited.affiliation,
-    licence_number: edited.affiliation === "licence" ? orNull(edited.licenceNumber) : null,
+    licence_number: hasAffiliationNumber(edited.affiliation) ? orNull(edited.licenceNumber) : null,
   };
 }
 

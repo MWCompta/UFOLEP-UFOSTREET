@@ -322,3 +322,15 @@ describe("qualification nationale", () => {
     ).toBe(2);
   });
 });
+
+describe("buildPlayerUpdate : numéro selon l'affiliation", () => {
+  const stored = { street_number: "12", street: "Rue des Lilas", postal_code: "54300", city: "Lunéville" };
+  const edit = (affiliation: string, licenceNumber: string) =>
+    buildPlayerUpdate(stored, playerEditSchema.parse(player({ parentalConsent: "on", imageConsent: "", affiliation, licenceNumber })));
+  it("UFOPASS et licence gardent leur numéro ; TIPO et Aucune l'effacent", () => {
+    expect(edit("ufopass", "U-7").licence_number).toBe("U-7");
+    expect(edit("licence", "L-7").licence_number).toBe("L-7");
+    expect(edit("tipo", "T-7").licence_number).toBeNull();
+    expect(edit("none", "X-7").licence_number).toBeNull();
+  });
+});
