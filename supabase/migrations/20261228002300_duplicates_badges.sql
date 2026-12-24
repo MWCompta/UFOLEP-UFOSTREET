@@ -214,14 +214,29 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
-  delete from public.person_links
-  where player_a = least(p_player_a, p_player_b) and player_b = greatest(p_player_a, p_player_b);
+  -- Toutes les décisions entre deux fiches portant ces deux clés : la paire redevient candidate.
+  delete from public.person_links l
+  using public.players pa, public.players pb,
+    (select public._person_key(p.last_name, p.first_name, p.birth_date) k
+      from public.players p where p.id = p_player_a) ka,
+    (select public._person_key(p.last_name, p.first_name, p.birth_date) k
+      from public.players p where p.id = p_player_b) kb
+  where pa.id = l.player_a and pb.id = l.player_b
+    and ka.k <> kb.k
+    and least(public._person_key(pa.last_name, pa.first_name, pa.birth_date),
+        public._person_key(pb.last_name, pb.first_name, pb.birth_date)) = least(ka.k, kb.k)
+    and greatest(public._person_key(pa.last_name, pa.first_name, pa.birth_date),
+        public._person_key(pb.last_name, pb.first_name, pb.birth_date)) = greatest(ka.k, kb.k);
 end;
 $$;
 
--- Décisions dont les deux fiches sont dans la saison et le périmètre. Forme :
--- [{ a: Fiche, b: Fiche, same, decidedAt }] ; a = fiche du tournoi le plus ancien ; plus récentes
--- d'abord.
+-- Décisions qui touchent la saison et le périmètre : liens dont les deux clés (nom + prénom + date)
+-- se retrouvent chacune sur une fiche du périmètre, quel que soit l'endroit où la décision a été
+-- prise. Une entrée par couple de clés, montrée avec des fiches du périmètre seulement (pour chaque
+-- clé, celle du tournoi le plus ancien) ; undo_person_pair sur ces deux fiches annule la décision.
+-- Forme : [{ a: Fiche, b: Fiche, same, decidedAt }] ; a = fiche du tournoi le plus ancien ;
+-- same = vrai si un lien « même personne » existe (effet sur _person_ids) ; decidedAt = décision la
+-- plus récente ; plus récentes d'abord.
 create function public.season_person_decisions(p_season_id uuid, p_committee_id uuid) returns jsonb
 language plpgsql
 stable
@@ -235,21 +250,35 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
-  with fiches as materialized (
-    select * from public._season_fiches(p_season_id, p_committee_id)
+  with reps as materialized (
+    select distinct on (f.person_key) f.person_key, f.player_id, f.fiche
+    from public._season_fiches(p_season_id, p_committee_id) f
+    order by f.person_key, f.fiche ->> 'startsOn', f.player_id
+  ),
+  couples as (
+    select least(k.ka, k.kb) k1, greatest(k.ka, k.kb) k2, bool_or(l.same) same, max(l.decided_at) decided_at
+    from public.person_links l
+    join public.players pa on pa.id = l.player_a
+    join public.players pb on pb.id = l.player_b
+    cross join lateral (
+      select public._person_key(pa.last_name, pa.first_name, pa.birth_date) ka,
+        public._person_key(pb.last_name, pb.first_name, pb.birth_date) kb
+    ) k
+    where k.ka <> k.kb
+    group by 1, 2
   )
   select coalesce(jsonb_agg(jsonb_build_object(
       'a', case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
         then x.fiche else y.fiche end,
       'b', case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
         then y.fiche else x.fiche end,
-      'same', l.same,
-      'decidedAt', l.decided_at
-    ) order by l.decided_at desc, l.player_a, l.player_b), '[]'::jsonb)
+      'same', c.same,
+      'decidedAt', c.decided_at
+    ) order by c.decided_at desc, c.k1, c.k2), '[]'::jsonb)
   into v_result
-  from public.person_links l
-  join fiches x on x.player_id = l.player_a
-  join fiches y on y.player_id = l.player_b;
+  from couples c
+  join reps x on x.person_key = c.k1
+  join reps y on y.person_key = c.k2;
 
   return v_result;
 end;

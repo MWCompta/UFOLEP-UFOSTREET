@@ -407,5 +407,96 @@ describe("décisions", () => {
     await expectRaise(decide(f.architect, s.a, s.a, true), "FORBIDDEN");
     await expectRaise(decide(f.architect, s.a, crypto.randomUUID(), true), "FORBIDDEN");
     await expectRaise(decide(f.manager54, s.a, null as unknown as string, true), "FORBIDDEN");
+    await expectRaise(decide(f.manager54, s.a, s.b, null as unknown as boolean), "FORBIDDEN");
+  });
+
+  it("décision prise dans une autre saison : listée et annulable depuis la saison courante", async () => {
+    const x = { last: `Benali${k}`, first: "Mohamed", birth: "2030-03-05" };
+    const y = { last: `Benali${k}`, first: "Mohammed", birth: "2030-03-05" };
+    const s1 = await twoFiches(x, y);
+    const s2 = await twoFiches({ ...x, last: `BENALI${k}` }, y);
+    await decide(f.manager54, s1.a, s1.b, false);
+    expect(await candidates(f.manager54, s2.season, f.c54)).toEqual([]);
+    const d = await decisions(f.manager54, s2.season, f.c54);
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({
+      a: { playerId: s2.a, lastName: `BENALI${k}` },
+      b: { playerId: s2.b },
+      same: false,
+    });
+    await undo(f.manager54, d[0].a.playerId, d[0].b.playerId);
+    expect(ids(await candidates(f.manager54, s2.season, f.c54))).toEqual([pairOf(s2.a, s2.b)]);
+    expect(ids(await candidates(f.manager54, s1.season, f.c54))).toEqual([pairOf(s1.a, s1.b)]);
+    expect(await decisions(f.manager54, s1.season, f.c54)).toEqual([]);
+  });
+
+  it("décision d'un autre comité : listée pour le comité avec ses seules fiches", async () => {
+    const season = await newSeason();
+    const t57a = await tournament({
+      season,
+      committee: f.c57,
+      startsOn: "2042-10-01",
+      name: "Moselle Un",
+      teams: [[{ last: `BÉNALI${k}`, first: "MOHAMED", birth: "2030-03-05" }]],
+    });
+    const t57b = await tournament({
+      season,
+      committee: f.c57,
+      startsOn: "2042-10-02",
+      name: "Moselle Deux",
+      teams: [[{ last: `BÉNALI${k}`, first: "MOHAMMED", birth: "2030-03-05" }]],
+    });
+    const t54a = await tournament({
+      season,
+      startsOn: "2042-11-01",
+      name: "Nancy Un",
+      teams: [[{ last: `Benali${k}`, first: "Mohamed", birth: "2030-03-05" }]],
+    });
+    const t54b = await tournament({
+      season,
+      startsOn: "2042-11-02",
+      name: "Nancy Deux",
+      teams: [[{ last: `Benali${k}`, first: "Mohammed", birth: "2030-03-05" }]],
+    });
+    await decide(f.manager57, t57a.players[0], t57b.players[0], true);
+    const d = await decisions(f.manager54, season, f.c54);
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({
+      a: { playerId: t54a.players[0], tournament: "Nancy Un" },
+      b: { playerId: t54b.players[0], tournament: "Nancy Deux" },
+      same: true,
+    });
+    const json = JSON.stringify(d);
+    for (const leak of ["BÉNALI", "MOHAM", "Moselle", t57a.players[0], t57b.players[0]])
+      expect(json).not.toContain(leak);
+  });
+
+  it("annuler supprime toutes les décisions entre les deux clés", async () => {
+    const season = await newSeason();
+    const x = { last: `Benali${k}`, first: "Mohamed", birth: "2030-03-05" };
+    const y = { last: `Benali${k}`, first: "Mohammed", birth: "2030-03-05" };
+    const t1 = await tournament({ season, startsOn: "2042-10-10", teams: [[x]] });
+    const t2 = await tournament({ season, startsOn: "2042-11-10", teams: [[y]] });
+    const t3 = await tournament({ season, startsOn: "2042-12-10", teams: [[{ ...x, last: `BENALI${k}` }]] });
+    const [a, b, a2] = [t1.players[0], t2.players[0], t3.players[0]];
+    for (const [p, q, same] of [
+      [a, b, false],
+      [a2, b, true],
+    ] as const)
+      await db.query(
+        "insert into person_links (player_a, player_b, same) values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3)",
+        [p, q, same],
+      );
+    const d = await decisions(f.manager54, season, f.c54);
+    expect(d).toHaveLength(1);
+    expect(d[0].same).toBe(true);
+    await undo(f.manager54, a, b);
+    const n = await one<{ n: number }>(
+      "select count(*)::int n from person_links where player_a = any($1) or player_b = any($1)",
+      [[a, b, a2]],
+    );
+    expect(n.n).toBe(0);
+    expect(await candidates(f.manager54, season, f.c54)).toHaveLength(1);
+    expect(await decisions(f.manager54, season, f.c54)).toEqual([]);
   });
 });
