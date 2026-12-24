@@ -334,8 +334,10 @@ Migrations `20261227001700` (titre fédéral TIPO : affiliation `tipo` acceptée
    fonctions internes, jamais appelables :
    `select has_function_privilege('authenticated', 'public._stat_participants(uuid)', 'execute');` → `false`, idem pour `public._stat_by_category(uuid)` et `public._live_event_status()` ;
    `select count(*) from public.page_views;` → `0` ; `select count(*) from public.live_events;` → `0`.
+   TIPO (`20261227001700`) : `select conname from pg_constraint where conname in ('players_affiliation_check', 'free_agents_affiliation_check') and pg_get_constraintdef(oid) like '%''tipo''%';` → les 2 noms ;
+   journal des changements de statut : `select count(*) from pg_trigger where tgname = 'tournaments_live_event_status' and tgrelid = 'public.tournaments'::regclass;` → `1`.
 3. Fusionner dans `main` (le déploiement est automatique) : l'affiliation « TIPO » dans les formulaires d'inscription, l'import Excel et la fiche équipe ; la colonne « Licence / UFOPASS / TIPO » des exports Participants et Résultats (feuille des qualifiées) ; l'avertissement de qualification nationale (« N joueur·ses en TIPO : licence ou UFOPASS nécessaire pour la finale nationale. », sans bloquer la confirmation) ; l'onglet « Statistiques » du chargé (tous les statuts sauf brouillon, bouton « Bilan (PDF) ») et la page publique `/t/<slug>/statistiques` (lien « Statistiques »).
-4. Après la mise en ligne, sans toucher à un tournoi réel : ouvrir la page publique d'un tournoi publié puis son onglet « Statistiques » → « Consultations des pages publiques » a augmenté de 1 ; un tournoi joué avant la mise à jour affiche « non disponible » pour la durée réelle de ses journées.
+4. Après la mise en ligne, sans toucher à un tournoi réel : ouvrir l'onglet « Statistiques » d'un tournoi publié et noter « Consultations des pages publiques » ; ouvrir sa page publique une fois, puis recharger l'onglet → le total a augmenté de 1 ; un tournoi joué avant la mise à jour affiche « non disponible » pour la durée réelle de ses journées.
 
 Rien à configurer côté serveur ni secret à ajouter : les comptes de participation sont faits par la base (totaux seulement, aucune donnée personnelle), le sport, l'organisation et le bilan PDF se calculent dans le navigateur. Règles à connaître :
 
