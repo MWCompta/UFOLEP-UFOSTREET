@@ -75,7 +75,10 @@ type P = {
  * - T2 présente, sur place, A, « MJC Nord » : 13 ans (F), 14 ans le jour même (genre inconnu) ;
  * - T3 forfait, en ligne, B, sans structure : 15 ans (M), 16 ans (M, sans image) ;
  * - T4 présente, en ligne, B, « Club Sud » : 17 ans (F), 18 ans (F) [+ 14 ans (M) si `tenth`] ;
- * - T5 refusée (A), T6 en liste d'attente (B, en ligne), T7 en attente (A, sur place) : hors périmètre.
+ * - T5 refusée (A), T6 en liste d'attente (B, en ligne), T7 en attente (A, sur place) : un·e joueur·se
+ *   chacune, hors périmètre ;
+ * - T8 confirmée importée (A), T9 présente formée de joueur·ses libres (B) : sans joueur·se.
+ * « Nancy » et « nancy » (espace final) : une seule commune.
  */
 async function seed(opts: { empty?: boolean; tenth?: boolean; status?: string } = {}): Promise<Seeded> {
   const slug = `s-${crypto.randomUUID().slice(0, 12)}`;
@@ -131,7 +134,7 @@ async function seed(opts: { empty?: boolean; tenth?: boolean; status?: string } 
     await player(t1, { birth: "2019-06-15", gender: "M", city: "Nancy", postal: "54000", qpv: false, frr: false, affiliation: "ufopass" });
     await player(t1, { birth: "2018-01-01", gender: "X", city: "Metz", postal: "57000", qpv: null, frr: null, affiliation: "tipo", image: false });
     const t2 = await team(catA, "present", "onsite", "MJC Nord");
-    await player(t2, { birth: "2017-03-03", gender: "F", city: "Nancy", postal: "54000", qpv: true, frr: true, affiliation: "none" });
+    await player(t2, { birth: "2017-03-03", gender: "F", city: "nancy ", postal: "54000", qpv: true, frr: true, affiliation: "none" });
     await player(t2, { birth: "2016-06-15", gender: null, city: "Toul", postal: "54200", qpv: false, frr: true, affiliation: "licence" });
     const t3 = await team(catB, "forfeit", "online", "  ");
     await player(t3, { birth: "2015-06-15", gender: "M", city: "Luneville", postal: "54300", qpv: null, frr: false, affiliation: "licence" });
@@ -145,7 +148,10 @@ async function seed(opts: { empty?: boolean; tenth?: boolean; status?: string } 
     const out = { birth: "2018-01-01", gender: "M", city: "Zville", postal: "99000", qpv: true, frr: true, affiliation: "licence", image: false };
     await player(await team(catA, "rejected", "online", "Hors"), out);
     await player(await team(catB, "waitlisted", "online", "Hors"), out);
-    await team(catA, "pending", "onsite", "Hors");
+    await player(await team(catA, "pending", "onsite", "Hors"), out);
+    // Importée (confirmée) et formée de joueur·ses libres (présente), sans joueur·se : comptées en ligne.
+    await team(catA, "confirmed", "import", "");
+    await team(catB, "present", "free_agents", "");
   }
   return s;
 }
@@ -182,12 +188,13 @@ describe("tournament_participation_stats", () => {
   it("totaux exacts du jeu de test (périmètre confirmées, présentes, forfaits)", async () => {
     const s = await seed();
     const r = await stats(f.manager54, s.id);
-    expect(r.teams).toEqual({ registered: 6, confirmed: 1, present: 2, forfeit: 1, waitlisted: 1, online: 4, onsite: 2 });
-    expect(r.players).toEqual({ participants: 9, present: 4, forfeit: 2 });
+    // En ligne = toutes les voies sauf sur place (import et joueur·ses libres compris).
+    expect(r.teams).toEqual({ registered: 8, confirmed: 2, present: 3, forfeit: 1, waitlisted: 1, online: 6, onsite: 2 });
+    expect(r.players).toEqual({ participants: 9, present: 4, forfeit: 2, registered: 11, waitlisted: 1 });
     expect(r.presenceRate).toBe(0.5);
     expect(r.byCategory).toEqual([
-      { categoryId: s.catA, label: "11-14 ans", teams: 2, players: 5 },
-      { categoryId: s.catB, label: "15-17 ans", teams: 2, players: 4 },
+      { categoryId: s.catA, label: "11-14 ans", teams: 3, players: 5 },
+      { categoryId: s.catB, label: "15-17 ans", teams: 3, players: 4 },
       { categoryId: s.catC, label: "Vide", teams: 0, players: 0 },
     ]);
     expect(r.age.average).toBe(14);
@@ -199,7 +206,7 @@ describe("tournament_participation_stats", () => {
       { band: "15-17", total: 3, licence: 1, ufopass: 1, tipo: 0, none: 1 },
     ]);
     expect(r.gender).toEqual({ F: 4, M: 3, X: 1, unknown: 1 });
-    expect(r.mixedTeams).toEqual({ mixed: 1, total: 4 });
+    expect(r.mixedTeams).toEqual({ mixed: 1, total: 6 });
     expect(r.geography).toEqual({ qpv: 2, frr: 2, neither: 4, unknown: 2 });
     expect(r.topCities).toEqual([
       { city: "Metz", postalCode: "57000", players: 3 },
@@ -241,7 +248,7 @@ describe("tournament_participation_stats", () => {
     const s = await seed({ empty: true });
     const r = await stats(f.manager54, s.id);
     expect(r.teams).toEqual({ registered: 0, confirmed: 0, present: 0, forfeit: 0, waitlisted: 0, online: 0, onsite: 0 });
-    expect(r.players).toEqual({ participants: 0, present: 0, forfeit: 0 });
+    expect(r.players).toEqual({ participants: 0, present: 0, forfeit: 0, registered: 0, waitlisted: 0 });
     expect(r.presenceRate).toBeNull();
     expect(r.age).toEqual({
       average: null,
@@ -286,11 +293,11 @@ describe("public_participation_stats", () => {
     const s = await seed({ tenth: true });
     const r = await publicStats(s.slug);
     expect(r).toEqual({
-      teams: 4,
+      teams: 6,
       players: 10,
       byCategory: [
-        { categoryId: s.catA, label: "11-14 ans", teams: 2, players: 5 },
-        { categoryId: s.catB, label: "15-17 ans", teams: 2, players: 5 },
+        { categoryId: s.catA, label: "11-14 ans", teams: 3, players: 5 },
+        { categoryId: s.catB, label: "15-17 ans", teams: 3, players: 5 },
         { categoryId: s.catC, label: "Vide", teams: 0, players: 0 },
       ],
       averageAge: 14,

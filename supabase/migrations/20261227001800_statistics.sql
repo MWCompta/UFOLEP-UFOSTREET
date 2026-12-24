@@ -17,7 +17,8 @@
 -- Participation
 -- ---------------------------------------------------------------------------
 
--- Joueur·ses du périmètre, réduit·es aux champs comptés (interne, jamais exposé).
+-- Joueur·ses du périmètre, réduit·es aux champs comptés (interne, jamais exposé). Une commune =
+-- code postal + city_key (nom sans espaces de bord ni majuscules).
 create function public._stat_participants(p_tournament_id uuid)
 returns table (
   team_id uuid,
@@ -26,6 +27,7 @@ returns table (
   age int,
   gender text,
   city text,
+  city_key text,
   postal_code text,
   in_qpv boolean,
   in_frr boolean,
@@ -39,7 +41,7 @@ set search_path = ''
 as $$
   select tm.id, tm.status, tm.category_id,
     extract(year from age(t.starts_on, p.birth_date))::int,
-    p.gender, btrim(p.city), p.postal_code, p.in_qpv, p.in_frr, p.affiliation, p.image_consent
+    p.gender, btrim(p.city), lower(btrim(p.city)), p.postal_code, p.in_qpv, p.in_frr, p.affiliation, p.image_consent
   from public.tournaments t
   join public.teams tm on tm.tournament_id = t.id
   join public.players p on p.team_id = tm.id
@@ -54,16 +56,17 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-      'categoryId', c.id,
-      'label', c.label,
-      'teams', (
-        select count(*) from public.teams tm
-        where tm.category_id = c.id and tm.status in ('confirmed', 'present', 'forfeit')
-      ),
-      'players', (select count(*) from public._stat_participants(p_tournament_id) sp where sp.category_id = c.id)
-    ) order by c.sort_order, c.label, c.id), '[]'::jsonb)
-  from public.tournament_categories c
-  where c.tournament_id = p_tournament_id;
+      'categoryId', x.id, 'label', x.label, 'teams', x.teams, 'players', x.players
+    ) order by x.sort_order, x.label, x.id), '[]'::jsonb)
+  from (
+    select c.id, c.label, c.sort_order, count(distinct tm.id) teams, count(p.id) players
+    from public.tournament_categories c
+    left join public.teams tm
+      on tm.category_id = c.id and tm.status in ('confirmed', 'present', 'forfeit')
+    left join public.players p on p.team_id = tm.id
+    where c.tournament_id = p_tournament_id
+    group by c.id
+  ) x;
 $$;
 
 -- Forme ParticipationStats (plan module 6b, Task 2). presenceRate : équipes présentes / (confirmées
@@ -77,6 +80,7 @@ as $$
 declare
   v_teams jsonb;
   v_presence numeric;
+  v_registered jsonb;
   v_players jsonb;
   v_age jsonb;
   v_bands jsonb;
@@ -89,7 +93,8 @@ begin
     raise exception 'FORBIDDEN' using errcode = 'P0001';
   end if;
 
-  -- Équipes : inscrites = toutes hors refusées ; en ligne / sur place parmi les inscrites.
+  -- Équipes : inscrites = toutes hors refusées ; parmi elles, sur place = registered_via 'onsite',
+  -- en ligne = toutes les autres voies (en ligne, import, joueur·ses libres).
   select
     jsonb_build_object(
       'registered', count(*) filter (where tm.status <> 'rejected'),
@@ -97,7 +102,7 @@ begin
       'present', count(*) filter (where tm.status = 'present'),
       'forfeit', count(*) filter (where tm.status = 'forfeit'),
       'waitlisted', count(*) filter (where tm.status = 'waitlisted'),
-      'online', count(*) filter (where tm.status <> 'rejected' and tm.registered_via = 'online'),
+      'online', count(*) filter (where tm.status <> 'rejected' and tm.registered_via <> 'onsite'),
       'onsite', count(*) filter (where tm.status <> 'rejected' and tm.registered_via = 'onsite')
     ),
     round(
@@ -109,7 +114,20 @@ begin
   from public.teams tm
   where tm.tournament_id = p_tournament_id;
 
-  -- Joueur·ses du périmètre : effectifs, âge, genre, géographie, affiliation, droit à l'image.
+  -- Joueur·ses inscrit·es (équipes hors refusées) et en liste d'attente.
+  select jsonb_build_object(
+      'registered', count(*) filter (where tm.status <> 'rejected'),
+      'waitlisted', count(*) filter (where tm.status = 'waitlisted')
+    )
+  into v_registered
+  from public.teams tm
+  join public.players p on p.team_id = tm.id
+  where tm.tournament_id = p_tournament_id;
+
+  -- Joueur·ses du périmètre (lu·es une fois) : effectifs, âge, genre, géographie, affiliation,
+  -- droit à l'image ; tranches des catégories (11-14, 15-17 ; ni avant ni après) ; 10 communes
+  -- les plus représentées (orthographe la plus fréquente).
+  with sp as materialized (select * from public._stat_participants(p_tournament_id))
   select
     jsonb_build_object(
       'participants', count(*),
@@ -160,26 +178,36 @@ begin
         '17', count(*) filter (where sp.age = 17),
         'gt17', count(*) filter (where sp.age > 17)
       )
+    ),
+    (
+      select jsonb_agg(x.band order by x.lo)
+      from (
+        select b.lo, jsonb_build_object(
+            'band', b.band,
+            'total', count(m.age),
+            'licence', count(m.age) filter (where m.affiliation = 'licence'),
+            'ufopass', count(m.age) filter (where m.affiliation = 'ufopass'),
+            'tipo', count(m.age) filter (where m.affiliation = 'tipo'),
+            'none', count(m.age) filter (where m.affiliation = 'none')
+          ) band
+        from (values ('11-14', 11, 14), ('15-17', 15, 17)) b (band, lo, hi)
+        left join sp m on m.age between b.lo and b.hi
+        group by b.band, b.lo
+      ) x
+    ),
+    (
+      select coalesce(jsonb_agg(jsonb_build_object('city', c.city, 'postalCode', c.postal_code, 'players', c.n)
+          order by c.n desc, c.city, c.postal_code), '[]'::jsonb)
+      from (
+        select mode() within group (order by m.city) city, m.postal_code, count(*) n
+        from sp m
+        group by m.city_key, m.postal_code
+        order by n desc, city, m.postal_code
+        limit 10
+      ) c
     )
-  into v_players, v_age
-  from public._stat_participants(p_tournament_id) sp;
-
-  -- Tranches des catégories (11-14, 15-17 ; ni avant ni après) et affiliations de chacune.
-  select jsonb_agg(x.band order by x.lo)
-  into v_bands
-  from (
-    select b.lo, jsonb_build_object(
-        'band', b.band,
-        'total', count(sp.age),
-        'licence', count(sp.age) filter (where sp.affiliation = 'licence'),
-        'ufopass', count(sp.age) filter (where sp.affiliation = 'ufopass'),
-        'tipo', count(sp.age) filter (where sp.affiliation = 'tipo'),
-        'none', count(sp.age) filter (where sp.affiliation = 'none')
-      ) band
-    from (values ('11-14', 11, 14), ('15-17', 15, 17)) b (band, lo, hi)
-    left join public._stat_participants(p_tournament_id) sp on sp.age between b.lo and b.hi
-    group by b.band, b.lo
-  ) x;
+  into v_players, v_age, v_bands, v_cities
+  from sp;
 
   -- Équipes mixtes : au moins une F et un M, parmi les équipes du périmètre.
   select jsonb_build_object(
@@ -197,18 +225,6 @@ begin
     group by tm.id
   ) x;
 
-  -- 10 communes les plus représentées.
-  select coalesce(jsonb_agg(jsonb_build_object('city', c.city, 'postalCode', c.postal_code, 'players', c.n)
-      order by c.n desc, c.city, c.postal_code), '[]'::jsonb)
-  into v_cities
-  from (
-    select sp.city, sp.postal_code, count(*) n
-    from public._stat_participants(p_tournament_id) sp
-    group by sp.city, sp.postal_code
-    order by n desc, sp.city, sp.postal_code
-    limit 10
-  ) c;
-
   -- Structures d'origine (renseignées), équipes du périmètre.
   select coalesce(jsonb_agg(jsonb_build_object('name', o.name, 'teams', o.n) order by o.n desc, o.name), '[]'::jsonb)
   into v_orgs
@@ -223,7 +239,7 @@ begin
 
   return jsonb_build_object(
     'teams', v_teams,
-    'players', v_players - array['gender', 'geography', 'affiliation', 'threshold', 'image'],
+    'players', (v_players - array['gender', 'geography', 'affiliation', 'threshold', 'image']) || v_registered,
     'presenceRate', v_presence,
     'byCategory', public._stat_by_category(p_tournament_id),
     'age', v_age || jsonb_build_object('bands', v_bands),
@@ -265,7 +281,7 @@ as $$
       round(avg(sp.age), 1) average_age,
       count(*) filter (where sp.gender = 'F') girls,
       count(*) filter (where sp.gender = 'M') boys,
-      count(distinct (sp.city, sp.postal_code)) filter (where sp.team_id is not null) cities
+      count(distinct (sp.city_key, sp.postal_code)) filter (where sp.team_id is not null) cities
     from public.tournaments t
     left join lateral public._stat_participants(t.id) sp on true
     where t.slug = p_slug and t.status <> 'draft'
