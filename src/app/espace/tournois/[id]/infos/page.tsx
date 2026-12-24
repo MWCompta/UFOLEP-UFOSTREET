@@ -1,6 +1,7 @@
 import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { ArchivedNotice } from "@/components/espace/ArchivedBanner";
 import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
@@ -23,6 +24,7 @@ export default async function InfosPage({
   // En cours : « Terminé » passe par le bouton avec avertissement ; « Archivé » par l'onglet Résultats.
   const running = t.status === "in_progress";
   const finished = t.status === "finished";
+  const archived = t.status === "archived";
   const nextStatuses = manualStatusTargets(t.status);
 
   return (
@@ -65,36 +67,42 @@ export default async function InfosPage({
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Informations</h2>
+        {archived && <ArchivedNotice />}
         <form action={updateTournamentInfos} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={t.id} />
-          <Field label="Nom du tournoi">
-            <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
-          </Field>
-          <Field label="Type d'événement">
-            <Select name="eventType" defaultValue={t.event_type}>
-              {EVENT_TYPE_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Début">
-              <TextInput type="date" name="startsOn" required defaultValue={t.starts_on} />
+          {/* Tournoi archivé : lecture seule (l'action refuse aussi, ARCHIVED). */}
+          <fieldset disabled={archived} className="contents">
+            <Field label="Nom du tournoi">
+              <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
             </Field>
-            <Field label="Fin">
-              <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
+            <Field label="Type d'événement">
+              <Select name="eventType" defaultValue={t.event_type}>
+                {EVENT_TYPE_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
             </Field>
-          </div>
-          <NationalQualifierField value={t.settings.nationalQualifier} disabled={t.status === "archived"} />
-          <Field label="Lieu">
-            <TextInput name="location" maxLength={200} defaultValue={t.location} />
-          </Field>
-          <Field label="Description">
-            <TextArea name="description" rows={4} maxLength={2000} defaultValue={t.description} />
-          </Field>
-          <Button className="self-start">Enregistrer</Button>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Début">
+                <TextInput type="date" name="startsOn" required defaultValue={t.starts_on} />
+              </Field>
+              <Field label="Fin">
+                <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
+              </Field>
+            </div>
+            <NationalQualifierField value={t.settings.nationalQualifier} disabled={archived} />
+            <Field label="Lieu">
+              <TextInput name="location" maxLength={200} defaultValue={t.location} />
+            </Field>
+            <Field label="Description">
+              <TextArea name="description" rows={4} maxLength={2000} defaultValue={t.description} />
+            </Field>
+          </fieldset>
+          <Button className="self-start" disabled={archived}>
+            Enregistrer
+          </Button>
         </form>
       </section>
     </>

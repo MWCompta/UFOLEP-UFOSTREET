@@ -25,6 +25,8 @@ export async function updateTournamentInfos(formData: FormData) {
   const id = str(formData, "id");
   const { tournament } = await requireTournamentManager(id);
   const back = `/espace/tournois/${tournament.id}/infos`;
+  // Tournoi archivé : en lecture seule (formulaire désactivé ; refus ici aussi).
+  if (tournament.status === "archived") redirect(`${back}?erreur=ARCHIVED`);
 
   const parsed = tournamentDetailsSchema.safeParse({
     name: str(formData, "name"),
@@ -38,15 +40,10 @@ export async function updateTournamentInfos(formData: FormData) {
   if (!parsed.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = parsed.data;
 
-  // Option « qualifiant » : modifiable à tout statut sauf archivé (question en lecture seule) ;
-  // réglages réécrits seulement si la réponse change. La base refuse « non » tant qu'une
-  // qualification nationale est confirmée (QUALIFICATIONS_EXIST).
+  // Option « qualifiant » : réglages réécrits seulement si la réponse change. La base refuse
+  // « non » tant qu'une qualification nationale est confirmée (QUALIFICATIONS_EXIST).
   let settings: TournamentSettings | undefined;
-  if (
-    v.nationalQualifier !== undefined &&
-    tournament.status !== "archived" &&
-    v.nationalQualifier !== tournament.settings.nationalQualifier
-  ) {
+  if (v.nationalQualifier !== undefined && v.nationalQualifier !== tournament.settings.nationalQualifier) {
     const merged = mergeSettings(tournament, { nationalQualifier: v.nationalQualifier });
     if (!merged.ok) redirect(`${back}?erreur=${merged.code}`);
     settings = merged.settings;

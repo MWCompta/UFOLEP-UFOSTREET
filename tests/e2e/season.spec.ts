@@ -222,9 +222,13 @@ test("saison : qualifiant obligatoire, archivage manuel et en lot, doublons, exp
       await expect(charge.getByText("Statut actuel : Archivé")).toBeVisible();
       await expect(charge.getByRole("radio", { name: "Oui", exact: true })).toBeDisabled();
       await expect(charge.getByRole("radio", { name: "Non", exact: true })).toBeDisabled();
-      await charge.getByLabel("Nom du tournoi").fill("E2E Saison renommé");
-      await charge.getByRole("button", { name: "Enregistrer" }).click();
-      await expect(charge.getByRole("alert").filter({ hasText: ARCHIVED_MESSAGE })).toBeVisible();
+      // Formulaire en lecture seule, avis affiché une seule fois (pas de doublon avec le bandeau commun).
+      await expect(charge.getByRole("status").filter({ hasText: ARCHIVED_MESSAGE })).toHaveCount(1);
+      await expect(charge.getByLabel("Nom du tournoi")).toBeDisabled();
+      await expect(charge.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+      // Bandeau commun sur les autres onglets.
+      await charge.goto(`/espace/tournois/${qId}/categories`);
+      await expect(charge.getByRole("status").filter({ hasText: ARCHIVED_MESSAGE })).toBeVisible();
       const after = await db.query<{ name: string; status: string }>(
         "select name, status from public.tournaments where id = $1",
         [qId],
