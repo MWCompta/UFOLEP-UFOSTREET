@@ -26,6 +26,14 @@ describe("toTournamentRow : option « tournoi qualifiant »", () => {
     expect(row.settingsValid).toBe(false);
     expect(row.settings.nationalQualifier).toBe(true);
   });
+  it("réglages illisibles mais « non » explicite : « non » conservé (pas de repli silencieux)", () => {
+    const row = toTournamentRow(raw({ nope: 1, nationalQualifier: false }));
+    expect(row.settingsValid).toBe(false);
+    expect(row.settings.nationalQualifier).toBe(false);
+  });
+  it("réglages absents (null) : repli qualifiant", () => {
+    expect(toTournamentRow(raw(null)).settings.nationalQualifier).toBe(true);
+  });
   it("mergeSettings : seule la clé change", () => {
     const row = toTournamentRow(raw({ ...defaultSettings("rdv"), ruptures: 3 }));
     const merged = mergeSettings(row, { nationalQualifier: false });

@@ -40,10 +40,12 @@ export const TOURNAMENT_COLUMNS =
 export function toTournamentRow(raw: Record<string, unknown>): TournamentRow {
   const eventType = raw.event_type as EventType;
   const settings = tournamentSettingsSchema.safeParse(raw.settings);
+  // Repli : qualifiant sauf « non » explicitement enregistré (on ne promeut pas un « non » en « oui »).
+  const storedQualifier = (raw.settings as { nationalQualifier?: unknown } | null | undefined)?.nationalQualifier;
   const finals = finalsConfigSchema.safeParse(raw.finals);
   return {
     ...(raw as Omit<TournamentRow, "settings" | "finals" | "settingsValid" | "finalsValid">),
-    settings: settings.success ? settings.data : { ...defaultSettings(eventType), nationalQualifier: true },
+    settings: settings.success ? settings.data : { ...defaultSettings(eventType), nationalQualifier: storedQualifier !== false },
     finals: finals.success ? finals.data : DEFAULT_FINALS,
     settingsValid: settings.success,
     finalsValid: finals.success,
