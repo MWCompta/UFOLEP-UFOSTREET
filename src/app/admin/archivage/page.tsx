@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { autoArchiveDate } from "@/lib/tournaments/archive";
 import { archiveTournaments } from "./actions";
 import { ArchiveAll } from "./ArchiveAll";
 
@@ -104,7 +105,8 @@ export default async function ArchivagePage({
                 {i.name}
               </Link>
               <p className="text-sm break-words">
-                {i.committee} · Fin le {dateLabel(i.endsOn)} · Échéance le {dateLabel(i.dueOn)}
+                {i.committee} · Fin le {dateLabel(i.endsOn)} · Archivage automatique prévu le{" "}
+                {autoArchiveDate(i.dueOn) ?? "—"}
               </p>
             </li>
           ))}

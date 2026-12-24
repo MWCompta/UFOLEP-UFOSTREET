@@ -18,14 +18,24 @@ function frenchLongDate(utcMs: number): string {
     .join("");
 }
 
-export function archiveInfo(input: { status: string; dueOn: string | null; suspended: boolean }): ArchiveInfo | null {
-  if (input.status !== "finished") return null;
-  if (input.suspended) return { kind: "suspended" };
-  const m = input.dueOn === null ? null : DAY.exec(input.dueOn);
+/**
+ * Date annoncée de l'archivage automatique : la nuit qui suit l'échéance (« 1er juin 2027 ») ;
+ * null pour une échéance inconnue ou illisible. Même date sur l'onglet Résultats et la liste
+ * « Archivage suspendu ».
+ */
+export function autoArchiveDate(dueOn: string | null): string | null {
+  const m = dueOn === null ? null : DAY.exec(dueOn);
   if (!m) return null;
   const [y, mo, d] = m.slice(1).map(Number);
   const due = Date.UTC(y, mo - 1, d);
   const check = new Date(due);
   if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
-  return { kind: "due", label: `Archivage automatique le ${frenchLongDate(due + 86_400_000)}` };
+  return frenchLongDate(due + 86_400_000);
+}
+
+export function archiveInfo(input: { status: string; dueOn: string | null; suspended: boolean }): ArchiveInfo | null {
+  if (input.status !== "finished") return null;
+  if (input.suspended) return { kind: "suspended" };
+  const date = autoArchiveDate(input.dueOn);
+  return date === null ? null : { kind: "due", label: `Archivage automatique le ${date}` };
 }

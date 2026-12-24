@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archiveInfo } from "@/lib/tournaments/archive";
+import { archiveInfo, autoArchiveDate } from "@/lib/tournaments/archive";
 
 describe("archiveInfo", () => {
   it("tournoi terminé : date d'archivage automatique en toutes lettres (nuit qui suit l'échéance)", () => {
@@ -29,5 +29,14 @@ describe("archiveInfo", () => {
     expect(archiveInfo({ status: "finished", dueOn: null, suspended: false })).toBeNull();
     expect(archiveInfo({ status: "finished", dueOn: "31/05/2027", suspended: false })).toBeNull();
     expect(archiveInfo({ status: "finished", dueOn: "2027-02-30", suspended: false })).toBeNull();
+  });
+});
+
+describe("autoArchiveDate", () => {
+  it("nuit qui suit l'échéance, en toutes lettres ; null si inconnue ou illisible", () => {
+    expect(autoArchiveDate("2027-05-31")).toBe("1er juin 2027");
+    expect(autoArchiveDate("2027-03-14")).toBe("15 mars 2027");
+    expect(autoArchiveDate(null)).toBeNull();
+    expect(autoArchiveDate("2027-02-30")).toBeNull();
   });
 });
