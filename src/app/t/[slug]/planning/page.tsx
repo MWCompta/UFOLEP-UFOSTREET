@@ -5,6 +5,7 @@ import { ScheduleGrid } from "@/components/public-schedule/ScheduleGrid";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
+import { PageViewPing } from "@/components/stats/PageViewPing";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { versionLabel } from "@/lib/schedule/views";
@@ -30,6 +31,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
   if (!schedule) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+        <PageViewPing slug={tournament.slug} />
         {back}
         <h1 className="text-4xl">Planning</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3">
@@ -50,6 +52,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
 
   return (
     <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+      <PageViewPing slug={tournament.slug} />
       {back}
       <h1 className="text-4xl break-words">Planning : {tournament.name}</h1>
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>

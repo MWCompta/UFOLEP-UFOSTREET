@@ -84,7 +84,7 @@ describe("modèle Excel vierge", () => {
         "Joueur·se : ville *",
         "Joueur·se : autorisation parentale (oui/non)",
         "Joueur·se : droit à l'image (oui/non)",
-        "Joueur·se : affiliation (licence/ufopass/aucune)",
+        "Joueur·se : affiliation (Licence/UFOPASS/TIPO/Aucune)",
         "Joueur·se : n° de licence",
       ],
     ]);

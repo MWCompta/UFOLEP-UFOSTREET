@@ -264,7 +264,7 @@ describe("participantsWorkbook", () => {
     const first = rows[1];
     expect(first[header.indexOf("Statut")]).toBe("Confirmée");
     expect(first[header.indexOf("Voie")]).toBe("rue de l'Église");
-    expect(first[header.indexOf("Licence / UFOPASS")]).toBe("Licence");
+    expect(first[header.indexOf("Licence / UFOPASS / TIPO")]).toBe("Licence");
     expect(first[header.indexOf("Autorisation parentale")]).toBe("Oui");
     expect(first[header.indexOf("Droit à l'image")]).toBe("Non");
     expect(first[header.indexOf("Quartier prioritaire (QPV)")]).toBe("Oui");
@@ -292,7 +292,7 @@ describe("qualifiedWorkbook", () => {
       "Voie",
       "Code postal",
       "Commune",
-      "Licence / UFOPASS",
+      "Licence / UFOPASS / TIPO",
       "N° de licence / UFOPASS",
     ]);
     expect(v[0]).toEqual(QUALIFIED_COLUMNS);

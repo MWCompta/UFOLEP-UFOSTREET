@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicResults } from "@/components/closure/PublicResults";
 import { FinalsLink } from "@/components/finals/FinalsLink";
+import { PageViewPing } from "@/components/stats/PageViewPing";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow, type TournamentRow } from "@/lib/tournaments/access";
 import { isRegistrationOpen } from "@/lib/registration/open";
@@ -31,6 +32,7 @@ export default async function PublicTournamentPage({ params }: { params: Promise
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
+      <PageViewPing slug={t.slug} />
       <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
         <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
           UFO Street League
@@ -68,7 +70,7 @@ export default async function PublicTournamentPage({ params }: { params: Promise
         </p>
 
         {published != null && (
-          <nav aria-label="Planning et classement" className="grid gap-3 sm:grid-cols-2">
+          <nav aria-label="Suivre le tournoi" className="grid gap-3 sm:grid-cols-2">
             <Link
               href={`/t/${t.slug}/planning`}
               className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
@@ -85,6 +87,12 @@ export default async function PublicTournamentPage({ params }: { params: Promise
               slug={t.slug}
               className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface sm:col-span-2"
             />
+            <Link
+              href={`/t/${t.slug}/statistiques`}
+              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface sm:col-span-2"
+            >
+              Statistiques
+            </Link>
             <Link
               href={`/t/${t.slug}/ecran`}
               className="text-sm text-muted underline sm:col-span-2 sm:justify-self-end"
@@ -126,6 +134,7 @@ async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
+      <PageViewPing slug={t.slug} />
       <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
         <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
           UFO Street League
@@ -146,9 +155,14 @@ async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
         ) : (
           <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
         )}
-        <Link href={`/t/${t.slug}/planning`} className="self-end text-sm text-muted underline">
-          Planning
-        </Link>
+        <nav aria-label="Planning et statistiques" className="flex flex-wrap justify-end gap-4 text-sm">
+          <Link href={`/t/${t.slug}/statistiques`} className="text-muted underline">
+            Statistiques
+          </Link>
+          <Link href={`/t/${t.slug}/planning`} className="text-muted underline">
+            Planning
+          </Link>
+        </nav>
       </div>
     </main>
   );

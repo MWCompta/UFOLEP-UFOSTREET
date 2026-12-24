@@ -9,6 +9,7 @@ import { RecentResults } from "@/components/results/RecentResults";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
+import { PageViewPing } from "@/components/stats/PageViewPing";
 import { appBaseUrl } from "@/lib/app-url";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
@@ -43,6 +44,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
   if (!schedule) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+        <PageViewPing slug={tournament.slug} />
         {back}
         <h1 className="text-4xl">Atelier</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3">
@@ -58,6 +60,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+      <PageViewPing slug={tournament.slug} />
       {back}
       <LiveProvider slug={tournament.slug}>
         <ClosedNotice workshopId={id} />

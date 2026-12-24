@@ -15,6 +15,7 @@ import {
   QUALIFIED_SELECT,
   qualificationRows,
   savedDecisionRows,
+  tipoWarning,
   toQualifiedRows,
   type QualificationDecision,
   type QualificationRow,
@@ -123,6 +124,7 @@ export function NationalQualification({
     : savedDecisionRows(
         decisions,
         categories.map((c) => c.id),
+        teams,
       );
 
   return (
@@ -216,6 +218,8 @@ function CategoryQualification({
   const { decision, proposed } = row;
   const teamName = (tid: string) => names.get(tid) ?? "Équipe inconnue";
   const confirmed = decision !== null && !decision.designated && decision.teamId === proposed;
+  // Avertissement seulement : la confirmation reste possible (TIPO valable en étape départementale).
+  const tipo = tipoWarning(row.tipoPlayers);
 
   function run(action: () => Promise<{ ok: true } | { ok: false; message: string }>, after?: () => void) {
     setMessage(null);
@@ -272,6 +276,7 @@ function CategoryQualification({
       {row.drift && (
         <p className="rounded border border-primary p-2 text-sm font-semibold">{DRIFT_WARNING}</p>
       )}
+      {tipo && <p className="break-words rounded border border-primary p-2 text-sm">{tipo}</p>}
 
       {!archived && !designating && (
         <div ref={actions} className="flex flex-wrap gap-2">

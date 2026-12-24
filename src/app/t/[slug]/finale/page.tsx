@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BracketView } from "@/components/finals/BracketView";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
+import { PageViewPing } from "@/components/stats/PageViewPing";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { standingsSnapshot } from "@/lib/results/public-standings";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
@@ -25,6 +26,7 @@ export default async function PublicFinalsPage({ params }: Props) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+      <PageViewPing slug={tournament.slug} />
       <Link href={`/t/${tournament.slug}`} className="text-primary underline">
         ← {tournament.name}
       </Link>

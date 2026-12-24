@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/address/AddressInput";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
-import { isMinorOn, type RegistrationRules } from "@/lib/registration/forms";
+import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
 import { submitSoloRegistration, type SubmitResult } from "@/app/t/[slug]/inscription/actions";
 import { eligibilityWarnings, type CategoryOption } from "@/components/registration/TeamForm";
 
@@ -15,7 +15,7 @@ type PersonState = AddressValue & {
   gender: "" | "F" | "M" | "X";
   parentalConsent: boolean;
   imageConsent: boolean;
-  affiliation: "none" | "ufopass" | "licence";
+  affiliation: Affiliation;
   licenceNumber: string;
 };
 
@@ -185,9 +185,11 @@ export function SoloForm({
             onChange={(e) => patch({ affiliation: e.target.value as PersonState["affiliation"] })}
             required={rules.requireAffiliation}
           >
-            <option value="none">Aucune</option>
-            <option value="ufopass">UFOPASS</option>
-            <option value="licence">Licence UFOLEP</option>
+            {AFFILIATIONS.map((a) => (
+              <option key={a} value={a}>
+                {AFFILIATION_LABELS[a]}
+              </option>
+            ))}
           </Select>
         </Field>
         {person.affiliation === "licence" && (
