@@ -19,6 +19,9 @@ const datesIssue = { message: "La fin ne peut pas précéder le début.", path: 
 
 const nameField = z.string().trim().min(3).max(120);
 
+/** Cases à cocher en français : « oui » / « non » → booléen. */
+const yesNo = z.enum(["oui", "non"]).transform((v) => v === "oui");
+
 export const tournamentDetailsSchema = z
   .object({
     name: nameField,
@@ -27,6 +30,8 @@ export const tournamentDetailsSchema = z
     endsOn: isoDate,
     location: z.string().trim().max(200),
     description: z.string().trim().max(2000),
+    /** Absent quand le tournoi est archivé (question en lecture seule) : réglage inchangé. */
+    nationalQualifier: yesNo.optional(),
   })
   .refine(datesOrdered, datesIssue);
 
@@ -40,6 +45,8 @@ export const tournamentFormSchema = z
     endsOn: isoDate,
     location: z.string().trim().max(200),
     description: z.string().trim().max(2000),
+    /** Question obligatoire, sans réponse par défaut. */
+    nationalQualifier: yesNo,
   })
   .refine(datesOrdered, datesIssue);
 
@@ -86,9 +93,6 @@ export const customActivityFormSchema = z.object({
 });
 
 // --- Onglets Format et Inscriptions -------------------------------------------------
-
-/** Cases à cocher en français : « oui » / « non » → booléen. */
-const yesNo = z.enum(["oui", "non"]).transform((v) => v === "oui");
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 

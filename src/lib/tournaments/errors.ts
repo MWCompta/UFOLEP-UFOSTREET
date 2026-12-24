@@ -144,6 +144,8 @@ const MESSAGES: Record<string, string> = {
   QUALIFICATION_REASON_REQUIRED: "Indiquez le motif : l'équipe désignée n'est pas celle proposée.",
   QUALIFICATION_INVALID_TEAM: "Cette équipe n'appartient pas à la catégorie ou n'a pas pris part au tournoi.",
   QUALIFICATION_CLOSED: "La qualification nationale se décide sur un tournoi terminé, non archivé.",
+  NOT_NATIONAL_QUALIFIER: "Ce tournoi n'est pas qualifiant pour la finale nationale.",
+  QUALIFICATIONS_EXIST: "Annulez d'abord les qualifications confirmées.",
   // Actions du planning (pas de code de la base)
   SESSION_EXPIRED: "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.",
   SCHEDULE_REQUEST_FAILED:

@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { defaultSettings, tournamentSettingsSchema } from "@/domain/tournament/settings";
+import { defaultSettings, isNationalQualifier, tournamentSettingsSchema } from "@/domain/tournament/settings";
 
 describe("settings", () => {
+  it("nationalQualifier : absent des réglages stockés => true, réglages toujours valides", () => {
+    const parsed = tournamentSettingsSchema.safeParse(defaultSettings("rdv"));
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.nationalQualifier).toBe(true);
+    expect(isNationalQualifier(parsed.data!)).toBe(true);
+  });
+  it("nationalQualifier : false conservé, non booléen refusé ; non fixé par defaultSettings", () => {
+    const parsed = tournamentSettingsSchema.parse({ ...defaultSettings("rdv"), nationalQualifier: false });
+    expect(parsed.nationalQualifier).toBe(false);
+    expect(isNationalQualifier(parsed)).toBe(false);
+    expect(tournamentSettingsSchema.safeParse({ ...defaultSettings("rdv"), nationalQualifier: "non" }).success).toBe(false);
+    expect("nationalQualifier" in defaultSettings("rdv")).toBe(false);
+  });
   it("ruptures par défaut", () => {
     expect(defaultSettings("rdv").ruptures).toBe(2);
     expect(defaultSettings("other").ruptures).toBe(2);

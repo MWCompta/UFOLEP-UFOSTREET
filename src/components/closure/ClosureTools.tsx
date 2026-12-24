@@ -7,7 +7,7 @@ import { NationalQualification } from "./NationalQualification";
 type Props = {
   /**
    * Qualification nationale ; null si ses lectures ont échoué (message affiché à la place) ; absente si
-   * les catégories sont illisibles (l'onglet le signale déjà).
+   * les catégories sont illisibles (l'onglet le signale déjà) ou si le tournoi n'est pas qualifiant.
    */
   qualification?: Omit<ComponentProps<typeof NationalQualification>, "version"> | null;
   /** Correction après la fin ; null pour un tournoi archivé (aucune correction). */

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { getSessionUser } from "@/lib/auth/session";
 import { isArchitect } from "@/lib/auth/session-model";
@@ -68,6 +69,7 @@ async function NewContent({ searchParams }: { searchParams: Promise<{ erreur?: s
             <TextInput type="date" name="endsOn" required />
           </Field>
         </div>
+        <NationalQualifierField />
         <Field label="Lieu">
           <TextInput name="location" maxLength={200} />
         </Field>

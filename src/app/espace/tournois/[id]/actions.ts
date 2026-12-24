@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { TournamentSettings } from "@/domain/tournament/settings";
 import { canTransition } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { failure, type ActionFailure } from "@/lib/results/save";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { statusFormSchema, tournamentDetailsSchema } from "@/lib/tournaments/forms";
+import { mergeSettings } from "@/lib/tournaments/merge-settings";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | ActionFailure;
@@ -31,9 +33,24 @@ export async function updateTournamentInfos(formData: FormData) {
     endsOn: str(formData, "endsOn"),
     location: str(formData, "location"),
     description: str(formData, "description"),
+    nationalQualifier: formData.get("nationalQualifier") ?? undefined,
   });
   if (!parsed.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = parsed.data;
+
+  // Option « qualifiant » : modifiable à tout statut sauf archivé (question en lecture seule) ;
+  // réglages réécrits seulement si la réponse change. La base refuse « non » tant qu'une
+  // qualification nationale est confirmée (QUALIFICATIONS_EXIST).
+  let settings: TournamentSettings | undefined;
+  if (
+    v.nationalQualifier !== undefined &&
+    tournament.status !== "archived" &&
+    v.nationalQualifier !== tournament.settings.nationalQualifier
+  ) {
+    const merged = mergeSettings(tournament, { nationalQualifier: v.nationalQualifier });
+    if (!merged.ok) redirect(`${back}?erreur=${merged.code}`);
+    settings = merged.settings;
+  }
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -45,6 +62,7 @@ export async function updateTournamentInfos(formData: FormData) {
       ends_on: v.endsOn,
       location: v.location,
       description: v.description,
+      ...(settings && { settings }),
     })
     .eq("id", tournament.id)
     .select("id");

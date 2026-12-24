@@ -1,6 +1,7 @@
 import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import {
@@ -81,6 +82,7 @@ export default async function InfosPage({
               <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
             </Field>
           </div>
+          <NationalQualifierField value={t.settings.nationalQualifier} disabled={t.status === "archived"} />
           <Field label="Lieu">
             <TextInput name="location" maxLength={200} defaultValue={t.location} />
           </Field>

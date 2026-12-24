@@ -110,15 +110,15 @@ describe("qualifiers selon le format", () => {
 
 describe("mergeSettings", () => {
   it("fusionne un onglet dans des réglages valides", () => {
-    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: true }, { ruptures: 3 });
+    const r = mergeSettings({ settings: { ...defaultSettings("rdv"), nationalQualifier: true }, settingsValid: true }, { ruptures: 3 });
     expect(r.ok && r.settings.ruptures).toBe(3);
   });
   it("refuse quand les réglages stockés étaient invalides", () => {
-    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: false }, { ruptures: 3 });
+    const r = mergeSettings({ settings: { ...defaultSettings("rdv"), nationalQualifier: true }, settingsValid: false }, { ruptures: 3 });
     expect(r).toEqual({ ok: false, code: "STORED_SETTINGS_INVALID" });
   });
   it("refuse un résultat invalide", () => {
-    const r = mergeSettings({ settings: defaultSettings("rdv"), settingsValid: true }, { ruptures: 99 });
+    const r = mergeSettings({ settings: { ...defaultSettings("rdv"), nationalQualifier: true }, settingsValid: true }, { ruptures: 99 });
     expect(r).toEqual({ ok: false, code: "INVALID_SETTINGS" });
   });
 });

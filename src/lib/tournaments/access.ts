@@ -43,7 +43,7 @@ export function toTournamentRow(raw: Record<string, unknown>): TournamentRow {
   const finals = finalsConfigSchema.safeParse(raw.finals);
   return {
     ...(raw as Omit<TournamentRow, "settings" | "finals" | "settingsValid" | "finalsValid">),
-    settings: settings.success ? settings.data : defaultSettings(eventType),
+    settings: settings.success ? settings.data : { ...defaultSettings(eventType), nationalQualifier: true },
     finals: finals.success ? finals.data : DEFAULT_FINALS,
     settingsValid: settings.success,
     finalsValid: finals.success,

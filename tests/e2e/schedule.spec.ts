@@ -62,6 +62,7 @@ async function createTournament(page: Page, name: string, startsOn: string, ends
   await page.getByLabel("Début", { exact: true }).fill(startsOn);
   await page.getByLabel("Fin", { exact: true }).fill(endsOn);
   await page.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
+  await page.getByRole("radio", { name: "Oui", exact: true }).check();
   await page.getByRole("button", { name: "Créer le tournoi" }).click();
   await page.waitForURL(/\/espace\/tournois\/[0-9a-f-]{36}\/infos/);
   const id = /tournois\/([0-9a-f-]{36})\//.exec(page.url())![1];

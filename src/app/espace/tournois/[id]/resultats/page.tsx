@@ -4,6 +4,7 @@ import { ExportButtons } from "@/components/closure/ExportButtons";
 import { ClosureTools } from "@/components/closure/ClosureTools";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
+import { isNationalQualifier } from "@/domain/tournament/settings";
 import { isClosed } from "@/domain/tournament/status";
 import { PARTICIPATING_STATUSES } from "@/lib/closure/excel";
 import {
@@ -95,7 +96,8 @@ export default async function ResultsPage({
 
       <ClosureTools
         qualification={
-          !categories
+          // Non qualifiant pour la finale nationale : ni section, ni export, ni avertissement TIPO.
+          !categories || !isNationalQualifier(t.settings)
             ? undefined
             : decisions && teams
               ? {
