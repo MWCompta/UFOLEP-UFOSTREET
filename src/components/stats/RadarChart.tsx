@@ -15,11 +15,25 @@ const path = (values: (number | null)[]) =>
  * Radar par famille d'ateliers (part des points obtenus) ; `compare` superpose un second tracé
  * (pointillés), rapproché par famille. Axe sans valeur : point au centre, « — » dans la légende.
  */
-export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compare?: RadarAxis[]; title: string }) {
-  const series = [{ name: "Équipe", values: axes.map((a) => a.value), color: "var(--color-primary)", dash: "" }];
+export function RadarChart({
+  axes,
+  compare,
+  title,
+  label,
+  compareLabel = "Comparaison",
+}: {
+  axes: RadarAxis[];
+  compare?: RadarAxis[];
+  title: string;
+  /** Nom du tracé principal (équipe). */
+  label: string;
+  /** Nom du tracé superposé. */
+  compareLabel?: string;
+}) {
+  const series = [{ name: label, values: axes.map((a) => a.value), color: "var(--color-primary)", dash: "" }];
   if (compare) {
     series.push({
-      name: "Comparaison",
+      name: compareLabel,
       values: axes.map((a) => compare.find((c) => c.familyId === a.familyId)?.value ?? null),
       color: "var(--color-accent)",
       dash: "6 4",
@@ -37,15 +51,15 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
             <circle key={share} r={RADIUS * share} />
           ))}
           {spokes.map((p, i) => (
-            <line key={axes[i].familyId} x2={p.x} y2={p.y} />
+            <line key={i} x2={p.x} y2={p.y} />
           ))}
         </g>
-        {series.map((s) => (
-          <g key={s.name} fill={s.color} stroke={s.color}>
+        {series.map((s, k) => (
+          <g key={k} fill={s.color} stroke={s.color}>
             <polygon points={path(s.values)} fillOpacity={0.12} strokeWidth={2} strokeDasharray={s.dash} />
             {radarPoints(s.values, RADIUS).map((p, i) =>
               s.values[i] === null ? null : (
-                <circle key={axes[i].familyId} cx={p.x} cy={p.y} r={4} stroke="var(--color-background)" />
+                <circle key={i} cx={p.x} cy={p.y} r={4} stroke="var(--color-background)" />
               ),
             )}
           </g>
@@ -58,7 +72,7 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
             // Au-dessus du point en haut, au-dessous en bas, centré sur les côtés.
             const y = p.y * 1.13 + ((p.y / RADIUS - 1) * (lines.length - 1) * 14) / 2 + (p.y / RADIUS) * 4 + 4;
             return (
-              <text key={axes[i].familyId} x={x} y={y} textAnchor={anchor}>
+              <text key={i} x={x} y={y} textAnchor={anchor}>
                 {lines.map((line, j) => (
                   <tspan key={j} x={x} dy={j === 0 ? 0 : 14}>
                     {line}
@@ -72,8 +86,8 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
       <div aria-hidden="true" className="text-sm">
         {compare && (
           <p className="flex flex-wrap gap-4">
-            {series.map((s) => (
-              <span key={s.name} className="flex items-center gap-1.5">
+            {series.map((s, k) => (
+              <span key={k} className="flex items-center gap-1.5">
                 <svg width={24} height={4}>
                   <line x2={24} y1={2} y2={2} stroke={s.color} strokeWidth={3} strokeDasharray={s.dash} />
                 </svg>
@@ -84,7 +98,7 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
         )}
         <ul>
           {axes.map((a, i) => (
-            <li key={a.familyId} className="flex justify-between gap-2 border-b border-muted/30 py-0.5">
+            <li key={i} className="flex justify-between gap-2 border-b border-muted/30 py-0.5">
               <span className="break-words">{a.label}</span>
               <span className="whitespace-nowrap tabular-nums">
                 {series.map((s) => percent(s.values[i])).join(" / ")}
@@ -98,8 +112,8 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
         <thead>
           <tr>
             <th scope="col">Famille</th>
-            {series.map((s) => (
-              <th key={s.name} scope="col">
+            {series.map((s, k) => (
+              <th key={k} scope="col">
                 {s.name}
               </th>
             ))}
@@ -107,10 +121,10 @@ export function RadarChart({ axes, compare, title }: { axes: RadarAxis[]; compar
         </thead>
         <tbody>
           {axes.map((a, i) => (
-            <tr key={a.familyId}>
+            <tr key={i}>
               <th scope="row">{a.label}</th>
-              {series.map((s) => (
-                <td key={s.name}>{percent(s.values[i])}</td>
+              {series.map((s, k) => (
+                <td key={k}>{percent(s.values[i])}</td>
               ))}
             </tr>
           ))}

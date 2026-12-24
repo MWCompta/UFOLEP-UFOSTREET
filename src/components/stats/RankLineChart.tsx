@@ -1,4 +1,4 @@
-import { lineSegments } from "@/lib/stats/chart-geometry";
+import { endLabel, lineSegments } from "@/lib/stats/chart-geometry";
 
 const WIDTH = 360;
 const LEFT = 28;
@@ -32,7 +32,7 @@ export function RankLineChart({
   const x = (i: number) => LEFT + (rounds.length > 1 ? (i * inner) / (rounds.length - 1) : inner / 2);
   const y = (rank: number) => TOP + (maxRank > 1 ? ((rank - 1) * plot) / (maxRank - 1) : 0);
   const every = Math.ceil(rounds.length / 10);
-  // Numéros de fin de ligne ; les ex æquo au même endroit partagent une étiquette.
+  // Numéros de fin de ligne ; les ex æquo au même endroit partagent une étiquette « ×N ».
   const ends = new Map<string, { x: number; y: number; ids: number[] }>();
   series.forEach((s, i) => {
     const end = lineSegments(s.ranks.slice(0, rounds.length)).at(-1)?.at(-1);
@@ -83,7 +83,7 @@ export function RankLineChart({
         <g fontSize={11} fill="var(--color-text)">
           {[...ends].map(([key, end]) => (
             <text key={key} x={end.x + 8} y={end.y + 4}>
-              {end.ids.join(",")}
+              {endLabel(end.ids)}
             </text>
           ))}
         </g>

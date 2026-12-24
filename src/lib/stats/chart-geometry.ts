@@ -49,3 +49,13 @@ export function wrapLabel(label: string, maxChars: number, maxLines = 2): string
     return truncated ? `${line.slice(0, maxChars - 1)}…` : line;
   });
 }
+
+/** Étiquette de fin de ligne : numéro de la série, « ×N » si N séries y sont ex æquo (la légende les nomme). */
+export function endLabel(ids: number[]): string {
+  return ids.length === 1 ? String(ids[0]) : `×${ids.length}`;
+}
+
+/** Libellé sur une ligne de `maxChars` caractères au plus, « … » compris. */
+export function truncateLabel(label: string, maxChars: number): string {
+  return label.length > maxChars ? `${label.slice(0, maxChars - 1).trimEnd()}…` : label;
+}

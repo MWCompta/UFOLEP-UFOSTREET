@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineSegments, niceTicks, radarPoints, wrapLabel } from "@/lib/stats/chart-geometry";
+import { endLabel, lineSegments, niceTicks, radarPoints, truncateLabel, wrapLabel } from "@/lib/stats/chart-geometry";
 
 describe("radarPoints", () => {
   it("place le premier axe en haut, les autres dans le sens horaire, un axe null au centre", () => {
@@ -56,5 +56,22 @@ describe("wrapLabel", () => {
     expect(wrapLabel("Adresse et précision", 13)).toEqual(["Adresse et", "précision"]);
     expect(wrapLabel("Coopération collective entre tous les membres", 13)).toEqual(["Coopération", "collective…"]);
     expect(wrapLabel("Anticonstitutionnellement", 13)).toEqual(["Anticonstitu…"]);
+  });
+});
+
+describe("endLabel", () => {
+  it("numéro de la série seule, « ×N » pour des ex æquo (largeur bornée)", () => {
+    expect(endLabel([3])).toBe("3");
+    expect(endLabel([5, 6])).toBe("×2");
+    expect(endLabel(Array.from({ length: 16 }, (_, i) => i + 1))).toBe("×16");
+  });
+});
+
+describe("truncateLabel", () => {
+  it("tronque avec « … » au-delà de la longueur maximale", () => {
+    expect(truncateLabel("12 ans", 10)).toBe("12 ans");
+    expect(truncateLabel("abcdefghij", 10)).toBe("abcdefghij");
+    expect(truncateLabel("abcdefghijk", 10)).toBe("abcdefghi…");
+    expect(truncateLabel("Saint Jean de la Ruelle", 12)).toBe("Saint Jean…");
   });
 });

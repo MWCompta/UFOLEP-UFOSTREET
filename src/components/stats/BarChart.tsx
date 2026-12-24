@@ -1,10 +1,12 @@
-import { niceTicks } from "@/lib/stats/chart-geometry";
+import { niceTicks, truncateLabel } from "@/lib/stats/chart-geometry";
 
 const WIDTH = 360;
 const ROW = 40;
 const RIGHT = 8;
 /** Place réservée à droite de la plus longue barre pour sa valeur. */
 const VALUE = 48;
+/** Longueur d'un libellé qui tient dans la largeur du dessin. */
+const LABEL_CHARS = 45;
 
 const format = (value: number) => value.toLocaleString("fr-FR");
 
@@ -32,7 +34,7 @@ export function BarChart({ bars, title }: { bars: { label: string; value: number
         {bars.map((b, i) => (
           <g key={i} transform={`translate(0 ${i * ROW})`} fontSize={13} fill="var(--color-text)">
             <title>{`${b.label} : ${format(b.value)}`}</title>
-            <text y={14}>{b.label}</text>
+            <text y={14}>{truncateLabel(b.label, LABEL_CHARS)}</text>
             <rect y={20} width={length(b.value)} height={14} rx={3} fill="var(--color-primary)" />
             <text x={length(b.value) + 6} y={32}>
               {format(b.value)}
