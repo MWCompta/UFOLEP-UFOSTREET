@@ -9,7 +9,17 @@ export type RegistrationRules = {
   requireReferentPhone: boolean;
 };
 
-export const AFFILIATIONS = ["none", "ufopass", "licence"] as const;
+export const AFFILIATIONS = ["none", "ufopass", "licence", "tipo"] as const;
+/** TIPO : titre fédéral sans numéro, valable en étape départementale mais pas en finale nationale. */
+export type Affiliation = "licence" | "ufopass" | "tipo" | "none";
+export const AFFILIATION_LABELS: Record<Affiliation, string> = {
+  licence: "Licence",
+  ufopass: "UFOPASS",
+  tipo: "TIPO",
+  none: "Aucune",
+};
+/** Affiliation qui porte un numéro (licence ou UFOPASS) ; TIPO et « Aucune » n'en ont pas. */
+export const hasAffiliationNumber = (a: Affiliation): boolean => a === "licence" || a === "ufopass";
 export const GENDERS = ["F", "M", "X"] as const;
 
 const trimmed = (max: number) => z.string().trim().max(max);
@@ -133,7 +143,7 @@ export function toRpcPayload(form: RegistrationForm) {
       parental_consent: p.parentalConsent,
       image_consent: p.imageConsent,
       affiliation: p.affiliation,
-      licence_number: orNull(p.licenceNumber),
+      licence_number: hasAffiliationNumber(p.affiliation) ? orNull(p.licenceNumber) : null,
     })),
   };
 }
@@ -230,7 +240,7 @@ export function toSoloRpcPayload(form: SoloForm) {
       parental_consent: p.parentalConsent,
       image_consent: p.imageConsent,
       affiliation: p.affiliation,
-      licence_number: orNull(p.licenceNumber),
+      licence_number: hasAffiliationNumber(p.affiliation) ? orNull(p.licenceNumber) : null,
       contact_name: form.contact.name,
       contact_email: form.contact.email.toLowerCase(),
       contact_phone: orNull(form.contact.phone),

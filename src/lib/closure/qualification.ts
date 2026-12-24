@@ -5,11 +5,19 @@
  */
 import { z } from "zod";
 import { TEAM_STATUSES, type TeamStatus } from "@/domain/tournament/team-status";
+import { AFFILIATIONS } from "@/lib/registration/forms";
 import type { QualifiedPlayerRow } from "./excel";
 import type { NationalProposal } from "./results";
 
 /** Équipe ayant pris part au tournoi (statut `confirmed`, `present` ou `forfeit`). */
-export type QualificationTeam = { id: string; name: string; categoryId: string; status: TeamStatus };
+export type QualificationTeam = {
+  id: string;
+  name: string;
+  categoryId: string;
+  status: TeamStatus;
+  /** Joueur·ses en TIPO (titre non valable pour la finale nationale). */
+  tipoPlayers: number;
+};
 
 export type QualificationDecision = {
   categoryId: string;
@@ -27,10 +35,26 @@ export type QualificationRow = {
   decision: Omit<QualificationDecision, "categoryId"> | null;
   /** Confirmation d'une proposition qui a changé depuis (score corrigé après coup). */
   drift: boolean;
+  /** Joueur·ses en TIPO de l'équipe confirmée, sinon de l'équipe proposée (0 sans équipe). */
+  tipoPlayers: number;
 };
 
 export const DRIFT_WARNING = "La proposition a changé depuis la confirmation";
 export const NO_PROPOSAL = "Aucune équipe à proposer : désignez l'équipe si besoin.";
+
+/**
+ * Avertissement de la ligne d'une catégorie dont l'équipe compte des joueur·ses en TIPO (titre valable
+ * en étape départementale, pas pour la finale nationale) ; null sans TIPO. Ne bloque pas la confirmation.
+ */
+export function tipoWarning(count: number): string | null {
+  if (count <= 0) return null;
+  return `${count} ${count === 1 ? "joueur·se" : "joueur·ses"} en TIPO : licence ou UFOPASS nécessaire pour la finale nationale.`;
+}
+
+/** Joueur·ses en TIPO de l'équipe `teamId` (0 si aucune équipe ou équipe inconnue). */
+function tipoOf(teams: QualificationTeam[], teamId: string | null): number {
+  return teamId === null ? 0 : (teams.find((t) => t.id === teamId)?.tipoPlayers ?? 0);
+}
 
 /** Mention affichée quand aucune équipe n'est proposée. */
 export function proposalNote(why: NationalProposal["why"]): string {
@@ -66,12 +90,20 @@ export function qualificationRows(
       why: p.why,
       decision,
       drift: decision !== null && !decision.designated && decision.teamId !== proposed,
+      tipoPlayers: tipoOf(teams, decision?.teamId ?? proposed),
     };
   });
   const listed = new Set(proposals.map((p) => p.categoryId));
   for (const d of decisions) {
     if (listed.has(d.categoryId)) continue;
-    rows.push({ categoryId: d.categoryId, proposed: null, why: null, decision: decisionOf(d.categoryId), drift: false });
+    rows.push({
+      categoryId: d.categoryId,
+      proposed: null,
+      why: null,
+      decision: decisionOf(d.categoryId),
+      drift: false,
+      tipoPlayers: tipoOf(teams, d.teamId),
+    });
   }
   return rows;
 }
@@ -87,7 +119,11 @@ export const PROPOSAL_UNAVAILABLE = "Proposition indisponible";
  * Propositions en cours de calcul ou illisibles : les décisions enregistrées seules, dans l'ordre des
  * catégories (les autres à la fin), sans proposition ni écart (rien à comparer), toujours annulables.
  */
-export function savedDecisionRows(decisions: QualificationDecision[], categoryIds: string[]): QualificationRow[] {
+export function savedDecisionRows(
+  decisions: QualificationDecision[],
+  categoryIds: string[],
+  teams: QualificationTeam[],
+): QualificationRow[] {
   const order = new Map(categoryIds.map((id, i) => [id, i]));
   const rank = (d: QualificationDecision) => order.get(d.categoryId) ?? categoryIds.length;
   return [...decisions]
@@ -98,6 +134,7 @@ export function savedDecisionRows(decisions: QualificationDecision[], categoryId
       why: null,
       decision: { teamId: d.teamId, designated: d.designated, reason: d.reason },
       drift: false,
+      tipoPlayers: tipoOf(teams, d.teamId),
     }));
 }
 
@@ -120,17 +157,29 @@ export function toDecisions(data: unknown): QualificationDecision[] | null {
 }
 
 const teamsSchema = z.array(
-  z.object({ id: z.string(), name: z.string(), category_id: z.string(), status: z.enum(TEAM_STATUSES) }),
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    category_id: z.string(),
+    status: z.enum(TEAM_STATUSES),
+    players: z.array(z.object({ affiliation: z.enum(AFFILIATIONS) })),
+  }),
 );
 
-/** Colonnes lues de `teams` pour la qualification. */
-export const QUALIFICATION_TEAM_SELECT = "id, name, category_id, status";
+/** Colonnes lues de `teams` (et affiliation des joueur·ses, droits du chargé) pour la qualification. */
+export const QUALIFICATION_TEAM_SELECT = "id, name, category_id, status, players(affiliation)";
 
 /** Lignes lues (`QUALIFICATION_TEAM_SELECT`) en équipes ; null si leur forme est invalide. */
 export function toQualificationTeams(data: unknown): QualificationTeam[] | null {
   const parsed = teamsSchema.safeParse(data);
   if (!parsed.success) return null;
-  return parsed.data.map((t) => ({ id: t.id, name: t.name, categoryId: t.category_id, status: t.status }));
+  return parsed.data.map((t) => ({
+    id: t.id,
+    name: t.name,
+    categoryId: t.category_id,
+    status: t.status,
+    tipoPlayers: t.players.filter((p) => p.affiliation === "tipo").length,
+  }));
 }
 
 /** Colonnes lues (`teams` + `players`, droits du chargé) pour l'export des qualifiées. */
@@ -150,7 +199,7 @@ const qualifiedSchema = z.array(
         street: z.string(),
         postal_code: z.string(),
         city: z.string(),
-        affiliation: z.enum(["licence", "ufopass", "none"]),
+        affiliation: z.enum(AFFILIATIONS),
         licence_number: z.string().nullable(),
       }),
     ),

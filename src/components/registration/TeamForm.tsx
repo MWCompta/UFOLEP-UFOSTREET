@@ -10,7 +10,7 @@ import {
   type CategoryRule,
   type GenderRule,
 } from "@/domain/tournament/eligibility";
-import { isMinorOn, type RegistrationRules } from "@/lib/registration/forms";
+import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
 import { submitRegistration, type SubmitResult } from "@/app/t/[slug]/inscription/actions";
 
 export type CategoryOption = {
@@ -29,7 +29,7 @@ type PlayerState = AddressValue & {
   gender: "" | "F" | "M" | "X";
   parentalConsent: boolean;
   imageConsent: boolean;
-  affiliation: "none" | "ufopass" | "licence";
+  affiliation: Affiliation;
   licenceNumber: string;
 };
 
@@ -317,9 +317,11 @@ export function TeamForm({
                   onChange={(e) => setPlayer(p.key, { affiliation: e.target.value as PlayerState["affiliation"] })}
                   required={rules.requireAffiliation}
                 >
-                  <option value="none">Aucune</option>
-                  <option value="ufopass">UFOPASS</option>
-                  <option value="licence">Licence UFOLEP</option>
+                  {AFFILIATIONS.map((a) => (
+                    <option key={a} value={a}>
+                      {AFFILIATION_LABELS[a]}
+                    </option>
+                  ))}
                 </Select>
               </Field>
               {p.affiliation === "licence" && (

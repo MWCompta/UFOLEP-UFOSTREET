@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AFFILIATIONS, hasAffiliationNumber, type Affiliation } from "@/lib/registration/forms";
 
 /** Colonnes du modèle Excel : une ligne par joueur·se, colonnes équipe répétées sur chaque ligne. */
 export type TemplateColumn = {
@@ -23,7 +24,7 @@ export type TemplateColumn = {
 
 export const YES_NO = ["oui", "non"] as const;
 export const GENDER_LIST = ["F", "M", "X"] as const;
-export const AFFILIATION_LIST = ["licence", "ufopass", "aucune"] as const;
+export const AFFILIATION_LIST = ["Licence", "UFOPASS", "TIPO", "Aucune"] as const;
 
 export const TEMPLATE_COLUMNS: readonly TemplateColumn[] = [
   {
@@ -186,8 +187,8 @@ export const TEMPLATE_COLUMNS: readonly TemplateColumn[] = [
   },
   {
     key: "affiliation",
-    header: "Joueur·se : affiliation (licence/ufopass/aucune)",
-    legacyHeaders: ["Affiliation (licence/ufopass/aucune)"],
+    header: "Joueur·se : affiliation (Licence/UFOPASS/TIPO/Aucune)",
+    legacyHeaders: ["Affiliation (licence/ufopass/aucune)", "Joueur·se : affiliation (licence/ufopass/aucune)"],
     group: "player",
     required: false,
     text: true,
@@ -250,7 +251,7 @@ export const TEMPLATE_INSTRUCTIONS: readonly string[] = [
   "Catégorie, genre, autorisation parentale, droit à l'image et affiliation se choisissent dans la liste déroulante.",
   "Genre : F, M ou X (facultatif).",
   "Pour les joueur·ses mineur·es le premier jour du tournoi, l'autorisation parentale doit être « oui ».",
-  "Affiliation : licence (indiquez le numéro de licence), ufopass ou aucune.",
+  "Affiliation : Licence (indiquez le numéro de licence), UFOPASS, TIPO (sans numéro) ou Aucune.",
   "Colonnes obligatoires : " +
     TEMPLATE_COLUMNS.filter((c) => c.required)
       .map((c) => c.header)
@@ -272,7 +273,7 @@ export type ImportPlayer = {
   city: string;
   parentalConsent: boolean;
   imageConsent: boolean;
-  affiliation: "none" | "ufopass" | "licence";
+  affiliation: Affiliation;
   licenceNumber: string;
   /** Renseignés par la localisation de l'adresse (navigateur) ; absents si l'adresse n'a pas été trouvée. */
   longitude?: number;
@@ -318,7 +319,7 @@ export const importTeamsSchema = z
           city: z.string(),
           parentalConsent: z.boolean(),
           imageConsent: z.boolean(),
-          affiliation: z.enum(["none", "ufopass", "licence"]),
+          affiliation: z.enum(AFFILIATIONS),
           licenceNumber: z.string(),
           longitude: z.number().optional(),
           latitude: z.number().optional(),
@@ -550,11 +551,11 @@ export function parseTemplateRows(rows: unknown[][], categories: Category[]): Pa
 
     const affiliationRaw = norm(text(row, "affiliation"));
     let affiliation: ImportPlayer["affiliation"] = "none";
-    if (affiliationRaw === "licence" || affiliationRaw === "ufopass") affiliation = affiliationRaw;
+    if (affiliationRaw === "licence" || affiliationRaw === "ufopass" || affiliationRaw === "tipo") affiliation = affiliationRaw;
     else if (affiliationRaw !== "" && affiliationRaw !== "aucune") {
       errors.push({
         row: line,
-        message: "Affiliation : licence, ufopass ou aucune attendu.",
+        message: "Affiliation : Licence, UFOPASS, TIPO ou Aucune attendu.",
       });
     }
 
@@ -576,7 +577,8 @@ export function parseTemplateRows(rows: unknown[][], categories: Category[]): Pa
       parentalConsent,
       imageConsent,
       affiliation,
-      licenceNumber: text(row, "licenceNumber"),
+      // TIPO et « Aucune » n'ont pas de numéro.
+      licenceNumber: hasAffiliationNumber(affiliation) ? text(row, "licenceNumber") : "",
     });
     if (!known) teams.set(key, team);
   }

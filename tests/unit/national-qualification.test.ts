@@ -14,10 +14,10 @@ import {
 import type { NationalProposal } from "@/lib/closure/results";
 
 const teams: QualificationTeam[] = [
-  { id: "t1", name: "Les Aigles", categoryId: "cA", status: "present" },
-  { id: "t2", name: "Les Ours", categoryId: "cA", status: "confirmed" },
-  { id: "t3", name: "Les Loups", categoryId: "cB", status: "present" },
-  { id: "t4", name: "Forfait FC", categoryId: "cB", status: "forfeit" },
+  { id: "t1", name: "Les Aigles", categoryId: "cA", status: "present", tipoPlayers: 0 },
+  { id: "t2", name: "Les Ours", categoryId: "cA", status: "confirmed", tipoPlayers: 0 },
+  { id: "t3", name: "Les Loups", categoryId: "cB", status: "present", tipoPlayers: 0 },
+  { id: "t4", name: "Forfait FC", categoryId: "cB", status: "forfeit", tipoPlayers: 0 },
 ];
 
 const confirmed = (categoryId: string, teamId: string, over: Partial<QualificationDecision> = {}): QualificationDecision => ({
@@ -38,6 +38,7 @@ describe("qualificationRows", () => {
         why: null,
         decision: { teamId: "t1", designated: false, reason: null },
         drift: false,
+        tipoPlayers: 0,
       },
     ]);
   });
@@ -68,8 +69,8 @@ describe("qualificationRows", () => {
       { categoryId: "cA", teamId: null, why: "incomplete" },
     ];
     expect(qualificationRows(proposals, [], teams)).toEqual([
-      { categoryId: "cB", proposed: "t3", why: null, decision: null, drift: false },
-      { categoryId: "cA", proposed: null, why: "incomplete", decision: null, drift: false },
+      { categoryId: "cB", proposed: "t3", why: null, decision: null, drift: false, tipoPlayers: 0 },
+      { categoryId: "cA", proposed: null, why: "incomplete", decision: null, drift: false, tipoPlayers: 0 },
     ]);
   });
 
@@ -95,6 +96,7 @@ describe("qualificationRows", () => {
         why: null,
         decision: { teamId: "t1", designated: false, reason: null },
         drift: false,
+        tipoPlayers: 0,
       },
     ]);
   });
@@ -103,12 +105,12 @@ describe("qualificationRows", () => {
 describe("savedDecisionRows", () => {
   it("décisions seules, ordre des catégories, sans proposition ni écart", () => {
     const decisions = [confirmed("cB", "t3"), confirmed("cZ", "t9"), confirmed("cA", "t2", { designated: true, reason: "Désistement" })];
-    expect(savedDecisionRows(decisions, ["cA", "cB"])).toEqual([
-      { categoryId: "cA", proposed: null, why: null, decision: { teamId: "t2", designated: true, reason: "Désistement" }, drift: false },
-      { categoryId: "cB", proposed: null, why: null, decision: { teamId: "t3", designated: false, reason: null }, drift: false },
-      { categoryId: "cZ", proposed: null, why: null, decision: { teamId: "t9", designated: false, reason: null }, drift: false },
+    expect(savedDecisionRows(decisions, ["cA", "cB"], teams)).toEqual([
+      { categoryId: "cA", proposed: null, why: null, decision: { teamId: "t2", designated: true, reason: "Désistement" }, drift: false, tipoPlayers: 0 },
+      { categoryId: "cB", proposed: null, why: null, decision: { teamId: "t3", designated: false, reason: null }, drift: false, tipoPlayers: 0 },
+      { categoryId: "cZ", proposed: null, why: null, decision: { teamId: "t9", designated: false, reason: null }, drift: false, tipoPlayers: 0 },
     ]);
-    expect(savedDecisionRows([], ["cA"])).toEqual([]);
+    expect(savedDecisionRows([], ["cA"], teams)).toEqual([]);
     expect(PROPOSAL_UNAVAILABLE).toBe("Proposition indisponible");
   });
 });
@@ -134,8 +136,8 @@ describe("lectures", () => {
   });
 
   it("toQualificationTeams : équipes ; forme invalide → null", () => {
-    expect(toQualificationTeams([{ id: "t1", name: "A", category_id: "cA", status: "present" }])).toEqual([
-      { id: "t1", name: "A", categoryId: "cA", status: "present" },
+    expect(toQualificationTeams([{ id: "t1", name: "A", category_id: "cA", status: "present", players: [] }])).toEqual([
+      { id: "t1", name: "A", categoryId: "cA", status: "present", tipoPlayers: 0 },
     ]);
     expect(toQualificationTeams(null)).toBeNull();
   });

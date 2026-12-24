@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { checkEligibility, type CategoryRule, type EligibilityIssue } from "@/domain/tournament/eligibility";
 import type { TeamStatus } from "@/domain/tournament/team-status";
+import { AFFILIATIONS } from "@/lib/registration/forms";
 
 export type WarningCategory = CategoryRule;
 
@@ -95,7 +96,7 @@ export const playerEditSchema = z
     city: required(100),
     parentalConsent: checkbox,
     imageConsent: checkbox,
-    affiliation: z.enum(["none", "ufopass", "licence"]),
+    affiliation: z.enum(AFFILIATIONS),
     licenceNumber: trimmed(50),
   })
   .refine((p) => p.affiliation !== "licence" || p.licenceNumber !== "", { path: ["licenceNumber"] });

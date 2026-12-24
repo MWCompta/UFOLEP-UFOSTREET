@@ -8,6 +8,7 @@
 import type ExcelJSType from "exceljs";
 import { z } from "zod";
 import { placeLabel } from "@/lib/finals/views";
+import { AFFILIATION_LABELS, AFFILIATIONS, hasAffiliationNumber, type Affiliation } from "@/lib/registration/forms";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { closureTeamLabel } from "./team-label";
 import { teamStatusLabel, type TeamStatus } from "@/domain/tournament/team-status";
@@ -18,8 +19,6 @@ type Cell = string | number | null;
 
 /** Statuts des équipes ayant pris part au tournoi (exports Participants). */
 export const PARTICIPATING_STATUSES: readonly TeamStatus[] = ["confirmed", "present", "forfeit"];
-
-export type Affiliation = "licence" | "ufopass" | "none";
 
 export type ParticipantPlayer = {
   lastName: string;
@@ -72,7 +71,7 @@ export const QUALIFIED_COLUMNS = [
   "Voie",
   "Code postal",
   "Commune",
-  "Licence / UFOPASS",
+  "Licence / UFOPASS / TIPO",
   "N° de licence / UFOPASS",
 ] as const;
 
@@ -105,7 +104,7 @@ const participantRowsSchema = z.array(
         city: z.string(),
         parental_consent: z.boolean(),
         image_consent: z.boolean(),
-        affiliation: z.enum(["licence", "ufopass", "none"]),
+        affiliation: z.enum(AFFILIATIONS),
         licence_number: z.string().nullable(),
         eligibility_waiver: z.string().nullable(),
         in_qpv: z.boolean().nullable(),
@@ -198,7 +197,9 @@ function header(sheet: ExcelJSType.Worksheet, rowNumber: number, widths: number[
 
 const frDate = (ymd: string) => (/^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : ymd);
 const yesNo = (b: boolean | null) => (b === null ? null : b ? "Oui" : "Non");
-const AFFILIATION: Record<Affiliation, string | null> = { licence: "Licence", ufopass: "UFOPASS", none: null };
+/** Affiliation affichée (vide pour « Aucune ») et son numéro (licence ou UFOPASS seulement). */
+const affiliationCell = (a: Affiliation): Cell => (a === "none" ? null : AFFILIATION_LABELS[a]);
+const affiliationNumber = (a: Affiliation, n: string | null): Cell => (hasAffiliationNumber(a) ? n : null);
 const GENDER: Record<string, string> = { F: "Féminin", M: "Masculin", X: "Autre" };
 const VIA: Record<string, string> = {
   online: "En ligne",
@@ -308,7 +309,7 @@ const PARTICIPANT_COLUMNS: [string, number][] = [
   ["Commune", 20],
   ["Autorisation parentale", 12],
   ["Droit à l'image", 12],
-  ["Licence / UFOPASS", 12],
+  ["Licence / UFOPASS / TIPO", 12],
   ["N° de licence / UFOPASS", 18],
   ["Dérogation d'éligibilité", 28],
   ["Quartier prioritaire (QPV)", 12],
@@ -354,8 +355,8 @@ export async function participantsWorkbook(teams: ParticipantTeam[], excel?: Exc
         p.city,
         yesNo(p.parentalConsent),
         yesNo(p.imageConsent),
-        AFFILIATION[p.affiliation],
-        p.licenceNumber,
+        affiliationCell(p.affiliation),
+        affiliationNumber(p.affiliation, p.licenceNumber),
         p.eligibilityWaiver,
         yesNo(p.inQpv),
         yesNo(p.inFrr),
@@ -386,8 +387,8 @@ export async function qualifiedWorkbook(rows: QualifiedPlayerRow[], excel?: Exce
       r.street,
       r.postalCode,
       r.city,
-      AFFILIATION[r.affiliation],
-      r.affiliation === "none" ? null : r.licenceNumber,
+      affiliationCell(r.affiliation),
+      affiliationNumber(r.affiliation, r.licenceNumber),
     ]),
   );
   return wb;

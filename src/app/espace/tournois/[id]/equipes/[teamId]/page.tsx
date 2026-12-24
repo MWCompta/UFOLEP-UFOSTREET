@@ -6,6 +6,7 @@ import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { ELIGIBILITY_MESSAGES } from "@/domain/tournament/eligibility";
+import { AFFILIATION_LABELS, AFFILIATIONS, type Affiliation } from "@/lib/registration/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { NO_REFERENT_LABEL, TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
@@ -23,7 +24,7 @@ type PlayerRow = {
   city: string;
   parental_consent: boolean;
   image_consent: boolean;
-  affiliation: "none" | "ufopass" | "licence";
+  affiliation: Affiliation;
   licence_number: string | null;
   eligibility_waiver: string | null;
 };
@@ -266,12 +267,14 @@ export default async function TeamPage({
               </Field>
               <Field label="Affiliation">
                 <Select name="affiliation" defaultValue={p.affiliation}>
-                  <option value="none">Aucune</option>
-                  <option value="ufopass">UFOPASS</option>
-                  <option value="licence">Licence UFOLEP</option>
+                  {AFFILIATIONS.map((a) => (
+                    <option key={a} value={a}>
+                      {AFFILIATION_LABELS[a]}
+                    </option>
+                  ))}
                 </Select>
               </Field>
-              <Field label="Numéro de licence" hint="Obligatoire pour une licence.">
+              <Field label="Numéro de licence" hint="Obligatoire pour une licence ; aucun numéro pour TIPO ou Aucune.">
                 <TextInput name="licenceNumber" defaultValue={p.licence_number ?? ""} maxLength={50} />
               </Field>
             </div>
