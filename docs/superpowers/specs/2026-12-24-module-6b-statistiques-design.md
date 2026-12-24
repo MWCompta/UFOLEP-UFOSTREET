@@ -86,8 +86,13 @@ Totaux complets (chargé, architecte) :
 - équipes et joueur·ses : inscrits, présents, forfaits, en liste d'attente ; **taux de présence**
   (présents / confirmés + présents + forfaits) ; inscrits en ligne vs sur place ;
 - par catégorie : équipes, joueur·ses ;
-- **âge** au premier jour du tournoi : moyenne, et tranches **≤ 11, 12–13, 14–15, 16–17, 18 et +**
-  **[Mon choix]** ;
+- **âge** au premier jour du tournoi, moyenne et deux découpages **[Décidé]** :
+  1. **par année** : moins de 11, 11, 12, 13, 14, 15, 16, 17, plus de 17 (tous les joueur·ses,
+     éligibles ou non) ;
+  2. **tranches des catégories** : 11–14 et 15–17 seulement (sans avant ni après ; les
+     joueur·ses admis·es par dérogation n'y figurent pas). Pour chaque tranche, la répartition
+     des affiliations (licence, UFOPASS, TIPO, aucune), pour voir qui est éligible au parcours
+     national et affilié·e **[Mon choix, d'après la demande du porteur]** ;
 - **genre** : F, M, X, non renseigné ; **part d'équipes mixtes** (au moins une F et un M) ;
 - **géographie** : QPV, FRR, ni l'un ni l'autre, inconnu (par joueur·se, depuis l'adresse) ;
   10 communes les plus représentées (avec code postal) ; structures d'origine (nombre
