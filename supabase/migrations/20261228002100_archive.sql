@@ -418,7 +418,8 @@ grant execute on function public.archive_suspended_list(uuid, uuid) to authentic
 
 -- ---------------------------------------------------------------------------
 -- Planification : chaque nuit à 02:00 UTC (3 h ou 4 h à Paris). cron.schedule remplace une
--- tâche du même nom : migration rejouable.
+-- tâche du même nom (une migration en échec, annulée en entier, peut être relancée ; une
+-- migration appliquée ne se rejoue pas).
 -- ---------------------------------------------------------------------------
 
 create extension if not exists pg_cron;
