@@ -1,11 +1,21 @@
+import Link from "next/link";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput, YesNo } from "@/components/ui/Field";
+import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
+import { readPlayerBadges } from "@/lib/loyalty/badges";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { isoToParisLocal } from "@/lib/tournaments/paris-time";
 import { saveRegistration } from "./actions";
+
+type PendingTeam = {
+  id: string;
+  number: number | null;
+  name: string;
+  players: { id: string; first_name: string; last_name: string }[];
+};
 
 export default async function InscriptionsPage({
   params,
@@ -28,11 +38,19 @@ export default async function InscriptionsPage({
       .eq("status", status);
     return n ?? 0;
   };
-  const [pending, confirmed, waitlisted] = await Promise.all([
-    count("pending"),
+  const [pendingRes, confirmed, waitlisted, badges] = await Promise.all([
+    supabase
+      .from("teams")
+      .select("id, number, name, players(id, first_name, last_name)")
+      .eq("tournament_id", id)
+      .eq("status", "pending")
+      .order("created_at", { ascending: true }),
     count("confirmed"),
     count("waitlisted"),
+    readPlayerBadges(supabase, id),
   ]);
+  const pendingTeams = (pendingRes.data ?? []) as unknown as PendingTeam[];
+  const pending = pendingTeams.length;
 
   return (
     <>
@@ -49,6 +67,40 @@ export default async function InscriptionsPage({
             <p className="text-sm">{label}</p>
           </div>
         ))}
+      </section>
+
+      <section className="flex flex-col gap-2" aria-labelledby="attente-h">
+        <h2 id="attente-h" className="font-heading text-xl">
+          Inscriptions en attente
+        </h2>
+        {pendingTeams.length === 0 ? (
+          <p role="status" className="text-sm">
+            Aucune inscription en attente.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {pendingTeams.map((tm) => (
+              <li key={tm.id} className="flex flex-col gap-1 rounded border border-muted bg-surface p-3">
+                <p className="font-semibold">
+                  {tm.number !== null && <span className="font-mono">N° {tm.number} </span>}
+                  <Link href={`/espace/tournois/${t.id}/equipes/${tm.id}`} className="text-primary underline">
+                    {tm.name}
+                  </Link>
+                </p>
+                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm" aria-label={`Joueur·ses : ${tm.name}`}>
+                  {tm.players.map((p) => (
+                    <li key={p.id} className="inline-flex min-w-0 items-center gap-1">
+                      <span className="min-w-0 break-words">
+                        {p.first_name} {p.last_name}
+                      </span>
+                      <PlayerLoyaltyBadges badge={badges.get(p.id)} />
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <PublicLink tournamentId={t.id} slug={t.slug} />

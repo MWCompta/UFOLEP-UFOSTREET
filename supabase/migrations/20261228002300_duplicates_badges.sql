@@ -1,5 +1,5 @@
--- Module 6c : personnes en double possible (spec
--- docs/superpowers/specs/2026-12-24-module-6c-archivage-saison-design.md, § 6.4). Les migrations
+-- Module 6c : personnes en double possible et badges de fidélité (spec
+-- docs/superpowers/specs/2026-12-24-module-6c-archivage-saison-design.md, § 6.4 et § 6.5). Les migrations
 -- jusqu'à 20261227001900 sont en production : rien n'y est modifié.
 --
 -- Paires proposées entre deux fiches players de tournois différents du même dispositif, les deux
@@ -300,3 +300,86 @@ grant execute on function public.season_duplicate_candidates(uuid, uuid) to auth
 grant execute on function public.decide_person_pair(uuid, uuid, boolean) to authenticated;
 grant execute on function public.undo_person_pair(uuid, uuid) to authenticated;
 grant execute on function public.season_person_decisions(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Badges de fidélité (spec § 6.5)
+-- ---------------------------------------------------------------------------
+
+-- Pour chaque joueur·se des équipes du tournoi (tous statuts) : previous = nombre de tournois
+-- distincts du même dispositif, terminés ou archivés, finis avant le début du tournoi courant
+-- (toutes saisons, tous comités), où la même personne était dans une équipe présente ;
+-- otherCommittee = au moins un de ces tournois d'un autre comité. Même personne que _person_ids :
+-- composante des clés égales et des liens same = true, parcourue ici à partir des seules clés du
+-- tournoi, puis fiches passées retrouvées par clé (index players_person_key_idx). Réservé à ceux
+-- qui gèrent le tournoi ; aucune donnée des tournois passés n'est renvoyée, seulement des totaux.
+-- Forme : [{ playerId, previous, otherCommittee }].
+create function public.tournament_player_badges(p_tournament_id uuid) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tournament public.tournaments;
+  v_result jsonb;
+begin
+  if auth.uid() is null or p_tournament_id is null or not public.can_manage_tournament(p_tournament_id) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  select * into v_tournament from public.tournaments t where t.id = p_tournament_id;
+  if not found then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  with recursive
+  roster as materialized (
+    select p.id player_id, public._person_key(p.last_name, p.first_name, p.birth_date) k
+    from public.teams tm
+    join public.players p on p.team_id = tm.id
+    where tm.tournament_id = p_tournament_id
+  ),
+  linked as (
+    select public._person_key(pa.last_name, pa.first_name, pa.birth_date) a,
+      public._person_key(pb.last_name, pb.first_name, pb.birth_date) b
+    from public.person_links l
+    join public.players pa on pa.id = l.player_a
+    join public.players pb on pb.id = l.player_b
+    where l.same
+  ),
+  edges as (
+    select a, b from linked where a <> b
+    union
+    select b, a from linked where a <> b
+  ),
+  walk (start, k) as (
+    select distinct r.k, r.k from roster r
+    union
+    select w.start, e.b from walk w join edges e on e.a = w.k
+  ),
+  past as (
+    select w.start, count(distinct t.id)::int previous, bool_or(t.committee_id <> v_tournament.committee_id) other
+    from walk w
+    join public.players p on public._person_key(p.last_name, p.first_name, p.birth_date) = w.k
+    join public.teams tm on tm.id = p.team_id and tm.status = 'present'
+    join public.tournaments t on t.id = tm.tournament_id
+    where t.id <> v_tournament.id
+      and t.program_id = v_tournament.program_id
+      and t.status in ('finished', 'archived')
+      and t.ends_on < v_tournament.starts_on
+    group by w.start
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'playerId', r.player_id,
+      'previous', coalesce(x.previous, 0),
+      'otherCommittee', coalesce(x.other, false)
+    ) order by r.player_id), '[]'::jsonb)
+  into v_result
+  from roster r
+  left join past x on x.start = r.k;
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.tournament_player_badges(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.tournament_player_badges(uuid) to authenticated;

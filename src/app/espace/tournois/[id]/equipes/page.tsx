@@ -3,6 +3,8 @@ import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
+import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
+import { hasLoyaltyBadge, readPlayerBadges } from "@/lib/loyalty/badges";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import {
@@ -29,7 +31,7 @@ type TeamRow = {
   organization: string;
   status: TeamStatus;
   category_id: string;
-  players: { id: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null; in_qpv: boolean | null; in_frr: boolean | null }[];
+  players: { id: string; first_name: string; last_name: string; birth_date: string; gender: "F" | "M" | "X" | null; eligibility_waiver: string | null; in_qpv: boolean | null; in_frr: boolean | null }[];
 };
 
 export default async function TeamsPage({
@@ -48,7 +50,7 @@ export default async function TeamsPage({
   const { tournament: t } = await requireTournamentManager(id);
 
   const supabase = await createServerSupabase();
-  const [cats, teamsRes, soloRes] = await Promise.all([
+  const [cats, teamsRes, soloRes, badges] = await Promise.all([
     supabase
       .from("tournament_categories")
       .select("id, label, birth_year_min, birth_year_max, gender_rule")
@@ -56,7 +58,7 @@ export default async function TeamsPage({
       .order("sort_order"),
     supabase
       .from("teams")
-      .select("id, number, name, organization, status, category_id, players(id, birth_date, gender, eligibility_waiver, in_qpv, in_frr)")
+      .select("id, number, name, organization, status, category_id, players(id, first_name, last_name, birth_date, gender, eligibility_waiver, in_qpv, in_frr)")
       .eq("tournament_id", id)
       .order("number", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
@@ -65,6 +67,7 @@ export default async function TeamsPage({
       .select("id", { count: "exact", head: true })
       .eq("tournament_id", id)
       .eq("status", "available"),
+    readPlayerBadges(supabase, id),
   ]);
   const soloAvailable = soloRes.count ?? 0;
   const categories = (cats.data ?? []) as CategoryRow[];
@@ -180,6 +183,7 @@ export default async function TeamsPage({
                   today,
                 ).length
               : 0;
+            const loyal = tm.players.filter((p) => hasLoyaltyBadge(badges.get(p.id)));
             return (
               <li key={tm.id} className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,6 +202,18 @@ export default async function TeamsPage({
                   {tm.organization ? ` · ${tm.organization}` : ""} · {tm.players.length} joueur·se
                   {tm.players.length > 1 ? "s" : ""}
                 </p>
+                {loyal.length > 0 && (
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm" aria-label={`Fidélité : ${tm.name}`}>
+                    {loyal.map((p) => (
+                      <li key={p.id} className="inline-flex min-w-0 items-center gap-1">
+                        <span className="min-w-0 break-words">
+                          {p.first_name} {p.last_name}
+                        </span>
+                        <PlayerLoyaltyBadges badge={badges.get(p.id)} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {warnings > 0 && (
                   <p className="w-fit rounded border border-text px-2 py-0.5 text-sm font-semibold">
                     <span aria-hidden="true">⚠ </span>
