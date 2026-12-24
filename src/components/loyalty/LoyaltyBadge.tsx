@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { hasLoyaltyBadge, loyaltyLabel, loyaltyTier, type LoyaltyTier, type PlayerBadge } from "@/lib/loyalty/badges";
 import { OtherCommitteeBadge } from "./OtherCommitteeBadge";
 
@@ -75,7 +76,9 @@ function starPoints(cx: number, cy: number, spikes: number, outer: number, inner
 export function LoyaltyBadge({ tier, size = 28 }: { tier: LoyaltyTier; size?: number }) {
   const look = LOOKS[tier];
   const label = loyaltyLabel(tier);
-  const gradient = `loyalty-fill-${tier}`;
+  // Identifiant unique par badge (plusieurs badges du même palier sur une page) ; « : » de useId
+  // retirés pour rester sûr dans url(#…).
+  const gradient = `loyalty-fill-${tier}-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   // Disque plus petit quand des rayons l'entourent.
   const disc = look.rays ? 15.8 : 18.5;
   const starY = look.stars ? 10.6 : 0;

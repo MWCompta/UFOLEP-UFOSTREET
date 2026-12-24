@@ -22,12 +22,28 @@ describe("badges de fidélité : rendu statique", () => {
         .replace(/<text[^>]*>\d+<\/text>/, "")
         .replace(/<title>[^<]*<\/title>/, "")
         .replace(/aria-label="[^"]*"/, "")
-        .replace(/loyalty-fill-\d+/g, "g"),
+        .replace(/loyalty-fill-[\w-]+/g, "g"),
     );
     expect(new Set(shapes).size).toBe(9);
     const elements = shapes.map((s) => (s.match(/<(polygon|circle|path)\b/g) ?? []).length);
     for (let i = 1; i < elements.length; i++) expect(elements[i]).toBeGreaterThanOrEqual(elements[i - 1]);
     expect(elements[8]).toBeGreaterThan(elements[0]);
+  });
+
+  it("deux badges du même palier sur une page : identifiants de dégradé distincts et référencés", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <LoyaltyBadge tier={3} />
+        <LoyaltyBadge tier={3} />
+      </>,
+    );
+    const ids = [...html.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) {
+      expect(id).toMatch(/^[A-Za-z][\w-]*$/);
+      expect(html).toContain(`url(#${id})`);
+    }
   });
 
   it("badge autre département : libellé exact, forme différente", () => {
