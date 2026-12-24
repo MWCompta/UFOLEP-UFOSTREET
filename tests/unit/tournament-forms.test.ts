@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duplicateFormSchema, tournamentFormSchema } from "@/lib/tournaments/forms";
+import { duplicateFormSchema, tournamentDetailsSchema, tournamentFormSchema } from "@/lib/tournaments/forms";
 import { randomSlugSuffix } from "@/lib/tournaments/suffix";
 
 const valid = {
@@ -10,6 +10,7 @@ const valid = {
   endsOn: "2027-04-23",
   location: "Gymnase",
   description: "",
+  nationalQualifier: "oui",
 };
 
 describe("tournamentFormSchema", () => {
@@ -27,6 +28,27 @@ describe("tournamentFormSchema", () => {
   it("refuse une date inexistante et un type inconnu", () => {
     expect(tournamentFormSchema.safeParse({ ...valid, startsOn: "2027-02-31" }).success).toBe(false);
     expect(tournamentFormSchema.safeParse({ ...valid, eventType: "x" }).success).toBe(false);
+  });
+});
+
+describe("option « tournoi qualifiant pour la finale nationale »", () => {
+  it("création : réponse obligatoire (absente ou vide => erreur)", () => {
+    const { nationalQualifier: _, ...without } = valid;
+    void _;
+    expect(tournamentFormSchema.safeParse(without).success).toBe(false);
+    expect(tournamentFormSchema.safeParse({ ...valid, nationalQualifier: "" }).success).toBe(false);
+    expect(tournamentFormSchema.safeParse({ ...valid, nationalQualifier: "peut-être" }).success).toBe(false);
+  });
+  it("création : « oui » / « non » => booléen", () => {
+    expect(tournamentFormSchema.parse(valid).nationalQualifier).toBe(true);
+    expect(tournamentFormSchema.parse({ ...valid, nationalQualifier: "non" }).nationalQualifier).toBe(false);
+  });
+  it("informations : absente (tournoi archivé) => inchangée ; « non » => false", () => {
+    const { committeeId: _c, nationalQualifier: _n, ...details } = valid;
+    void _c;
+    void _n;
+    expect(tournamentDetailsSchema.parse(details).nationalQualifier).toBeUndefined();
+    expect(tournamentDetailsSchema.parse({ ...details, nationalQualifier: "non" }).nationalQualifier).toBe(false);
   });
 });
 

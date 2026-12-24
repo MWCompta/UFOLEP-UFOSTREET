@@ -50,7 +50,7 @@ async function seedTournament(opts: { status?: string; committee?: string; days?
     [
       opts.committee ?? f.c54, f.programId, f.seasonId, slug,
       opts.days === 1 ? "2027-04-10" : "2027-04-11",
-      JSON.stringify(settings), opts.status ?? "registration_closed",
+      JSON.stringify(settings), opts.status === "archived" ? "finished" : (opts.status ?? "registration_closed"),
     ],
   );
   const cat = async (label: string) =>
@@ -80,6 +80,8 @@ async function seedTournament(opts: { status?: string; committee?: string; days?
   const teams: string[] = [];
   for (let i = 1; i <= 6; i++) teams.push(await team(catA, "confirmed", i));
   const teamB = await team(catB, "confirmed", 7);
+  // Archivé (module 6c) : plus rien ne s'y ajoute, on archive après la mise en place.
+  if (opts.status === "archived") await db.query("update tournaments set status = 'archived' where id = $1", [t.id]);
   return { id: t.id, slug, catA, catB, versus, coop, off, rupture, teams, teamB };
 }
 

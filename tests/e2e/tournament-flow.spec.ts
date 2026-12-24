@@ -67,6 +67,7 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await charge.getByLabel("Début", { exact: true }).fill(isoDay(7));
   await charge.getByLabel("Fin", { exact: true }).fill(isoDay(7));
   await charge.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
+  await charge.getByRole("radio", { name: "Oui", exact: true }).check();
   await charge.getByRole("button", { name: "Créer le tournoi" }).click();
   await charge.waitForURL(/\/espace\/tournois\/[0-9a-f-]{36}\/infos/);
   tournamentId = /tournois\/([0-9a-f-]{36})\//.exec(charge.url())![1];

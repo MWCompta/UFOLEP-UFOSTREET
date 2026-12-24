@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { ArchivedBanner } from "@/components/espace/ArchivedBanner";
 import { TournamentTabs } from "@/components/espace/TournamentTabs";
 import { STATUS_LABELS } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -48,6 +49,7 @@ async function TournamentShell({
       <div className="print:hidden">
         <TournamentTabs tournamentId={id} status={tournament.status} />
       </div>
+      {tournament.status === "archived" && <ArchivedBanner />}
       <section aria-label="Liste de contrôle" className="print:hidden rounded border border-muted bg-surface p-3">
         <h2 className="mb-2 text-sm font-semibold">Préparation du tournoi</h2>
         <ul className="flex flex-col gap-1 text-sm">

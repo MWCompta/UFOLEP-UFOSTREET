@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { canTransition } from "@/domain/tournament/status";
+import type { TournamentSettings } from "@/domain/tournament/settings";
+import { canTransition, manualStatusTargets } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { failure, type ActionFailure } from "@/lib/results/save";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { statusFormSchema, tournamentDetailsSchema } from "@/lib/tournaments/forms";
+import { mergeSettings } from "@/lib/tournaments/merge-settings";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export type ActionResult = { ok: true } | ActionFailure;
@@ -23,6 +25,8 @@ export async function updateTournamentInfos(formData: FormData) {
   const id = str(formData, "id");
   const { tournament } = await requireTournamentManager(id);
   const back = `/espace/tournois/${tournament.id}/infos`;
+  // Tournoi archivé : en lecture seule (formulaire désactivé ; refus ici aussi).
+  if (tournament.status === "archived") redirect(`${back}?erreur=ARCHIVED`);
 
   const parsed = tournamentDetailsSchema.safeParse({
     name: str(formData, "name"),
@@ -31,9 +35,19 @@ export async function updateTournamentInfos(formData: FormData) {
     endsOn: str(formData, "endsOn"),
     location: str(formData, "location"),
     description: str(formData, "description"),
+    nationalQualifier: formData.get("nationalQualifier") ?? undefined,
   });
   if (!parsed.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = parsed.data;
+
+  // Option « qualifiant » : réglages réécrits seulement si la réponse change. La base refuse
+  // « non » tant qu'une qualification nationale est confirmée (QUALIFICATIONS_EXIST).
+  let settings: TournamentSettings | undefined;
+  if (v.nationalQualifier !== undefined && v.nationalQualifier !== tournament.settings.nationalQualifier) {
+    const merged = mergeSettings(tournament, { nationalQualifier: v.nationalQualifier });
+    if (!merged.ok) redirect(`${back}?erreur=${merged.code}`);
+    settings = merged.settings;
+  }
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -45,6 +59,7 @@ export async function updateTournamentInfos(formData: FormData) {
       ends_on: v.endsOn,
       location: v.location,
       description: v.description,
+      ...(settings && { settings }),
     })
     .eq("id", tournament.id)
     .select("id");
@@ -61,7 +76,10 @@ export async function changeTournamentStatus(formData: FormData) {
 
   const target = statusFormSchema.safeParse(str(formData, "status"));
   if (!target.success) redirect(`${back}?erreur=INVALID_STATUS`);
-  if (!canTransition(tournament.status, target.data)) redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
+  // « Archivé » : seulement par « Archiver le tournoi » (onglet Résultats, confirmation).
+  if (!manualStatusTargets(tournament.status).includes(target.data)) {
+    redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
+  }
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -93,4 +111,19 @@ export async function finishTournament(tournamentId: string): Promise<ActionResu
   if (!data || data.length === 0) return failure("FORBIDDEN");
   revalidatePath("/espace/tournois", "layout");
   redirect(`/espace/tournois/${tournament.id}/resultats`);
+}
+
+/**
+ * « Archiver le tournoi » (module 6c) : chargé du tournoi ou architecte, tournoi terminé, même si
+ * l'archivage automatique est suspendu. La base révoque les accès staff.
+ */
+export async function archiveTournament(tournamentId: string): Promise<ActionResult> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  if (!canTransition(tournament.status, "archived")) return failure("INVALID_STATUS_TRANSITION");
+
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("archive_tournament", { p_tournament_id: tournament.id });
+  if (error) return failure(failureCode(error));
+  revalidatePath("/espace/tournois", "layout");
+  return { ok: true };
 }

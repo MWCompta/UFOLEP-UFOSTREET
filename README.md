@@ -15,3 +15,5 @@ pnpm test:db                 # tests base de données
 pnpm test:e2e                # tests de bout en bout (Playwright)
 pnpm build                   # build de production
 ```
+
+`pnpm test:db` démarre un PostgreSQL jetable (16 ou plus récent, sous `/usr/lib/postgresql/<version>/bin`) avec l'extension `pg_cron` : installer aussi le paquet `postgresql-<version>-cron` de la même version (par exemple `sudo apt-get install postgresql-16-cron`), sans quoi le script s'arrête avec « pg_cron introuvable ».

@@ -16,12 +16,14 @@ async function seedTournament(status = "registration_open"): Promise<Seeded> {
        starts_on, ends_on, settings, finals, status)
      values ($1, $2, $3, $4, 'Tournoi import', 'rdv', '2027-04-10', '2027-04-10', $5, '{"mode":"final"}', $6)
      returning id`,
-    [c54, programId, seasonId, slug, JSON.stringify(settings), status],
+    [c54, programId, seasonId, slug, JSON.stringify(settings), status === "archived" ? "finished" : status],
   );
   const [c] = await db.query<{ id: string }>(
     "insert into tournament_categories (tournament_id, label) values ($1, '11-14 ans') returning id",
     [t.id],
   );
+  // Archivé (module 6c) : plus rien ne s'y ajoute, on archive après la mise en place.
+  if (status === "archived") await db.query("update tournaments set status = 'archived' where id = $1", [t.id]);
   return { id: t.id, categoryId: c.id };
 }
 

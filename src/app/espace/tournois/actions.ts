@@ -41,6 +41,7 @@ export async function createTournament(formData: FormData) {
     endsOn: str(formData, "endsOn"),
     location: str(formData, "location"),
     description: str(formData, "description"),
+    nationalQualifier: str(formData, "nationalQualifier"),
   });
   if (!parsed.success) redirect(`${back}?erreur=INVALID_FORM`);
   const v = parsed.data;
@@ -74,7 +75,7 @@ export async function createTournament(formData: FormData) {
         location: v.location,
         description: v.description,
         status: "draft",
-        settings: defaultSettings(v.eventType),
+        settings: { ...defaultSettings(v.eventType), nationalQualifier: v.nationalQualifier },
         finals: DEFAULT_FINALS,
       })
       .select("id")

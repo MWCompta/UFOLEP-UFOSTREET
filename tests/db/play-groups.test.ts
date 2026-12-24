@@ -59,7 +59,7 @@ async function seedTournament(status = "registration_closed"): Promise<Seeded> {
        starts_on, ends_on, settings, finals, status)
      values ($1, $2, $3, $4, 'Tournoi groupes', 'rdv', '2027-04-10', '2027-04-11', $5, '{"mode":"final"}', $6)
      returning id`,
-    [f.c54, f.programId, f.seasonId, `g-${crypto.randomUUID().slice(0, 12)}`, JSON.stringify(settings), status],
+    [f.c54, f.programId, f.seasonId, `g-${crypto.randomUUID().slice(0, 12)}`, JSON.stringify(settings), status === "archived" ? "finished" : status],
   );
   const cat = async (label: string, order: number) =>
     (
@@ -96,6 +96,8 @@ async function seedTournament(status = "registration_closed"): Promise<Seeded> {
   const m = [await team(mixte), await team(mixte), await team(mixte), await team(mixte)];
   const w = [await team(feminine), await team(feminine)];
   const u = [await team(u18), await team(u18)];
+  // Archivé (module 6c) : plus rien ne s'y ajoute, on archive après la mise en place.
+  if (status === "archived") await db.query("update tournaments set status = 'archived' where id = $1", [t.id]);
   return { id: t.id, mixte, feminine, u18, versus, coop, rupture, m, w, u };
 }
 

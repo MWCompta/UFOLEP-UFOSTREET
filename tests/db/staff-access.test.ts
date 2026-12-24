@@ -65,13 +65,15 @@ async function seedTournament(
       f.seasonId,
       `s-${crypto.randomUUID().slice(0, 12)}`,
       JSON.stringify(settings),
-      opts.status ?? "registration_open",
+      opts.status === "archived" ? "finished" : (opts.status ?? "registration_open"),
     ],
   );
   const c = await one<{ id: string }>(
     "insert into tournament_categories (tournament_id, label) values ($1, '11-14 ans') returning id",
     [t.id],
   );
+  // Archivé (module 6c) : plus rien ne s'y ajoute, on archive après la mise en place.
+  if (opts.status === "archived") await db.query("update tournaments set status = 'archived' where id = $1", [t.id]);
   return { id: t.id, categoryId: c.id };
 }
 

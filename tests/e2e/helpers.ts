@@ -34,20 +34,28 @@ export async function resetRequester(email: string) {
 }
 
 /**
+ * Connexion directe à la base locale (`supabase start`, ou E2E_DB_URL). Garde-fou : refuse tout hôte
+ * qui n'est pas local (`who` : appelant, cité dans l'erreur).
+ */
+export async function localDb(who: string) {
+  const connectionString = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, "");
+  if (host.includes("supabase.co") || !["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(`${who} refuse l'hôte « ${host} » : base locale uniquement.`);
+  }
+  const client = new Client({ connectionString });
+  await client.connect();
+  return client;
+}
+
+/**
  * Supprime les tournois de test (slug préfixé `e2e-`) ; les tables liées partent en cascade.
  * La base n'autorise la suppression que des brouillons et aucun retour au brouillon : on passe par
  * une connexion directe (base locale de `supabase start`, ou E2E_DB_URL) qui suspend le seul
  * garde-fou de suppression le temps d'une transaction.
  */
 export async function deleteE2eTournaments() {
-  const connectionString = process.env.E2E_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-  // Garde-fou : cette suppression ne doit jamais viser autre chose qu'une base locale.
-  const host = new URL(connectionString).hostname.replace(/^\[|\]$/g, "");
-  if (host.includes("supabase.co") || !["127.0.0.1", "localhost", "::1"].includes(host)) {
-    throw new Error(`deleteE2eTournaments refuse l'hôte « ${host} » : base locale uniquement.`);
-  }
-  const client = new Client({ connectionString });
-  await client.connect();
+  const client = await localDb("deleteE2eTournaments");
   try {
     await client.query("begin");
     await client.query("alter table public.tournaments disable trigger tournaments_delete_guard");

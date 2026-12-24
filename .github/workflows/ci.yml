@@ -33,6 +33,14 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql
           fi
+      - name: Installer pg_cron pour cette version de PostgreSQL
+        run: |
+          PGBIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)"
+          if [ ! -f "$PGBIN/../lib/pg_cron.so" ]; then
+            PGVER="$("$PGBIN/postgres" -V | grep -oE '[0-9]+' | head -n 1)"
+            sudo apt-get update
+            sudo apt-get install -y "postgresql-$PGVER-cron"
+          fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
 

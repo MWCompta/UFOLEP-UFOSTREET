@@ -1,13 +1,12 @@
 import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { ArchivedNotice } from "@/components/espace/ArchivedBanner";
+import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
-import {
-  canTransition,
-  STATUS_LABELS,
-  TOURNAMENT_STATUSES,
-} from "@/domain/tournament/status";
+import Link from "next/link";
+import { manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { EVENT_TYPE_OPTIONS } from "../../event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
@@ -22,11 +21,11 @@ export default async function InfosPage({
   const { id } = await params;
   const { erreur, ok } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
-  // En cours : « Terminé » passe par le bouton avec avertissement, pas par le choix de statut.
+  // En cours : « Terminé » passe par le bouton avec avertissement ; « Archivé » par l'onglet Résultats.
   const running = t.status === "in_progress";
-  const nextStatuses = TOURNAMENT_STATUSES.filter(
-    (s) => canTransition(t.status, s) && !(running && s === "finished"),
-  );
+  const finished = t.status === "finished";
+  const archived = t.status === "archived";
+  const nextStatuses = manualStatusTargets(t.status);
 
   return (
     <>
@@ -38,8 +37,17 @@ export default async function InfosPage({
           Statut actuel : <strong>{STATUS_LABELS[t.status]}</strong>
         </p>
         {running && <FinishTournament tournamentId={t.id} slug={t.slug} finishTournament={finishTournament} />}
+        {finished && (
+          <p className="text-sm">
+            Pour archiver le tournoi, ouvrez l&apos;onglet{" "}
+            <Link href={`/espace/tournois/${t.id}/resultats`} className="text-primary underline">
+              Résultats
+            </Link>
+            .
+          </p>
+        )}
         {nextStatuses.length === 0 ? (
-          !running && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
+          !running && !finished && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
         ) : (
           <form action={changeTournamentStatus} className="flex flex-wrap gap-2">
             <input type="hidden" name="id" value={t.id} />
@@ -59,35 +67,42 @@ export default async function InfosPage({
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-xl">Informations</h2>
+        {archived && <ArchivedNotice />}
         <form action={updateTournamentInfos} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={t.id} />
-          <Field label="Nom du tournoi">
-            <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
-          </Field>
-          <Field label="Type d'événement">
-            <Select name="eventType" defaultValue={t.event_type}>
-              {EVENT_TYPE_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Début">
-              <TextInput type="date" name="startsOn" required defaultValue={t.starts_on} />
+          {/* Tournoi archivé : lecture seule (l'action refuse aussi, ARCHIVED). */}
+          <fieldset disabled={archived} className="contents">
+            <Field label="Nom du tournoi">
+              <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
             </Field>
-            <Field label="Fin">
-              <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
+            <Field label="Type d'événement">
+              <Select name="eventType" defaultValue={t.event_type}>
+                {EVENT_TYPE_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
             </Field>
-          </div>
-          <Field label="Lieu">
-            <TextInput name="location" maxLength={200} defaultValue={t.location} />
-          </Field>
-          <Field label="Description">
-            <TextArea name="description" rows={4} maxLength={2000} defaultValue={t.description} />
-          </Field>
-          <Button className="self-start">Enregistrer</Button>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Début">
+                <TextInput type="date" name="startsOn" required defaultValue={t.starts_on} />
+              </Field>
+              <Field label="Fin">
+                <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
+              </Field>
+            </div>
+            <NationalQualifierField value={t.settings.nationalQualifier} disabled={archived} />
+            <Field label="Lieu">
+              <TextInput name="location" maxLength={200} defaultValue={t.location} />
+            </Field>
+            <Field label="Description">
+              <TextArea name="description" rows={4} maxLength={2000} defaultValue={t.description} />
+            </Field>
+          </fieldset>
+          <Button className="self-start" disabled={archived}>
+            Enregistrer
+          </Button>
         </form>
       </section>
     </>

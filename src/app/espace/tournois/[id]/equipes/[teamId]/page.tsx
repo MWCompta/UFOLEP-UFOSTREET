@@ -5,7 +5,9 @@ import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
+import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
 import { ELIGIBILITY_MESSAGES } from "@/domain/tournament/eligibility";
+import { readPlayerBadges } from "@/lib/loyalty/badges";
 import { AFFILIATION_LABELS, AFFILIATIONS, type Affiliation } from "@/lib/registration/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -51,7 +53,7 @@ export default async function TeamPage({
   if (!z.string().uuid().safeParse(teamId).success) notFound();
 
   const supabase = await createServerSupabase();
-  const [teamRes, catsRes, playersRes] = await Promise.all([
+  const [teamRes, catsRes, playersRes, badges] = await Promise.all([
     supabase
       .from("teams")
       .select(
@@ -66,6 +68,7 @@ export default async function TeamPage({
       .eq("tournament_id", id)
       .order("sort_order"),
     supabase.from("players").select(PLAYER_COLUMNS).eq("team_id", teamId).order("created_at").order("last_name"),
+    readPlayerBadges(supabase, id),
   ]);
   const team = teamRes.data;
   if (!team) notFound();
@@ -223,9 +226,10 @@ export default async function TeamPage({
             <input type="hidden" name="id" value={t.id} />
             <input type="hidden" name="teamId" value={team.id} />
             <input type="hidden" name="playerId" value={p.id} />
-            <p className="font-semibold">
-              Joueur·se {index + 1}
-              {warningByPlayer.has(p.id) && <span className="ml-2 text-sm">(avertissement en cours)</span>}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+              <span>Joueur·se {index + 1}</span>
+              <PlayerLoyaltyBadges badge={badges.get(p.id)} />
+              {warningByPlayer.has(p.id) && <span className="text-sm">(avertissement en cours)</span>}
             </p>
             {p.eligibility_waiver && (
               <p className="rounded border border-text p-2 text-sm">

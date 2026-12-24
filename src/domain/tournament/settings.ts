@@ -66,6 +66,8 @@ export type TournamentSettings = {
   /** Qui saisit les résultats : animateur·rices + table, ou table seule. */
   scoringBy: "table" | "scorers";
   tieBreakers: (typeof TIE_BREAKERS)[number][];
+  /** Tournoi qui désigne l'équipe (ou les équipes) envoyée(s) à la finale nationale. */
+  nationalQualifier: boolean;
 };
 
 export const tournamentSettingsSchema = z.object({
@@ -102,6 +104,8 @@ export const tournamentSettingsSchema = z.object({
     .refine((t) => new Set(t).size === t.length, {
       message: "Chaque critère ne peut apparaître qu'une fois.",
     }),
+  // Tournois créés avant l'option : qualifiants (comportement inchangé).
+  nationalQualifier: z.boolean().default(true),
 });
 
 // Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.
@@ -109,7 +113,13 @@ type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const _schemaMatchesType: Equal<z.infer<typeof tournamentSettingsSchema>, TournamentSettings> = true;
 void _schemaMatchesType;
 
-export function defaultSettings(eventType: EventType): TournamentSettings {
+/** Faux seulement si le chargé a répondu « Non » (réglage absent : qualifiant). */
+export function isNationalQualifier(settings: Pick<TournamentSettings, "nationalQualifier">): boolean {
+  return settings.nationalQualifier !== false;
+}
+
+/** Défauts d'un tournoi, sauf `nationalQualifier` : la création exige la réponse du chargé. */
+export function defaultSettings(eventType: EventType): Omit<TournamentSettings, "nationalQualifier"> {
   const isFinal = eventType === "final_departmental" || eventType === "final_regional";
   return {
     registration: {

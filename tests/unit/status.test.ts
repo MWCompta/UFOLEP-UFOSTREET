@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransition, STATUS_LABELS, TOURNAMENT_STATUSES } from "@/domain/tournament/status";
+import { canTransition, manualStatusTargets, STATUS_LABELS, TOURNAMENT_STATUSES } from "@/domain/tournament/status";
 
 describe("status", () => {
   it.each([
@@ -24,5 +24,15 @@ describe("status", () => {
   });
   it("a un libellé par statut", () => {
     for (const s of TOURNAMENT_STATUSES) expect(STATUS_LABELS[s]).toBeTruthy();
+  });
+});
+
+describe("manualStatusTargets (choix de statut de l'onglet Infos)", () => {
+  it("transitions permises, sauf « Terminé » en cours et « Archivé » (boutons avec confirmation)", () => {
+    expect(manualStatusTargets("draft")).toEqual(["registration_open", "in_progress"]);
+    expect(manualStatusTargets("registration_closed")).toEqual(["registration_open", "in_progress"]);
+    expect(manualStatusTargets("in_progress")).toEqual([]);
+    expect(manualStatusTargets("finished")).toEqual([]);
+    expect(manualStatusTargets("archived")).toEqual([]);
   });
 });

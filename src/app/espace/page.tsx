@@ -46,6 +46,9 @@ async function EspaceContent() {
 
   const isTournamentManager =
     isArchitect(user) || user.roles.some((r) => r.role === "tournament_manager");
+  const seasonAccess =
+    isArchitect(user) ||
+    user.roles.some((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null);
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
 
   return (
@@ -71,6 +74,15 @@ async function EspaceContent() {
           <h2 className="font-heading text-xl">Mes tournois</h2>
           <Link href="/espace/tournois" className="text-primary underline">
             Gérer mes tournois
+          </Link>
+        </section>
+      )}
+
+      {seasonAccess && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-heading text-xl">Saison</h2>
+          <Link href="/espace/saison" className="text-primary underline">
+            Tableau de bord de la saison
           </Link>
         </section>
       )}
