@@ -57,6 +57,14 @@ describe("wrapLabel", () => {
     expect(wrapLabel("Coopération collective entre tous les membres", 13)).toEqual(["Coopération", "collective…"]);
     expect(wrapLabel("Anticonstitutionnellement", 13)).toEqual(["Anticonstitu…"]);
   });
+
+  it("coupe aussi après un trait d'union, gardé en fin de ligne (familles du catalogue)", () => {
+    expect(wrapLabel("Sport-Citoyenneté", 12)).toEqual(["Sport-", "Citoyenneté"]);
+    expect(wrapLabel("Sport-Santé", 12)).toEqual(["Sport-Santé"]);
+    expect(wrapLabel("Freestyle imposé", 12)).toEqual(["Freestyle", "imposé"]);
+    expect(wrapLabel("Cultures urbaines", 12)).toEqual(["Cultures", "urbaines"]);
+    expect(wrapLabel("Jeu sport-citoyen", 12)).toEqual(["Jeu sport-", "citoyen"]);
+  });
 });
 
 describe("endLabel", () => {

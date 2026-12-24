@@ -318,6 +318,32 @@ Clôture du tournoi (module 6a) : migration `20261226001600` (gel du classement 
 
 Rien à configurer côté serveur ni secret à ajouter : résultats, exports, palmarès et propositions de qualification se calculent dans le navigateur. Terminer un tournoi grave son classement : seule la correction d'un score ou d'un forfait avec motif reste possible (onglet « Résultats », chargé ou architecte, mêmes verrous qu'en cours de tournoi, journal des corrections) ; ni 11 Story, ni bonus, ni cartes coachs. Une correction qui change l'équipe proposée ne modifie pas une qualifiée déjà confirmée : l'onglet signale « La proposition a changé depuis la confirmation ». Une correction de phase finale qui laisserait la rencontre sans vainqueur est refusée (la rencontre ne peut plus être terminée de nouveau) ; une rencontre gagnée par forfait ne se corrige que par le forfait. Dans `national_qualifications`, `designated = false` (proposition confirmée) est déclaré par le navigateur, qui calcule la proposition : la base ne vérifie pas que l'équipe était bien celle proposée (à ne pas traiter comme une proposition vérifiée dans les modules suivants). Un tournoi archivé garde sa page publique ; son onglet « Résultats » est en lecture seule (exports seulement). L'export Participants contient des données de mineur·es (avertissement avant téléchargement). Le public ne voit que les noms d'équipe des qualifiées confirmées, jamais de joueur·se, de motif ni d'auteur.
 
+### Statistiques (module 6b)
+
+Migrations `20261227001700` (titre fédéral TIPO : affiliation `tipo` acceptée pour les joueur·ses et les joueur·ses libres, sans numéro ; `_register_team` et `submit_free_agent` redéfinies avec la même signature), `20261227001800` (statistiques de participation, compteur de consultations `page_views`, familles d'ateliers) et `20261227001900` (journal du chrono `live_events` : `live_launch`, `live_launch_final`, `live_pause`, `live_resume`, `live_stop` et `live_set_delay` redéfinies avec la même signature, plus une ligne de journal ; déclencheur sur le statut du tournoi ; statistiques d'organisation). **Ordre impératif** :
+
+1. Appliquer `20261227001700`, `20261227001800` puis `20261227001900`, dans cet ordre, **avant la fusion** (contrainte élargie, tables et fonctions neuves, fonctions existantes redéfinies à l'identique en dehors du journal : la version en ligne continue de fonctionner ; l'inverse non, la nouvelle version lit les nouvelles fonctions).
+2. Vérifier les droits et l'état de départ :
+   `select relrowsecurity from pg_class where oid = 'public.page_views'::regclass;` → `true`, idem pour `'public.live_events'::regclass` ;
+   `select has_table_privilege('anon', 'public.page_views', 'select');` → `false`, idem pour `public.live_events` (comptes et journal : chargé du tournoi et architecte seulement) ;
+   lectures du chargé, réservées aux comptes connectés (la base contrôle ensuite que l'appelant gère le tournoi) :
+   `select has_function_privilege('authenticated', 'public.tournament_participation_stats(uuid)', 'execute');` → `true`, idem pour `public.tournament_page_views(uuid)` et `public.tournament_organisation_stats(uuid)` ;
+   les mêmes avec `'anon'` → `false` ;
+   lectures et compteur publics :
+   `select has_function_privilege('anon', 'public.public_participation_stats(text)', 'execute');` → `true`, idem pour `public.record_page_view(text)` et `public.public_workshop_families(text)` ;
+   fonctions internes, jamais appelables :
+   `select has_function_privilege('authenticated', 'public._stat_participants(uuid)', 'execute');` → `false`, idem pour `public._stat_by_category(uuid)` et `public._live_event_status()` ;
+   `select count(*) from public.page_views;` → `0` ; `select count(*) from public.live_events;` → `0`.
+3. Fusionner dans `main` (le déploiement est automatique) : l'affiliation « TIPO » dans les formulaires d'inscription, l'import Excel et la fiche équipe ; la colonne « Licence / UFOPASS / TIPO » des exports Participants et Résultats (feuille des qualifiées) ; l'avertissement de qualification nationale (« N joueur·ses en TIPO : licence ou UFOPASS nécessaire pour la finale nationale. », sans bloquer la confirmation) ; l'onglet « Statistiques » du chargé (tous les statuts sauf brouillon, bouton « Bilan (PDF) ») et la page publique `/t/<slug>/statistiques` (lien « Statistiques »).
+4. Après la mise en ligne, sans toucher à un tournoi réel : ouvrir la page publique d'un tournoi publié puis son onglet « Statistiques » → « Consultations des pages publiques » a augmenté de 1 ; un tournoi joué avant la mise à jour affiche « non disponible » pour la durée réelle de ses journées.
+
+Rien à configurer côté serveur ni secret à ajouter : les comptes de participation sont faits par la base (totaux seulement, aucune donnée personnelle), le sport, l'organisation et le bilan PDF se calculent dans le navigateur. Règles à connaître :
+
+- **Seuil public de 10** : la page publique ne montre la participation (comptes, catégories, âges, genre) que si le tournoi compte au moins 10 joueur·ses participant·es (équipes confirmées, présentes ou forfaits) ; en dessous, `public_participation_stats` renvoie `null` et la section est masquée (radar, rang et ateliers restent affichés). QPV/FRR, affiliation et droit à l'image ne sont jamais publics.
+- **Journal du chrono** : la durée réelle des journées, les pauses et les retards ne sont mesurés que pour les tournois joués **après** l'application de `20261227001900` ; avant, le journal est vide et l'onglet affiche « non disponible ». De même, « dont après la fin du tournoi » (corrections) n'apparaît que pour un tournoi terminé après la migration.
+- **Compteur de consultations** : +1 par ouverture d'une page publique (jour de Paris), sans cookie ni identifiant ; il démarre à la mise en ligne (aucun historique).
+- **TIPO** : valable pour une étape départementale, pas pour la finale nationale (licence ou UFOPASS nécessaire) ; aucun numéro n'est enregistré (un numéro saisi est effacé). Le repère « Licences + UFOPASS : N / 250 » de l'onglet ne compte pas les TIPO.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.

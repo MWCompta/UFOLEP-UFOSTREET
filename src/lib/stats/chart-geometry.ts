@@ -35,13 +35,21 @@ export function lineSegments(values: (number | null)[]): { index: number; value:
   return segments;
 }
 
-/** Libellé d'axe sur `maxLines` lignes de `maxChars` caractères au plus ; « … » s'il est tronqué. */
+/**
+ * Libellé d'axe sur `maxLines` lignes de `maxChars` caractères au plus ; « … » s'il est tronqué.
+ * Coupe entre les mots, ou après un trait d'union (« Sport- » puis « Citoyenneté »).
+ */
 export function wrapLabel(label: string, maxChars: number, maxLines = 2): string[] {
   const lines: string[] = [];
   for (const word of label.split(/\s+/).filter(Boolean)) {
-    const last = lines[lines.length - 1];
-    if (last !== undefined && last.length + 1 + word.length <= maxChars) lines[lines.length - 1] = `${last} ${word}`;
-    else lines.push(word);
+    // Morceaux d'un mot composé, trait d'union gardé en fin de morceau ; recollés sans espace.
+    word.split(/(?<=-)(?=.)/).forEach((part, i) => {
+      const sep = i === 0 ? " " : "";
+      const last = lines[lines.length - 1];
+      const fits = last !== undefined && last.length + sep.length + part.length <= maxChars;
+      if (fits) lines[lines.length - 1] = `${last}${sep}${part}`;
+      else lines.push(part);
+    });
   }
   const cut = lines.length > maxLines;
   return lines.slice(0, maxLines).map((line, i) => {
