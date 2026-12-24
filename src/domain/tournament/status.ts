@@ -21,6 +21,17 @@ export function canTransition(from: TournamentStatus, to: TournamentStatus): boo
   return TRANSITIONS[from].includes(to);
 }
 
+/**
+ * Statuts proposés par le choix de statut de l'onglet Infos : « Terminé » d'un tournoi en cours passe par
+ * « Terminer le tournoi » (avertissements), « Archivé » par « Archiver le tournoi » de l'onglet Résultats
+ * (confirmation, action définitive).
+ */
+export function manualStatusTargets(from: TournamentStatus): TournamentStatus[] {
+  return TOURNAMENT_STATUSES.filter(
+    (s) => canTransition(from, s) && s !== "archived" && !(from === "in_progress" && s === "finished"),
+  );
+}
+
 export const STATUS_LABELS: Record<TournamentStatus, string> = {
   draft: "Brouillon",
   registration_open: "Inscriptions ouvertes",

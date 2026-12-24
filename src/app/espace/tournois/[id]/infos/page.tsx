@@ -4,11 +4,8 @@ import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
-import {
-  canTransition,
-  STATUS_LABELS,
-  TOURNAMENT_STATUSES,
-} from "@/domain/tournament/status";
+import Link from "next/link";
+import { manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { EVENT_TYPE_OPTIONS } from "../../event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
@@ -23,11 +20,10 @@ export default async function InfosPage({
   const { id } = await params;
   const { erreur, ok } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
-  // En cours : « Terminé » passe par le bouton avec avertissement, pas par le choix de statut.
+  // En cours : « Terminé » passe par le bouton avec avertissement ; « Archivé » par l'onglet Résultats.
   const running = t.status === "in_progress";
-  const nextStatuses = TOURNAMENT_STATUSES.filter(
-    (s) => canTransition(t.status, s) && !(running && s === "finished"),
-  );
+  const finished = t.status === "finished";
+  const nextStatuses = manualStatusTargets(t.status);
 
   return (
     <>
@@ -39,8 +35,17 @@ export default async function InfosPage({
           Statut actuel : <strong>{STATUS_LABELS[t.status]}</strong>
         </p>
         {running && <FinishTournament tournamentId={t.id} slug={t.slug} finishTournament={finishTournament} />}
+        {finished && (
+          <p className="text-sm">
+            Pour archiver le tournoi, ouvrez l&apos;onglet{" "}
+            <Link href={`/espace/tournois/${t.id}/resultats`} className="text-primary underline">
+              Résultats
+            </Link>
+            .
+          </p>
+        )}
         {nextStatuses.length === 0 ? (
-          !running && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
+          !running && !finished && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
         ) : (
           <form action={changeTournamentStatus} className="flex flex-wrap gap-2">
             <input type="hidden" name="id" value={t.id} />

@@ -29,6 +29,8 @@ type SeedOptions = {
   teamStatus?: string;
   committee?: string;
   season?: string;
+  /** Auteur (profil) du tournoi. */
+  createdBy?: string;
 };
 
 let f: Fixtures;
@@ -77,9 +79,9 @@ async function seed(o: SeedOptions = {}): Promise<Seeded> {
   if (o.nationalQualifier !== undefined) settings.nationalQualifier = o.nationalQualifier;
   const t = await one<{ id: string }>(
     `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type,
-       starts_on, ends_on, settings, finals, status)
+       starts_on, ends_on, settings, finals, status, created_by)
      values ($1, $2, $3, $4, 'Tournoi archivage', 'rdv', ${TODAY} + $5::int, ${TODAY} + $5::int, $6,
-       '{"mode":"final"}', $7)
+       '{"mode":"final"}', $7, $8)
      returning id`,
     [
       o.committee ?? f.c54,
@@ -89,6 +91,7 @@ async function seed(o: SeedOptions = {}): Promise<Seeded> {
       o.endsInDays ?? -31,
       JSON.stringify(settings),
       o.status === "archived" ? "finished" : (o.status ?? "finished"),
+      o.createdBy ?? null,
     ],
   );
   const category = (
@@ -256,6 +259,31 @@ describe("tournoi archivé en lecture seule", () => {
       db.query("update tournaments set status = 'finished' where id = $1", [s.id]),
       "INVALID_STATUS_TRANSITION",
     );
+  });
+
+  it("suppression du compte de l'auteur : created_by remis à null (clé étrangère), rien d'autre", async () => {
+    const author = await createUser();
+    const s = await seed({ status: "archived", createdBy: author });
+    await db.query("delete from auth.users where id = $1", [author]);
+    expect(await one("select status, created_by from tournaments where id = $1", [s.id])).toEqual({
+      status: "archived",
+      created_by: null,
+    });
+    // Une autre modification reste refusée, même accompagnée de created_by remis à null.
+    const other = await seed({ status: "archived", createdBy: await createUser() });
+    await expectRaise(
+      db.query("update tournaments set created_by = null, name = 'Autre' where id = $1", [other.id]),
+      "ARCHIVED",
+    );
+  });
+
+  it("nouvel accès staff : ARCHIVED", async () => {
+    const s = await seed({ status: "archived" });
+    await expectRaise(
+      callAs(f.manager54, "select public.create_staff_token($1, $2, 'Accès', 'scorer', '{}', null)", [s.id, hex64()]),
+      "ARCHIVED",
+    );
+    expect(await db.query("select 1 from staff_tokens where tournament_id = $1", [s.id])).toEqual([]);
   });
 
   it("catégories et ateliers : ARCHIVED", async () => {

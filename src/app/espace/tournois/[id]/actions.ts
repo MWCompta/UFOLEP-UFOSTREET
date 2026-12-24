@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { TournamentSettings } from "@/domain/tournament/settings";
-import { canTransition } from "@/domain/tournament/status";
+import { canTransition, manualStatusTargets } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { failure, type ActionFailure } from "@/lib/results/save";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -79,7 +79,10 @@ export async function changeTournamentStatus(formData: FormData) {
 
   const target = statusFormSchema.safeParse(str(formData, "status"));
   if (!target.success) redirect(`${back}?erreur=INVALID_STATUS`);
-  if (!canTransition(tournament.status, target.data)) redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
+  // « Archivé » : seulement par « Archiver le tournoi » (onglet Résultats, confirmation).
+  if (!manualStatusTargets(tournament.status).includes(target.data)) {
+    redirect(`${back}?erreur=INVALID_STATUS_TRANSITION`);
+  }
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase

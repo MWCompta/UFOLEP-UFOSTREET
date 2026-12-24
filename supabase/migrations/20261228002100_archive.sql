@@ -27,7 +27,12 @@ security invoker
 set search_path = ''
 as $$
 begin
-  if old.status = 'archived' then
+  -- Seule exception : created_by remis à null par la clé étrangère (suppression du profil de l'auteur).
+  if old.status = 'archived'
+     and not (
+       old.created_by is not null and new.created_by is null
+       and (to_jsonb(new) - 'created_by') = (to_jsonb(old) - 'created_by')
+     ) then
     raise exception 'ARCHIVED' using errcode = 'P0001';
   end if;
   return new;
@@ -79,6 +84,117 @@ create trigger players_lock_archived
 create trigger schedules_lock_archived
   before insert or update or delete on public.schedules
   for each row execute function public._archived_lock_row();
+
+-- create_staff_token : dernière définition (20261204000810_staff_full_role), même signature (droits
+-- conservés), plus le refus d'un tournoi archivé.
+create or replace function public.create_staff_token(
+  p_tournament_id uuid,
+  p_token_hash text,
+  p_label text,
+  p_role text,
+  p_workshop_ids uuid[],
+  p_expires_at timestamptz,
+  p_token_id uuid default null,
+  p_token_ciphertext text default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.tournaments;
+  v_label text := btrim(p_label);
+  v_workshops uuid[] := coalesce(p_workshop_ids, '{}');
+  v_expires timestamptz;
+  v_max_expiry timestamptz;
+  v_id uuid;
+  v_constraint text;
+begin
+  if v_uid is null or not public.can_manage_tournament(p_tournament_id) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  select * into v_t from public.tournaments t where t.id = p_tournament_id;
+  if not found then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+  if v_t.status = 'archived' then
+    raise exception 'ARCHIVED' using errcode = 'P0001';
+  end if;
+
+  if p_role is null or p_role not in ('scorer', 'scorekeeper', 'reception', 'full') then
+    raise exception 'INVALID_ROLE' using errcode = 'P0001';
+  end if;
+  if v_label is null or char_length(v_label) not between 1 and 80 then
+    raise exception 'INVALID_LABEL' using errcode = 'P0001';
+  end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'INVALID_TOKEN_HASH' using errcode = 'P0001';
+  end if;
+  if p_token_ciphertext is not null and (
+    p_token_id is null
+    or char_length(p_token_ciphertext) > 420
+    or p_token_ciphertext !~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$'
+  ) then
+    raise exception 'INVALID_TOKEN_CIPHERTEXT' using errcode = 'P0001';
+  end if;
+
+  if exists (
+    select 1 from unnest(v_workshops) as w(id)
+    where w.id is null or not exists (
+      select 1 from public.workshops ws where ws.id = w.id and ws.tournament_id = p_tournament_id
+    )
+  ) then
+    raise exception 'INVALID_WORKSHOP' using errcode = 'P0001';
+  end if;
+  -- Sans doublon, dans l'ordre donné.
+  v_workshops := array(
+    select w.id from unnest(v_workshops) with ordinality as w(id, ord)
+    group by w.id order by min(w.ord)
+  );
+
+  -- Par défaut : fin du dernier jour (23:59:59, Europe/Paris). Au plus tard :
+  -- fin du lendemain du dernier jour.
+  v_expires := coalesce(p_expires_at, (v_t.ends_on + time '23:59:59') at time zone 'Europe/Paris');
+  v_max_expiry := ((v_t.ends_on + 1) + time '23:59:59') at time zone 'Europe/Paris';
+  if v_expires <= now() or v_expires > v_max_expiry then
+    raise exception 'INVALID_EXPIRY' using errcode = 'P0001';
+  end if;
+
+  begin
+    insert into public.staff_tokens (
+      id, tournament_id, token_hash, label, staff_role, workshop_ids, expires_at, created_by,
+      token_ciphertext
+    ) values (
+      coalesce(p_token_id, gen_random_uuid()), p_tournament_id, p_token_hash, v_label, p_role,
+      v_workshops, v_expires, v_uid, p_token_ciphertext
+    ) returning id into v_id;
+  exception when unique_violation then
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint = 'staff_tokens_pkey' then
+      raise exception 'INVALID_TOKEN_ID' using errcode = 'P0001';
+    end if;
+    raise exception 'INVALID_TOKEN_HASH' using errcode = 'P0001';
+  end;
+
+  -- Journal : jamais l'empreinte ni le chiffré.
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (
+    v_uid,
+    'staff_token.created',
+    'staff_token',
+    v_id::text,
+    jsonb_build_object(
+      'tournament_id', p_tournament_id,
+      'label', v_label,
+      'staff_role', p_role,
+      'workshop_ids', to_jsonb(v_workshops),
+      'expires_at', v_expires
+    )
+  );
+  return v_id;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Échéance et suspension

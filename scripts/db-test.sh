@@ -37,7 +37,7 @@ chmod 700 "$DATA"
 
 as_pg "$PGBIN/initdb" -D "$DATA" -U postgres --auth=trust -E UTF8 >/dev/null
 as_pg "$PGBIN/pg_ctl" -D "$DATA" -w -l "$DATA/server.log" \
-  -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$DATA -c fsync=off -c shared_preload_libraries=pg_cron -c cron.database_name=postgres" start >/dev/null
+  -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$DATA -c fsync=off -c shared_preload_libraries=pg_cron -c cron.database_name=postgres -c cron.launch_active_jobs=off" start >/dev/null
 
 PSQL=(psql -X -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
 
