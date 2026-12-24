@@ -261,6 +261,11 @@ describe("identité des personnes", () => {
     expect(r.b).toBe(r.a);
     expect(r.c).toBe("n diaye sow");
     expect(r.k).toBe("martin durand|elodie|2027-05-05");
+    // ʼ (U+02BC), ‐ (U+2010), – (U+2013), — (U+2014), espace insécable (U+00A0).
+    const u = await db.query<{ k: string }>("select public._person_name_key(x) k from unnest($1::text[]) x", [
+      ["N\u02BCDiaye", "Martin\u2010Durand", "Martin\u2013Durand", "Martin\u2014Durand", "Martin\u00A0Durand"],
+    ]);
+    expect(u.map((x) => x.k)).toEqual(["n diaye", "martin durand", "martin durand", "martin durand", "martin durand"]);
   });
 
   it("lien « même personne » transitif ; « différentes » ne réunit pas", async () => {
@@ -319,6 +324,27 @@ describe("identité des personnes", () => {
       ),
     );
     await expectDenied(callAs(null, "select * from person_links"));
+    const season = await newSeason();
+    const base = { birth: "2027-05-05", gender: "F", city: "Nancy", postal: "54000", affiliation: "none" };
+    const t = await tournament({
+      season,
+      status: "registration_open",
+      startsOn: "2040-10-10",
+      teams: [
+        {
+          status: "confirmed",
+          via: "online",
+          players: [
+            { ...base, last: "Rlsun", first: "A" },
+            { ...base, last: "Rlsdeux", first: "B" },
+          ],
+        },
+      ],
+    });
+    await db.query(
+      "insert into person_links (player_a, player_b, same) values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), false)",
+      t.players,
+    );
     const rows = await db.query<{ n: number }>("select count(*)::int n from person_links");
     const total = rows[0].n;
     expect(total).toBeGreaterThan(0);
@@ -347,7 +373,7 @@ describe("season_stats", () => {
   /**
    * Saison 2040-2041 :
    * - T1 (54, terminé, 10/10/2040) : A présente en ligne (Élodie, Paul), B forfait sur place (Yanis),
-   *   C refusée (hors) ;
+   *   C refusée (hors), une en liste d'attente sans joueur·se ;
    * - T2 (54, archivé, 14/11/2040, non qualifiant) : D présente en ligne (« elodie martin durand »,
    *   Yanis), E confirmée sur place (Quentin, absente) ;
    * - T3 (54, inscriptions ouvertes, 01/03/2041) : F en attente (2 inscrit·es), G refusée ;
@@ -364,6 +390,7 @@ describe("season_stats", () => {
         { status: "present", via: "online", players: [X1, PAUL] },
         { status: "forfeit", via: "onsite", players: [Y1] },
         { status: "rejected", via: "online", players: [OUT] },
+        { status: "waitlisted", via: "online", players: [] },
       ],
     });
     const t2 = await tournament({
@@ -413,7 +440,8 @@ describe("season_stats", () => {
     });
     expect(r.participation).toEqual({
       tournamentsCounted: 2,
-      teams: { registered: 4, present: 2, online: 2, onsite: 2, mixed: 2 },
+      // counted (dénominateur des équipes mixtes) : sans la liste d'attente.
+      teams: { registered: 5, present: 2, online: 3, onsite: 2, counted: 4, mixed: 2 },
       players: { participants: 6, present: 4 },
       presenceRate: 0.5,
       girls: 2,
@@ -509,7 +537,7 @@ describe("season_stats", () => {
       },
       participation: {
         tournamentsCounted: 0,
-        teams: { registered: 0, present: 0, online: 0, onsite: 0, mixed: 0 },
+        teams: { registered: 0, present: 0, online: 0, onsite: 0, counted: 0, mixed: 0 },
         players: { participants: 0, present: 0 },
         presenceRate: null,
         girls: 0,
@@ -552,6 +580,30 @@ describe("season_stats", () => {
         returningShare: null,
       },
     ]);
+  });
+
+  it("revenue : seulement après un tournoi antérieur (même jour : non) ; même règle que returningShare", async () => {
+    const season = await newSeason();
+    const team = { status: "present", via: "online", players: [X1] };
+    const a = await tournament({ season, status: "finished", startsOn: "2040-10-10", name: "Jour A", teams: [team] });
+    const b = await tournament({ season, status: "finished", startsOn: "2040-10-10", name: "Jour B", teams: [team] });
+    const r = await seasonStats(f.manager54, season, f.c54);
+    expect(r.loyalty).toEqual({ distinctPersons: 1, returningPersons: 0 });
+    expect(r.rows.map((x) => [x.tournamentId, x.returningShare])).toEqual([
+      [a.id, 0],
+      [b.id, 0],
+    ]);
+    // Équipe forfait seulement au tournoi suivant : pas revenue.
+    await tournament({ season, status: "finished", startsOn: "2040-11-10", teams: [{ ...team, status: "forfeit" }] });
+    expect((await seasonStats(f.manager54, season, f.c54)).loyalty).toEqual({
+      distinctPersons: 1,
+      returningPersons: 0,
+    });
+    await tournament({ season, status: "archived", startsOn: "2040-12-10", teams: [team] });
+    expect((await seasonStats(f.manager54, season, f.c54)).loyalty).toEqual({
+      distinctPersons: 1,
+      returningPersons: 1,
+    });
   });
 
   it("accès : autre comité, vue nationale, sans rôle → FORBIDDEN ; anon → refus", async () => {

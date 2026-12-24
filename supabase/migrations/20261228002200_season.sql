@@ -19,6 +19,7 @@ create extension if not exists fuzzystrmatch with schema extensions;
 -- Identité
 -- ---------------------------------------------------------------------------
 
+-- Tirets (- ‐ – —), apostrophes (' ’ ʼ) et espace insécable : remplacés par une espace.
 -- unaccent n'est que STABLE (dictionnaire lu à l'exécution) : dictionnaire nommé explicitement,
 -- ce qui rend la normalisation stable dans le temps, déclarée IMMUTABLE pour l'index. security
 -- definer : l'index est calculé à chaque écriture de players, quel que soit son auteur.
@@ -31,7 +32,7 @@ security definer
 set search_path = ''
 as $$
   select btrim(regexp_replace(
-    regexp_replace(lower(extensions.unaccent('extensions.unaccent'::regdictionary, p_text)), '[-''’]', ' ', 'g'),
+    regexp_replace(lower(extensions.unaccent('extensions.unaccent'::regdictionary, p_text)), '[-''\u2019\u02BC\u2010\u2013\u2014\u00A0]', ' ', 'g'),
     '\s+', ' ', 'g'
   ));
 $$;
@@ -172,6 +173,7 @@ begin
       'present', count(*) filter (where x.status = 'present'),
       'online', count(*) filter (where x.status <> 'rejected' and x.registered_via <> 'onsite'),
       'onsite', count(*) filter (where x.status <> 'rejected' and x.registered_via = 'onsite'),
+      'counted', count(*) filter (where x.status in ('confirmed', 'present', 'forfeit')),
       'mixed', count(*) filter (
         where x.status in ('confirmed', 'present', 'forfeit') and x.girls > 0 and x.boys > 0
       )
@@ -264,11 +266,16 @@ begin
   )
   select
     (
+      -- Personne « revenue » : présente à un tournoi compté précédé (fin avant son début) d'un autre
+      -- tournoi compté du périmètre où elle était présente — même règle que returningShare.
       select jsonb_build_object(
-          'distinctPersons', count(*),
-          'returningPersons', count(*) filter (where x.n >= 2)
+          'distinctPersons', count(distinct pt.person_id),
+          'returningPersons', count(distinct pt.person_id) filter (where exists (
+            select 1 from pt prev
+            where prev.person_id = pt.person_id and prev.ends_on < pt.starts_on
+          ))
         )
-      from (select pt.person_id, count(distinct pt.tournament_id) n from pt group by pt.person_id) x
+      from pt
     ),
     (
       select coalesce(jsonb_object_agg(x.tournament_id, x.share), '{}'::jsonb)
