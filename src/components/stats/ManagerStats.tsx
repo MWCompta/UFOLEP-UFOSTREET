@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExportAction } from "@/components/closure/ExportButtons";
 import { Button } from "@/components/ui/Button";
 import { ExportError } from "@/lib/closure/export-error";
@@ -8,13 +8,14 @@ import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { readSportStats, type SportStatsRead } from "@/lib/stats/fetch";
 import {
+  DAYS_LOAD_ERROR,
+  managerDays,
   managerStatsView,
   PLANNED_DURATION_NOTE,
   type Bar,
   type Figure,
   type ManagerStatsView,
 } from "@/lib/stats/manager-view";
-import { dayTimings } from "@/lib/stats/organisation";
 import type { PublicStatsCategory } from "@/lib/stats/public-view";
 import { organisationStatsSchema, pageViewsSchema, participationStatsSchema } from "@/lib/stats/schemas";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
@@ -72,6 +73,12 @@ export function ManagerStats({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  // Catégories lues par valeur : une nouvelle copie identique ne relance pas les lectures.
+  const categoriesRef = useRef(categories);
+  const categoriesKey = JSON.stringify(categories);
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
 
   useEffect(() => {
     let live = true;
@@ -105,9 +112,9 @@ export function ManagerStats({
               sport: sport.ok ? sport.stats : null,
               podiums: sport.ok ? sport.closure.units : [],
               organisation: organisation.data,
-              days: sport.ok ? dayTimings(organisation.data.events, sport.snapshot) : [],
+              days: managerDays(sport, organisation.data.events),
               views: views.data,
-              categories,
+              categories: categoriesRef.current,
             }),
           };
         }
@@ -120,7 +127,7 @@ export function ManagerStats({
     return () => {
       live = false;
     };
-  }, [tournamentId, slug, closed, categories, attempt]);
+  }, [tournamentId, slug, closed, categoriesKey, attempt]);
 
   if (state.kind === "loading") {
     return (
@@ -314,10 +321,10 @@ function SportSection({
               ))}
             </div>
           </div>
-          <TeamRadar view={{ ...sport, participation: null }} />
-          <RankSection view={{ ...sport, participation: null }} />
-          <HighlightsSection view={{ ...sport, participation: null }} />
-          <WorkshopsSection workshops={sport.workshops} />
+          <TeamRadar view={{ ...sport, participation: null }} level={3} />
+          <RankSection view={{ ...sport, participation: null }} level={3} />
+          <HighlightsSection view={{ ...sport, participation: null }} level={3} />
+          <WorkshopsSection workshops={sport.workshops} level={3} />
         </>
       )}
     </section>
@@ -332,7 +339,11 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
       </h2>
       <div className="flex min-w-0 flex-col gap-2">
         <h3 className={h3}>Durée des journées</h3>
-        {o.days.length === 0 ? (
+        {o.days === null ? (
+          <p role="status" className="rounded border border-muted bg-surface p-3">
+            {DAYS_LOAD_ERROR}
+          </p>
+        ) : o.days.length === 0 ? (
           <p className="text-muted">Aucune journée au planning publié.</p>
         ) : (
           <div className="min-w-0 overflow-x-auto">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Content } from "pdfmake/interfaces";
 import { bilanDoc } from "@/lib/pdf/bilan";
-import { managerStatsView } from "@/lib/stats/manager-view";
+import { DAYS_LOAD_ERROR, managerStatsView } from "@/lib/stats/manager-view";
 import { input, sport } from "../fixtures/manager-stats";
 
 const tournament = { name: "UFO Street Nancy", location: "Nancy", dates: "samedi 20 juin 2026" };
@@ -74,7 +74,20 @@ describe("bilanDoc", () => {
     expect(texts(d.content as Content).join("\n")).toContain("Statistiques sportives non disponibles.");
   });
 
-  it("ne contient aucune donnée de joueur·se (des totaux seulement)", () => {
+  it("journées datées ; planning illisible : message d'erreur au lieu du tableau", () => {
+    expect(all).toContain("Jour 1 · samedi 20 juin 2026");
+    const d = bilanDoc(managerStatsView(input({ days: null, sport: null, podiums: [] })), { tournament });
+    const text = texts(d.content as Content).join("\n");
+    expect(text).toContain(DAYS_LOAD_ERROR);
+    expect(text).not.toContain("Aucune journée au planning publié.");
+  });
+
+  it("podium sans points (classement final) : « — »", () => {
+    const faucons = (doc.content as Content[]).flatMap((c) => texts(c)).join("|");
+    expect(faucons).toContain("n° 5 Les Faucons|—");
+  });
+
+  it("aucune clé ni forme de donnée personnelle (nom, prénom, naissance, licence, adresse) dans le document", () => {
     // Seuls noms propres admis : équipes, ateliers, communes, structures, tournoi.
     const serialized = JSON.stringify(doc);
     for (const key of ["firstName", "lastName", "first_name", "last_name", "birthDate", "licenceNumber", "address"]) {

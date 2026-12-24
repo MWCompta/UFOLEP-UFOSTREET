@@ -5,8 +5,10 @@
  * par la page et le PDF. Des totaux seulement : aucune donnée de joueur·se.
  */
 import type { ClosureUnit } from "@/lib/closure/results";
+import { dayTitle } from "@/lib/pdf/common";
 import { AFFILIATION_LABELS } from "@/lib/registration/forms";
-import { cumulatedGap, type DayTiming } from "./organisation";
+import type { ClosureSnapshot } from "@/lib/closure/results";
+import { cumulatedGap, dayTimings, type DayTiming, type LiveEvent } from "./organisation";
 import { publicStatsView, type PublicStatsCategory, type PublicStatsView } from "./public-view";
 import { AGE_YEAR_KEYS, type OrganisationStats, type PageViews, type ParticipationStats } from "./schemas";
 import type { SportStats } from "./sport";
@@ -18,8 +20,11 @@ export type ManagerStatsInput = {
   /** Unités de classement de la clôture (podiums), vides sans statistiques sportives. */
   podiums: Pick<ClosureUnit, "id" | "label" | "complete" | "podium">[];
   organisation: OrganisationStats;
-  /** Durées des journées (`dayTimings`) ; vide sans planning publié. */
-  days: DayTiming[];
+  /**
+   * Durées des journées (`dayTimings`) avec la date de chaque journée (planning publié) ; vide sans
+   * planning publié, null si le planning n'a pas pu être lu.
+   */
+  days: (DayTiming & { date?: string })[] | null;
   views: PageViews;
   /** Catégories du tournoi, dans l'ordre (badges d'un groupe qui en mêle plusieurs). */
   categories: PublicStatsCategory[];
@@ -69,7 +74,8 @@ export type ManagerStatsView = {
   };
   sport: (Omit<PublicStatsView, "participation"> & { podiums: ManagerPodium[] }) | null;
   organisation: {
-    days: ManagerDay[];
+    /** null : planning illisible, durées impossibles à calculer. */
+    days: ManagerDay[] | null;
     cumulatedGap: string;
     corrections: Figure[];
     staff: string;
@@ -79,6 +85,9 @@ export type ManagerStatsView = {
 };
 
 export const NOT_AVAILABLE = "non disponible";
+/** Tableau des journées quand le planning n'a pas pu être lu. */
+export const DAYS_LOAD_ERROR =
+  "Les durées des journées ne peuvent pas être chargées pour le moment. Réessayez plus tard.";
 /** Note sous le tableau des journées. */
 export const PLANNED_DURATION_NOTE =
   "La durée prévue ne compte que le planning publié : une phase finale sans créneau prévu au planning allonge l'écart.";
@@ -170,8 +179,8 @@ function participationView(p: ParticipationStats): ManagerStatsView["participati
   };
 }
 
-function dayView(d: DayTiming): ManagerDay {
-  const base = { dayIndex: d.dayIndex, label: `Jour ${d.dayIndex}`, planned: duration(d.plannedMinutes) };
+function dayView(d: DayTiming & { date?: string }): ManagerDay {
+  const base = { dayIndex: d.dayIndex, label: dayTitle(d.dayIndex, d.date), planned: duration(d.plannedMinutes) };
   if (!d.actual) {
     return {
       ...base,
@@ -197,14 +206,14 @@ function dayView(d: DayTiming): ManagerDay {
   };
 }
 
-function organisationView(o: OrganisationStats, days: DayTiming[]): ManagerStatsView["organisation"] {
-  const gap = cumulatedGap(days);
+function organisationView(o: OrganisationStats, days: ManagerStatsInput["days"]): ManagerStatsView["organisation"] {
+  const gap = days && cumulatedGap(days);
   const corrections: Figure[] = [{ label: "Corrections de score", value: num(o.corrections.total) }];
   if (o.corrections.afterClose !== null) {
     corrections.push({ label: "dont après la fin du tournoi", value: num(o.corrections.afterClose) });
   }
   return {
-    days: days.map(dayView),
+    days: days && days.map(dayView),
     cumulatedGap: gap === null ? NOT_AVAILABLE : signedDuration(gap),
     corrections,
     staff: num(o.staffCount),
@@ -213,6 +222,21 @@ function organisationView(o: OrganisationStats, days: DayTiming[]): ManagerStats
       value: `${num(w.entered)} / ${num(w.planned)}`,
     })),
   };
+}
+
+/**
+ * Durées des journées pour `managerStatsView`, datées par le planning publié : vide sans planning
+ * publié, null si le planning n'a pas pu être lu.
+ */
+export function managerDays(
+  read:
+    | { ok: true; snapshot: Pick<ClosureSnapshot, "days" | "timeline"> }
+    | { ok: false; reason: "no_schedule" | "read_error" },
+  events: LiveEvent[],
+): ManagerStatsInput["days"] {
+  if (!read.ok) return read.reason === "no_schedule" ? [] : null;
+  const dates = new Map(read.snapshot.days.map((d) => [d.dayIndex, d.date]));
+  return dayTimings(events, read.snapshot).map((d) => ({ ...d, date: dates.get(d.dayIndex) }));
 }
 
 const teamLabel = (number: number | null, name: string) => (number !== null ? `n° ${number} ${name}` : name);

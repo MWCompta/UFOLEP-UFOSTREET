@@ -47,9 +47,10 @@ export const views: PageViews = {
   ],
 };
 
-export const days: DayTiming[] = [
+export const days: (DayTiming & { date?: string })[] = [
   {
     dayIndex: 1,
+    date: "2026-06-20",
     plannedMinutes: 200,
     actual: {
       start: "2026-06-20T07:02:00.000Z",
@@ -60,7 +61,7 @@ export const days: DayTiming[] = [
       manualDelays: 2,
     },
   },
-  { dayIndex: 2, plannedMinutes: 180, actual: null },
+  { dayIndex: 2, date: "2026-06-21", plannedMinutes: 180, actual: null },
 ];
 
 export const sport: SportStats = {

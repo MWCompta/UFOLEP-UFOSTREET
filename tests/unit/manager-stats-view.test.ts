@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ClosureSnapshot } from "@/lib/closure/results";
 import type { DayTiming } from "@/lib/stats/organisation";
-import { managerStatsView } from "@/lib/stats/manager-view";
+import { managerDays, managerStatsView } from "@/lib/stats/manager-view";
 import { organisationStatsSchema } from "@/lib/stats/schemas";
 import { days, input, organisation, participation } from "../fixtures/manager-stats";
 
@@ -53,7 +54,7 @@ describe("managerStatsView — participation", () => {
 
 describe("managerStatsView — organisation", () => {
   it("affiche « non disponible » pour une journée sans mesure", () => {
-    const [, day2] = managerStatsView(input()).organisation.days;
+    const [, day2] = managerStatsView(input()).organisation.days!;
     expect(day2.measured).toBe(false);
     expect(day2.actual).toBe("non disponible");
     expect(day2.planned).toBe("3 h 00");
@@ -61,8 +62,8 @@ describe("managerStatsView — organisation", () => {
 
   it("met en forme une journée mesurée et le retard cumulé", () => {
     const view = managerStatsView(input());
-    expect(view.organisation.days[0]).toMatchObject({
-      label: "Jour 1",
+    expect(view.organisation.days?.[0]).toMatchObject({
+      label: "Jour 1 · samedi 20 juin 2026",
       planned: "3 h 20",
       actual: "3 h 32",
       start: "09:02",
@@ -75,6 +76,21 @@ describe("managerStatsView — organisation", () => {
     expect(view.organisation.cumulatedGap).toBe("+12 min");
   });
 
+  it("journée sans date : « Jour N » seul", () => {
+    const view = managerStatsView(input({ days: [{ ...days[1], date: undefined }] }));
+    expect(view.organisation.days?.[0].label).toBe("Jour 2");
+  });
+
+  it("planning illisible : aucune journée (null), retard cumulé « non disponible »", () => {
+    const view = managerStatsView(input({ days: null, sport: null, podiums: [] }));
+    expect(view.organisation.days).toBeNull();
+    expect(view.organisation.cumulatedGap).toBe("non disponible");
+  });
+
+  it("aucun planning publié : liste vide", () => {
+    expect(managerStatsView(input({ days: [] })).organisation.days).toEqual([]);
+  });
+
   it("retard cumulé « non disponible » sans journée mesurée", () => {
     const view = managerStatsView(input({ days: [days[1]] }));
     expect(view.organisation.cumulatedGap).toBe("non disponible");
@@ -82,7 +98,7 @@ describe("managerStatsView — organisation", () => {
 
   it("avance : écart négatif", () => {
     const early: DayTiming = { ...days[0], actual: { ...days[0].actual!, gapMinutes: -65 } };
-    expect(managerStatsView(input({ days: [early] })).organisation.days[0].gap).toBe("−1 h 05");
+    expect(managerStatsView(input({ days: [early] })).organisation.days?.[0].gap).toBe("−1 h 05");
   });
 
   it("afterClose null : seule la ligne du total des corrections", () => {
@@ -123,6 +139,24 @@ describe("managerStatsView — sport et audience", () => {
       { label: "19 juin 2026", value: 21 },
       { label: "20 juin 2026", value: 300 },
     ]);
+  });
+});
+
+describe("managerDays", () => {
+  const snapshot = {
+    days: [{ dayIndex: 1, date: "2026-06-20", categoryIds: null }],
+    timeline: [],
+  } as unknown as Pick<ClosureSnapshot, "days" | "timeline">;
+
+  it("planning lu : journées datées", () => {
+    expect(managerDays({ ok: true, snapshot }, [])).toEqual([
+      { dayIndex: 1, date: "2026-06-20", plannedMinutes: 0, actual: null },
+    ]);
+  });
+
+  it("aucun planning publié : vide ; planning illisible : null", () => {
+    expect(managerDays({ ok: false, reason: "no_schedule" }, [])).toEqual([]);
+    expect(managerDays({ ok: false, reason: "read_error" }, [])).toBeNull();
   });
 });
 

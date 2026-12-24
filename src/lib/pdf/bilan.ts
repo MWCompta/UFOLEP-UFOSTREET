@@ -6,7 +6,13 @@
  */
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { PROVISIONAL_UFOSTREET_THEME } from "@/domain/theme/tokens";
-import { PLANNED_DURATION_NOTE, type Bar, type Figure, type ManagerStatsView } from "@/lib/stats/manager-view";
+import {
+  DAYS_LOAD_ERROR,
+  PLANNED_DURATION_NOTE,
+  type Bar,
+  type Figure,
+  type ManagerStatsView,
+} from "@/lib/stats/manager-view";
 import { FILL_HEADER, FONT_TITLE, baseDoc, type PdfTournament } from "./common";
 
 type Colors = { primary: string; onPrimary: string };
@@ -163,7 +169,7 @@ function sport(s: ManagerStatsView["sport"], colors: Colors): Content[] {
           ? empty("Aucun résultat.")
           : table(
               ["Place", "Équipe", "Points"],
-              u.rows.map((r) => [r.place, r.team, r.points]),
+              u.rows.map((r) => [r.place, r.team, r.points || "—"]),
               [60, "*", 50],
             ),
       ],
@@ -207,12 +213,14 @@ function organisation(o: ManagerStatsView["organisation"], colors: Colors): Cont
   return [
     sectionTitle("Organisation", colors),
     subTitle("Durée des journées"),
-    o.days.length === 0
-      ? empty("Aucune journée au planning publié.")
-      : table(
-          ["Journée", "Prévue", "Réelle", "Début", "Fin", "Écart", "Pauses", "Retards ajoutés"],
-          o.days.map((d) => [d.label, d.planned, d.actual, d.start, d.end, d.gap, d.paused, d.manualDelays]),
-        ),
+    o.days === null
+      ? empty(DAYS_LOAD_ERROR)
+      : o.days.length === 0
+        ? empty("Aucune journée au planning publié.")
+        : table(
+            ["Journée", "Prévue", "Réelle", "Début", "Fin", "Écart", "Pauses", "Retards ajoutés"],
+            o.days.map((d) => [d.label, d.planned, d.actual, d.start, d.end, d.gap, d.paused, d.manualDelays]),
+          ),
     { text: PLANNED_DURATION_NOTE, fontSize: 8, italics: true, margin: [0, 0, 0, 4] },
     { text: [{ text: "Retard cumulé : ", bold: true }, o.cumulatedGap], margin: [0, 0, 0, 6] },
     figures("Saisie", [...o.corrections, { label: "Membres du staff", value: o.staff }]),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { createElement, useEffect, useId, useState, type HTMLAttributes } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { Button } from "@/components/ui/Button";
 import { fetchSportStats } from "@/lib/stats/fetch";
@@ -110,6 +110,13 @@ export function PublicStats({
   );
 }
 
+/** Niveau de titre d'une section : 2 sur la page publique, 3 sous « Sport » dans l'onglet du chargé. */
+export type HeadingLevel = 2 | 3;
+
+function Heading({ level, ...props }: { level: number } & HTMLAttributes<HTMLHeadingElement>) {
+  return createElement(`h${level}`, props);
+}
+
 const selectClass = "w-full min-w-0 rounded border border-muted bg-surface p-2";
 
 /** Options du sélecteur, regroupées par groupe (l'ordre de `teams` est déjà groupe puis rang). */
@@ -131,7 +138,7 @@ function TeamOptions({ teams }: { teams: PublicStatsTeam[] }) {
   ));
 }
 
-export function TeamRadar({ view }: { view: PublicStatsView }) {
+export function TeamRadar({ view, level = 2 }: { view: PublicStatsView; level?: HeadingLevel }) {
   const id = useId();
   const [teamId, setTeamId] = useState(view.teams[0]?.teamId ?? "");
   const [compareId, setCompareId] = useState("");
@@ -141,9 +148,9 @@ export function TeamRadar({ view }: { view: PublicStatsView }) {
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3">
-      <h2 id={`${id}-title`} className="text-3xl">
+      <Heading level={level} id={`${id}-title`} className="text-3xl">
         Radar par équipe
-      </h2>
+      </Heading>
       {!team ? (
         <p className="text-muted">Aucune équipe classée.</p>
       ) : (
@@ -196,14 +203,14 @@ export function TeamRadar({ view }: { view: PublicStatsView }) {
               compareLabel={compare?.name}
             />
           )}
-          <TeamFigures team={team} />
+          <TeamFigures team={team} level={level} />
         </>
       )}
     </section>
   );
 }
 
-function TeamFigures({ team }: { team: PublicStatsTeam }) {
+function TeamFigures({ team, level }: { team: PublicStatsTeam; level: HeadingLevel }) {
   const rows: [string, string][] = [
     ["Groupe", team.groupLabel],
     ["Rang", String(team.rank)],
@@ -219,10 +226,10 @@ function TeamFigures({ team }: { team: PublicStatsTeam }) {
   if (team.finalsPath) rows.push(["Phase finale", team.finalsPath]);
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-2xl break-words">
+      <Heading level={level + 1} className="text-2xl break-words">
         {team.name}
         {team.category && <CategoryBadge {...team.category} />}
-      </h3>
+      </Heading>
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 text-sm sm:text-base">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
@@ -235,15 +242,19 @@ function TeamFigures({ team }: { team: PublicStatsTeam }) {
   );
 }
 
-export function RankSection({ view }: { view: PublicStatsView }) {
+export function RankSection({ view, level = 2 }: { view: PublicStatsView; level?: HeadingLevel }) {
   return (
     <section aria-labelledby="rank-evolution" className="flex min-w-0 flex-col gap-3">
-      <h2 id="rank-evolution" className="text-3xl">
+      <Heading level={level} id="rank-evolution" className="text-3xl">
         Évolution du rang
-      </h2>
+      </Heading>
       {view.rankEvolution.map((g) => (
         <div key={g.groupId} className="flex min-w-0 flex-col gap-2">
-          {view.rankEvolution.length > 1 && <h3 className="text-2xl break-words">{g.label}</h3>}
+          {view.rankEvolution.length > 1 && (
+            <Heading level={level + 1} className="text-2xl break-words">
+              {g.label}
+            </Heading>
+          )}
           {g.rounds.length === 0 || g.series.length === 0 ? (
             <p className="text-muted">Aucun tour joué.</p>
           ) : (
@@ -255,16 +266,18 @@ export function RankSection({ view }: { view: PublicStatsView }) {
   );
 }
 
-export function HighlightsSection({ view }: { view: PublicStatsView }) {
+export function HighlightsSection({ view, level = 2 }: { view: PublicStatsView; level?: HeadingLevel }) {
   return (
     <section aria-labelledby="highlights" className="flex min-w-0 flex-col gap-3">
-      <h2 id="highlights" className="text-3xl">
+      <Heading level={level} id="highlights" className="text-3xl">
         Faits marquants
-      </h2>
+      </Heading>
       <div className="grid gap-4 sm:grid-cols-2">
         {view.highlights.map((h) => (
           <div key={h.groupId} className="flex min-w-0 flex-col gap-1">
-            <h3 className="border-b-4 border-secondary pb-1 text-2xl break-words">{h.label}</h3>
+            <Heading level={level + 1} className="border-b-4 border-secondary pb-1 text-2xl break-words">
+              {h.label}
+            </Heading>
             {!h.bestAttack && !h.bestDefense && !h.biggestWin ? (
               <p className="text-muted">Aucune rencontre à score jouée.</p>
             ) : (
@@ -297,15 +310,15 @@ export function HighlightsSection({ view }: { view: PublicStatsView }) {
   );
 }
 
-export function WorkshopsSection({ workshops }: { workshops: PublicWorkshop[] }) {
+export function WorkshopsSection({ workshops, level = 2 }: { workshops: PublicWorkshop[]; level?: HeadingLevel }) {
   const closest = workshops.find((w) => w.closest);
   const th = "px-1.5 py-2 font-semibold whitespace-nowrap text-right";
   const td = "px-1.5 py-2 tabular-nums whitespace-nowrap text-right";
   return (
     <section aria-labelledby="workshops" className="flex min-w-0 flex-col gap-3">
-      <h2 id="workshops" className="text-3xl">
+      <Heading level={level} id="workshops" className="text-3xl">
         Ateliers
-      </h2>
+      </Heading>
       {closest && (
         <p className="break-words">
           <span className="font-semibold">Atelier le plus disputé :</span> {closest.label} (écart moyen{" "}
