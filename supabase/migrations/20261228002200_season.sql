@@ -72,6 +72,8 @@ create policy person_links_select on public.person_links
 
 -- Personne de chaque joueur·se : composante connexe des clés égales et des liens same = true ;
 -- person_id = plus petite clé de la composante (interne, jamais exposé).
+-- Parcours repris dans public.tournament_player_badges (20261228002300_duplicates_badges.sql) :
+-- toute modification de la règle « même personne » se reporte dans les deux.
 create function public._person_ids(p_player_ids uuid[])
 returns table (player_id uuid, person_id text)
 language sql

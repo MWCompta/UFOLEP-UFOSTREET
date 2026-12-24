@@ -113,15 +113,18 @@ begin
     select * from public._season_fiches(p_season_id, p_committee_id)
   ),
   raw as (
-    -- (a) même date, noms à 1 ou 2 lettres d'écart.
+    -- (a) même date, noms à 1 ou 2 lettres d'écart. levenshtein refuse plus de 255 caractères :
+    -- noms comparés sur leurs 255 premiers (aucune fiche réelle n'en approche).
     select x.player_id a, y.player_id b
     from fiches x
     join fiches y on y.birth_date = x.birth_date and y.program_id = x.program_id
       and y.tournament_id <> x.tournament_id and y.player_id > x.player_id
     where y.person_key <> x.person_key
-      and extensions.levenshtein(replace(x.name_key, '|', ' '), replace(y.name_key, '|', ' ')) between 1 and 2
+      and extensions.levenshtein(left(replace(x.name_key, '|', ' '), 255), left(replace(y.name_key, '|', ' '), 255))
+        between 1 and 2
     union
-    -- (b) mêmes noms, date à un chiffre d'écart ou jour et mois inversés.
+    -- (b) mêmes noms, date à un chiffre d'écart ou jour et mois inversés (levenshtein sur 8
+    -- caractères AAAAMMJJ : jamais au-delà de sa limite de 255).
     select x.player_id, y.player_id
     from fiches x
     join fiches y on y.name_key = x.name_key and y.program_id = x.program_id
@@ -351,6 +354,8 @@ begin
     union
     select b, a from linked where a <> b
   ),
+  -- Même parcours que public._person_ids (20261228002200_season.sql), départ limité aux clés du
+  -- tournoi : toute modification de la règle « même personne » se reporte dans les deux.
   walk (start, k) as (
     select distinct r.k, r.k from roster r
     union

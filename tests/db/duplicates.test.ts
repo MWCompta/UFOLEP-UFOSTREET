@@ -209,6 +209,34 @@ describe("season_duplicate_candidates", () => {
     expect(await candidates(f.manager54, three.season, f.c54)).toEqual([]);
   });
 
+  it("noms de plus de 255 caractères : pas d'erreur (levenshtein), paires toujours proposées", async () => {
+    const long = "x".repeat(300);
+    const season = await newSeason();
+    const t1 = await tournament({
+      season,
+      startsOn: "2042-10-10",
+      teams: [
+        [
+          { last: `A${long}${k}`, first: "Lea", birth: "2030-01-01" },
+          { last: `Dupont${k}`, first: "Lea", birth: "2030-02-02" },
+        ],
+      ],
+    });
+    const t2 = await tournament({
+      season,
+      startsOn: "2042-11-14",
+      teams: [
+        [
+          { last: `B${long}${k}`, first: "Lea", birth: "2030-01-01" },
+          { last: `Dupond${k}`, first: "Lea", birth: "2030-02-02" },
+        ],
+      ],
+    });
+    expect(ids(await candidates(f.manager54, season, f.c54))).toEqual(
+      [pairOf(t1.players[0], t2.players[0]), pairOf(t1.players[1], t2.players[1])].sort(),
+    );
+  });
+
   it("mêmes noms, jour et mois inversés : paire", async () => {
     const s = await twoFiches(
       { last: `Martin${k}`, first: "Ines", birth: "2014-03-05" },
