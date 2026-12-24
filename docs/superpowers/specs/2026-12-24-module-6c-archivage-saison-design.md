@@ -191,8 +191,9 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
   disparaît). Décision réversible depuis une liste « Décisions prises ». Qui décide : toute
   personne qui voit la paire. Décision tracée (auteur, date). **[Mon choix]**
 - **Les fiches ne sont jamais modifiées** par cette fonction.
-- Extensions Supabase nécessaires : `pg_trgm` (ressemblance de textes) et `unaccent`
-  (accents), activées par migration comme `pg_cron`.
+- Extensions Supabase nécessaires : `fuzzystrmatch` (distance entre deux textes, pour « une ou
+  deux lettres d'écart ») et `unaccent` (accents), activées par migration comme `pg_cron`.
+  **[Mon choix]**
 - Pas d'alerte au moment de l'inscription qui montrerait d'autres personnes au chargé.
 
 ### 6.5 Badges de fidélité
