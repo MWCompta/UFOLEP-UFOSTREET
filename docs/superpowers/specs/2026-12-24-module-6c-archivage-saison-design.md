@@ -1,7 +1,7 @@
 # Module 6c — Tournoi qualifiant, archivage, tableau de bord de saison
 
 - Date : 2026-12-24
-- Statut : à valider (relu par un constructeur ; réponses du porteur intégrées)
+- Statut : validé par le porteur (2026-12-24), avec doublons, badges et option modifiable jusqu’à l’archivage
 - Parent : `2026-11-30-plateforme-tournois-ufostreet-design.md` (§ Module 6, § 11) ; suite de 6a (clôture) et 6b (statistiques).
 - Découpage : 6a clôture (fait), 6b statistiques (fait), **6c** (ce document). Module 7 (identité graphique) réservé à part (§ 17 du parent).
 
@@ -25,6 +25,11 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
 3. **Tableau de bord de saison** : chiffres cumulés d'une saison, au niveau national, d'un
    comité, avec comparaison des tournois, liste des communes, **fidélisation** et export Excel.
    **[Décidé, fidélisation comprise]**
+4. **Personnes en double possible** : alerte sur les fiches presque identiques (faute de frappe
+   dans le nom, le prénom ou la date de naissance), avec décision humaine « même personne » /
+   « personnes différentes ». **[Décidé]**
+5. **Badges de fidélité** sur les joueur·ses, visibles du chargé à l'inscription : déjà venu·e
+   à un UFOSTREET dans un autre département, et nombre d'UFOSTREET déjà faits. **[Décidé]**
 
 ## 3. Non-objectifs
 
@@ -33,6 +38,7 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
   l'UFOLEP ; à traiter dans un module ultérieur. **[Décidé]** (Le § 10 « Archivage … purgées
   après 12 mois » et le § 11 du parent restent des propositions non retenues pour l'instant.)
 - Carte des participant·es. **[Mon choix : reporté]**
+- Fusion automatique des fiches en double ; modification des fiches par la détection de doublons.
 - Désignation automatique des équipes qualifiées pour une finale départementale (les points
   bonus 0/2/4 du module 5 couvrent ce besoin).
 - Classement cumulé « UFOSTREET LEAGUE » (§ 15 du parent).
@@ -71,9 +77,9 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
   « Ce tournoi désigne-t-il l'équipe (ou les équipes) envoyée(s) à la finale nationale ? »
   Oui / Non, avec une aide d'une ligne : « Non pour un tournoi intermédiaire qui qualifie
   seulement pour une finale départementale. »
-- Modifiable dans les informations du tournoi jusqu'à l'**archivage** (y compris une fois
-  « Terminé », pour qu'un chargé qui s'est trompé puisse corriger) ; figée une fois le tournoi
-  archivé **[Mon choix]**.
+- Modifiable par le chargé (et l'architecte) dans les informations du tournoi jusqu'à
+  l'**archivage**, à tout statut, que des équipes soient inscrites ou non ; figée une fois le
+  tournoi archivé. **[Décidé]**
 - Tournois existants : considérés **qualifiants** (comportement actuel inchangé) **[Mon choix]**.
 - Duplication d'un tournoi : l'option est recopiée **[Mon choix]**.
 - Stockage : réglage du tournoi (`settings`), valeur par défaut « oui » à la lecture pour les
@@ -164,6 +170,57 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
 **Export**
 - « Exporter (Excel) » : un classeur avec les totaux, le tableau des tournois et les communes.
   Aucune donnée nominative. Construit dans le navigateur (exceljs, comme les exports existants).
+
+### 6.4 Personnes en double possible
+
+- Section « Personnes en double possible » du tableau de bord de saison. **[Décidé : alerte +
+  décision humaine, pas de fusion automatique]**
+- Périmètre de lecture : l'architecte voit tout ; un responsable de comité ou un chargé ne voit
+  que les paires dont **les deux** fiches viennent de tournois de son ou ses comités (aucun nom
+  d'un autre comité n'est montré). **[Mon choix]**
+- Paires détectées entre deux fiches de **tournois différents** (même dispositif) :
+  - même date de naissance, et nom + prénom presque identiques (une ou deux lettres d'écart,
+    accents, majuscules, espaces et tirets ignorés) ;
+  - ou nom + prénom identiques (normalisés), et date de naissance différente d'un seul chiffre
+    ou jour/mois inversés.
+  - Les fiches strictement identiques (après normalisation) ne sont pas des doublons : c'est la
+    même personne, reconnue automatiquement.
+- Affichage d'une paire : prénom nom, date de naissance, tournoi et date de chaque fiche.
+- Décisions : « C'est la même personne » (lien enregistré, les deux fiches comptent pour une
+  seule personne dans la fidélisation et les badges) ; « Personnes différentes » (l'alerte
+  disparaît). Décision réversible depuis une liste « Décisions prises ». Qui décide : toute
+  personne qui voit la paire. Décision tracée (auteur, date). **[Mon choix]**
+- **Les fiches ne sont jamais modifiées** par cette fonction.
+- Extensions Supabase nécessaires : `pg_trgm` (ressemblance de textes) et `unaccent`
+  (accents), activées par migration comme `pg_cron`.
+- Pas d'alerte au moment de l'inscription qui montrerait d'autres personnes au chargé.
+
+### 6.5 Badges de fidélité
+
+- Calculés pour chaque joueur·se d'un tournoi, à partir des **participations passées** : une
+  participation = la personne était dans une équipe **présente** d'un tournoi **terminé ou
+  archivé** du **même dispositif** (UFOSTREET), de date de fin antérieure au début du tournoi
+  courant, **toutes saisons et tous comités confondus**. Même reconnaissance de la personne que
+  la fidélisation (nom + prénom + date de naissance normalisés, plus les liens « même
+  personne » de 6.4). **[Décidé : passé et autres départements ; règles de calcul = Mon choix]**
+- **Badge « Autre département »** : au moins une participation passée dans un tournoi d'un
+  **autre comité** que celui du tournoi courant. Discret, de forme différente des badges de
+  nombre. **[Décidé]**
+- **Badges de nombre**, selon le nombre N d'UFOSTREET déjà faits (le badge le plus élevé atteint
+  est seul affiché) : N = 1 (2e participation), 2, 3, 4, 5, 7, 10, 15, 20. **[Décidé]**
+  Lecture retenue : « ayant fait déjà N UFOSTREET » ; la mention « lorsqu'ils s'inscrivent à leur
+  quatrième » pour N = 2 est lue comme la troisième participation. **[Mon choix, à corriger]**
+- Apparence : neuf badges de nombre de plus en plus travaillés (couleurs, bordure, motif,
+  étoiles) — tous soignés, les plus hauts nettement plus beaux ; chiffre lisible au centre ;
+  libellé accessible (« 3e UFOSTREET », « 10 UFOSTREET déjà faits »…) ; dessinés en SVG dans
+  le code (pas d'image téléversée). Le module 7 pourra les retoucher. **[Décidé : de plus en plus
+  beaux ; dessin = Mon choix]**
+- Où : à côté du nom du·de la joueur·se dans l'onglet Équipes (liste et fiche équipe) et dans
+  les inscriptions en attente, pour le chargé et l'architecte uniquement. Jamais sur les pages
+  publiques ni dans les exports. Le badge n'indique ni le nom ni le lieu des tournois passés.
+  **[Mon choix]**
+- Calcul par la base (une fonction qui renvoie, pour un tournoi, les badges par joueur·se),
+  réservée à ceux qui gèrent le tournoi.
 
 ## 7. Ce qui reste au constructeur
 
