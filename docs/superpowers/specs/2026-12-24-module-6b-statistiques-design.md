@@ -120,9 +120,26 @@ Public : tout ce qui précède (aucune donnée personnelle).
 
 ### 6.4 Organisation (onglet chargé)
 
-Durée prévue vs réelle par journée (à partir du planning et des retards enregistrés), retard
-cumulé, nombre de corrections de score (en cours et après la fin), nombre de membres du staff,
-rencontres saisies par atelier.
+**Journal du chrono [Décidé : vraie mesure]** — l'outil enregistre désormais chaque action du
+chrono en direct, avec son heure : lancement d'un créneau (tour, pause, phase finale), mise en
+pause, reprise, arrêt, retard ajouté à la main (avec sa valeur). Une ligne par action, jamais
+modifiée ensuite ; écrite par les fonctions du chrono existantes (`live_launch`,
+`live_launch_final`, `live_pause`, `live_resume`, `live_stop`, `live_set_delay`), dans la même
+transaction. Lecture réservée au chargé et à l'architecte.
+
+À partir de ce journal, par journée :
+- **début réel** = premier lancement de la journée ; **fin réelle** = fin du dernier créneau
+  lancé (lancement + durée du créneau + temps de pause), ou l'arrêt s'il arrive avant
+  **[Mon choix]** ;
+- **durée prévue vs réelle**, **écart** (en minutes), **temps total en pause**, nombre de
+  retards ajoutés à la main ;
+- **retard cumulé** = somme des écarts des journées.
+
+Une journée sans action dans le journal (tournoi joué avant la mise en ligne, ou sans le chrono
+en direct) affiche « non disponible ».
+
+Autres chiffres : nombre de corrections de score (en cours et après la fin), nombre de membres
+du staff, rencontres saisies par atelier.
 
 ### 6.5 Audience
 
