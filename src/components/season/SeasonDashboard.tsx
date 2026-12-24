@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ExportAction } from "@/components/closure/ExportButtons";
 import { BarChart } from "@/components/stats/BarChart";
 import { Button } from "@/components/ui/Button";
+import { RefreshError } from "./RefreshError";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { canOpenStats, readErrorMessage } from "@/lib/season/access";
 import { seasonFileName, seasonWorkbook } from "@/lib/season/excel";
@@ -122,9 +123,13 @@ export function SeasonDashboard({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {state.refreshError && (
-        <p role="alert" className="rounded border border-primary p-3 text-sm">
-          {state.refreshError} Les chiffres affichés peuvent ne pas tenir compte de la dernière décision.
-        </p>
+        <RefreshError
+          message={`${state.refreshError} Les chiffres affichés peuvent ne pas tenir compte de la dernière décision.`}
+          onRetry={() => {
+            setState((prev) => (prev.kind === "ready" ? { ...prev, refreshError: undefined } : prev));
+            setAttempt((n) => n + 1);
+          }}
+        />
       )}
       <ExportAction label="Exporter (Excel)" run={exportExcel} />
       <section aria-labelledby="saison-totaux" className="flex min-w-0 flex-col gap-4">

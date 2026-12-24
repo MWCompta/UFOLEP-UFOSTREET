@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { RefreshError } from "./RefreshError";
 import type { ActionFailure } from "@/lib/results/save";
 import {
   duplicatePairsSchema,
@@ -148,6 +149,10 @@ export function DuplicatePairs({
           state={state}
           settled={settled}
           pending={pending}
+          onRetry={() => {
+            setState((prev) => (prev.kind === "ready" ? { ...prev, refreshError: undefined } : prev));
+            setAttempt((n) => n + 1);
+          }}
           onDecide={(p, same) =>
             run(
               `pair:${p.a.playerId}|${p.b.playerId}`,
@@ -168,17 +173,23 @@ export function DuplicatePairs({
   );
 }
 
+/** Identifiant du bloc des deux fiches (décrit les boutons de la paire). */
+const fichesId = (kind: "pair" | "decision", x: { a: Fiche; b: Fiche }) =>
+  `${kind}-fiches-${x.a.playerId}-${x.b.playerId}`;
+
 /** Paires et décisions lues ; celles qui viennent d'être tranchées sont masquées jusqu'à la relecture. */
-function ReadyLists({
+export function ReadyLists({
   state,
   settled,
   pending,
+  onRetry,
   onDecide,
   onUndo,
 }: {
   state: Extract<State, { kind: "ready" }>;
   settled: string[];
   pending: boolean;
+  onRetry: () => void;
   onDecide: (p: DuplicatePair, same: boolean) => void;
   onUndo: (d: PersonDecision) => void;
 }) {
@@ -186,11 +197,7 @@ function ReadyLists({
   const decisions = state.decisions.filter((d) => !settled.includes(`decision:${d.a.playerId}|${d.b.playerId}`));
   return (
     <>
-      {state.refreshError && (
-        <p role="alert" className="rounded border border-primary p-3 text-sm">
-          {state.refreshError}
-        </p>
-      )}
+      {state.refreshError && <RefreshError message={state.refreshError} onRetry={onRetry} />}
       {pairs.length === 0 ? (
         <p className="text-muted">Aucune personne en double possible.</p>
       ) : (
@@ -206,12 +213,23 @@ function ReadyLists({
                 key={`${p.a.playerId}|${p.b.playerId}`}
                 className="flex min-w-0 flex-col gap-3 rounded border border-muted bg-surface p-3"
               >
-                <FichePair a={p.a} b={p.b} />
+                <FichePair id={fichesId("pair", p)} a={p.a} b={p.b} />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" disabled={pending} onClick={() => onDecide(p, true)}>
+                  <Button
+                    type="button"
+                    disabled={pending}
+                    aria-describedby={fichesId("pair", p)}
+                    onClick={() => onDecide(p, true)}
+                  >
                     C&apos;est la même personne
                   </Button>
-                  <Button type="button" variant="secondary" disabled={pending} onClick={() => onDecide(p, false)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={pending}
+                    aria-describedby={fichesId("pair", p)}
+                    onClick={() => onDecide(p, false)}
+                  >
                     Personnes différentes
                   </Button>
                 </div>
@@ -235,12 +253,13 @@ function ReadyLists({
                 {d.same ? "Même personne" : "Personnes différentes"}
                 {d.decidedAt && ` · décidé le ${decidedAt.format(new Date(d.decidedAt))}`}
               </p>
-              <FichePair a={d.a} b={d.b} />
+              <FichePair id={fichesId("decision", d)} a={d.a} b={d.b} />
               <Button
                 type="button"
                 variant="secondary"
                 className="self-start"
                 disabled={pending}
+                aria-describedby={fichesId("decision", d)}
                 onClick={() => onUndo(d)}
               >
                 Annuler la décision
@@ -253,9 +272,9 @@ function ReadyLists({
   );
 }
 
-function FichePair({ a, b }: { a: Fiche; b: Fiche }) {
+function FichePair({ id, a, b }: { id: string; a: Fiche; b: Fiche }) {
   return (
-    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+    <div id={id} className="grid min-w-0 gap-2 sm:grid-cols-2">
       <FicheCard fiche={a} />
       <FicheCard fiche={b} />
     </div>
