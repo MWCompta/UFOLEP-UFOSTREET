@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/admin/comites", label: "Comités" },
   { href: "/admin/dispositifs", label: "Dispositifs" },
   { href: "/admin/catalogue", label: "Catalogue" },
+  { href: "/admin/archivage", label: "Archivage suspendu" },
   { href: "/admin/parametres", label: "Paramètres" },
 ] as const;
 

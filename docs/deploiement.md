@@ -347,6 +347,20 @@ Rien à configurer côté serveur ni secret à ajouter : les comptes de particip
 - **Compteur de consultations** : +1 par ouverture d'une page publique (jour de Paris), sans cookie ni identifiant ; il démarre à la mise en ligne (aucun historique).
 - **TIPO** : valable pour une étape départementale, pas pour la finale nationale (licence ou UFOPASS nécessaire) ; aucun numéro n'est enregistré (un numéro saisi est effacé). Le repère « Licences + UFOPASS : N / 250 » de l'onglet ne compte pas les TIPO.
 
+### Archivage (module 6c)
+
+Migration `20261228002100` (archivage manuel, automatique, suspendu et en lot ; lecture seule d'un tournoi archivé ; extension `pg_cron` et tâche nocturne `auto-archive-tournaments`). **Ordre impératif** :
+
+1. Appliquer la migration `20261228002100` **avant la fusion**. Elle active elle-même l'extension `pg_cron` (`create extension if not exists pg_cron`, disponible sur Supabase, rien à cocher dans le tableau de bord) et planifie la tâche. Dès la nuit suivante (02:00 UTC, soit 3 h ou 4 h à Paris), les tournois « Terminé » dont la fin prévue et la clôture datent de plus de 30 jours passent « Archivé », sauf s'ils sont suspendus (tournoi qualifiant dont une catégorie ayant des équipes classées n'a pas de qualifiée nationale confirmée). Un tournoi archivé ne se modifie plus (informations, réglages, catégories, ateliers, équipes, joueur·ses, planning, résultats) et ses accès staff sont révoqués.
+2. Vérifier la tâche et les droits :
+   `select jobname, schedule, command from cron.job;` → une ligne `auto-archive-tournaments`, `0 2 * * *`, `select public.auto_archive_tournaments()` ;
+   après une nuit : `select status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;` → `succeeded` ;
+   `select has_function_privilege('authenticated', 'public.auto_archive_tournaments()', 'execute');` → `false`, idem avec `'anon'` et `'service_role'` (seule la tâche planifiée l'exécute) ;
+   `select has_function_privilege('authenticated', 'public.archive_tournament(uuid)', 'execute');` → `true`, idem pour `public.archive_tournaments(uuid[])`, `public.archive_suspended_list(uuid, uuid)`, `public.archive_due_on(uuid)` et `public.archive_suspended(uuid)` ; les mêmes avec `'anon'` → `false`.
+3. Fusionner dans `main` : bouton « Archiver le tournoi » et ligne « Archivage automatique le … » (ou « suspendu ») dans l'onglet « Résultats » d'un tournoi terminé ; page « Archivage suspendu » de l'administration (filtres comité et saison, « Archiver tous ces tournois »).
+
+Pour suspendre la tâche (maintenance) : `select cron.unschedule('auto-archive-tournaments');` ; pour la remettre, rejouer la ligne `select cron.schedule(...)` de la migration. Aucune donnée personnelle n'est effacée par l'archivage.
+
 ## À ne pas faire
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.

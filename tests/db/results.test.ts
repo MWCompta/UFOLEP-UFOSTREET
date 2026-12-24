@@ -878,9 +878,9 @@ describe("rencontres libres, 11 Story, tirage au sort", () => {
     await callAs(table, DRAW, [s.id, s.catA, [s.t[1], s.t[2]]]);
     expect(await db.query("select 1 from tie_draws where tournament_id = $1", [s.id])).toHaveLength(1);
     await expectRaise(callAs(table, STORY, [s.id, s.t[1], true, 3]), "RESULTS_CLOSED");
-    // Archivé : fermé.
+    // Archivé : fermé ; les accès staff sont révoqués à l'archivage (module 6c).
     await db.query("update tournaments set status = 'archived' where id = $1", [s.id]);
-    await expectRaise(callAs(table, DRAW, [s.id, s.catA, [s.t[1]]]), "RESULTS_CLOSED");
+    await expectRaise(callAs(table, DRAW, [s.id, s.catA, [s.t[1]]]), "FORBIDDEN");
   });
 });
 

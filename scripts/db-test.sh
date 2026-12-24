@@ -11,6 +11,11 @@ if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ]; then
   exit 1
 fi
 PORT=54329
+# pg_cron (archivage automatique, migration 20261228002100) : bibliothèque préchargée exigée.
+if [ ! -f "$PGBIN/../lib/pg_cron.so" ]; then
+  echo "pg_cron introuvable : installer postgresql-$("$PGBIN/postgres" -V | grep -oE '[0-9]+' | head -n 1)-cron" >&2
+  exit 1
+fi
 DATA="${TEST_PGDATA:-${TMPDIR:-/tmp}/ufolep-pgtest}"
 
 # initdb/postgres refusent de tourner en root : on bascule sur un utilisateur système.
@@ -32,7 +37,7 @@ chmod 700 "$DATA"
 
 as_pg "$PGBIN/initdb" -D "$DATA" -U postgres --auth=trust -E UTF8 >/dev/null
 as_pg "$PGBIN/pg_ctl" -D "$DATA" -w -l "$DATA/server.log" \
-  -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$DATA -c fsync=off" start >/dev/null
+  -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=$DATA -c fsync=off -c shared_preload_libraries=pg_cron -c cron.database_name=postgres" start >/dev/null
 
 PSQL=(psql -X -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
 

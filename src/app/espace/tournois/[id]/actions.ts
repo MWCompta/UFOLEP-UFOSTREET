@@ -112,3 +112,18 @@ export async function finishTournament(tournamentId: string): Promise<ActionResu
   revalidatePath("/espace/tournois", "layout");
   redirect(`/espace/tournois/${tournament.id}/resultats`);
 }
+
+/**
+ * « Archiver le tournoi » (module 6c) : chargé du tournoi ou architecte, tournoi terminé, même si
+ * l'archivage automatique est suspendu. La base révoque les accès staff.
+ */
+export async function archiveTournament(tournamentId: string): Promise<ActionResult> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  if (!canTransition(tournament.status, "archived")) return failure("INVALID_STATUS_TRANSITION");
+
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("archive_tournament", { p_tournament_id: tournament.id });
+  if (error) return failure(failureCode(error));
+  revalidatePath("/espace/tournois", "layout");
+  return { ok: true };
+}
