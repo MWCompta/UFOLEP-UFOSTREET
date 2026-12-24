@@ -31,7 +31,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
   if (!schedule) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={tournament.slug} />
         {back}
         <h1 className="text-4xl">Planning</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3">
@@ -52,7 +52,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
 
   return (
     <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
-      <PageViewPing slug={slug} />
+      <PageViewPing slug={tournament.slug} />
       {back}
       <h1 className="text-4xl break-words">Planning : {tournament.name}</h1>
       <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>

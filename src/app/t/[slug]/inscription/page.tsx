@@ -36,7 +36,7 @@ export default async function RegistrationPage({
   if (!isRegistrationOpen(t, new Date())) {
     return (
       <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={t.slug} />
         {back}
         <h1 className="font-heading text-3xl">{t.name}</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
@@ -62,7 +62,7 @@ export default async function RegistrationPage({
   if (categories.length === 0) {
     return (
       <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={t.slug} />
         {back}
         <h1 className="font-heading text-3xl">S&apos;inscrire</h1>
         <p className="text-muted">{t.name}</p>
@@ -79,7 +79,7 @@ export default async function RegistrationPage({
       "flex min-h-32 flex-col justify-center gap-1 rounded border-2 border-primary bg-surface p-5 text-left transition hover:bg-muted/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
     return (
       <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={t.slug} />
         {back}
         <h1 className="font-heading text-3xl">S&apos;inscrire</h1>
         <p className="text-muted">{t.name}</p>
@@ -105,7 +105,7 @@ export default async function RegistrationPage({
 
   return (
     <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-8 md:p-6">
-      <PageViewPing slug={slug} />
+      <PageViewPing slug={t.slug} />
       {back}
       {choose}
       <h1 className="font-heading text-3xl">{mode === "seul" ? "M'inscrire seul·e" : "Inscrire une équipe"}</h1>

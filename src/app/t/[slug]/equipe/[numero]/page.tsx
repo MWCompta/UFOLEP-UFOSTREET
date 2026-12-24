@@ -45,7 +45,7 @@ export default async function PublicTeamPage({ params }: Props) {
   if (!schedule) {
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={tournament.slug} />
         {back}
         <h1 className="text-4xl">Équipe n° {n}</h1>
         <p role="status" className="rounded border border-muted bg-surface p-3">
@@ -62,7 +62,7 @@ export default async function PublicTeamPage({ params }: Props) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
-      <PageViewPing slug={slug} />
+      <PageViewPing slug={tournament.slug} />
       {back}
       <h1 className="text-4xl break-words">
         Équipe n° {it.team.number} {it.team.name}

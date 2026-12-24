@@ -215,12 +215,26 @@ describe("publicStatsResult", () => {
     log.mockRestore();
   });
 
-  it("statistiques sportives absentes : erreur avec leur raison", () => {
+  it("statistiques sportives absentes : erreur avec leur raison, participation conservée", () => {
+    const shown = publicStatsView(stats(), participation, categories).participation;
     expect(
       publicStatsResult({ ok: false, reason: "no_schedule" }, { data: participation, error: null }, categories),
-    ).toEqual({ kind: "error", reason: "no_schedule" });
+    ).toEqual({ kind: "error", reason: "no_schedule", participation: shown });
     expect(
       publicStatsResult({ ok: false, reason: "read_error" }, { data: participation, error: null }, categories),
-    ).toEqual({ kind: "error", reason: "read_error" });
+    ).toEqual({ kind: "error", reason: "read_error", participation: shown });
+  });
+
+  it("statistiques sportives absentes, participation sous le seuil ou en erreur : null", () => {
+    expect(publicStatsResult({ ok: false, reason: "no_schedule" }, { data: null, error: null }, categories)).toEqual({
+      kind: "error",
+      reason: "no_schedule",
+      participation: null,
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(
+      publicStatsResult({ ok: false, reason: "read_error" }, { data: null, error: { message: "boom" } }, categories),
+    ).toEqual({ kind: "error", reason: "read_error", participation: null });
+    log.mockRestore();
   });
 });

@@ -23,7 +23,7 @@ export default async function PresenterScreenPage({ params }: Props) {
   if (!schedule)
     return (
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-        <PageViewPing slug={slug} />
+        <PageViewPing slug={tournament.slug} />
         <Link href={`/t/${tournament.slug}`} className="text-primary underline">
           ← {tournament.name}
         </Link>
@@ -35,7 +35,7 @@ export default async function PresenterScreenPage({ params }: Props) {
     );
   return (
     <>
-      <PageViewPing slug={slug} />
+      <PageViewPing slug={tournament.slug} />
       <PresenterScreen slug={tournament.slug} data={screenData(tournament.name, schedule.snapshot)} />
     </>
   );

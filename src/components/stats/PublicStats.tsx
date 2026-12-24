@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useEffect, useId, useState, type HTMLAttributes } from "react";
+import { createElement, useEffect, useId, useRef, useState, type HTMLAttributes } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { Button } from "@/components/ui/Button";
 import { fetchSportStats } from "@/lib/stats/fetch";
@@ -42,6 +42,12 @@ export function PublicStats({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  // Catégories lues par valeur : une nouvelle copie identique ne relance pas les lectures.
+  const categoriesRef = useRef(categories);
+  const categoriesKey = JSON.stringify(categories);
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
 
   useEffect(() => {
     let live = true;
@@ -57,17 +63,17 @@ export function PublicStats({
             error: { message: String(error) },
           })),
         ]);
-        next = publicStatsResult(fetched, partRes, categories);
+        next = publicStatsResult(fetched, partRes, categoriesRef.current);
       } catch (error) {
         console.error("PublicStats", error);
-        next = { kind: "error", reason: "read_error" };
+        next = { kind: "error", reason: "read_error", participation: null };
       }
       if (live) setState(next);
     })();
     return () => {
       live = false;
     };
-  }, [slug, closed, categories, attempt]);
+  }, [slug, closed, categoriesKey, attempt]);
 
   if (state.kind === "loading") {
     return (
@@ -77,24 +83,15 @@ export function PublicStats({
     );
   }
   if (state.kind === "error") {
-    return state.reason === "no_schedule" ? (
-      <p role="status" className="rounded border border-muted bg-surface p-3">
-        Aucun résultat publié pour ce tournoi.
-      </p>
-    ) : (
-      <div role="alert" className="flex flex-col items-start gap-2 rounded border border-primary p-3">
-        <p>Les statistiques ne peuvent pas être chargées pour le moment. Réessayez plus tard.</p>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            setState({ kind: "loading" });
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Réessayer
-        </Button>
-      </div>
+    return (
+      <PublicStatsUnavailable
+        reason={state.reason}
+        participation={state.participation}
+        onRetry={() => {
+          setState({ kind: "loading" });
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
 
@@ -106,6 +103,35 @@ export function PublicStats({
       <HighlightsSection view={view} />
       <WorkshopsSection workshops={view.workshops} />
       {view.participation && <ParticipationSection participation={view.participation} />}
+    </div>
+  );
+}
+
+/** Statistiques sportives indisponibles : message, puis la participation si elle est publique. */
+export function PublicStatsUnavailable({
+  reason,
+  participation,
+  onRetry,
+}: {
+  reason: "no_schedule" | "read_error";
+  participation: PublicParticipationView | null;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-8">
+      {reason === "no_schedule" ? (
+        <p role="status" className="rounded border border-muted bg-surface p-3">
+          Aucun résultat publié pour ce tournoi.
+        </p>
+      ) : (
+        <div role="alert" className="flex flex-col items-start gap-2 rounded border border-primary p-3">
+          <p>Les statistiques ne peuvent pas être chargées pour le moment. Réessayez plus tard.</p>
+          <Button type="button" variant="secondary" onClick={onRetry}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+      {participation && <ParticipationSection participation={participation} />}
     </div>
   );
 }

@@ -97,6 +97,80 @@ describe("dayTimings", () => {
     expect(day1([delay(1, "09:00", 5)]).actual).toBeNull();
   });
 
+  it("journal sans lancement du premier créneau du jour (journée en cours à la migration) : actual null", () => {
+    const events = [launch(1, "09:30", 30, 2), ev(1, "09:40", "pause"), ev(1, "09:45", "resume")];
+    expect(day1(events).actual).toBeNull();
+    // Le premier créneau lancé mais pas en premier : la journée reste mesurée.
+    expect(day1([launch(1, "09:30", 30, 2), launch(1, "09:00", 30)]).actual).not.toBeNull();
+    // Un lancement du même tour un autre jour ne compte pas pour cette journée.
+    expect(day1([{ ...launch(1, "09:00", 30), dayIndex: 2 }, launch(1, "09:30", 30, 2)]).actual).toBeNull();
+  });
+
+  it("premier créneau du jour : pause d'abord (breakIndex), bloc sans durée ignoré", () => {
+    const withBreak: Pick<ClosureSnapshot, "days" | "timeline"> = {
+      days: [{ dayIndex: 1, date: "2030-06-20", categoryIds: null }],
+      timeline: [
+        { ...entry(1, 1, "09:10", "09:40") },
+        {
+          dayIndex: 1,
+          kind: "story",
+          round: null,
+          breakIndex: 0,
+          label: "11 Story",
+          start: at(1, "08:50"),
+          end: at(1, "08:50"),
+        },
+        {
+          dayIndex: 1,
+          kind: "pause",
+          round: null,
+          breakIndex: 1,
+          label: "Échauffement",
+          start: at(1, "09:00"),
+          end: at(1, "09:10"),
+        },
+      ],
+    };
+    const brk = (hhmm: string, breakIndex: number): LiveEvent => ({
+      ...base,
+      at: at(1, hhmm),
+      kind: "launch",
+      dayIndex: 1,
+      slot: { kind: "break", round: null, breakIndex, slotSeconds: 600 },
+    });
+    expect(dayTimings([launch(1, "09:10", 30)], withBreak)[0].actual).toBeNull();
+    expect(dayTimings([brk("09:00", 0), launch(1, "09:10", 30)], withBreak)[0].actual).toBeNull();
+    expect(dayTimings([brk("09:00", 1), launch(1, "09:10", 30)], withBreak)[0].actual).toMatchObject({
+      start: iso(1, "09:00"),
+      end: iso(1, "09:40"),
+    });
+  });
+
+  it("journée qui commence par la phase finale : un lancement de périodes finales en est le premier créneau", () => {
+    const finalsDay: Pick<ClosureSnapshot, "days" | "timeline"> = {
+      days: [{ dayIndex: 1, date: "2030-06-20", categoryIds: null }],
+      timeline: [
+        {
+          dayIndex: 1,
+          kind: "finals",
+          round: null,
+          breakIndex: 0,
+          label: "Finales",
+          start: at(1, "09:00"),
+          end: at(1, "12:00"),
+        },
+      ],
+    };
+    const final: LiveEvent = {
+      ...base,
+      at: at(1, "09:05"),
+      kind: "launch",
+      dayIndex: 1,
+      slot: { kind: "final", round: null, breakIndex: null, slotSeconds: 360 },
+    };
+    expect(dayTimings([final], finalsDay)[0].actual).toMatchObject({ start: iso(1, "09:05"), minutes: 6 });
+  });
+
   it("arrêt avant la fin du dernier créneau : fin = arrêt ; arrêt après : fin du créneau", () => {
     expect(day1([launch(1, "09:00", 30), launch(1, "09:30", 30, 2), ev(1, "09:45", "stop")]).actual).toMatchObject({
       end: iso(1, "09:45"),
@@ -121,13 +195,18 @@ describe("dayTimings", () => {
   });
 
   it("pause jamais reprise puis fin du tournoi : comptée jusqu'à la fin", () => {
-    const events = [launch(1, "09:30", 30, 2), ev(1, "09:40", "pause"), status(1, "10:30", "finished")];
-    expect(day1(events).actual).toMatchObject({ end: iso(1, "10:30"), minutes: 60, pausedMinutes: 50 });
+    const events = [
+      launch(1, "09:00", 30),
+      launch(1, "09:30", 30, 2),
+      ev(1, "09:40", "pause"),
+      status(1, "10:30", "finished"),
+    ];
+    expect(day1(events).actual).toMatchObject({ end: iso(1, "10:30"), minutes: 90, pausedMinutes: 50 });
   });
 
   it("pause jamais reprise, rien ensuite (ou un lancement d'un autre jour) : créneau fini à la pause", () => {
-    const paused = [launch(1, "09:30", 30, 2), ev(1, "09:40", "pause")];
-    expect(day1(paused).actual).toMatchObject({ end: iso(1, "09:40"), minutes: 10, pausedMinutes: 0 });
+    const paused = [launch(1, "09:00", 30), launch(1, "09:30", 30, 2), ev(1, "09:40", "pause")];
+    expect(day1(paused).actual).toMatchObject({ end: iso(1, "09:40"), minutes: 40, pausedMinutes: 0 });
     expect(day1([...paused, launch(2, "09:00", 15, 3)]).actual).toMatchObject({
       end: iso(1, "09:40"),
       pausedMinutes: 0,

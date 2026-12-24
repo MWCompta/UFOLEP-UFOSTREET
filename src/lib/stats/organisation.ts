@@ -9,7 +9,9 @@
  * Une pause jamais reprise compte jusqu'à l'arrêt, au lancement suivant du même jour ou au
  * changement de statut du tournoi (sa fin) ; sans rien de cela ensuite (journal coupé, ou lancement
  * d'un autre jour), le créneau est tenu pour fini au moment de la pause. Une journée sans lancement
- * n'est pas mesurée (`actual: null`, affichée « non disponible »).
+ * n'est pas mesurée (`actual: null`, affichée « non disponible »), pas plus qu'une journée dont le
+ * journal ne porte pas le lancement de son premier créneau (premier bloc du déroulé ayant une durée) :
+ * journée en cours quand le journal a été mis en place, dont le début manque.
  */
 import type { ClosureSnapshot } from "@/lib/closure/results";
 
@@ -94,6 +96,26 @@ function launchedSlots(events: LiveEvent[]): Slot[] {
   return slots;
 }
 
+type TimelineEntry = ClosureSnapshot["timeline"][number];
+
+/** Premier créneau lançable du jour : le plus tôt des blocs ayant une durée (ordre du déroulé à égalité). */
+function firstEntry(snapshot: Pick<ClosureSnapshot, "timeline">, dayIndex: number): TimelineEntry | null {
+  let first: TimelineEntry | null = null;
+  for (const e of snapshot.timeline) {
+    if (e.dayIndex !== dayIndex || !(Date.parse(e.end) > Date.parse(e.start))) continue;
+    if (first === null || Date.parse(e.start) < Date.parse(first.start)) first = e;
+  }
+  return first;
+}
+
+/** Le lancement porte-t-il ce créneau du déroulé ? (même correspondance que `_live_slot_entry`) */
+function launches(e: LiveEvent, entry: TimelineEntry): boolean {
+  if (e.kind !== "launch" || e.dayIndex !== entry.dayIndex || !e.slot) return false;
+  if (entry.kind === "round") return e.slot.kind === "round" && e.slot.round === entry.round;
+  if (entry.kind === "finals" && e.slot.kind === "final") return true;
+  return e.slot.kind === "break" && e.slot.breakIndex === entry.breakIndex;
+}
+
 /** Durée prévue de chaque journée : du premier début au dernier horaire de fin de son déroulé publié. */
 function plannedMinutes(snapshot: Pick<ClosureSnapshot, "timeline">, dayIndex: number): number {
   const entries = snapshot.timeline.filter((e) => e.dayIndex === dayIndex);
@@ -111,7 +133,9 @@ export function dayTimings(events: LiveEvent[], snapshot: Pick<ClosureSnapshot, 
     .map(({ dayIndex }) => {
       const planned = plannedMinutes(snapshot, dayIndex);
       const daySlots = slots.filter((s) => s.dayIndex === dayIndex);
-      if (daySlots.length === 0) return { dayIndex, plannedMinutes: planned, actual: null };
+      const first = firstEntry(snapshot, dayIndex);
+      const unmeasured = daySlots.length === 0 || (first !== null && !events.some((e) => launches(e, first)));
+      if (unmeasured) return { dayIndex, plannedMinutes: planned, actual: null };
       const start = daySlots[0].launchedAt;
       const last = daySlots[daySlots.length - 1];
       const natural = last.launchedAt + last.slotMs + last.pausedMs;

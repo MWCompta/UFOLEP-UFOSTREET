@@ -26,7 +26,7 @@ export default async function PublicStandingsPage({ params }: Props) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
-      <PageViewPing slug={slug} />
+      <PageViewPing slug={tournament.slug} />
       <Link href={`/t/${tournament.slug}`} className="text-primary underline">
         ← {tournament.name}
       </Link>
