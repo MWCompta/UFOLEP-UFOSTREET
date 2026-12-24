@@ -144,7 +144,7 @@ export function seasonView(stats: SeasonStats): SeasonView {
     loyalty: [
       { label: "Personnes distinctes venues", value: num(stats.loyalty.distinctPersons) },
       {
-        label: "Venues à 2 tournois ou plus",
+        label: "Déjà venues à un tournoi précédent de la saison",
         value: countShare(stats.loyalty.returningPersons, stats.loyalty.distinctPersons),
       },
     ],

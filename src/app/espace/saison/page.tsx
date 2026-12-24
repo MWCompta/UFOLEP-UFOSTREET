@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { getSessionUser } from "@/lib/auth/session";
 import { isArchitect, type SessionUser } from "@/lib/auth/session-model";
+import { statsCommitteeIds } from "@/lib/season/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { decidePersonPair, undoPersonPair } from "./actions";
 
@@ -55,6 +56,23 @@ async function SeasonContent({ searchParams }: { searchParams: Promise<{ saison?
   ];
   const scope = scopes.find((s) => s.value === sp.perimetre) ?? scopes[0];
 
+  // Tournois dont l'onglet Statistiques est ouvert à l'utilisateur (règle de can_manage_tournament) :
+  // null = tous (architecte) ; une seule lecture pour la saison.
+  const statsCommittees = statsCommitteeIds(user);
+  let statsTournamentIds: string[] | null = null;
+  if (statsCommittees !== null) {
+    statsTournamentIds = [];
+    if (season && statsCommittees.length > 0) {
+      const { data, error } = await supabase
+        .from("tournaments")
+        .select("id")
+        .eq("season_id", season.id)
+        .in("committee_id", statsCommittees);
+      if (error) console.error("tournaments", error.message);
+      statsTournamentIds = ((data ?? []) as { id: string }[]).map((t) => t.id);
+    }
+  }
+
   return (
     <>
       <Link href="/espace" className="text-sm text-primary underline">
@@ -101,6 +119,7 @@ async function SeasonContent({ searchParams }: { searchParams: Promise<{ saison?
             committeeId={scope.value === NATIONAL ? null : scope.value}
             seasonLabel={season.label}
             scopeLabel={scope.label}
+            statsTournamentIds={statsTournamentIds}
             decidePersonPair={decidePersonPair}
             undoPersonPair={undoPersonPair}
           />

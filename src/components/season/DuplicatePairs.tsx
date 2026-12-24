@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
-import { rpcErrorCode } from "@/lib/access-requests/errors";
 import type { ActionFailure } from "@/lib/results/save";
 import {
   duplicatePairsSchema,
@@ -11,15 +10,16 @@ import {
   type Fiche,
   type PersonDecision,
 } from "@/lib/season/schemas";
+import { readErrorMessage } from "@/lib/season/access";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
-import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 
 type Result = { ok: true } | ActionFailure;
 
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; pairs: DuplicatePair[]; decisions: PersonDecision[] };
+  /** `refreshError` : relecture en erreur après une décision ; les dernières listes restent. */
+  | { kind: "ready"; pairs: DuplicatePair[]; decisions: PersonDecision[]; refreshError?: string };
 
 const LOAD_ERROR = "Les personnes en double possible ne peuvent pas être chargées pour le moment. Réessayez plus tard.";
 /** Plafond de la base (`season_duplicate_candidates`). */
@@ -52,6 +52,8 @@ export function DuplicatePairs({
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
+  /** Paires décidées ou annulées, masquées jusqu'à la relecture des listes. */
+  const [settled, setSettled] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -67,8 +69,7 @@ export function DuplicatePairs({
         const error = pairsRes.error ?? decisionsRes.error;
         if (error) {
           console.error("personnes en double", error.message);
-          const code = rpcErrorCode(error);
-          next = { kind: "error", message: code ? tournamentErrorMessage(code) : LOAD_ERROR };
+          next = { kind: "error", message: readErrorMessage(error, LOAD_ERROR) };
         } else {
           const pairs = duplicatePairsSchema.safeParse(pairsRes.data);
           const decisions = personDecisionsSchema.safeParse(decisionsRes.data);
@@ -83,18 +84,24 @@ export function DuplicatePairs({
         console.error("personnes en double", error);
         next = { kind: "error", message: LOAD_ERROR };
       }
-      if (live) setState(next);
+      if (!live) return;
+      if (next.kind === "ready") setSettled([]);
+      setState((prev) =>
+        next.kind === "error" && prev.kind === "ready" ? { ...prev, refreshError: next.message } : next,
+      );
     })();
     return () => {
       live = false;
     };
   }, [seasonId, committeeId, attempt]);
 
-  const run = (action: () => Promise<Result>, done: string) =>
+  const run = (key: string, action: () => Promise<Result>, done: string) =>
     startTransition(async () => {
       setMessage(null);
+      setSettled((keys) => [...keys, key]);
       const r = await action();
       if (!r.ok) {
+        setSettled((keys) => keys.filter((k) => k !== key));
         setMessage({ text: r.message, error: true });
         return;
       }
@@ -137,87 +144,112 @@ export function DuplicatePairs({
           </Button>
         </div>
       ) : (
-        <>
-          {state.pairs.length === 0 ? (
-            <p className="text-muted">Aucune personne en double possible.</p>
-          ) : (
-            <>
-              {state.pairs.length >= MAX_PAIRS && (
-                <p className="text-sm">
-                  Les {MAX_PAIRS} premières paires sont affichées : décidez-en quelques-unes pour voir les suivantes.
-                </p>
-              )}
-              <ul className="flex flex-col gap-3">
-                {state.pairs.map((p) => (
-                  <li
-                    key={`${p.a.playerId}|${p.b.playerId}`}
-                    className="flex min-w-0 flex-col gap-3 rounded border border-muted bg-surface p-3"
-                  >
-                    <FichePair a={p.a} b={p.b} />
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        disabled={pending}
-                        onClick={() =>
-                          run(
-                            () => decidePersonPair(p.a.playerId, p.b.playerId, true),
-                            "Décision enregistrée : même personne.",
-                          )
-                        }
-                      >
-                        C&apos;est la même personne
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={pending}
-                        onClick={() =>
-                          run(
-                            () => decidePersonPair(p.a.playerId, p.b.playerId, false),
-                            "Décision enregistrée : personnes différentes.",
-                          )
-                        }
-                      >
-                        Personnes différentes
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          <h3 className="font-heading text-2xl">Décisions prises</h3>
-          {state.decisions.length === 0 ? (
-            <p className="text-muted">Aucune décision prise.</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {state.decisions.map((d) => (
-                <li
-                  key={`${d.a.playerId}|${d.b.playerId}`}
-                  className="flex min-w-0 flex-col gap-3 rounded border border-muted p-3"
-                >
-                  <p className="text-sm font-semibold">
-                    {d.same ? "Même personne" : "Personnes différentes"}
-                    {d.decidedAt && ` · décidé le ${decidedAt.format(new Date(d.decidedAt))}`}
-                  </p>
-                  <FichePair a={d.a} b={d.b} />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="self-start"
-                    disabled={pending}
-                    onClick={() => run(() => undoPersonPair(d.a.playerId, d.b.playerId), "Décision annulée.")}
-                  >
-                    Annuler la décision
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <ReadyLists
+          state={state}
+          settled={settled}
+          pending={pending}
+          onDecide={(p, same) =>
+            run(
+              `pair:${p.a.playerId}|${p.b.playerId}`,
+              () => decidePersonPair(p.a.playerId, p.b.playerId, same),
+              same ? "Décision enregistrée : même personne." : "Décision enregistrée : personnes différentes.",
+            )
+          }
+          onUndo={(d) =>
+            run(
+              `decision:${d.a.playerId}|${d.b.playerId}`,
+              () => undoPersonPair(d.a.playerId, d.b.playerId),
+              "Décision annulée.",
+            )
+          }
+        />
       )}
     </section>
+  );
+}
+
+/** Paires et décisions lues ; celles qui viennent d'être tranchées sont masquées jusqu'à la relecture. */
+function ReadyLists({
+  state,
+  settled,
+  pending,
+  onDecide,
+  onUndo,
+}: {
+  state: Extract<State, { kind: "ready" }>;
+  settled: string[];
+  pending: boolean;
+  onDecide: (p: DuplicatePair, same: boolean) => void;
+  onUndo: (d: PersonDecision) => void;
+}) {
+  const pairs = state.pairs.filter((p) => !settled.includes(`pair:${p.a.playerId}|${p.b.playerId}`));
+  const decisions = state.decisions.filter((d) => !settled.includes(`decision:${d.a.playerId}|${d.b.playerId}`));
+  return (
+    <>
+      {state.refreshError && (
+        <p role="alert" className="rounded border border-primary p-3 text-sm">
+          {state.refreshError}
+        </p>
+      )}
+      {pairs.length === 0 ? (
+        <p className="text-muted">Aucune personne en double possible.</p>
+      ) : (
+        <>
+          {pairs.length >= MAX_PAIRS && (
+            <p className="text-sm">
+              Les {MAX_PAIRS} premières paires sont affichées : décidez-en quelques-unes pour voir les suivantes.
+            </p>
+          )}
+          <ul className="flex flex-col gap-3">
+            {pairs.map((p) => (
+              <li
+                key={`${p.a.playerId}|${p.b.playerId}`}
+                className="flex min-w-0 flex-col gap-3 rounded border border-muted bg-surface p-3"
+              >
+                <FichePair a={p.a} b={p.b} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" disabled={pending} onClick={() => onDecide(p, true)}>
+                    C&apos;est la même personne
+                  </Button>
+                  <Button type="button" variant="secondary" disabled={pending} onClick={() => onDecide(p, false)}>
+                    Personnes différentes
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 className="font-heading text-2xl">Décisions prises</h3>
+      {decisions.length === 0 ? (
+        <p className="text-muted">Aucune décision prise.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {decisions.map((d) => (
+            <li
+              key={`${d.a.playerId}|${d.b.playerId}`}
+              className="flex min-w-0 flex-col gap-3 rounded border border-muted p-3"
+            >
+              <p className="text-sm font-semibold">
+                {d.same ? "Même personne" : "Personnes différentes"}
+                {d.decidedAt && ` · décidé le ${decidedAt.format(new Date(d.decidedAt))}`}
+              </p>
+              <FichePair a={d.a} b={d.b} />
+              <Button
+                type="button"
+                variant="secondary"
+                className="self-start"
+                disabled={pending}
+                onClick={() => onUndo(d)}
+              >
+                Annuler la décision
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

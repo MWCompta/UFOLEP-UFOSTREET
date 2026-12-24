@@ -53,7 +53,7 @@ describe("seasonView", () => {
     expect(value(view.teams, "Taux de présence")).toBe("—");
     expect(value(view.teams, "Équipes mixtes")).toBe("0 (—)");
     expect(value(view.players, "Filles")).toBe("0 (—)");
-    expect(value(view.loyalty, "Venues à 2 tournois ou plus")).toBe("0 (—)");
+    expect(value(view.loyalty, "Déjà venues à un tournoi précédent de la saison")).toBe("0 (—)");
     expect(view.averageAge).toBe("—");
     expect(view.rows).toEqual([]);
     expect(JSON.stringify(view)).not.toContain("NaN");
@@ -77,7 +77,7 @@ describe("seasonView", () => {
     expect(value(view.players, "Droit à l'image accordé")).toBe("110 (92 %)");
     expect(view.averageAge).toBe("13,4 ans");
     expect(value(view.loyalty, "Personnes distinctes venues")).toBe("110");
-    expect(value(view.loyalty, "Venues à 2 tournois ou plus")).toBe("10 (9 %)");
+    expect(value(view.loyalty, "Déjà venues à un tournoi précédent de la saison")).toBe("10 (9 %)");
     expect(value(view.tournaments, "Archivé")).toBe("1");
     expect(view.ageBands.map((b) => [b.label, b.total])).toEqual([
       ["11–14 ans", 80],

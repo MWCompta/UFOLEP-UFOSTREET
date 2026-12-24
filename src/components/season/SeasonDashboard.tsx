@@ -5,28 +5,25 @@ import { useEffect, useState } from "react";
 import { ExportAction } from "@/components/closure/ExportButtons";
 import { BarChart } from "@/components/stats/BarChart";
 import { Button } from "@/components/ui/Button";
-import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
+import { canOpenStats, readErrorMessage } from "@/lib/season/access";
 import { seasonFileName, seasonWorkbook } from "@/lib/season/excel";
 import { seasonStatsSchema } from "@/lib/season/schemas";
 import { LOYALTY_LIMIT, ROWS_NOTE, seasonView, type Bar, type Figure, type SeasonView } from "@/lib/season/view";
 import type { ActionFailure } from "@/lib/results/save";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
-import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { DuplicatePairs } from "./DuplicatePairs";
 
 type PairAction = (a: string, b: string) => Promise<{ ok: true } | ActionFailure>;
 
-type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; view: SeasonView };
+type State =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  /** `refreshError` : relecture en erreur après une décision ; les derniers chiffres restent affichés. */
+  | { kind: "ready"; view: SeasonView; refreshError?: string };
 
 export const SEASON_LOAD_ERROR =
   "Les chiffres de la saison ne peuvent pas être chargés pour le moment. Réessayez plus tard.";
-
-/** Message d'une lecture en erreur : refus traduit, sinon message générique. */
-export function readErrorMessage(error: { code?: string; message?: string }, fallback: string): string {
-  const code = rpcErrorCode(error);
-  return code ? tournamentErrorMessage(code) : fallback;
-}
 
 /**
  * Tableau de bord de saison (spec module 6c § 6.3) : `season_stats` lu dans le navigateur, mis en
@@ -38,6 +35,7 @@ export function SeasonDashboard({
   committeeId,
   seasonLabel,
   scopeLabel,
+  statsTournamentIds,
   decidePersonPair,
   undoPersonPair,
 }: {
@@ -46,6 +44,8 @@ export function SeasonDashboard({
   committeeId: string | null;
   seasonLabel: string;
   scopeLabel: string;
+  /** Tournois dont l'onglet Statistiques est ouvert à l'utilisateur ; null : tous (architecte). */
+  statsTournamentIds: string[] | null;
   decidePersonPair: (a: string, b: string, same: boolean) => Promise<{ ok: true } | ActionFailure>;
   undoPersonPair: PairAction;
 }) {
@@ -75,7 +75,11 @@ export function SeasonDashboard({
         console.error("season_stats", error);
         next = { kind: "error", message: SEASON_LOAD_ERROR };
       }
-      if (live) setState(next);
+      // Relecture en erreur (après une décision) : les derniers chiffres restent, avec l'erreur.
+      if (live)
+        setState((prev) =>
+          next.kind === "error" && prev.kind === "ready" ? { ...prev, refreshError: next.message } : next,
+        );
     })();
     return () => {
       live = false;
@@ -117,6 +121,11 @@ export function SeasonDashboard({
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
+      {state.refreshError && (
+        <p role="alert" className="rounded border border-primary p-3 text-sm">
+          {state.refreshError} Les chiffres affichés peuvent ne pas tenir compte de la dernière décision.
+        </p>
+      )}
       <ExportAction label="Exporter (Excel)" run={exportExcel} />
       <section aria-labelledby="saison-totaux" className="flex min-w-0 flex-col gap-4">
         <h2 id="saison-totaux" className={h2}>
@@ -154,7 +163,7 @@ export function SeasonDashboard({
         <h2 id="saison-tournois" className={h2}>
           Tournois
         </h2>
-        <TournamentTable view={view} national={committeeId === null} />
+        <TournamentTable view={view} national={committeeId === null} statsTournamentIds={statsTournamentIds} />
       </section>
 
       <section aria-labelledby="saison-communes" className="flex min-w-0 flex-col gap-3">
@@ -239,7 +248,15 @@ function Bars({ title, bars }: { title: string; bars: Bar[] }) {
   );
 }
 
-function TournamentTable({ view, national }: { view: SeasonView; national: boolean }) {
+function TournamentTable({
+  view,
+  national,
+  statsTournamentIds,
+}: {
+  view: SeasonView;
+  national: boolean;
+  statsTournamentIds: string[] | null;
+}) {
   const headers = [
     "Tournoi",
     ...(national ? ["Comité"] : []),
@@ -271,9 +288,13 @@ function TournamentTable({ view, national }: { view: SeasonView; national: boole
             {view.rows.map((r) => (
               <tr key={r.tournamentId}>
                 <th scope="row" className={`${td} min-w-40 font-normal`}>
-                  <Link href={`/espace/tournois/${r.tournamentId}/statistiques`} className="text-primary underline">
-                    {r.name}
-                  </Link>
+                  {canOpenStats(statsTournamentIds, r.tournamentId) ? (
+                    <Link href={`/espace/tournois/${r.tournamentId}/statistiques`} className="text-primary underline">
+                      {r.name}
+                    </Link>
+                  ) : (
+                    r.name
+                  )}
                 </th>
                 {national && <td className={td}>{r.committee}</td>}
                 <td className={`${td} whitespace-nowrap`}>{r.date}</td>
