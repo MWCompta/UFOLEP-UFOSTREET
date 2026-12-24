@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canTransition } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
+import { failure, type ActionFailure } from "@/lib/results/save";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { statusFormSchema, tournamentDetailsSchema } from "@/lib/tournaments/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
+
+export type ActionResult = { ok: true } | ActionFailure;
 
 const str = (formData: FormData, name: string) => String(formData.get(name) ?? "");
 
@@ -70,4 +73,24 @@ export async function changeTournamentStatus(formData: FormData) {
   if (!data || data.length === 0) redirect(`${back}?erreur=FORBIDDEN`);
   revalidatePath("/espace/tournois", "layout");
   redirect(`${back}?ok=1`);
+}
+
+/**
+ * « Terminer le tournoi / voir les résultats » : « En cours » → « Terminé », puis l'onglet Résultats.
+ * Rien n'est exigé des résultats (spec module 6a § 5.0) ; rend une erreur seulement en cas de refus.
+ */
+export async function finishTournament(tournamentId: string): Promise<ActionResult> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  if (!canTransition(tournament.status, "finished")) return failure("INVALID_STATUS_TRANSITION");
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase
+    .from("tournaments")
+    .update({ status: "finished" })
+    .eq("id", tournament.id)
+    .select("id");
+  if (error) return failure(failureCode(error));
+  if (!data || data.length === 0) return failure("FORBIDDEN");
+  revalidatePath("/espace/tournois", "layout");
+  redirect(`/espace/tournois/${tournament.id}/resultats`);
 }

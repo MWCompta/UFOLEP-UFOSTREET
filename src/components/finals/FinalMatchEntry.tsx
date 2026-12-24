@@ -12,14 +12,34 @@ import {
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
+import {
+  closedPeriodsEditable,
+  FORFEIT_DECIDED_NOTE,
+  leavesUndecided,
+  UNDECIDED_MESSAGE,
+} from "@/lib/finals/closed-correction";
 import type { PublicFinalMatch, PublicFinalPeriod } from "@/lib/finals/schemas";
 import type { FinalMatchCard } from "@/lib/finals/views";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { PeriodsEditor } from "./PeriodsEditor";
 
 type Result = { ok: true } | { ok: false; message: string };
 type Side = "a" | "b";
 /** Brouillon d'une période : deux scores (mode score), ou vainqueur a / b / aucun (point au vainqueur). */
 type Draft = { a: string; b: string; side: Side | "none" | "" };
+
+/** Correction après la fin du tournoi (onglet Résultats) : périodes et forfaits seulement, motif obligatoire. */
+export type FinalCorrection = {
+  savePeriod: (input: {
+    matchId: string;
+    idx: number;
+    scoreA: number | null;
+    scoreB: number | null;
+    winnerSide: Side | null;
+    reason: string;
+  }) => Promise<Result>;
+  forfeit: (input: { matchId: string; teamId: string; reason: string }) => Promise<Result>;
+};
 
 export type FinalMatchEntryProps = {
   match: PublicFinalMatch;
@@ -32,6 +52,11 @@ export type FinalMatchEntryProps = {
   readOnly: boolean;
   /** Relit la phase finale après une action. */
   onChanged: () => void;
+  /**
+   * Tournoi terminé : correction avec motif (périodes d'une rencontre terminée, forfait) ; ni
+   * « Terminer », ni prolongation, ni réouverture, ni composition. Ouverte d'emblée.
+   */
+  correction?: FinalCorrection;
 };
 
 const MODE_LABEL: Record<PublicFinalPeriod["mode"], string> = { score: "score", winner_point: "point au vainqueur" };
@@ -56,8 +81,8 @@ const secondary = `${button} border-primary text-primary`;
  * première période. Boutons désactivés pendant l'envoi ; la base fait foi.
  */
 export function FinalMatchEntry(props: FinalMatchEntryProps) {
-  const { match: m, card, tieBreak, prelimRank, teamLabel, readOnly, onChanged } = props;
-  const [open, setOpen] = useState(false);
+  const { match: m, card, tieBreak, prelimRank, teamLabel, readOnly, onChanged, correction } = props;
+  const [open, setOpen] = useState(correction !== undefined);
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
@@ -86,7 +111,13 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
     m.stage !== "pool" &&
     score.a === score.b &&
     (tieBreak === "sudden_death" || (tieBreak === "extra_time" && extraAdded));
-  const reasonValue = m.done ? reason : null;
+  const reasonValue = m.done || correction ? reason : null;
+  /** Correction après la fin : motif obligatoire (message de la base, sans appel). */
+  const reasonMissing = () => {
+    if (!correction || reason.trim() !== "") return false;
+    setMessage({ alert: true, text: tournamentErrorMessage("CORRECTION_REASON_REQUIRED") });
+    return true;
+  };
   const status = m.done ? "Terminée" : card.live ? "En cours" : ready ? "À jouer" : "En attente";
 
   const run = (action: () => Promise<Result>, done: string, after?: () => void) =>
@@ -132,8 +163,17 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
       setMessage({ alert: true, text: `${p.label} : choisissez le vainqueur de la période (ou aucun).` });
       return;
     }
+    if (reasonMissing()) return;
+    // La rencontre doit garder un vainqueur (la base refuse aussi : CORRECTION_FINAL_UNDECIDED).
+    if (correction && leavesUndecided(m, { idx: p.idx, scoreA, scoreB, winnerSide }, tieBreak, prelimRank)) {
+      setMessage({ alert: true, text: UNDECIDED_MESSAGE });
+      return;
+    }
     run(
-      () => savePeriod({ matchId: m.id, idx: p.idx, scoreA, scoreB, winnerSide, reason: reasonValue }),
+      () =>
+        correction
+          ? correction.savePeriod({ matchId: m.id, idx: p.idx, scoreA, scoreB, winnerSide, reason })
+          : savePeriod({ matchId: m.id, idx: p.idx, scoreA, scoreB, winnerSide, reason: reasonValue }),
       `${p.label} enregistrée.`,
       () => clearDraft(p.idx),
     );
@@ -167,13 +207,19 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
 
   const forfeit = (side: Side) => {
     const teamId = side === "a" ? m.teamA : m.teamB;
-    if (!teamId) return;
+    if (!teamId || reasonMissing()) return;
     const double = m.done && m.decidedBy === "forfeit" && m.forfeitTeam !== null;
     const text = double
       ? `Déclarer aussi ${nameOf(side)} forfait ? Double forfait : la mieux classée au préliminaire avance.`
       : `Déclarer ${nameOf(side)} forfait ? L'adversaire gagne la rencontre.`;
     if (!window.confirm(text)) return;
-    run(() => forfeitFinal({ matchId: m.id, teamId, reason: reasonValue }), `Forfait de ${nameOf(side)} enregistré.`);
+    run(
+      () =>
+        correction
+          ? correction.forfeit({ matchId: m.id, teamId, reason })
+          : forfeitFinal({ matchId: m.id, teamId, reason: reasonValue }),
+      `Forfait de ${nameOf(side)} enregistré.`,
+    );
   };
 
   const reopen = () => {
@@ -218,7 +264,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
           {resultText && <p className="text-sm">{resultText}</p>}
         </div>
         <button type="button" className={secondary} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? "Fermer" : readOnly ? "Détails" : m.done ? "Détails / corriger" : "Saisir"}
+          {open ? "Fermer" : readOnly ? "Détails" : m.done || correction ? "Détails / corriger" : "Saisir"}
         </button>
       </div>
 
@@ -230,9 +276,11 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
             </p>
           )}
 
-          {!readOnly && m.done && (
+          {!readOnly && (m.done || (correction && ready)) && (
             <label className="flex flex-col gap-1 text-sm">
-              Motif de la correction (obligatoire pour modifier ou rouvrir une rencontre terminée)
+              {correction
+                ? "Motif de la correction (obligatoire)"
+                : "Motif de la correction (obligatoire pour modifier ou rouvrir une rencontre terminée)"}
               <input
                 className="min-h-11 w-full rounded border border-muted bg-surface px-2 text-base"
                 value={reason}
@@ -241,6 +289,8 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
               />
             </label>
           )}
+
+          {correction && m.done && m.decidedBy === "forfeit" && <p className="text-sm">{FORFEIT_DECIDED_NOTE}</p>}
 
           {editing ? (
             <PeriodsEditor
@@ -270,7 +320,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
                       {where ? ` · ${where}` : ""}
                       {p.entered ? " · saisie" : p.launchedAt ? " · lancée" : ""}
                     </p>
-                    {ready && !readOnly && (
+                    {ready && !readOnly && (!correction || closedPeriodsEditable(m)) && (
                       <div className="flex flex-wrap items-end gap-2">
                         {p.mode === "score" ? (
                           <>
@@ -351,7 +401,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
             </p>
           )}
 
-          {ready && !readOnly && score.complete && !editing && (
+          {ready && !readOnly && !correction && score.complete && !editing && (
             <div className="flex flex-col gap-2 rounded border border-muted p-2">
               {m.stage === "pool" ? (
                 <p className="text-sm">
@@ -455,13 +505,13 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
             </div>
           )}
 
-          {ready && !readOnly && !editing && m.done && (
+          {ready && !readOnly && !correction && !editing && m.done && (
             <button type="button" className={`${secondary} self-start`} disabled={pending} onClick={reopen}>
               Rouvrir la rencontre
             </button>
           )}
 
-          {!readOnly && !started && !editing && (
+          {!readOnly && !correction && !started && !editing && (
             <button type="button" className={`${secondary} self-start`} disabled={pending} onClick={() => setEditing(true)}>
               Modifier la composition
             </button>

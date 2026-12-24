@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
-import { availableCards, matchCards } from "@/lib/results/card-usage";
+import { availableCards, CARD_FORFEIT_LOCKED, forfeitWithStoredCard, matchCards } from "@/lib/results/card-usage";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { useCardUsage } from "./CardUsage";
 import { CardFields, ForfeitFields, TeamFields, type FormEntry, type FormTeam } from "./EntryForms";
@@ -38,6 +38,12 @@ export type MatchEntryProps = {
   /** Table de marque (ou staff complet) : saisit après le délai, corrige avec motif. */
   table: boolean;
   settings: { forfeitPoints: number; forfeitScore: number; coachCards: boolean };
+  /**
+   * Correction après la fin du tournoi (onglet Résultats) : motif toujours obligatoire, cartes coachs
+   * non corrigeables (renvoyées telles qu'enregistrées), `onSaved` après chaque enregistrement.
+   */
+  closed?: boolean;
+  onSaved?: () => void;
   saveAction: (input: {
     tournamentId: string;
     matchId: string;
@@ -116,7 +122,7 @@ type Feedback =
 
 /** Saisie d'une rencontre sur téléphone : formulaire du barème, points avant « Valider », forfait, cartes. */
 export function MatchEntry(props: MatchEntryProps) {
-  const { rule, teams, settings, table, late } = props;
+  const { rule, teams, settings, table, late, closed = false } = props;
   const [version, setVersion] = useState(props.current?.version ?? 0);
   const [entries, setEntries] = useState(() => fromCurrent(teams, props.current, props.forfeitTeamIds));
   const [dirty, setDirty] = useState(false);
@@ -142,7 +148,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const invalid = validateEntries(rule, ordered);
   const points = invalid ? null : computeMatchPoints(rule, ordered, settings);
   const scorerLocked = !table && late;
-  const needsReason = table && version > 0 && (late || reasonAsked);
+  const needsReason = closed || (table && version > 0 && (late || reasonAsked));
   const disabled = pending || scorerLocked;
 
   const patch = (teamId: string, p: Partial<FormEntry>) => {
@@ -163,8 +169,15 @@ export function MatchEntry(props: MatchEntryProps) {
 
   const submit = () => {
     if (pending || invalid) return;
+    if (closed && forfeitWithStoredCard(ordered, storedCards)) {
+      setFeedback({ kind: "error", message: CARD_FORFEIT_LOCKED });
+      return;
+    }
     if (needsReason && reason.trim() === "") {
-      setFeedback({ kind: "error", message: tournamentErrorMessage("REASON_REQUIRED") });
+      setFeedback({
+        kind: "error",
+        message: tournamentErrorMessage(closed ? "CORRECTION_REASON_REQUIRED" : "REASON_REQUIRED"),
+      });
       return;
     }
     startTransition(async () => {
@@ -182,6 +195,7 @@ export function MatchEntry(props: MatchEntryProps) {
         setReason("");
         setReasonAsked(false);
         setFeedback(null);
+        props.onSaved?.();
         return;
       }
       if (r.code === "REASON_REQUIRED") setReasonAsked(true);
@@ -203,8 +217,13 @@ export function MatchEntry(props: MatchEntryProps) {
     setFeedback(null);
   };
 
-  const status =
-    version > 0 && !dirty
+  const status = closed
+    ? dirty
+      ? "Modification non enregistrée"
+      : version > 0
+        ? "Résultat enregistré ✓"
+        : "Aucun résultat enregistré"
+    : version > 0 && !dirty
       ? late
         ? table
           ? "Enregistré ✓ · délai passé : correction avec motif"
@@ -254,13 +273,16 @@ export function MatchEntry(props: MatchEntryProps) {
       </p>
 
       {showForfeit && <ForfeitFields teams={teams} entries={entries} onChange={patch} disabled={disabled} />}
-      {showCards && settings.coachCards && (
+      {closed && Object.values(entries).some((e) => e.card) && (
+        <p className="text-sm text-muted">Cartes coachs jouées : non corrigeables après la fin du tournoi.</p>
+      )}
+      {showCards && settings.coachCards && !closed && (
         <CardFields teams={teams} entries={entries} available={available} onChange={patch} disabled={disabled} />
       )}
 
       {needsReason && (
         <label className="flex flex-col gap-1 text-sm">
-          Motif de la correction (obligatoire après le délai)
+          {closed ? "Motif de la correction (obligatoire)" : "Motif de la correction (obligatoire après le délai)"}
           <textarea
             className="rounded border border-muted bg-surface px-3 py-2 text-base"
             maxLength={500}
@@ -290,7 +312,7 @@ export function MatchEntry(props: MatchEntryProps) {
         >
           Forfait…
         </button>
-        {settings.coachCards && (
+        {settings.coachCards && !closed && (
           <button
             type="button"
             aria-expanded={showCards}

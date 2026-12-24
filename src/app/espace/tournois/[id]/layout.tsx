@@ -46,7 +46,7 @@ async function TournamentShell({
         </span>
       </header>
       <div className="print:hidden">
-        <TournamentTabs tournamentId={id} />
+        <TournamentTabs tournamentId={id} status={tournament.status} />
       </div>
       <section aria-label="Liste de contrôle" className="print:hidden rounded border border-muted bg-surface p-3">
         <h2 className="mb-2 text-sm font-semibold">Préparation du tournoi</h2>

@@ -172,4 +172,43 @@ describe("tournamentErrorMessage", () => {
       "Rencontre libre impossible : choisissez un bloc de rupture libre et des équipes présentes d'un même groupe.",
     );
   });
+  it("clôture du tournoi : chaque code levé par la migration a un message dédié", () => {
+    const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261226001600_closure.sql"), "utf8");
+    const codes = [...new Set([...sql.matchAll(/raise exception '([A-Z_]+)'/g)].map((m) => m[1]))];
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "TOURNAMENT_FINISHED",
+        "CORRECTION_NOT_FINISHED",
+        "CORRECTION_REASON_REQUIRED",
+        "CORRECTION_CARDS_LOCKED",
+        "CORRECTION_FINAL_UNDECIDED",
+        "QUALIFICATION_REASON_REQUIRED",
+        "QUALIFICATION_INVALID_TEAM",
+        "QUALIFICATION_CLOSED",
+      ]),
+    );
+    for (const code of codes) expect(tournamentErrorMessage(code), code).not.toBe(TOURNAMENT_GENERIC_ERROR);
+    expect(tournamentErrorMessage("TOURNAMENT_FINISHED")).toBe(
+      "Le tournoi est terminé : le classement ne peut plus changer (seule la correction d'un score avec motif reste possible, onglet Résultats).",
+    );
+    expect(tournamentErrorMessage("CORRECTION_NOT_FINISHED")).toBe(
+      "La correction avec motif ne concerne qu'un tournoi terminé.",
+    );
+    expect(tournamentErrorMessage("CORRECTION_REASON_REQUIRED")).toBe("Indiquez le motif de la correction.");
+    expect(tournamentErrorMessage("CORRECTION_CARDS_LOCKED")).toBe(
+      "Les cartes coachs ne se corrigent pas après la fin du tournoi.",
+    );
+    expect(tournamentErrorMessage("CORRECTION_FINAL_UNDECIDED")).toBe(
+      "Cette correction laisserait la rencontre sans vainqueur : corrigez le score pour qu'une équipe l'emporte.",
+    );
+    expect(tournamentErrorMessage("QUALIFICATION_REASON_REQUIRED")).toBe(
+      "Indiquez le motif : l'équipe désignée n'est pas celle proposée.",
+    );
+    expect(tournamentErrorMessage("QUALIFICATION_INVALID_TEAM")).toBe(
+      "Cette équipe n'appartient pas à la catégorie ou n'a pas pris part au tournoi.",
+    );
+    expect(tournamentErrorMessage("QUALIFICATION_CLOSED")).toBe(
+      "La qualification nationale se décide sur un tournoi terminé, non archivé.",
+    );
+  });
 });

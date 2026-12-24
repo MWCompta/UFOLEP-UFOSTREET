@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { loadExcelJs } from "@/lib/registration/load-exceljs";
+import { downloadWorkbook, loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import { buildTemplateWorkbook } from "@/lib/registration/excel-template-workbook";
 
@@ -16,17 +16,7 @@ export function ExcelTemplateButton({ categoryLabels }: { categoryLabels: string
     setBusy(true);
     setFailed(false);
     try {
-      const wb = buildTemplateWorkbook(await loadExcelJs(), categoryLabels);
-      const buffer = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buffer], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "modele-inscription-equipes.xlsx";
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadWorkbook(buildTemplateWorkbook(await loadExcelJs(), categoryLabels), "modele-inscription-equipes.xlsx");
     } catch {
       setFailed(true);
     } finally {

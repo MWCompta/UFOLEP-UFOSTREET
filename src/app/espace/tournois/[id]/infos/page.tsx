@@ -1,3 +1,4 @@
+import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { PublicLink } from "@/components/espace/PublicLink";
@@ -9,7 +10,7 @@ import {
 } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { EVENT_TYPE_OPTIONS } from "../../event-types";
-import { changeTournamentStatus, updateTournamentInfos } from "../actions";
+import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
 
 export default async function InfosPage({
   params,
@@ -21,7 +22,11 @@ export default async function InfosPage({
   const { id } = await params;
   const { erreur, ok } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
-  const nextStatuses = TOURNAMENT_STATUSES.filter((s) => canTransition(t.status, s));
+  // En cours : « Terminé » passe par le bouton avec avertissement, pas par le choix de statut.
+  const running = t.status === "in_progress";
+  const nextStatuses = TOURNAMENT_STATUSES.filter(
+    (s) => canTransition(t.status, s) && !(running && s === "finished"),
+  );
 
   return (
     <>
@@ -32,8 +37,9 @@ export default async function InfosPage({
         <p>
           Statut actuel : <strong>{STATUS_LABELS[t.status]}</strong>
         </p>
+        {running && <FinishTournament tournamentId={t.id} slug={t.slug} finishTournament={finishTournament} />}
         {nextStatuses.length === 0 ? (
-          <p className="text-sm text-muted">Aucun changement de statut possible.</p>
+          !running && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
         ) : (
           <form action={changeTournamentStatus} className="flex flex-wrap gap-2">
             <input type="hidden" name="id" value={t.id} />

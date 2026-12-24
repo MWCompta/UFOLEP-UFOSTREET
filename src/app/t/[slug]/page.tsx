@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PublicResults } from "@/components/closure/PublicResults";
 import { FinalsLink } from "@/components/finals/FinalsLink";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
+import { TOURNAMENT_COLUMNS, toTournamentRow, type TournamentRow } from "@/lib/tournaments/access";
 import { isRegistrationOpen } from "@/lib/registration/open";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
 
@@ -17,6 +18,7 @@ export default async function PublicTournamentPage({ params }: { params: Promise
     .maybeSingle();
   if (!row) notFound();
   const t = toTournamentRow(row as Record<string, unknown>);
+  if (t.status === "finished" || t.status === "archived") return <FinishedTournamentPage t={t} />;
 
   const [{ data: categories }, { count }, { data: published }] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", t.id).order("sort_order"),
@@ -104,6 +106,49 @@ export default async function PublicTournamentPage({ params }: { params: Promise
             Les inscriptions ne sont pas ouvertes pour ce tournoi.
           </p>
         )}
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Tournoi terminé ou archivé (spec module 6a § 5.1) : l'accueil devient la page de résultats. Le
+ * serveur ne lit que le tournoi et ses catégories ; résultats lus et calculés dans le navigateur.
+ */
+async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
+  const supabase = await createServerSupabase();
+  const { data: categories, error } = await supabase
+    .from("tournament_categories")
+    .select("id, label")
+    .eq("tournament_id", t.id)
+    .order("sort_order");
+  if (error) console.error("tournament_categories", error.message);
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
+      <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
+        <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
+          UFO Street League
+        </p>
+        <h1 className={`${t.name.length <= 40 ? "text-grunge " : ""}text-5xl break-words sm:text-6xl`}>{t.name}</h1>
+        <p className="text-lg font-semibold">{publicPeriod(t.starts_on, t.ends_on)}</p>
+        {t.location && <p>{t.location}</p>}
+        <p className="self-start rounded border border-on-primary px-2 py-0.5 font-heading text-lg tracking-wide uppercase">
+          Terminé
+        </p>
+      </header>
+
+      <div className="panel flex min-w-0 flex-col gap-6 p-5 sm:p-8">
+        {error ? (
+          <p role="alert" className="rounded border border-primary p-3">
+            Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
+          </p>
+        ) : (
+          <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+        )}
+        <Link href={`/t/${t.slug}/planning`} className="self-end text-sm text-muted underline">
+          Planning
+        </Link>
       </div>
     </main>
   );
