@@ -1,7 +1,7 @@
 # Module 6c — Tournoi qualifiant, archivage, tableau de bord de saison
 
 - Date : 2026-12-24
-- Statut : à valider
+- Statut : à valider (relu par un constructeur ; réponses du porteur intégrées)
 - Parent : `2026-11-30-plateforme-tournois-ufostreet-design.md` (§ Module 6, § 11) ; suite de 6a (clôture) et 6b (statistiques).
 - Découpage : 6a clôture (fait), 6b statistiques (fait), **6c** (ce document). Module 7 (identité graphique) réservé à part (§ 17 du parent).
 
@@ -71,8 +71,9 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
   « Ce tournoi désigne-t-il l'équipe (ou les équipes) envoyée(s) à la finale nationale ? »
   Oui / Non, avec une aide d'une ligne : « Non pour un tournoi intermédiaire qui qualifie
   seulement pour une finale départementale. »
-- Modifiable dans les informations du tournoi tant que le tournoi n'est pas « Terminé » ;
-  figée ensuite **[Mon choix]**.
+- Modifiable dans les informations du tournoi jusqu'à l'**archivage** (y compris une fois
+  « Terminé », pour qu'un chargé qui s'est trompé puisse corriger) ; figée une fois le tournoi
+  archivé **[Mon choix]**.
 - Tournois existants : considérés **qualifiants** (comportement actuel inchangé) **[Mon choix]**.
 - Duplication d'un tournoi : l'option est recopiée **[Mon choix]**.
 - Stockage : réglage du tournoi (`settings`), valeur par défaut « oui » à la lecture pour les
@@ -82,8 +83,8 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
     et l'avertissement TIPO (qui ne concerne que la finale nationale) ne s'affichent pas ;
   - la base refuse toute confirmation de qualification nationale pour ce tournoi (nouveau code
     d'erreur traduit, p. ex. « Ce tournoi n'est pas qualifiant pour la finale nationale. ») ;
-  - si des qualifications avaient été confirmées avant de passer à « Non » : le passage à
-    « Non » est refusé tant qu'elles existent (les annuler d'abord) **[Mon choix]**.
+  - si des qualifications sont confirmées (tournoi terminé), le passage à « Non » est refusé
+    tant qu'elles existent : les annuler d'abord **[Mon choix]**.
 - Le bilan PDF et les statistiques (6b) ne changent pas.
 
 ### 6.2 Archivage
@@ -92,9 +93,23 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
   « Terminé », avec confirmation : « Le tournoi passera en lecture seule pour tout le monde.
   Cette action est définitive. » Pas de retour en arrière (la base n'autorise que
   Terminé → Archivé). **[Décidé : bouton chargé]**
-- **Automatique** : chaque nuit (heure de Paris, vers 3 h) **[Mon choix]**, les tournois
-  « Terminé » dont la date de fin est passée de plus de **30 jours** passent « Archivé ».
-  L'action est tracée comme un archivage par le système.
+- **Automatique** : chaque nuit (heure de Paris, vers 3 h) **[Mon choix]**, un tournoi
+  « Terminé » passe « Archivé » quand **30 jours** sont écoulés depuis la plus tardive de ces
+  deux dates : sa date de fin prévue, sa date de clôture réelle (passage à « Terminé », lue dans
+  le journal du chrono de 6b quand elle existe) **[Mon choix]** — un tournoi clôturé en retard
+  n'est donc pas archivé la nuit même. L'action est tracée comme un archivage par le système.
+- **Suspension** **[Décidé]** : un tournoi **qualifiant** dont au moins une catégorie n'a pas
+  d'équipe confirmée pour la finale nationale n'est **pas** archivé automatiquement. Le chargé
+  voit « Archivage automatique suspendu : qualification nationale à confirmer ». Une catégorie
+  sans aucune équipe classée ne bloque pas **[Mon choix]**.
+- **Archiver quand même, en un clic** **[Décidé]** :
+  - pour un tournoi : le chargé ou l'architecte archive avec le bouton « Archiver le tournoi »,
+    même sans qualification confirmée (la confirmation rappelle qu'aucune qualification ne
+    pourra plus être confirmée) ;
+  - pour l'ensemble : l'architecte dispose d'une liste **« Archivage suspendu »** (filtre :
+    tournois terminés, délai de 30 jours écoulé, suspendus pour qualification à confirmer ;
+    filtre par comité et par saison) avec un bouton **« Archiver tous ces tournois »** et une
+    confirmation indiquant leur nombre. Seuls les tournois affichés par le filtre sont archivés.
 - Un tournoi archivé :
   - reste visible au public : résultats, classement, statistiques (déjà le cas pour 6a/6b) ;
   - est en lecture seule pour tous : plus de correction de résultat, plus de confirmation ou
@@ -112,9 +127,14 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
 - Architecte : vue **nationale** (tous comités) ou un **comité** au choix.
 - Responsable de comité et chargé·e de tournoi : le ou les comités auxquels ils sont rattachés.
 - Sélecteur de saison (par défaut la saison en cours).
-- Tournois pris en compte : tous ceux de la saison et du périmètre, sauf brouillons. **[Mon choix]**
-- Les comptes de joueur·ses suivent les définitions de 6b (participant·es = joueur·ses des
-  équipes confirmées, présentes ou forfait), pour que les chiffres d'un tournoi soient les
+- Tournois pris en compte **[Décidé]** :
+  - chiffres de participation (présence, âges, filles/garçons, affiliations, QPV, communes,
+    fidélisation…) : uniquement les tournois **terminés ou archivés** de la saison et du
+    périmètre ;
+  - tableau comparatif : tous les tournois non brouillons ; les tournois à venir ou en cours y
+    figurent avec leurs inscrit·es, signalés « à venir » / « en cours ».
+- Pour un tournoi terminé, les comptes suivent les définitions de 6b (participant·es =
+  joueur·ses des équipes confirmées, présentes ou forfait), pour que ses chiffres soient les
   mêmes dans son onglet Statistiques et dans le tableau de bord.
 
 **Chiffres affichés**
@@ -126,7 +146,9 @@ départementale, qui seule enverra ensuite une ou plusieurs équipes à Paris. *
 - **Fidélisation** :
   - une personne est reconnue d'un tournoi à l'autre par **nom + prénom + date de
     naissance**, sans tenir compte des majuscules, accents ni espaces superflus ;
-  - chiffres : personnes distinctes sur la saison ; personnes venues à 2 tournois ou plus ;
+  - « venu·e » = joueur·se d'une équipe **présente** (une équipe forfait ne compte pas)
+    **[Décidé]** ;
+  - chiffres : personnes distinctes venues sur la saison ; personnes venues à 2 tournois ou plus ;
     pour chaque tournoi, part de participant·es déjà venu·es à un tournoi **antérieur** de la
     saison dans le périmètre affiché ;
   - limite affichée : une faute de frappe dans un nom ou une date fait compter deux personnes.
