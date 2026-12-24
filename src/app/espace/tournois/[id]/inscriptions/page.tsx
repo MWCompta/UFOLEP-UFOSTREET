@@ -49,8 +49,11 @@ export default async function InscriptionsPage({
     count("waitlisted"),
     readPlayerBadges(supabase, id),
   ]);
+  // Liste illisible : signalée, jamais remplacée par un faux « 0 ».
+  if (pendingRes.error) console.error("inscriptions en attente", pendingRes.error.message);
+  const pendingFailed = Boolean(pendingRes.error);
   const pendingTeams = (pendingRes.data ?? []) as unknown as PendingTeam[];
-  const pending = pendingTeams.length;
+  const pending = pendingFailed ? "—" : pendingTeams.length;
 
   return (
     <>
@@ -73,7 +76,11 @@ export default async function InscriptionsPage({
         <h2 id="attente-h" className="font-heading text-xl">
           Inscriptions en attente
         </h2>
-        {pendingTeams.length === 0 ? (
+        {pendingFailed ? (
+          <p role="alert" className="text-sm">
+            La liste des inscriptions en attente ne peut pas être chargée.
+          </p>
+        ) : pendingTeams.length === 0 ? (
           <p role="status" className="text-sm">
             Aucune inscription en attente.
           </p>
