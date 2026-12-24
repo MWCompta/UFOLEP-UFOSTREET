@@ -5,22 +5,28 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parsed, readClosureInput } from "@/lib/closure/fetch";
-import { buildClosure } from "@/lib/closure/results";
+import { buildClosure, type Closure, type ClosureSnapshot } from "@/lib/closure/results";
 import { workshopFamiliesSchema } from "./schemas";
 import { buildSportStats, type SportStats } from "./sport";
 
 /** `no_schedule` : aucun planning publié ; `read_error` : lecture en erreur ou illisible. */
 export type SportStatsFetch = { ok: true; stats: SportStats } | { ok: false; reason: "no_schedule" | "read_error" };
 
+/** Comme `SportStatsFetch`, avec la clôture (podiums) et le planning publié (durées des journées). */
+export type SportStatsRead =
+  | { ok: true; stats: SportStats; closure: Closure; snapshot: ClosureSnapshot }
+  | { ok: false; reason: "no_schedule" | "read_error" };
+
 /**
- * Statistiques sportives, ou la raison de leur absence ; jamais de résultat partiel. `closed` :
- * tournoi terminé ou archivé, calcul à `CLOSED_NOW` (sinon à l'heure du navigateur).
+ * Statistiques sportives, avec la clôture et le planning publié dont elles sont calculées (onglet du
+ * chargé : une seule lecture du planning), ou la raison de leur absence. `closed` : tournoi terminé
+ * ou archivé, calcul à `CLOSED_NOW` (sinon à l'heure du navigateur).
  */
-export async function fetchSportStats(
+export async function readSportStats(
   supabase: SupabaseClient,
   slug: string,
   opts: { closed: boolean },
-): Promise<SportStatsFetch> {
+): Promise<SportStatsRead> {
   const [read, familiesRes] = await Promise.all([
     readClosureInput(supabase, slug, undefined, { closed: opts.closed }),
     supabase.rpc("public_workshop_families", { p_slug: slug }),
@@ -31,10 +37,13 @@ export async function fetchSportStats(
 
   // Une seule heure de calcul pour la clôture et les statistiques.
   const input = { ...read.input, now: read.input.now ?? new Date() };
+  const closure = buildClosure(input);
   return {
     ok: true,
+    closure,
+    snapshot: input.snapshot,
     stats: buildSportStats({
-      closure: buildClosure(input),
+      closure,
       snapshot: input.snapshot,
       results: input.results,
       finals: input.finals,
@@ -43,4 +52,17 @@ export async function fetchSportStats(
       live: input.live,
     }),
   };
+}
+
+/**
+ * Statistiques sportives, ou la raison de leur absence ; jamais de résultat partiel. `closed` :
+ * tournoi terminé ou archivé, calcul à `CLOSED_NOW` (sinon à l'heure du navigateur).
+ */
+export async function fetchSportStats(
+  supabase: SupabaseClient,
+  slug: string,
+  opts: { closed: boolean },
+): Promise<SportStatsFetch> {
+  const read = await readSportStats(supabase, slug, opts);
+  return read.ok ? { ok: true, stats: read.stats } : read;
 }

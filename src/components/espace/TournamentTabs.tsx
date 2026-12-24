@@ -18,11 +18,13 @@ const TABS = [
 
 /** Onglet « Résultats » : tournoi terminé ou archivé seulement. */
 const RESULTS_TAB = ["resultats", "Résultats"] as const;
+/** Onglet « Statistiques » : tout statut sauf brouillon. */
+const STATS_TAB = ["statistiques", "Statistiques"] as const;
 
 export function TournamentTabs({ tournamentId, status }: { tournamentId: string; status: TournamentStatus }) {
   const pathname = usePathname();
   const base = `/espace/tournois/${tournamentId}`;
-  const tabs = isClosed(status) ? [RESULTS_TAB, ...TABS] : TABS;
+  const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
   return (
     <nav aria-label="Sections du tournoi" className="overflow-x-auto border-b border-muted">
       <ul className="flex gap-1 whitespace-nowrap">

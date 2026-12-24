@@ -5,6 +5,7 @@
  * (`public_workshop_families`). Des totaux seulement : aucune donnée personnelle.
  */
 import { z } from "zod";
+import type { LiveEvent } from "./organisation";
 
 const count = z.number().int().min(0);
 
@@ -123,3 +124,33 @@ export const workshopFamiliesSchema = z.array(
   }),
 );
 export type WorkshopFamily = z.infer<typeof workshopFamiliesSchema>[number];
+
+/** Ligne du journal du chrono (`live_events`), forme de `LiveEvent`. */
+const liveEventSchema = z.object({
+  at: z.string(),
+  kind: z.enum(["launch", "pause", "resume", "stop", "delay", "status"]),
+  dayIndex: z.number().int().nullable(),
+  slot: z
+    .object({
+      kind: z.string(),
+      round: z.number().int().nullable(),
+      breakIndex: z.number().int().nullable(),
+      slotSeconds: z.number(),
+    })
+    .nullable(),
+  delayMinutes: z.number().int().nullable(),
+  status: z.string().nullable(),
+}) satisfies z.ZodType<LiveEvent>;
+
+/**
+ * Organisation d'un tournoi (`tournament_organisation_stats`, migration
+ * `20261227001900_live_journal.sql`) : journal du chrono, corrections de score (`afterClose` null
+ * tant que le tournoi n'a jamais été terminé), staff, rencontres saisies par atelier.
+ */
+export const organisationStatsSchema = z.object({
+  events: z.array(liveEventSchema),
+  corrections: z.object({ total: count, afterClose: count.nullable() }),
+  staffCount: count,
+  resultsByWorkshop: z.array(z.object({ workshopId: z.string(), label: z.string(), entered: count, planned: count })),
+});
+export type OrganisationStats = z.infer<typeof organisationStatsSchema>;

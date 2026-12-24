@@ -131,7 +131,7 @@ function TeamOptions({ teams }: { teams: PublicStatsTeam[] }) {
   ));
 }
 
-function TeamRadar({ view }: { view: PublicStatsView }) {
+export function TeamRadar({ view }: { view: PublicStatsView }) {
   const id = useId();
   const [teamId, setTeamId] = useState(view.teams[0]?.teamId ?? "");
   const [compareId, setCompareId] = useState("");
@@ -235,7 +235,7 @@ function TeamFigures({ team }: { team: PublicStatsTeam }) {
   );
 }
 
-function RankSection({ view }: { view: PublicStatsView }) {
+export function RankSection({ view }: { view: PublicStatsView }) {
   return (
     <section aria-labelledby="rank-evolution" className="flex min-w-0 flex-col gap-3">
       <h2 id="rank-evolution" className="text-3xl">
@@ -255,7 +255,7 @@ function RankSection({ view }: { view: PublicStatsView }) {
   );
 }
 
-function HighlightsSection({ view }: { view: PublicStatsView }) {
+export function HighlightsSection({ view }: { view: PublicStatsView }) {
   return (
     <section aria-labelledby="highlights" className="flex min-w-0 flex-col gap-3">
       <h2 id="highlights" className="text-3xl">
@@ -297,7 +297,7 @@ function HighlightsSection({ view }: { view: PublicStatsView }) {
   );
 }
 
-function WorkshopsSection({ workshops }: { workshops: PublicWorkshop[] }) {
+export function WorkshopsSection({ workshops }: { workshops: PublicWorkshop[] }) {
   const closest = workshops.find((w) => w.closest);
   const th = "px-1.5 py-2 font-semibold whitespace-nowrap text-right";
   const td = "px-1.5 py-2 tabular-nums whitespace-nowrap text-right";
