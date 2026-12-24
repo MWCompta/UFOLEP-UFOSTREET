@@ -395,7 +395,8 @@ test("statistiques : TIPO, chrono, onglet et bilan, page publique, compteur, 390
       ...older.map((m) => ({ match: m, scores: [4, 2] as [number, number] })),
     ]);
 
-    // 2. Table de marque : lancer le tour 2, pause, reprise.
+    // 2. Table de marque : lancer le tour 1 (premier créneau du jour : sans lui, la journée n'est pas
+    // mesurée), puis le tour 2, pause, reprise.
     const tableLink = await createTableLink(charge, tournamentId);
     const table = await openStaffLink(browser, tableLink, "Tableprenom");
     contexts.push(table.ctx);
@@ -404,6 +405,9 @@ test("statistiques : TIPO, chrono, onglet et bilan, page publique, compteur, 390
     await tp.goto("/staff/table");
     const panel = tp.getByRole("region", { name: "Déroulé en direct" });
     await expect(panel.getByText("Aucun créneau lancé")).toBeVisible({ timeout: 15_000 });
+    await panel.getByLabel("Créneau à lancer").selectOption("round:1");
+    await panel.getByRole("button", { name: "Lancer Tour 1" }).click();
+    await expect(panel.getByRole("status").filter({ hasText: "« Tour 1 » lancé." })).toBeVisible();
     await panel.getByLabel("Créneau à lancer").selectOption("round:2");
     await panel.getByRole("button", { name: "Lancer Tour 2" }).click();
     await expect(panel.getByRole("status").filter({ hasText: "« Tour 2 » lancé." })).toBeVisible();
@@ -420,17 +424,16 @@ test("statistiques : TIPO, chrono, onglet et bilan, page publique, compteur, 390
         [tournamentId],
       );
       // Tout le journal écrit jusqu'ici (changements de statut compris) : l'ordre des lignes est gardé.
-      const { rows } = await db.query<{ kind: string; slot_seconds: number | null }>(
+      const { rows } = await db.query<{ kind: string; round: number | null; slot_seconds: number | null }>(
         `update public.live_events set at = at - interval '2 minutes'
           where tournament_id = $1
-          returning kind, (slot->>'slotSeconds')::int as slot_seconds`,
+          returning kind, (slot->>'round')::int as round, (slot->>'slotSeconds')::int as slot_seconds`,
         [tournamentId],
       );
-      expect(rows.map((r) => r.kind).filter((k) => k !== "status").sort(), "journal : lancement et pause").toEqual([
-        "launch",
-        "pause",
-      ]);
-      slotSeconds = rows.find((r) => r.kind === "launch")!.slot_seconds!;
+      const kinds = rows.map((r) => r.kind).filter((k) => k !== "status");
+      expect(kinds.sort(), "journal : lancements et pause").toEqual(["launch", "launch", "pause"]);
+      // Durée réelle : du lancement du tour 1 (quelques secondes avant) à la fin du tour 2, pause comprise.
+      slotSeconds = rows.find((r) => r.kind === "launch" && r.round === 2)!.slot_seconds!;
     } finally {
       await db.end();
     }
