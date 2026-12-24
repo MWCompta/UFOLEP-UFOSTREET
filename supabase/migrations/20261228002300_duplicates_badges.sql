@@ -1,0 +1,273 @@
+-- Module 6c : personnes en double possible (spec
+-- docs/superpowers/specs/2026-12-24-module-6c-archivage-saison-design.md, § 6.4). Les migrations
+-- jusqu'à 20261227001900 sont en production : rien n'y est modifié.
+--
+-- Paires proposées entre deux fiches players de tournois différents du même dispositif, les deux
+-- dans la saison et le périmètre (tournois non brouillons, équipes non refusées), de clés
+-- différentes et n'appartenant pas déjà à la même personne, sans décision prise entre leurs clés :
+--   (a) même date de naissance, nom + prénom normalisés à 1 ou 2 lettres d'écart (levenshtein) ;
+--   (b) mêmes nom + prénom normalisés, date différente d'un seul chiffre (AAAAMMJJ) ou jour et mois
+--       inversés.
+-- Comparaisons limitées aux groupes de même date (a) ou de mêmes noms (b), jamais toutes les
+-- fiches entre elles. Une décision (table person_links) porte sur deux fiches mais vaut pour leurs
+-- clés : toutes les fiches de mêmes clés sont réglées. Les fiches ne sont jamais modifiées.
+
+-- ---------------------------------------------------------------------------
+-- Accès
+-- ---------------------------------------------------------------------------
+
+-- Même règle que season_stats : architecte, ou responsable / chargé·e du comité demandé.
+create function public._season_scope_allowed(p_season_id uuid, p_committee_id uuid) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and p_season_id is not null
+    and (
+      public.is_architect()
+      or (p_committee_id is not null and public.has_committee_role(
+        p_committee_id, array['committee_manager', 'tournament_manager']::public.app_role[]
+      ))
+    );
+$$;
+
+-- Fiche visible : architecte, ou tournoi de la fiche dans un comité de l'utilisateur.
+create function public._can_see_player(p_player_id uuid) returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and exists (
+    select 1
+    from public.players p
+    join public.teams tm on tm.id = p.team_id
+    join public.tournaments t on t.id = tm.tournament_id
+    where p.id = p_player_id
+      and (
+        public.is_architect()
+        or public.has_committee_role(
+          t.committee_id, array['committee_manager', 'tournament_manager']::public.app_role[]
+        )
+      )
+  );
+$$;
+
+-- Fiches de la saison et du périmètre (null = national), hors brouillons et équipes refusées.
+create function public._season_fiches(p_season_id uuid, p_committee_id uuid)
+returns table (
+  player_id uuid,
+  tournament_id uuid,
+  program_id uuid,
+  name_key text,
+  birth_date date,
+  person_key text,
+  fiche jsonb
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, t.id, t.program_id,
+    public._person_name_key(p.last_name) || '|' || public._person_name_key(p.first_name),
+    p.birth_date,
+    public._person_key(p.last_name, p.first_name, p.birth_date),
+    jsonb_build_object(
+      'playerId', p.id,
+      'firstName', p.first_name,
+      'lastName', p.last_name,
+      'birthDate', p.birth_date,
+      'tournament', t.name,
+      'startsOn', t.starts_on
+    )
+  from public.tournaments t
+  join public.teams tm on tm.tournament_id = t.id and tm.status <> 'rejected'
+  join public.players p on p.team_id = tm.id
+  where t.season_id = p_season_id and t.status <> 'draft'
+    and (p_committee_id is null or t.committee_id = p_committee_id);
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Paires candidates
+-- ---------------------------------------------------------------------------
+
+-- Forme : [{ a: Fiche, b: Fiche }] (Fiche = playerId, firstName, lastName, birthDate, tournament,
+-- startsOn) ; a = fiche du tournoi le plus ancien. Une paire par couple de clés, 200 au plus,
+-- triées par nom normalisé.
+create function public.season_duplicate_candidates(p_season_id uuid, p_committee_id uuid) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if not public._season_scope_allowed(p_season_id, p_committee_id) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  with fiches as materialized (
+    select * from public._season_fiches(p_season_id, p_committee_id)
+  ),
+  raw as (
+    -- (a) même date, noms à 1 ou 2 lettres d'écart.
+    select x.player_id a, y.player_id b
+    from fiches x
+    join fiches y on y.birth_date = x.birth_date and y.program_id = x.program_id
+      and y.tournament_id <> x.tournament_id and y.player_id > x.player_id
+    where y.person_key <> x.person_key
+      and extensions.levenshtein(replace(x.name_key, '|', ' '), replace(y.name_key, '|', ' ')) between 1 and 2
+    union
+    -- (b) mêmes noms, date à un chiffre d'écart ou jour et mois inversés.
+    select x.player_id, y.player_id
+    from fiches x
+    join fiches y on y.name_key = x.name_key and y.program_id = x.program_id
+      and y.tournament_id <> x.tournament_id and y.player_id > x.player_id
+    where y.birth_date <> x.birth_date
+      and (
+        extensions.levenshtein(to_char(x.birth_date, 'YYYYMMDD'), to_char(y.birth_date, 'YYYYMMDD')) = 1
+        or (
+          extract(year from x.birth_date) = extract(year from y.birth_date)
+          and extract(month from x.birth_date) = extract(day from y.birth_date)
+          and extract(day from x.birth_date) = extract(month from y.birth_date)
+        )
+      )
+  ),
+  persons as materialized (
+    select i.player_id, i.person_id
+    from public._person_ids((select array_agg(distinct u.id) from raw r cross join lateral (values (r.a), (r.b)) u (id))) i
+  ),
+  pairs as (
+    select distinct on (least(x.person_key, y.person_key), greatest(x.person_key, y.person_key))
+      x.name_key sort_key,
+      least(x.person_key, y.person_key) k1,
+      greatest(x.person_key, y.person_key) k2,
+      case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
+        then x.fiche else y.fiche end fa,
+      case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
+        then y.fiche else x.fiche end fb
+    from raw r
+    join fiches x on x.player_id = r.a
+    join fiches y on y.player_id = r.b
+    join persons px on px.player_id = r.a
+    join persons py on py.player_id = r.b
+    where px.person_id <> py.person_id
+      -- Aucune décision entre deux fiches portant ces deux clés (index players_person_key_idx).
+      and not exists (
+        select 1
+        from public.players p1
+        join public.person_links l on p1.id in (l.player_a, l.player_b)
+        join public.players p2 on p2.id = case when l.player_a = p1.id then l.player_b else l.player_a end
+        where public._person_key(p1.last_name, p1.first_name, p1.birth_date) = x.person_key
+          and public._person_key(p2.last_name, p2.first_name, p2.birth_date) = y.person_key
+      )
+    order by least(x.person_key, y.person_key), greatest(x.person_key, y.person_key),
+      greatest(x.fiche ->> 'startsOn', y.fiche ->> 'startsOn') desc, x.player_id, y.player_id
+  ),
+  limited as (
+    select * from pairs order by sort_key, k1, k2 limit 200
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('a', l.fa, 'b', l.fb) order by l.sort_key, l.k1, l.k2), '[]'::jsonb)
+  into v_result
+  from limited l;
+
+  return v_result;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Décisions
+-- ---------------------------------------------------------------------------
+
+-- Toute personne qui voit les deux fiches décide ; nouvelle décision sur la paire = remplacement.
+create function public.decide_person_pair(p_player_a uuid, p_player_b uuid, p_same boolean) returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_player_a is null or p_player_b is null or p_same is null or p_player_a = p_player_b
+     or not public._can_see_player(p_player_a) or not public._can_see_player(p_player_b) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  insert into public.person_links (player_a, player_b, same, decided_by, decided_at)
+  values (least(p_player_a, p_player_b), greatest(p_player_a, p_player_b), p_same, auth.uid(), now())
+  on conflict (player_a, player_b) do update
+    set same = excluded.same, decided_by = excluded.decided_by, decided_at = excluded.decided_at;
+end;
+$$;
+
+create function public.undo_person_pair(p_player_a uuid, p_player_b uuid) returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_player_a is null or p_player_b is null
+     or not public._can_see_player(p_player_a) or not public._can_see_player(p_player_b) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  delete from public.person_links
+  where player_a = least(p_player_a, p_player_b) and player_b = greatest(p_player_a, p_player_b);
+end;
+$$;
+
+-- Décisions dont les deux fiches sont dans la saison et le périmètre. Forme :
+-- [{ a: Fiche, b: Fiche, same, decidedAt }] ; a = fiche du tournoi le plus ancien ; plus récentes
+-- d'abord.
+create function public.season_person_decisions(p_season_id uuid, p_committee_id uuid) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  if not public._season_scope_allowed(p_season_id, p_committee_id) then
+    raise exception 'FORBIDDEN' using errcode = 'P0001';
+  end if;
+
+  with fiches as materialized (
+    select * from public._season_fiches(p_season_id, p_committee_id)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'a', case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
+        then x.fiche else y.fiche end,
+      'b', case when (x.fiche ->> 'startsOn', x.player_id::text) <= (y.fiche ->> 'startsOn', y.player_id::text)
+        then y.fiche else x.fiche end,
+      'same', l.same,
+      'decidedAt', l.decided_at
+    ) order by l.decided_at desc, l.player_a, l.player_b), '[]'::jsonb)
+  into v_result
+  from public.person_links l
+  join fiches x on x.player_id = l.player_a
+  join fiches y on y.player_id = l.player_b;
+
+  return v_result;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Droits d'exécution
+-- ---------------------------------------------------------------------------
+
+revoke all on function public._season_scope_allowed(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public._can_see_player(uuid) from public, anon, authenticated, service_role;
+revoke all on function public._season_fiches(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.season_duplicate_candidates(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.decide_person_pair(uuid, uuid, boolean) from public, anon, authenticated, service_role;
+revoke all on function public.undo_person_pair(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.season_person_decisions(uuid, uuid) from public, anon, authenticated, service_role;
+
+grant execute on function public.season_duplicate_candidates(uuid, uuid) to authenticated;
+grant execute on function public.decide_person_pair(uuid, uuid, boolean) to authenticated;
+grant execute on function public.undo_person_pair(uuid, uuid) to authenticated;
+grant execute on function public.season_person_decisions(uuid, uuid) to authenticated;
