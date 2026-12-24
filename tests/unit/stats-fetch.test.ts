@@ -175,9 +175,7 @@ describe("fetchSportStats", () => {
     ["public_workshop_families", ok(null)],
     [
       "public_workshop_families",
-      ok([
-        { workshopId: "w1", familyId: "classic", rule: { type: "inconnu" } },
-      ]),
+      ok([{ workshopId: "w1", familyId: "classic", familyLabel: "Classique", familyOrder: 1, rule: "versus" }]),
     ],
   ])("%s en erreur ou illisible : read_error", async (name, res) => {
     rpc[name] = res;
@@ -185,6 +183,15 @@ describe("fetchSportStats", () => {
       ok: false,
       reason: "read_error",
     });
+  });
+
+  it("règle d'un atelier refusée par le barème : statistiques calculées quand même", async () => {
+    rpc.public_workshop_families = ok([{ ...families[0], rule: { type: "inconnu" } }]);
+    const r = await fetchSportStats(supabase, "t", { closed: false });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.stats.teams.find((t) => t.teamId === "t1")?.radar).toEqual([
+      { familyId: "classic", label: "Classique", value: null },
+    ]);
   });
 
   it("tournoi illisible : read_error", async () => {

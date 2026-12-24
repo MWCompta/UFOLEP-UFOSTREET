@@ -10,9 +10,7 @@ import { workshopFamiliesSchema } from "./schemas";
 import { buildSportStats, type SportStats } from "./sport";
 
 /** `no_schedule` : aucun planning publié ; `read_error` : lecture en erreur ou illisible. */
-export type SportStatsFetch =
-  | { ok: true; stats: SportStats }
-  | { ok: false; reason: "no_schedule" | "read_error" };
+export type SportStatsFetch = { ok: true; stats: SportStats } | { ok: false; reason: "no_schedule" | "read_error" };
 
 /**
  * Statistiques sportives, ou la raison de leur absence ; jamais de résultat partiel. `closed` :
@@ -28,11 +26,7 @@ export async function fetchSportStats(
     supabase.rpc("public_workshop_families", { p_slug: slug }),
   ]);
   if (!read.ok) return read;
-  const families = parsed(
-    "public_workshop_families",
-    familiesRes,
-    workshopFamiliesSchema,
-  );
+  const families = parsed("public_workshop_families", familiesRes, workshopFamiliesSchema);
   if (!families) return { ok: false, reason: "read_error" };
 
   // Une seule heure de calcul pour la clôture et les statistiques.

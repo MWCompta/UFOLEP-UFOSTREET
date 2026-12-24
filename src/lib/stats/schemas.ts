@@ -5,7 +5,6 @@
  * (`public_workshop_families`). Des totaux seulement : aucune donnée personnelle.
  */
 import { z } from "zod";
-import { scoringRuleSchema } from "@/domain/scoring/rules";
 
 const count = z.number().int().min(0);
 
@@ -19,17 +18,7 @@ const byCategorySchema = z.array(
 );
 
 /** Tranches d'âge par année (clés de la base). */
-export const AGE_YEAR_KEYS = [
-  "lt11",
-  "11",
-  "12",
-  "13",
-  "14",
-  "15",
-  "16",
-  "17",
-  "gt17",
-] as const;
+export const AGE_YEAR_KEYS = ["lt11", "11", "12", "13", "14", "15", "16", "17", "gt17"] as const;
 /** Tranches des catégories (ni avant ni après). */
 export const AGE_BAND_KEYS = ["11-14", "15-17"] as const;
 
@@ -90,9 +79,7 @@ export const participationStatsSchema = z.object({
     neither: count,
     unknown: count,
   }),
-  topCities: z.array(
-    z.object({ city: z.string(), postalCode: z.string(), players: count }),
-  ),
+  topCities: z.array(z.object({ city: z.string(), postalCode: z.string(), players: count })),
   organizations: z.array(z.object({ name: z.string(), teams: count })),
   affiliation: z.object(affiliationCounts),
   /** Repère : licences + UFOPASS sur la cible. */
@@ -117,20 +104,22 @@ export type PublicParticipation = z.infer<typeof publicParticipationSchema>;
 
 export const pageViewsSchema = z.object({
   total: count,
-  days: z.array(
-    z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), views: count }),
-  ),
+  days: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), views: count })),
 });
 export type PageViews = z.infer<typeof pageViewsSchema>;
 
-/** Famille et règle de chaque atelier du tournoi, dans l'ordre des ateliers. */
+/**
+ * Famille et règle de chaque atelier du tournoi, dans l'ordre des ateliers. La règle n'est contrôlée
+ * ici que dans sa forme (objet avec un `type`) : une règle que le barème refuse ne rend pas toute la
+ * lecture illisible ; `buildSportStats` la traite comme inconnue.
+ */
 export const workshopFamiliesSchema = z.array(
   z.object({
     workshopId: z.string(),
     familyId: z.string(),
     familyLabel: z.string(),
     familyOrder: z.number().int(),
-    rule: scoringRuleSchema,
+    rule: z.looseObject({ type: z.string() }),
   }),
 );
 export type WorkshopFamily = z.infer<typeof workshopFamiliesSchema>[number];

@@ -1,16 +1,8 @@
-import { describe, expect, it } from "vitest";
-import {
-  computeStandings,
-  REST_POINTS,
-  type TieBreaker,
-} from "@/domain/ranking/standings";
+import { describe, expect, it, vi } from "vitest";
+import { computeStandings, REST_POINTS, type TieBreaker } from "@/domain/ranking/standings";
 import type { PlayGroup } from "@/domain/schedule/groups";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
-import type {
-  ScheduleDraft,
-  TeamRef,
-  WorkshopRef,
-} from "@/domain/schedule/types";
+import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import { buildClosure } from "@/lib/closure/results";
 import type { PublicFinalMatch, PublicFinals } from "@/lib/finals/schemas";
@@ -66,18 +58,16 @@ function snapshotOf(opts: {
   workshops: string[];
 }) {
   const groupOf = new Map(opts.teams.map((t) => [t.id, t.groupId]));
-  const matches: ScheduleDraft["matches"] = opts.pairings.map(
-    ([round, w, a, b]) => ({
-      phase: "rotation",
-      round,
-      workshopId: w,
-      groupId: groupOf.get(`t${a}`)!,
-      teams: [
-        { teamId: `t${a}`, position: 1 },
-        { teamId: `t${b}`, position: 2 },
-      ],
-    }),
-  );
+  const matches: ScheduleDraft["matches"] = opts.pairings.map(([round, w, a, b]) => ({
+    phase: "rotation",
+    round,
+    workshopId: w,
+    groupId: groupOf.get(`t${a}`)!,
+    teams: [
+      { teamId: `t${a}`, position: 1 },
+      { teamId: `t${b}`, position: 2 },
+    ],
+  }));
   matches.push(...(opts.extraMatches ?? []));
   const rounds = Math.max(...opts.pairings.map((p) => p[0]));
   return buildSnapshot(
@@ -118,18 +108,9 @@ type Result = PublicResults["results"][number];
 type Card = Result["teams"][number]["card"];
 
 /** Duel saisi `sa`-`sb` (victoire 3, nul 1, défaite 0) ; `cardA` : carte de l'équipe A (double point compris). */
-function duel(
-  groupId: string,
-  [round, w, a, b]: Pairing,
-  sa: number,
-  sb: number,
-  cardA: Card = null,
-): Result {
+function duel(groupId: string, [round, w, a, b]: Pairing, sa: number, sb: number, cardA: Card = null): Result {
   const side = (teamId: string, gf: number, ga: number, card: Card) => {
-    const outcome = (gf > ga ? "win" : gf === ga ? "draw" : "loss") as
-      | "win"
-      | "draw"
-      | "loss";
+    const outcome = (gf > ga ? "win" : gf === ga ? "draw" : "loss") as "win" | "draw" | "loss";
     const base = gf > ga ? 3 : gf === ga ? 1 : 0;
     return {
       teamId,
@@ -154,17 +135,11 @@ function duel(
   };
 }
 
-function publicResults(
-  results: Result[],
-  teams: TeamRef[],
-  tieBreakers: TieBreaker[],
-): PublicResults {
+function publicResults(results: Result[], teams: TeamRef[], tieBreakers: TieBreaker[]): PublicResults {
   return {
     results,
     story: [],
-    teamStatus: Object.fromEntries(
-      teams.map((t) => [t.id, "confirmed" as const]),
-    ),
+    teamStatus: Object.fromEntries(teams.map((t) => [t.id, "confirmed" as const])),
     forfeitSince: {},
     draws: {},
     forfeits: [],
@@ -196,7 +171,7 @@ const snapshot = snapshotOf({
   teams,
   groups: [],
   pairings,
-  workshops: ["w1", "w2", "w3", "w4", "wr"],
+  workshops: ["w1", "w2", "w3", "w4", "wr", "ws"],
   breaks: [
     {
       dayIndex: 1,
@@ -208,6 +183,8 @@ const snapshot = snapshotOf({
       ruptureFormat: "duels",
       sortOrder: 0,
     },
+    // 11 Story : un atelier au déroulé, aucune rencontre au planning.
+    { dayIndex: 1, afterRound: 4, kind: "story", label: "11 Story", minutes: 10, workshopId: "ws", sortOrder: 1 },
   ],
   extraMatches: [
     {
@@ -289,13 +266,12 @@ const families: WorkshopFamily[] = [
     failed: 0,
   }),
   family("wr", "rupture", "Rupture", 5),
+  family("ws", "social", "11 Story Insta", 6, { type: "contract", fulfilled: 6, failed: 0 }),
 ];
 const tieBreakers: TieBreaker[] = ["points", "goal_difference"];
 const pub = publicResults(results, teams, tieBreakers);
 
-function stats(
-  over: { results?: PublicResults; finals?: PublicFinals | null } = {},
-) {
+function stats(over: { results?: PublicResults; finals?: PublicFinals | null; families?: WorkshopFamily[] } = {}) {
   const res = over.results ?? pub;
   const finals = over.finals ?? null;
   const closure = buildClosure({
@@ -311,26 +287,18 @@ function stats(
     snapshot,
     results: res,
     finals,
-    families,
+    families: over.families ?? families,
     now: NOW,
   });
 }
 
 describe("maxMatchPoints", () => {
   it("meilleur résultat possible selon la règle", () => {
-    expect(maxMatchPoints({ type: "versus", win: 4, draw: 2, loss: 2 })).toBe(
-      4,
-    );
-    expect(
-      maxMatchPoints({ type: "cooperation", success: 4, failure: 2 }),
-    ).toBe(4);
+    expect(maxMatchPoints({ type: "versus", win: 4, draw: 2, loss: 2 })).toBe(4);
+    expect(maxMatchPoints({ type: "cooperation", success: 4, failure: 2 })).toBe(4);
     expect(maxMatchPoints({ type: "winners", winner: 3, other: 0 })).toBe(3);
-    expect(
-      maxMatchPoints({ type: "ranking", places: [6, 4, 3], others: 2 }),
-    ).toBe(6);
-    expect(maxMatchPoints({ type: "contract", fulfilled: 6, failed: 0 })).toBe(
-      6,
-    );
+    expect(maxMatchPoints({ type: "ranking", places: [6, 4, 3], others: 2 })).toBe(6);
+    expect(maxMatchPoints({ type: "contract", fulfilled: 6, failed: 0 })).toBe(6);
   });
 });
 
@@ -340,13 +308,7 @@ describe("buildSportStats — équipes et radar", () => {
 
   it("radar : un axe par famille (ordre des familles), part des points sur le maximum possible", () => {
     const t1 = byId("t1");
-    expect(t1.radar.map((a) => a.familyId)).toEqual([
-      "classic",
-      "citizenship",
-      "urban",
-      "freestyle",
-      "rupture",
-    ]);
+    expect(t1.radar.map((a) => a.familyId)).toEqual(["classic", "citizenship", "urban", "freestyle", "rupture"]);
     const axis = (id: string) => t1.radar.find((a) => a.familyId === id)!.value;
     // 1 duel gagné sur 2 en Classique.
     expect(axis("classic")).toBe(0.5);
@@ -356,15 +318,9 @@ describe("buildSportStats — équipes et radar", () => {
     expect(axis("rupture")).toBeNull();
     expect(axis("citizenship")).toBeNull();
     expect(axis("freestyle")).toBeNull();
-    expect(byId("t2").radar.find((a) => a.familyId === "rupture")!.value).toBe(
-      1,
-    );
-    expect(
-      byId("t3").radar.find((a) => a.familyId === "citizenship")!.value,
-    ).toBe(1);
-    for (const t of s.teams)
-      for (const a of t.radar)
-        if (a.value !== null) expect(a.value).toBeLessThanOrEqual(1);
+    expect(byId("t2").radar.find((a) => a.familyId === "rupture")!.value).toBe(1);
+    expect(byId("t3").radar.find((a) => a.familyId === "citizenship")!.value).toBe(1);
+    for (const t of s.teams) for (const a of t.radar) if (a.value !== null) expect(a.value).toBeLessThanOrEqual(1);
   });
 
   it("classement, V/N/D, buts, plus large victoire, série, rupture", () => {
@@ -397,6 +353,74 @@ describe("buildSportStats — équipes et radar", () => {
     expect(byId("t2").points).toBe(3 + 3 + 3 + REST_POINTS);
   });
 
+  it("famille sans rencontre au planning (11 Story) : aucun axe", () => {
+    for (const t of s.teams) expect(t.radar.some((a) => a.familyId === "social")).toBe(false);
+  });
+
+  it("points par famille : points bruts (double point compris), mêmes familles que le radar", () => {
+    expect(byId("t1").familyPoints).toEqual([
+      { familyId: "classic", label: "Classique", points: 3 },
+      { familyId: "citizenship", label: "Sport-Citoyenneté", points: 0 },
+      { familyId: "urban", label: "Cultures urbaines", points: 6 },
+      { familyId: "freestyle", label: "Freestyle imposé", points: 0 },
+      { familyId: "rupture", label: "Rupture", points: 0 },
+    ]);
+    for (const t of s.teams) expect(t.familyPoints.map((f) => f.familyId)).toEqual(t.radar.map((a) => a.familyId));
+  });
+
+  it("forfait : rencontre non jouée (ni radar, ni points par famille, ni atelier)", () => {
+    const forfeit: Result = {
+      matchId: "m-4-w4",
+      phase: "rotation",
+      round: 4,
+      breakIndex: null,
+      workshopId: "w4",
+      groupId: "A",
+      updatedAt: "2026-06-20T10:00:00Z",
+      teams: [
+        {
+          teamId: "t1",
+          score: null,
+          points: 6,
+          outcome: "win",
+          goalsFor: null,
+          goalsAgainst: null,
+          forfeit: false,
+          card: null,
+        },
+        {
+          teamId: "t2",
+          score: null,
+          points: 0,
+          outcome: "loss",
+          goalsFor: null,
+          goalsAgainst: null,
+          forfeit: true,
+          card: null,
+        },
+      ],
+    };
+    const f = stats({ results: { ...pub, results: [...results, forfeit] } });
+    const team = (id: string) => f.teams.find((t) => t.teamId === id)!;
+    for (const id of ["t1", "t2"]) {
+      expect(team(id).radar.find((a) => a.familyId === "freestyle")!.value).toBeNull();
+      expect(team(id).familyPoints.find((x) => x.familyId === "freestyle")!.points).toBe(0);
+    }
+    expect(f.workshops.find((x) => x.workshopId === "w4")).toMatchObject({ played: 0, successRate: null });
+  });
+
+  it("règle d'atelier illisible : aucune contribution au radar, signalée une fois", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = families.map((f) => (f.workshopId === "w2" ? { ...f, rule: { type: "versus", win: -1 } } : f));
+    const b = stats({ families: broken });
+    const t1 = b.teams.find((t) => t.teamId === "t1")!;
+    expect(t1.radar.find((a) => a.familyId === "urban")!.value).toBeNull();
+    expect(t1.radar.find((a) => a.familyId === "classic")!.value).toBe(0.5);
+    expect(b.workshops.find((x) => x.workshopId === "w2")!.drawShare).toBeNull();
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
   it("11 Story : points de l'équipe", () => {
     const withStory = stats({
       results: { ...pub, story: [{ teamId: "t4", points: 5 }] },
@@ -415,9 +439,7 @@ describe("buildSportStats — rang tour après tour", () => {
       label: "11-14 ans",
     });
     // Tours 1 à 4 joués ; tour 5 au planning, sans résultat.
-    expect(s.rankEvolution[0].steps.map((st) => st.round)).toEqual([
-      1, 2, 3, 4,
-    ]);
+    expect(s.rankEvolution[0].steps.map((st) => st.round)).toEqual([1, 2, 3, 4]);
   });
 
   it("rang au tour 1 = classement des seuls résultats du tour 1", () => {
@@ -455,13 +477,7 @@ describe("buildSportStats — ateliers", () => {
   const w = (id: string) => s.workshops.find((x) => x.workshopId === id)!;
 
   it("rencontres, score moyen, part de nuls, écart moyen, réussite", () => {
-    expect(s.workshops.map((x) => x.workshopId)).toEqual([
-      "w1",
-      "w2",
-      "w3",
-      "w4",
-      "wr",
-    ]);
+    expect(s.workshops.map((x) => x.workshopId)).toEqual(["w1", "w2", "w3", "w4", "wr", "ws"]);
     expect(w("w1")).toMatchObject({
       label: "Atelier w1",
       familyLabel: "Classique",
@@ -504,8 +520,7 @@ describe("buildSportStats — ateliers", () => {
       bestDefense: null,
       biggestWin: null,
     });
-    for (const t of empty.teams)
-      expect(t.radar.every((a) => a.value === null)).toBe(true);
+    for (const t of empty.teams) expect(t.radar.every((a) => a.value === null)).toBe(true);
   });
 });
 
@@ -579,8 +594,7 @@ describe("buildSportStats — phase finale", () => {
       ],
     };
     const s = stats({ finals });
-    const path = (id: string) =>
-      s.teams.find((t) => t.teamId === id)!.finalsPath;
+    const path = (id: string) => s.teams.find((t) => t.teamId === id)!.finalsPath;
     expect(path("t1")).toBe("Finale : victoire");
     expect(path("t2")).toBe("Finale : défaite");
     expect(path("t3")).toBe("Match pour la 3e place");
@@ -589,19 +603,14 @@ describe("buildSportStats — phase finale", () => {
 
 describe("buildSportStats — groupe fusionné", () => {
   const G = "g-mixte-feminine";
-  const mergedTeams = [
-    ...[1, 2, 3].map((n) => team(n, "mixte", G)),
-    ...[5, 6].map((n) => team(n, "feminine", G)),
-  ];
+  const mergedTeams = [...[1, 2, 3].map((n) => team(n, "mixte", G)), ...[5, 6].map((n) => team(n, "feminine", G))];
   const mergedPairings: Pairing[] = [
     [1, "w1", 1, 5],
     [1, "w2", 2, 6],
     [2, "w1", 3, 6],
     [2, "w2", 1, 2],
   ];
-  const groups: PlayGroup[] = [
-    { id: G, categoryIds: ["mixte", "feminine"], finalsMerged: false },
-  ];
+  const groups: PlayGroup[] = [{ id: G, categoryIds: ["mixte", "feminine"], finalsMerged: false }];
   const merged = snapshotOf({
     categories: [
       { id: "mixte", label: "Mixte" },
@@ -635,22 +644,14 @@ describe("buildSportStats — groupe fusionné", () => {
       families,
       now: NOW,
     });
-    expect(s.rankEvolution.map((g) => [g.groupId, g.label])).toEqual([
-      [G, "Mixte + Féminine"],
-    ]);
-    expect(
-      s.rankEvolution[0].steps.map((st) =>
-        st.ranks.map((r) => r.teamId).sort(),
-      ),
-    ).toEqual([
+    expect(s.rankEvolution.map((g) => [g.groupId, g.label])).toEqual([[G, "Mixte + Féminine"]]);
+    expect(s.rankEvolution[0].steps.map((st) => st.ranks.map((r) => r.teamId).sort())).toEqual([
       ["t1", "t2", "t3", "t5", "t6"],
       ["t1", "t2", "t3", "t5", "t6"],
     ]);
     expect(s.highlights.map((h) => h.groupId)).toEqual([G]);
     expect(new Set(s.teams.map((t) => t.groupId))).toEqual(new Set([G]));
-    expect(new Set(s.teams.map((t) => t.categoryId))).toEqual(
-      new Set(["mixte", "feminine"]),
-    );
+    expect(new Set(s.teams.map((t) => t.categoryId))).toEqual(new Set(["mixte", "feminine"]));
     // t5 bat t1 3-1 (rencontre entre catégories) : plus large victoire du groupe.
     expect(s.highlights[0].biggestWin).toEqual({
       teamIds: ["t5", "t1"],
