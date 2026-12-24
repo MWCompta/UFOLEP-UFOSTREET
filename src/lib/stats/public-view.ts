@@ -5,7 +5,8 @@
  * explicitement : aucune donnée de joueur·se ni total non public ne peut passer sur la page.
  */
 import type { CategoryTag } from "@/lib/schedule/views";
-import type { PublicParticipation } from "./schemas";
+import type { SportStatsFetch } from "./fetch";
+import { publicParticipationSchema, type PublicParticipation } from "./schemas";
 import type { FamilyPoints, RadarAxis, SportStats, TeamSport, WorkshopSport } from "./sport";
 
 export type PublicStatsCategory = { id: string; label: string };
@@ -195,4 +196,30 @@ function publicParticipation(p: PublicParticipationView, categories: PublicStats
     boys: p.boys,
     cities: p.cities,
   };
+}
+
+/** Issue du chargement de la page : vue prête, ou raison de l'absence des statistiques sportives. */
+export type PublicStatsResult =
+  | { kind: "ready"; view: PublicStatsView }
+  | { kind: "error"; reason: "no_schedule" | "read_error" };
+
+/**
+ * Assemble les deux lectures de la page. Seules les statistiques sportives décident d'une erreur ;
+ * une participation en erreur ou illisible est journalisée et la section est masquée (null), le
+ * reste de la page restant affiché.
+ */
+export function publicStatsResult(
+  fetched: SportStatsFetch,
+  participationRead: { data: unknown; error: { message: string } | null },
+  categories: PublicStatsCategory[],
+): PublicStatsResult {
+  if (!fetched.ok) return { kind: "error", reason: fetched.reason };
+  let participation: PublicParticipation = null;
+  if (participationRead.error) console.error("public_participation_stats", participationRead.error.message);
+  else {
+    const parsed = publicParticipationSchema.safeParse(participationRead.data);
+    if (parsed.success) participation = parsed.data;
+    else console.error("public_participation_stats : forme invalide", parsed.error.message);
+  }
+  return { kind: "ready", view: publicStatsView(fetched.stats, participation, categories) };
 }

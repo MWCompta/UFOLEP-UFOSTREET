@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PublicParticipation } from "@/lib/stats/schemas";
 import type { GroupHighlights, SportStats, TeamSport } from "@/lib/stats/sport";
-import { publicStatsView } from "@/lib/stats/public-view";
+import { publicStatsResult, publicStatsView } from "@/lib/stats/public-view";
 
 const categories = [
   { id: "u13", label: "U13" },
@@ -186,5 +186,41 @@ describe("publicStatsView", () => {
     expect(view.teams.find((t) => t.name === "Delta")!.category).toEqual({ label: "Féminine", colorIndex: 1 });
     expect(view.teams.find((t) => t.name === "Charlie")!.category).toEqual({ label: "Mixte", colorIndex: 2 });
     expect(view.teams.find((t) => t.name === "Alpha")!.category).toBeNull();
+  });
+});
+
+describe("publicStatsResult", () => {
+  const ok = () => ({ ok: true as const, stats: stats() });
+
+  it("participation lisible : vue prête avec la section", () => {
+    const r = publicStatsResult(ok(), { data: participation, error: null }, categories);
+    expect(r.kind === "ready" && r.view.participation?.players).toBe(12);
+  });
+
+  it("participation en erreur : journalisée, section masquée, sport affiché", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = publicStatsResult(ok(), { data: null, error: { message: "boom" } }, categories);
+    expect(r.kind).toBe("ready");
+    expect(r.kind === "ready" && r.view.participation).toBeNull();
+    expect(r.kind === "ready" && r.view.teams).toHaveLength(5);
+    expect(log).toHaveBeenCalledWith("public_participation_stats", "boom");
+    log.mockRestore();
+  });
+
+  it("participation illisible : journalisée, section masquée", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = publicStatsResult(ok(), { data: { teams: "beaucoup" }, error: null }, categories);
+    expect(r.kind === "ready" && r.view.participation).toBeNull();
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it("statistiques sportives absentes : erreur avec leur raison", () => {
+    expect(
+      publicStatsResult({ ok: false, reason: "no_schedule" }, { data: participation, error: null }, categories),
+    ).toEqual({ kind: "error", reason: "no_schedule" });
+    expect(
+      publicStatsResult({ ok: false, reason: "read_error" }, { data: participation, error: null }, categories),
+    ).toEqual({ kind: "error", reason: "read_error" });
   });
 });

@@ -5,23 +5,20 @@ import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { Button } from "@/components/ui/Button";
 import { fetchSportStats } from "@/lib/stats/fetch";
 import {
-  publicStatsView,
+  publicStatsResult,
+  type PublicStatsResult,
   type PublicParticipationView,
   type PublicStatsCategory,
   type PublicStatsTeam,
   type PublicStatsView,
   type PublicWorkshop,
 } from "@/lib/stats/public-view";
-import { publicParticipationSchema } from "@/lib/stats/schemas";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { BarChart } from "./BarChart";
 import { RadarChart } from "./RadarChart";
 import { RankLineChart } from "./RankLineChart";
 
-type State =
-  | { kind: "loading" }
-  | { kind: "error"; reason: "no_schedule" | "read_error" }
-  | { kind: "ready"; view: PublicStatsView };
+type State = { kind: "loading" } | PublicStatsResult;
 
 const decimal = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 const percent = (n: number | null) => (n === null ? "—" : `${Math.round(n * 100)} %`);
@@ -54,14 +51,13 @@ export function PublicStats({
         const supabase = createBrowserSupabase();
         const [fetched, partRes] = await Promise.all([
           fetchSportStats(supabase, slug, { closed }),
-          supabase.rpc("public_participation_stats", { p_slug: slug }),
+          // Un échec de la participation ne fait que masquer sa section.
+          Promise.resolve(supabase.rpc("public_participation_stats", { p_slug: slug })).catch((error: unknown) => ({
+            data: null,
+            error: { message: String(error) },
+          })),
         ]);
-        const participation = publicParticipationSchema.safeParse(partRes.data);
-        if (!fetched.ok) next = { kind: "error", reason: fetched.reason };
-        else if (partRes.error || !participation.success) {
-          console.error("public_participation_stats", partRes.error?.message ?? "forme invalide");
-          next = { kind: "error", reason: "read_error" };
-        } else next = { kind: "ready", view: publicStatsView(fetched.stats, participation.data, categories) };
+        next = publicStatsResult(fetched, partRes, categories);
       } catch (error) {
         console.error("PublicStats", error);
         next = { kind: "error", reason: "read_error" };
