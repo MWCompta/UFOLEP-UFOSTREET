@@ -10,7 +10,11 @@ const OWN_NOTICE = new Set(["infos", "resultats"]);
 export function ArchivedBanner() {
   const segment = useSelectedLayoutSegment();
   if (segment !== null && OWN_NOTICE.has(segment)) return null;
-  return <ArchivedNotice />;
+  return (
+    <div className="print:hidden">
+      <ArchivedNotice />
+    </div>
+  );
 }
 
 export function ArchivedNotice() {

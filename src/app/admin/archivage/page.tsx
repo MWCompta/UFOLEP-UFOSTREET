@@ -105,7 +105,7 @@ export default async function ArchivagePage({
                 {i.name}
               </Link>
               <p className="text-sm break-words">
-                {i.committee} · Fin le {dateLabel(i.endsOn)} · Archivage automatique prévu le{" "}
+                {i.committee} · Fin le {dateLabel(i.endsOn)} · Archivage automatique suspendu depuis le{" "}
                 {autoArchiveDate(i.dueOn) ?? "—"}
               </p>
             </li>
