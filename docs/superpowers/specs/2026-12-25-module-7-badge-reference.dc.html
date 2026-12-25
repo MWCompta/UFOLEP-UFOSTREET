@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Badge UFOSTREET</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.bdg .spin{transform-origin:50px 50px;animation:bspin 14s linear infinite}
+.bdg .spin-r{transform-origin:50px 50px;animation:bspin 9s linear infinite reverse}
+.bdg .shine{animation:bshine 3.2s ease-in-out infinite}
+.bdg .twinkle{transform-box:fill-box;transform-origin:center;animation:btw 1.6s ease-in-out infinite}
+.bdg .twinkle.d2{animation-delay:.5s}.bdg .twinkle.d3{animation-delay:1s}
+.bdg .pulse{animation:bpulse 2.4s ease-in-out infinite}
+.bdg .hot{animation:bhot 3s linear infinite}
+.bdg .s1{animation:bstop1 3s linear infinite}.bdg .s2{animation:bstop2 3s linear infinite}
+.bdg.glow{animation:bglow 1.8s ease-in-out infinite}
+@keyframes bspin{to{transform:rotate(360deg)}}
+@keyframes bshine{0%,55%{transform:translateX(-120px)}85%,100%{transform:translateX(120px)}}
+@keyframes btw{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.55);opacity:.55}}
+@keyframes bpulse{0%,100%{opacity:.25}50%{opacity:.9}}
+@keyframes bhot{0%{fill:#FFD400}33%{fill:#E4002B}66%{fill:#FFFFFF}100%{fill:#FFD400}}
+@keyframes bstop1{0%{stop-color:#FFD400}50%{stop-color:#E4002B}100%{stop-color:#FFD400}}
+@keyframes bstop2{0%{stop-color:#E4002B}50%{stop-color:#FFD400}100%{stop-color:#E4002B}}
+@keyframes bglow{0%,100%{filter:drop-shadow(0 0 2px #FFD400)}50%{filter:drop-shadow(0 0 9px #E4002B)}}
+.bdg.still *,.bdg.still{animation:none!important}
+.bdg.still .shine{display:none}
+@media (prefers-reduced-motion: reduce){.bdg *,.bdg{animation:none!important}.bdg .shine{display:none}}
+</style>
+</helmet>
+<svg class="{{cls}}" width="{{size}}" height="{{size}}" viewBox="0 0 100 100" role="img" aria-label="{{label}}" style="display: block; overflow: visible">
+<defs>
+<clipPath id="{{clipId}}"><circle cx="50" cy="50" r="44"></circle></clipPath>
+<clipPath id="{{backId}}" clipPathUnits="userSpaceOnUse"><rect x="-30" y="-30" width="160" height="80"></rect></clipPath>
+<clipPath id="{{frontId}}" clipPathUnits="userSpaceOnUse"><rect x="-30" y="50" width="160" height="80"></rect></clipPath>
+<linearGradient id="{{goldId}}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1A6"></stop><stop offset=".45" stop-color="#FFD400"></stop><stop offset="1" stop-color="#B88600"></stop></linearGradient>
+<linearGradient id="{{hotId}}" x1="0" y1="0" x2="1" y2="1"><stop class="s1" offset="0" stop-color="#FFD400"></stop><stop class="s2" offset="1" stop-color="#E4002B"></stop></linearGradient>
+</defs>
+<sc-for list="{{backOrbits}}" as="o" hint-placeholder-count="0">
+<g transform="{{o.tilt}}" clip-path="url(#{{o.clip}})">
+<sc-for list="{{o.stars}}" as="s" hint-placeholder-count="0">
+<path d="{{s.d}}" fill="{{s.fill}}" fill-opacity="{{o.opacity}}" stroke="#111111" stroke-width="0.8" transform="{{s.pos}}"><sc-if value="{{anim}}" hint-placeholder-val="{{ false }}"><animateMotion path="{{o.path}}" dur="{{o.dur}}" begin="{{s.begin}}" repeatCount="indefinite" keyPoints="{{o.kp}}" keyTimes="0;1" calcMode="linear"></animateMotion></sc-if></path>
+</sc-for>
+</g>
+</sc-for>
+
+<sc-if value="{{t1}}" hint-placeholder-val="{{ false }}">
+<circle cx="50" cy="50" r="46" fill="#FFD400" stroke="#111111" stroke-width="6"></circle>
+<circle cx="50" cy="50" r="37" fill="none" stroke="#111111" stroke-width="1.5" stroke-dasharray="3 3"></circle>
+</sc-if>
+<sc-if value="{{t2}}" hint-placeholder-val="{{ false }}">
+<circle cx="50" cy="50" r="48" fill="#E4002B"></circle>
+<circle cx="50" cy="50" r="41" fill="#FFD400" stroke="#111111" stroke-width="4"></circle>
+<circle cx="50" cy="50" r="34" fill="none" stroke="#111111" stroke-width="1.5" stroke-dasharray="3 3"></circle>
+</sc-if>
+<sc-if value="{{hex}}" hint-placeholder-val="{{ false }}">
+<polygon points="50,2 92,26 92,74 50,98 8,74 8,26" fill="{{hexOuter}}"></polygon>
+<polygon points="50,9 86,30 86,70 50,91 14,70 14,30" fill="#111111" stroke="{{hexRing}}" stroke-width="3"></polygon>
+</sc-if>
+<sc-if value="{{t7}}" hint-placeholder-val="{{ false }}">
+<g class="spin"><polygon points="{{burst12}}" fill="#FFD400"></polygon></g>
+<circle cx="50" cy="50" r="33" fill="#111111" stroke="#E4002B" stroke-width="3.5"></circle>
+</sc-if>
+<sc-if value="{{t10}}" hint-placeholder-val="{{ false }}">
+<circle cx="50" cy="50" r="44" fill="#E4002B" class="pulse"></circle>
+<g class="spin"><polygon points="{{rays}}" fill="#FFD400"></polygon></g>
+<g class="spin-r"><polygon points="{{burst16}}" fill="url(#{{hotId}})"></polygon></g>
+<circle cx="50" cy="50" r="30" fill="#111111" stroke="url(#{{goldId}})" stroke-width="4"></circle>
+</sc-if>
+
+<text x="50" y="{{numY}}" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="{{numSize}}" fill="{{numFill}}" class="{{numCls}}" stroke="{{numStroke}}" stroke-width="{{numStrokeW}}" paint-order="stroke">{{tier}}</text>
+
+<g clip-path="url(#{{clipId}})"><rect class="shine" x="10" y="-20" width="14" height="140" fill="#FFFFFF" opacity=".35" transform="rotate(20 50 50)"></rect></g>
+
+<g transform="rotate(-7 50 82)">
+<rect x="15" y="73" width="70" height="15" fill="{{tagBg}}" stroke="#111111" stroke-width="1.2"></rect>
+<text x="50" y="85" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="12.5" letter-spacing="1" fill="{{tagFg}}">UFOSTREET</text>
+</g>
+<sc-for list="{{frontOrbits}}" as="o" hint-placeholder-count="0">
+<g transform="{{o.tilt}}" clip-path="url(#{{o.clip}})">
+<sc-for list="{{o.stars}}" as="s" hint-placeholder-count="0">
+<path d="{{s.d}}" fill="{{s.fill}}" fill-opacity="{{o.opacity}}" stroke="#111111" stroke-width="0.8" transform="{{s.pos}}"><sc-if value="{{anim}}" hint-placeholder-val="{{ false }}"><animateMotion path="{{o.path}}" dur="{{o.dur}}" begin="{{s.begin}}" repeatCount="indefinite" keyPoints="{{o.kp}}" keyTimes="0;1" calcMode="linear"></animateMotion></sc-if></path>
+</sc-for>
+</g>
+</sc-for>
+</svg>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tier":{"editor":"enum","options":["1","2","3","4","5","7","10"],"default":"10"},"size":{"editor":"int","default":140},"still":{"editor":"boolean","default":false},"$preview":{"width":160,"height":160}}'>
+class Component extends DCLogic {
+  star(cx, cy, r) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const rr = i % 2 === 0 ? r : r * 0.45;
+      pts.push((cx + rr * Math.cos(a)).toFixed(2) + ' ' + (cy + rr * Math.sin(a)).toFixed(2));
+    }
+    return 'M' + pts.join(' L') + ' Z';
+  }
+  burstPts(n, ro, ri, rot) {
+    const pts = [];
+    for (let i = 0; i < n * 2; i++) {
+      const a = (rot || 0) + i * Math.PI / n;
+      const r = i % 2 === 0 ? ro : ri;
+      pts.push((50 + r * Math.cos(a)).toFixed(2) + ',' + (50 + r * Math.sin(a)).toFixed(2));
+    }
+    return pts.join(' ');
+  }
+  renderVals() {
+    const t = Number(this.props.tier ?? 10);
+    const size = this.props.size ?? 140;
+    const still = this.props.still ?? false;
+    const uid = 'b' + t + '-' + size + (still ? 's' : 'a') + '-' + (this._u || (this._u = Math.random().toString(36).slice(2, 7)));
+    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anim = !still && !reduce;
+    const ellipse = (rx, ry) => 'M ' + (50 - rx) + ' 50 A ' + rx + ' ' + ry + ' 0 1 0 ' + (50 + rx) + ' 50 A ' + rx + ' ' + ry + ' 0 1 0 ' + (50 - rx) + ' 50';
+    const mkOrbit = (count, rx, ry, tiltDeg, dur, reverse, starR, fills) => {
+      const stars = Array.from({ length: count }, (_, i) => {
+        const frac = i / Math.max(count, 1);
+        const ang = Math.PI + frac * 2 * Math.PI * (reverse ? -1 : 1);
+        const x = 50 + rx * Math.cos(ang), y = 50 - ry * Math.sin(ang);
+        return { d: this.star(0, 0, starR), fill: fills[i % fills.length], begin: (-frac * dur).toFixed(2) + 's', pos: anim ? '' : 'translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')' };
+      });
+      return { stars, path: ellipse(rx, ry), dur: dur + 's', kp: reverse ? '1;0' : '0;1', tilt: 'rotate(' + tiltDeg + ' 50 50)' };
+    };
+    const conf = { 3: [1, 6], 4: [2, 5.5], 5: [3, 5], 7: [4, 4], 10: [4, 3.5] }[t];
+    const orbitsRaw = [];
+    if (conf) orbitsRaw.push(mkOrbit(conf[0], 56, 15, -14, conf[1], false, t >= 7 ? 6.5 : 6, t === 3 ? ['#E4002B'] : ['#FFD400', '#E4002B', '#FFFFFF']));
+    if (t === 10) orbitsRaw.push(mkOrbit(3, 52, 12, 18, 4.5, true, 5, ['#FFFFFF', '#FFD400']));
+    const backOrbits = orbitsRaw.map((o) => ({ ...o, clip: uid + 'k', opacity: 0.55 }));
+    const frontOrbits = orbitsRaw.map((o) => ({ ...o, clip: uid + 'f', opacity: 1 }));
+    const isHex = t >= 3 && t <= 5;
+    const label = t === 1 ? '1 UFOSTREET déjà fait' : t + ' UFOSTREET déjà faits';
+    return {
+      tier: String(t), size, label,
+      cls: 'bdg' + (still ? ' still' : '') + (t === 10 ? ' glow' : ''),
+      clipId: uid + 'c', goldId: uid + 'g', hotId: uid + 'h',
+      t1: t === 1, t2: t === 2, hex: isHex, t7: t === 7, t10: t === 10,
+      hexOuter: t === 5 ? 'url(#' + uid + 'g)' : t === 4 ? '#E4002B' : '#FFD400',
+      hexRing: t === 5 ? '#E4002B' : '#FFD400',
+      burst12: this.burstPts(12, 49, 37, 0),
+      burst16: this.burstPts(16, 42, 33, Math.PI / 16),
+      rays: this.burstPts(24, 49, 30, 0),
+      backOrbits, frontOrbits, anim, backId: uid + 'k', frontId: uid + 'f',
+      numY: t <= 2 ? 62 : isHex ? 64 : 62,
+      numSize: t === 10 ? 36 : 46,
+      numFill: t <= 2 ? '#111111' : '#FFD400',
+      numCls: t === 10 ? 'hot' : '',
+      numStroke: 'none', numStrokeW: 0,
+      tagBg: t <= 2 ? '#111111' : t === 5 || t === 10 ? '#E4002B' : '#FFD400',
+      tagFg: t <= 2 ? '#FFD400' : t === 5 || t === 10 ? '#FFFFFF' : '#111111',
+    };
+  }
+}
+</script>
+</body>
+</html>
