@@ -327,6 +327,11 @@ Demandé par le porteur le 2026-12-24 : un module à part, consacré à l'esthé
 - Jugé « gros morceau » par le porteur : conception (brainstorming, spécification, plan) à mener séparément, une fois le module 6c terminé.
 - Points de départ connus : charte reçue le 2026-12-02 (§14), retour n° 1 du 2026-12-03 (§16), thème par dispositif (§5), logos téléversés par l'architecte.
 
+## 18. Module 8 — Gamification (réservé, à traiter après le module 7)
+
+Demandé par le porteur le 2026-12-25 : un module à part consacré à la gamification. Conception (brainstorming, spécification, plan) à mener séparément, une fois le module 7 terminé.
+- Points de départ connus : badges de fidélité (module 6c), radar joueur·se « esprit jeu vidéo » reporté (§14).
+
 ## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
 
 | Équipes | Défis en rotation (total min.) | Classique | Sport‑Citoyenneté | Cultures urbaines | Freestyle imposé | Rupture | 11 Story |
