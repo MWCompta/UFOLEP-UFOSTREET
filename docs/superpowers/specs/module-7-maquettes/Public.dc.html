@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Page publique d'un tournoi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.g{background-image:url(/_blob/a4f0fbac46dca51998a2035e7d2b65a5);background-size:420px}
+.brush{background:url(/_blob/170d340f9216dbbac640a9df8969e2e6) center/100% 100% no-repeat;padding:0 10px}
+.bb{font-family:'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;font-weight:400}
+</style>
+</helmet>
+<div style="width: 1440px; background: #F5F4F0; font-family: Inter, sans-serif; color: #111111">
+<dc-import name="Bandeau" structure="{{ true }}" cta="Se connecter" hint-size="1440px,150px"></dc-import>
+
+<div class="g" style="background-color: #111111; color: #FFFFFF; padding: 48px 64px 56px; display: flex; gap: 56px; align-items: center">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+<img src="/_blob/ab5deb723426af65474bbc5ede0395e3" alt="UFOSTREET" style="height: 120px; align-self: flex-start">
+<h1 class="bb" style="margin: 0; font-size: 88px; line-height: .88">Lunéville</h1>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<span class="bb" style="background: #FFD400; color: #111111; font-size: 26px; padding: 4px 14px 1px; transform: rotate(-2deg)">Jeudi 23 avril · 14h-17h</span>
+<span class="bb" style="background: #FFFFFF; color: #111111; font-size: 26px; padding: 4px 14px 1px; transform: rotate(1deg)">Parc de la médiathèque</span>
+</div>
+<p style="margin: 0; font-size: 18px; line-height: 1.5; color: #E5E7EB; max-width: 620px">Tournoi multisports de 5 à 8 joueur·ses pour les 11-14 ans. Classements féminin et mixte, récompenses à gagner, goûter offert.</p>
+<div style="display: flex; gap: 16px; align-items: center; margin-top: 6px">
+<a href="#" class="bb" style="font-size: 30px; background: #FFD400; color: #111111; border: 2px solid #111111; box-shadow: 5px 5px 0 #E4002B; padding: 14px 34px 10px; text-decoration: none">Inscrire mon équipe</a>
+<span style="font-size: 14px; color: #D1D5DB"><strong class="bb" style="font-size: 26px; color: #FFD400">12</strong> équipes déjà inscrites · inscription gratuite</span>
+</div>
+</div>
+<figure style="margin: 0; display: flex; flex-direction: column; gap: 10px; align-items: center">
+<img src="/_blob/7ea2f5d8e860fca70db3fb920cea6467" alt="Affiche du tournoi UFOSTREET Lunéville" style="width: 300px; height: 423px; object-fit: cover; transform: rotate(3deg); border: 4px solid #FFFFFF; box-shadow: 10px 10px 0 #FFD400">
+<a href="#" style="color: #FFD400; font-size: 14px; font-weight: 700; margin-top: 8px">Télécharger l'affiche (PDF)</a>
+</figure>
+</div>
+
+<nav aria-label="Rubriques du tournoi" style="background: #FFD400; border-bottom: 3px solid #111111; padding: 0 64px; display: flex; gap: 4px">
+<a href="#" class="bb" style="font-size: 22px; padding: 12px 16px 8px; background: #111111; color: #FFD400; text-decoration: none">Le tournoi</a>
+<a href="#" class="bb" style="font-size: 22px; padding: 12px 16px 8px; color: #111111; text-decoration: none">Planning</a>
+<a href="#" class="bb" style="font-size: 22px; padding: 12px 16px 8px; color: #111111; text-decoration: none">Classement</a>
+<a href="#" class="bb" style="font-size: 22px; padding: 12px 16px 8px; color: #111111; text-decoration: none">Statistiques</a>
+<a href="#" class="bb" style="font-size: 22px; padding: 12px 16px 8px; color: #111111; text-decoration: none">Plan du site</a>
+</nav>
+
+<div style="padding: 44px 64px 64px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<section style="grid-column: span 2; display: flex; flex-direction: column; gap: 22px">
+<h2 class="bb" style="margin: 0; font-size: 56px; line-height: 1">Le <span class="brush">classement</span></h2>
+<div style="display: flex; gap: 8px"><span class="bb" style="font-size: 18px; padding: 6px 12px 3px; background: #111111; color: #FFD400">11-14 ans mixte</span><span class="bb" style="font-size: 18px; padding: 6px 12px 3px; border: 2px solid #111111">11-14 ans féminin</span></div>
+<div style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111">
+<div class="bb" style="display: grid; grid-template-columns: 70px 1fr 70px 70px 90px; padding: 10px 16px 6px; background: #111111; color: #FFFFFF; font-size: 18px"><span>#</span><span>Équipe</span><span>Pts</span><span>J</span><span>Diff</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 70px 1fr 70px 70px 90px; padding: 10px 16px; border-top: 2px solid #111111; align-items: center; background: {{r.bg}}">
+<span class="bb" style="font-size: 30px">{{r.rank}}</span><span style="font-weight: 700">{{r.team}}</span><span class="bb" style="font-size: 26px">{{r.pts}}</span><span>{{r.j}}</span><span>{{r.diff}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+<aside style="display: flex; flex-direction: column; gap: 22px">
+<section class="g" style="background-color: #111111; color: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #FFD400; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+<span class="bb" style="align-self: flex-start; background: #E4002B; color: #FFFFFF; font-size: 18px; padding: 3px 10px 0; display: inline-flex; gap: 8px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF"></span>En direct</span>
+<h2 class="bb" style="margin: 0; font-size: 34px; color: #FFD400">Tour 3 · 15h20</h2>
+<div style="font-size: 14px; line-height: 1.6">Foot à 5 : Tigres 2 – 1 City Kids<br>Basket 3c3 : Étoiles 8 – 6 Médiathèque</div>
+</section>
+<section style="background: #FFFFFF; border: 2px solid #111111; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px">
+<h2 class="bb" style="margin: 0; font-size: 30px; border-bottom: 4px solid #FFD400; align-self: flex-start">Au programme</h2>
+<div class="bb" style="font-size: 22px; line-height: 1.4">Foot à 5 · Basket 3c3 · Panna · Breaking · Défis citoyens</div>
+</section>
+</aside>
+</div>
+<dc-import name="PiedDePage" hint-size="1440px,320px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { rows: [
+      { rank: '1', team: 'Les Tigres du parc', pts: '18', j: '8', diff: '+12', bg: '#FFF7C2' },
+      { rank: '2', team: 'City Kids', pts: '16', j: '8', diff: '+7', bg: '#FFFFFF' },
+      { rank: '3', team: 'Les Étoiles', pts: '14', j: '8', diff: '+3', bg: '#FFFFFF' },
+      { rank: '4', team: 'Team Médiathèque', pts: '10', j: '8', diff: '−2', bg: '#FFFFFF' },
+      { rank: '5', team: 'Les Panthères', pts: '6', j: '8', diff: '−9', bg: '#FFFFFF' },
+    ] };
+  }
+}
+</script>
+</body>
+</html>

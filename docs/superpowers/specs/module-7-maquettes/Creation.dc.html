@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Créer un tournoi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.g{background-image:url(/_blob/a4f0fbac46dca51998a2035e7d2b65a5);background-size:420px}
+.brush{background:url(/_blob/170d340f9216dbbac640a9df8969e2e6) center/100% 100% no-repeat;padding:0 10px}
+.bb{font-family:'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;font-weight:400}
+.in{font:inherit;font-size:15px;padding:11px 12px;border:2px solid #111111;background:#FFFFFF;box-sizing:border-box;width:100%}
+.num{-webkit-text-stroke:1.5px #111111;color:transparent;font-size:64px;line-height:.8}
+</style>
+</helmet>
+<div style="width: 1440px; background: #F5F4F0; font-family: Inter, sans-serif; color: #111111">
+<dc-import name="Bandeau" hint-size="1440px,140px"></dc-import>
+<div class="g" style="background-color: #111111; color: #FFFFFF; padding: 30px 64px 34px">
+<a href="#" style="color: #FFD400; font-size: 14px; font-weight: 600">← Mes tournois</a>
+<h1 class="bb" style="margin: 8px 0 0; font-size: 72px; line-height: .9">Nouveau <span style="color: #FFD400">UFOSTREET</span></h1>
+</div>
+
+<div style="padding: 36px 64px 56px; display: flex; gap: 40px; align-items: flex-start">
+<form style="flex: 1; display: flex; flex-direction: column; gap: 28px">
+
+<section style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111; padding: 24px 28px; display: flex; gap: 24px">
+<span class="bb num">01</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+<h2 class="bb" style="margin: 0; font-size: 34px">L'événement</h2>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Nom du tournoi</span><input class="in" value="UFOSTREET Lunéville"></label>
+<div style="display: flex; flex-direction: column; gap: 8px"><span class="bb" style="font-size: 18px">Type d'événement</span>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+<span class="bb" style="font-size: 18px; padding: 12px 10px 8px; background: #FFD400; border: 2px solid #111111; text-align: center; box-shadow: 3px 3px 0 #111111">Événement UFOSTREET</span>
+<span class="bb" style="font-size: 18px; padding: 12px 10px 8px; border: 2px solid #111111; text-align: center">Finale départementale</span>
+<span class="bb" style="font-size: 18px; padding: 12px 10px 8px; border: 2px solid #111111; text-align: center">Finale régionale</span>
+<span class="bb" style="font-size: 18px; padding: 12px 10px 8px; border: 2px solid #111111; text-align: center">Autre</span>
+</div></div>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Description <span style="font-family: Inter, sans-serif; font-size: 12px; color: #4B5563; letter-spacing: 0">facultatif</span></span><textarea class="in" rows="3" placeholder="Ce que les jeunes vont vivre : sports, défis, goûter…"></textarea></label>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111; padding: 24px 28px; display: flex; gap: 24px">
+<span class="bb num">02</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+<h2 class="bb" style="margin: 0; font-size: 34px">Dates et lieu</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Début</span><input class="in" value="23/04/2027"></label>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Fin</span><input class="in" value="23/04/2027"></label>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Lieu</span><input class="in" value="Lunéville — parc de la médiathèque"></label>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111; padding: 24px 28px; display: flex; gap: 24px">
+<span class="bb num">03</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px">
+<h2 class="bb" style="margin: 0; font-size: 34px">Visuels <span style="font-family: Inter, sans-serif; font-size: 13px; color: #4B5563; letter-spacing: 0">facultatifs, modifiables plus tard</span></h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 8px"><span class="bb" style="font-size: 18px">Logo de la structure organisatrice</span>
+<div style="border: 2px dashed #111111; background: #FFFDF0; height: 150px; display: flex; align-items: center; justify-content: center"><img src="/_blob/79d700bfa57c8a5dcffbb31ab563f950" alt="Logo choisi" style="height: 80px"></div>
+<div style="display: flex; gap: 10px; font-size: 13px"><a href="#" style="color: #111111; font-weight: 700">Remplacer</a><a href="#" style="color: #E4002B; font-weight: 700">Retirer</a><span style="color: #4B5563">PNG, JPEG, WebP</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px"><span class="bb" style="font-size: 18px">Affiche de l'événement</span>
+<div style="border: 2px dashed #111111; background: #FFFDF0; height: 150px; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; padding: 10px">
+<span class="bb" style="font-size: 22px">Glissez l'affiche ici</span>
+<span style="font-size: 13px; color: #4B5563">ou <u>choisissez un fichier</u> — image ou PDF (10 Mo max)</span>
+</div>
+<div style="font-size: 13px; color: #4B5563">Affichée dans la liste des tournois et en grand sur la page du tournoi.</div>
+</div>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="bb" style="font-size: 18px">Nom de la structure</span><input class="in" value="Ligue de l'enseignement de Meurthe-et-Moselle"></label>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111; padding: 24px 28px; display: flex; gap: 24px">
+<span class="bb num">04</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
+<h2 class="bb" style="margin: 0; font-size: 34px">Finale nationale</h2>
+<p style="margin: 0; font-size: 14px">Ce tournoi désigne-t-il l'équipe (ou les équipes) envoyée(s) à la finale nationale ?</p>
+<div style="display: flex; gap: 10px"><span class="bb" style="font-size: 20px; padding: 10px 26px 6px; background: #111111; color: #FFD400; border: 2px solid #111111">Oui</span><span class="bb" style="font-size: 20px; padding: 10px 26px 6px; border: 2px solid #111111">Non</span></div>
+<p style="margin: 0; font-size: 13px; color: #4B5563">Non pour un tournoi intermédiaire qui qualifie seulement pour une finale départementale.</p>
+</div>
+</section>
+
+<div style="display: flex; gap: 16px; align-items: center">
+<button type="button" class="bb" style="font-size: 26px; background: #FFD400; border: 2px solid #111111; box-shadow: 5px 5px 0 #111111; padding: 14px 30px 10px">Créer le tournoi</button>
+<a href="#" style="color: #111111; font-weight: 600">Annuler</a>
+</div>
+</form>
+
+<aside style="width: 360px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 20px">
+<div class="bb" style="font-size: 22px">Aperçu dans la liste</div>
+<article style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111">
+<div class="g" style="background-color: #111111; height: 200px; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 14px">
+<img src="/_blob/ab5deb723426af65474bbc5ede0395e3" alt="" style="position: absolute; right: 18px; top: 26px; height: 90px">
+<div style="display: flex; flex-direction: column; position: relative"><span class="bb" style="font-size: 56px; line-height: .85; color: #FFD400">23</span><span class="bb" style="font-size: 22px; color: #FFFFFF">avril 2027</span></div>
+</div>
+<div style="padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 6px">
+<h3 class="bb" style="margin: 0; font-size: 30px; line-height: 1">UFOSTREET Lunéville</h3>
+<div style="font-size: 13px; color: #4B5563">Lunéville — parc de la médiathèque</div>
+</div>
+</article>
+<p style="margin: 0; font-size: 13px; color: #4B5563">L'aperçu se met à jour en direct. Avec une affiche, elle remplace le visuel noir.</p>
+</aside>
+</div>
+<dc-import name="PiedDePage" hint-size="1440px,320px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2200}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

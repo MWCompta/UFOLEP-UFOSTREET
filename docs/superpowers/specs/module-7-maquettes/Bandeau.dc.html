@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bandeau et en-tête</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.bd-grunge{background-image:url(/_blob/a4f0fbac46dca51998a2035e7d2b65a5);background-size:420px}
+</style>
+</helmet>
+<div style="width: 100%; font-family: Inter, sans-serif">
+<div style="background: #FFFFFF; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; padding: 10px 40px; min-height: 64px">
+<img src="/_blob/ab32d01f60e6d92d4bc6769a457a340b" alt="UFOLEP" style="height: 36px; justify-self: start">
+<sc-if value="{{structure}}" hint-placeholder-val="{{ false }}"><img src="/_blob/79d700bfa57c8a5dcffbb31ab563f950" alt="Structure organisatrice" style="height: 64px; justify-self: center; grid-column: 2"></sc-if>
+<img src="/_blob/a41ea72e24650f21e9b480c2e89838fc" alt="UFOLEP Meurthe-et-Moselle" style="height: 46px; justify-self: end; grid-column: 3">
+</div>
+<div class="bd-grunge" style="background-color: #111111; border-top: 4px solid #FFD400; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; padding: 12px 40px">
+<img src="/_blob/a65d74cb934eece86110a22c76aabb0e" alt="UFOSTREET League, accueil" style="height: 34px">
+<nav aria-label="Navigation principale" style="display: flex; gap: 26px; align-items: center; font-family: 'Bebas Neue', Impact, sans-serif; font-size: 20px; letter-spacing: 1px">
+<a href="#" style="color: #FFFFFF; text-decoration: none">Accueil</a>
+<a href="#" style="color: #FFFFFF; text-decoration: none">Tournois</a>
+<a href="#" style="color: #111111; background: #FFD400; padding: 6px 14px 3px; text-decoration: none; box-shadow: 3px 3px 0 #E4002B">{{cta}}</a>
+</nav>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"structure":{"editor":"boolean","default":false},"cta":{"editor":null,"default":"Mon espace"},"$preview":{"width":1240,"height":150}}'>
+class Component extends DCLogic {
+  renderVals() { return { structure: this.props.structure ?? false, cta: this.props.cta ?? 'Mon espace' }; }
+}
+</script>
+</body>
+</html>

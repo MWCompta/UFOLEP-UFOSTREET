@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tournoi — espace du chargé</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.g{background-image:url(/_blob/a4f0fbac46dca51998a2035e7d2b65a5);background-size:420px}
+.bb{font-family:'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;font-weight:400}
+.tab{font-family:'Bebas Neue',Impact,sans-serif;font-size:20px;padding:10px 14px 6px;color:#FFFFFF;text-decoration:none}
+.chip{font-family:'Bebas Neue',Impact,sans-serif;font-size:16px;padding:6px 10px 3px;border:2px solid #111111;background:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1440px; background: #F5F4F0; font-family: Inter, sans-serif; color: #111111">
+<dc-import name="Bandeau" structure="{{ true }}" hint-size="1440px,150px"></dc-import>
+
+<div class="g" style="background-color: #111111; color: #FFFFFF; padding: 26px 64px 0">
+<a href="#" style="color: #FFD400; font-size: 14px; font-weight: 600">← Mes tournois</a>
+<div style="display: flex; gap: 28px; align-items: flex-end; margin-top: 10px">
+<img src="/_blob/7ea2f5d8e860fca70db3fb920cea6467" alt="Affiche" style="width: 96px; height: 135px; object-fit: cover; transform: rotate(-2deg); border: 2px solid #FFFFFF; margin-bottom: 18px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px; padding-bottom: 18px">
+<div style="display: flex; gap: 12px; align-items: center">
+<img src="/_blob/ab5deb723426af65474bbc5ede0395e3" alt="UFOSTREET" style="height: 40px">
+<span class="bb" style="background: #FFD400; color: #111111; font-size: 18px; padding: 3px 10px 0; transform: rotate(2deg)">Inscriptions ouvertes</span>
+</div>
+<h1 class="bb" style="margin: 0; font-size: 64px; line-height: .9">Lunéville — 23 avril 2027</h1>
+<div style="font-size: 14px; color: #D1D5DB">Parc de la médiathèque · 2 catégories · 16 équipes</div>
+</div>
+<div style="display: flex; gap: 10px; padding-bottom: 22px">
+<a href="#" class="bb" style="font-size: 18px; border: 2px solid #FFFFFF; color: #FFFFFF; padding: 8px 14px 5px; text-decoration: none">Page publique</a>
+<a href="#" class="bb" style="font-size: 18px; background: #FFD400; color: #111111; padding: 8px 14px 5px; text-decoration: none; box-shadow: 3px 3px 0 #E4002B">Table de marque</a>
+</div>
+</div>
+<nav aria-label="Onglets du tournoi" style="display: flex; gap: 2px; flex-wrap: wrap; border-top: 1px solid #333333">
+<a href="#" class="tab">Infos</a><a href="#" class="tab">Catégories</a><a href="#" class="tab">Ateliers</a><a href="#" class="tab">Format</a><a href="#" class="tab">Inscriptions</a>
+<a href="#" class="tab" style="background: #FFD400; color: #111111" aria-current="page">Équipes</a>
+<a href="#" class="tab">Planning</a><a href="#" class="tab">Plan du site</a><a href="#" class="tab">Staff</a><a href="#" class="tab">Résultats</a><a href="#" class="tab">Statistiques</a>
+</nav>
+</div>
+
+<div style="padding: 28px 64px 56px; display: flex; flex-direction: column; gap: 26px">
+<section style="background: #FFFFFF; border: 2px solid #111111; padding: 16px 22px; display: flex; align-items: center; gap: 24px">
+<span class="bb" style="font-size: 24px; white-space: nowrap">Préparation · 4 / 5</span>
+<div style="flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; align-items: center">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="5">
+<a href="#" style="display: flex; align-items: center; gap: 8px; color: #111111; text-decoration: none; font-size: 13px; font-weight: 700"><span class="bb" style="width: 30px; height: 30px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; background: {{s.bg}}; color: {{s.fg}}; border: 2px {{s.border}} #111111">{{s.mark}}</span>{{s.label}}</a>
+</sc-for>
+</div>
+</section>
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 20px">
+<h2 class="bb" style="margin: 0; font-size: 52px; line-height: 1">16 équipes</h2>
+<div style="display: flex; gap: 12px">
+<button type="button" class="bb" style="font-size: 20px; background: #FFD400; border: 2px solid #111111; box-shadow: 4px 4px 0 #111111; padding: 10px 18px 6px">+ Ajouter une équipe</button>
+<button type="button" class="bb" style="font-size: 20px; background: #FFFFFF; border: 2px solid #111111; padding: 10px 18px 6px">Importer (Excel)</button>
+</div>
+</div>
+
+<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+<span class="bb" style="font-size: 18px; margin-right: 4px">Filtrer</span>
+<span class="chip" style="background: #111111; color: #FFD400">Toutes</span><span class="chip">11-14 ans</span><span class="chip">15-17 ans</span>
+<span style="width: 2px; height: 26px; background: #111111; margin: 0 6px"></span>
+<span class="chip">Confirmées 14</span><span class="chip">En attente 2</span><span class="chip">Liste d'attente 0</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px">
+<sc-for list="{{teams}}" as="t" hint-placeholder-count="4">
+<article style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 5px 5px 0 #111111; display: flex">
+<div class="g bb" style="background-color: #111111; color: #FFD400; width: 70px; display: flex; align-items: center; justify-content: center; font-size: 40px">{{t.num}}</div>
+<div style="flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+<h3 class="bb" style="margin: 0; font-size: 28px">{{t.name}}</h3>
+<span class="bb" style="font-size: 15px; padding: 3px 8px 0; background: {{t.stBg}}; color: {{t.stFg}}; border: 2px solid #111111; transform: rotate(-2deg)">{{t.status}}</span>
+</div>
+<div style="font-size: 13px; color: #4B5563">{{t.meta}}</div>
+<div style="display: flex; gap: 6px; align-items: center">
+<dc-import name="Badge" tier="{{t.b1}}" size="{{ 26 }}" hint-size="26px,26px"></dc-import>
+<dc-import name="Badge" tier="{{t.b2}}" size="{{ 26 }}" hint-size="26px,26px"></dc-import>
+<span style="font-size: 12px; color: #4B5563">{{t.badgeText}}</span>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button type="button" class="bb" style="font-size: 16px; background: #111111; color: #FFFFFF; border: 2px solid #111111; padding: 6px 12px 3px">Présente</button>
+<button type="button" class="bb" style="font-size: 16px; background: #FFFFFF; border: 2px solid #111111; padding: 6px 12px 3px">Forfait</button>
+<button type="button" class="bb" style="font-size: 16px; background: #FFFFFF; border: 2px solid #111111; padding: 6px 12px 3px">Liste d'attente</button>
+<button type="button" class="bb" style="font-size: 16px; background: #FFFFFF; color: #E4002B; border: 2px solid #E4002B; padding: 6px 12px 3px">Refuser</button>
+</div>
+</div>
+</article>
+</sc-for>
+</div>
+</div>
+<dc-import name="PiedDePage" hint-size="1440px,320px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const done = { bg: '#FFD400', fg: '#111111', border: 'solid', mark: '✓' };
+    const todo = (n) => ({ bg: '#FFFFFF', fg: '#111111', border: 'dashed', mark: String(n) });
+    return {
+      steps: [
+        { ...done, label: 'Catégories' }, { ...done, label: 'Ateliers' }, { ...done, label: 'Format' },
+        { ...done, label: 'Inscriptions' }, { ...todo(5), label: 'Planning publié' },
+      ],
+      teams: [
+        { num: '1', name: 'Les Tigres du parc', status: 'Confirmée', stBg: '#FFD400', stFg: '#111111', meta: '11-14 ans · 6 joueur·ses · réf. Samir', b1: '3', b2: '1', badgeText: 'fidèles' },
+        { num: '2', name: 'City Kids', status: 'Confirmée', stBg: '#FFD400', stFg: '#111111', meta: '11-14 ans · 7 joueur·ses · réf. Inès', b1: '10', b2: '5', badgeText: 'fidèles' },
+        { num: '3', name: 'Team Médiathèque', status: 'En attente', stBg: '#FFFFFF', stFg: '#111111', meta: '15-17 ans · 5 joueur·ses · réf. Paul', b1: '2', b2: '1', badgeText: 'fidèles' },
+        { num: '4', name: 'Les Étoiles', status: 'Confirmée', stBg: '#FFD400', stFg: '#111111', meta: '15-17 ans · 8 joueur·ses · réf. Awa', b1: '7', b2: '4', badgeText: 'fidèles' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

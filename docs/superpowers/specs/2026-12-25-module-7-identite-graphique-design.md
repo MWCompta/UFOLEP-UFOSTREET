@@ -1,9 +1,11 @@
 # Module 7 — Identité graphique
 
 - Date : 2026-12-25
-- Statut : relu par un constructeur (2026-12-25), en attente de validation du porteur
+- Statut : validé par le porteur (2026-12-25), élargi le même jour à la refonte de tout le site (§ 6.9 à 6.12)
 - Parent : `2026-11-30-plateforme-tournois-ufostreet-design.md` (§ 14 charte, § 16 retours, § 17 réservation du module 7).
-- Maquettes validées : https://claude.ai/artifact/L5vQxSHJzGguHnT1rJtjDm (planche « Badges de fidélité » et planche « Place des logos », version V3).
+- Maquettes validées : https://claude.ai/artifact/L5vQxSHJzGguHnT1rJtjDm (badges, place des logos V3, boîte à outils
+  urbaine, Mon espace, création, onglets du chargé, page publique, bas de page). Copie du code des
+  maquettes : `docs/superpowers/specs/module-7-maquettes/` (référence visuelle, pas du code à copier tel quel).
 
 Mentions : **[Décidé]** = choisi par le porteur ; **[Mon choix]** = décision du concepteur, à corriger si besoin.
 
@@ -29,11 +31,16 @@ en tête pour chaque décision : **[Décidé]**
 5. **Nouveaux badges de fidélité** animés, aux couleurs UFOSTREET, paliers 1, 2, 3, 4, 5, 7, 10.
    **[Décidé]**
 6. **Documents habillés** : PDF, exports Excel et bilans aux couleurs du dispositif. **[Décidé]**
+7. **Refonte de tout le site** dans un style « urbain » fidèle aux logos UFOSTREET : attrayant,
+   travaillé, professionnel, du public jusqu'à l'administration, bas de page compris. **[Décidé]**
+8. **Mon espace du chargé** transformé en tableau de bord. **[Décidé]**
+9. **Suppression d'un tournoi** par le chargé, en cas d'erreur. **[Décidé]**
 
 ## 3. Non-objectifs
 
-- Refonte des pages d'accueil et publiques : leur ambiance actuelle (photos, couleurs) est
-  conservée. **[Décidé]**
+- Refonte de la page d'accueil : ses photos, couleurs et son grand logo sont conservés ; elle
+  reçoit seulement le bandeau, l'en-tête et le bas de page communs, et les pièces de la boîte à
+  outils là où elles remplacent l'existant. **[Décidé]**
 - Couleurs nouvelles : la palette reste celle du § 14 du parent (noir #111111, blanc, jaune
   #FFD400, rouge #E4002B ; Bebas Neue / Inter). **[Décidé]**
 - Logo départemental différent selon le comité : l'UFOLEP 54 est affiché partout, y compris pour
@@ -227,21 +234,100 @@ générale, bilan) :
   ligne ajoutée, l'import doit continuer à lire les fichiers déjà remplis **[Mon choix]**.
 - **Bilans** : même en-tête et même pied de page que les PDF (§ 6.7).
 
-### 6.9 Espaces chargé et architecte
+### 6.9 Boîte à outils urbaine **[Décidé]**
 
-Plus sobres que les pages publiques **[Décidé]** : bandeau V3 et en-tête noir communs, puis fonds
-clairs, titres en Bebas Neue, accents jaunes limités aux boutons principaux et aux onglets actifs.
-Le haut des pages d'un tournoi (onglets du chargé) reprend le logo UFOSTREET à côté du nom du
-tournoi (§ 6.3).
+Pièces communes à toutes les pages (planche « Boîte à outils urbaine ») ; remplace la consigne
+antérieure « espaces plus sobres » (§ 16 du parent), annulée par le porteur le 2026-12-25.
+
+- **Titres** : Bebas Neue (lettrage des logos) pour tous les titres ; mot clé souligné d'un **coup
+  de pinceau jaune** sur les grands titres ; numéros d'étape en **contour** (01, 02…) ; sous-titres
+  soulignés d'un trait jaune épais. Texte courant en Inter.
+- **Boutons** : principal jaune à bord noir et **ombre décalée** (« sticker ») ; secondaire noir à
+  ombre jaune ; neutre à contour noir ; danger rouge. Au survol, le bouton « s'enfonce » ; focus
+  clavier visible ; hauteur ≥ 44 px ; libellés en Bebas Neue.
+- **Étiquettes de statut** inclinées comme le tag « UFOSTREET » : Brouillon (pointillé), Inscriptions
+  ouvertes (jaune), Inscriptions closes (noir/jaune), En cours (rouge + point), Terminé (noir), Archivé
+  (gris). Toujours le mot avec la couleur.
+- **Chiffres clés** : grands chiffres Bebas, cadre noir et bande de couleur en haut ; une tuile peut
+  être noire texturée pour le chiffre phare. **Graphiques** : barres jaunes ou noires cerclées de noir,
+  valeurs en Bebas (statistiques, saison, bilans).
+- **Formulaires** : libellés Bebas, champs à bord noir épais, focus jaune large ; choix courts
+  (oui/non, type d'événement) en gros boutons plutôt qu'en pastilles ; sections numérotées en cartes.
+- **Onglets** : actif en bloc jaune ; sur fond noir dans le haut des pages de tournoi.
+- **Parcours de préparation** : la liste « Préparation du tournoi » devient une rangée de 5 étapes
+  cliquables (fait = rond jaune coché, à faire = rond pointillé numéroté).
+- **Fonds** : plus de gris uni. Haut de page noir avec **texture « mur »** discrète
+  (`public/brand/texture-mur.png`, motif répété ; pinceau : `public/brand/pinceau-jaune.png`) (grain proche de
+  celui des logos) ; contenu sur blanc cassé (#F5F4F0) ; cartes blanches à bord noir de 2 px et
+  ombre décalée noire.
+- **Pages vides** : titre, phrase qui dit quoi faire, bouton pour le faire.
+- **Contrastes** ≥ 4.5:1 ; texture purement décorative ; animations coupées si l'appareil le demande.
+
+### 6.10 Pages refaites **[Décidé]**
+
+Toutes les pages prennent la boîte à outils. Celles dessinées servent de modèle aux autres :
+
+- **Mon espace (chargé)** : haut noir avec « Bonjour <prénom> », rôle et comité en étiquette,
+  boutons « Créer un tournoi » et « Tableau de saison » ; 4 chiffres clés de la saison (tournois,
+  équipes inscrites, inscriptions à valider, jeunes touchés) ; « Mes tournois » en **cartes** (affiche
+  ou logo UFOSTREET, date en grand, statut, barre de préparation n/5, prochaine étape, boutons
+  Ouvrir / Page publique) avec filtres À venir / Terminés / Archivés ; bloc **« À faire maintenant »**
+  (inscriptions en attente, planning à publier, qualification nationale à confirmer… avec lien
+  direct) ; bloc « Votre saison » (filles, QPV, fidèles en barres). Vouvoiement dans les espaces.
+  Un·e architecte garde ses entrées vers l'administration dans le même style.
+- **Création de tournoi** : 4 blocs numérotés (L'événement, Dates et lieu, Visuels, Finale
+  nationale) ; zones de dépôt pour le logo et l'affiche ; **aperçu en direct** de la carte du tournoi
+  à droite.
+- **Onglets du chargé** : haut noir texturé avec affiche, logo UFOSTREET, statut, nom, résumé,
+  boutons Page publique et Table de marque ; onglets sur la bande noire ; parcours de préparation ;
+  équipes en cartes (numéro en grand, statut, badges, actions en boutons) et filtres en pastilles ;
+  les autres onglets (Infos, Catégories, Ateliers, Format, Inscriptions, Planning, Plan du site,
+  Staff, Résultats, Statistiques) suivent le même habillage.
+- **Page publique d'un tournoi** : haut noir avec logo UFOSTREET, ville en très grand, date et lieu en
+  étiquettes, description, gros bouton « Inscrire mon équipe » et nombre d'équipes, affiche inclinée
+  et lien PDF ; rubriques (Le tournoi, Planning, Classement, Statistiques, Plan du site) sur une bande
+  jaune ; classement en tableau habillé (1er surligné) ; bloc « En direct » pendant le tournoi.
+- **À habiller sur le même modèle** : sous-pages publiques (planning, classement, finale, équipe,
+  atelier, statistiques), inscription, écran géant, table de marque et pages du staff, saison,
+  administration (menu latéral compris), connexion, demande d'accès, page introuvable, messages
+  d'erreur et de confirmation.
+
+### 6.11 Bas de page **[Décidé]**
+
+Sur toutes les pages (sauf écran géant) : fond noir texturé, trait jaune en haut.
+- Quatre colonnes : logo UFOSTREET League + « Fais vivre le ballon » en étiquette + phrase du
+  dispositif ; « Le dispositif » (Tous les tournois, Comment ça marche, Organiser un tournoi, Se
+  connecter) ; « Contact » (UFOLEP Meurthe-et-Moselle, 03 83 28 70 28, Instagram @ufolep54, Facebook
+  Ufolep54) ; « Informations » (Mentions légales, Données personnelles, Accessibilité).
+- Dernière ligne : **logo UFOLEP à gauche, logo UFOLEP 54 à droite** (versions blanches), phrase
+  « UFOSTREET League, un dispositif de l'UFOLEP · © année » **centrée**.
+- Les pages Mentions légales, Données personnelles et Accessibilité **n'existent pas** : leurs
+  liens restent masqués tant que l'UFOLEP n'a pas fourni les textes **[Mon choix]**. Les contacts
+  sont des réglages modifiables par l'architecte **[Mon choix]**.
+
+### 6.12 Suppression d'un tournoi **[Décidé, règles : Mon choix]**
+
+- Bouton « Supprimer le tournoi » (bouton danger) dans l'onglet Infos, pour qui gère le tournoi.
+- Possible tant que le tournoi **n'a pas commencé** : brouillon, inscriptions ouvertes, inscriptions
+  closes. Refusé dès « En cours », « Terminé » ou « Archivé » (données des statistiques, de la
+  saison et des badges) : il reste l'archivage.
+- Confirmation forte : fenêtre qui rappelle ce qui sera perdu (nombre d'équipes et de joueur·ses
+  inscrits) et demande de **retaper le nom du tournoi**. Les équipes inscrites ne sont pas prévenues
+  automatiquement : la fenêtre le dit.
+- La base élargit sa règle actuelle (suppression des seuls brouillons) aux trois statuts ci-dessus ;
+  suppression en cascade des données liées ; fichiers du tournoi (plan, logo, affiche) effacés du
+  stockage. Retour à Mon espace avec un message « Tournoi supprimé ».
 
 ## 7. Ce qui reste au constructeur
 
+- Le découpage en composants de la boîte à outils et le passage page par page (ordre libre,
+  chaque page refaite doit garder ses fonctions et ses tests).
 - L'organisation des mises en page Next.js pour que le bandeau reçoive le logo de structure sur
   les pages d'un tournoi sans être rendu deux fois.
 - Le choix de la bibliothèque pdf.js et son chargement à la demande.
 - Les tailles exactes à chaque largeur d'écran, dans l'esprit des maquettes.
 - Le dessin précis des badges, fidèle à la planche validée (code de la maquette validée :
-  `2026-12-25-module-7-badge-reference.dc.html`, à côté de ce document).
+  `module-7-maquettes/Badge.dc.html`).
 - Tests : bandeau avec et sans logo de structure, champs refusés hors formats et tailles, tournoi
   archivé en lecture seule, PDF d'affiche illisible, palier 10 pour 12 participations, version
   fixe à l'impression.
