@@ -52,18 +52,25 @@ export function plannedCount(input: GamificationInput, teamId: string): number {
 /**
  * La rencontre prévue a un résultat : même tour ou pause, même atelier, même
  * groupe, et au moins une de ses équipes (plusieurs rencontres d'une rupture
- * partagent le reste). Forfaits compris.
+ * partagent le reste). Forfaits compris. Les résultats comptés ne sont
+ * calculés qu'une fois, pour les appels en boucle.
  */
+export function resultMatcher(input: GamificationInput): (planned: PlannedMatch) => boolean {
+  const counted = countedResults(input);
+  return (planned) =>
+    counted.some(
+      (r) =>
+        r.phase === planned.phase &&
+        r.round === planned.round &&
+        r.breakIndex === planned.breakIndex &&
+        r.workshopId === planned.workshopId &&
+        r.groupId === planned.groupId &&
+        r.teams.some((t) => planned.teamIds.includes(t.teamId)),
+    );
+}
+
 export function hasResultFor(input: GamificationInput, planned: PlannedMatch): boolean {
-  return countedResults(input).some(
-    (r) =>
-      r.phase === planned.phase &&
-      r.round === planned.round &&
-      r.breakIndex === planned.breakIndex &&
-      r.workshopId === planned.workshopId &&
-      r.groupId === planned.groupId &&
-      r.teams.some((t) => planned.teamIds.includes(t.teamId)),
-  );
+  return resultMatcher(input)(planned);
 }
 
 /**
