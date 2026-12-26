@@ -47,7 +47,7 @@ function ContactColumn({ contact }: { contact: ThemeContact }) {
  * Bas de page commun : présentation du dispositif, liens, contact (s'il est renseigné dans le thème),
  * puis une ligne avec les logos UFOLEP blancs aux coins et la mention centrée. Masqué à l'impression.
  */
-export function SiteFooter({ contact }: { contact: ThemeContact | null }) {
+export function SiteFooter({ contact, signedIn }: { contact: ThemeContact | null; signedIn: boolean }) {
   const year = new Date().getFullYear();
   return (
     <footer className="bg-wall mt-auto border-t-[6px] border-secondary text-on-primary print:hidden">
@@ -73,9 +73,15 @@ export function SiteFooter({ contact }: { contact: ThemeContact | null }) {
           <Link href="/demande-acces" className={linkClass}>
             Organiser un tournoi
           </Link>
-          <Link href="/connexion" className={linkClass}>
-            Se connecter
-          </Link>
+          {signedIn ? (
+            <Link href="/espace" className={linkClass}>
+              Mon espace
+            </Link>
+          ) : (
+            <Link href="/connexion" className={linkClass}>
+              Se connecter
+            </Link>
+          )}
         </nav>
         {contact && <ContactColumn contact={contact} />}
       </div>

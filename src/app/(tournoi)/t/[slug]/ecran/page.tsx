@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PresenterScreen } from "@/components/screen/PresenterScreen";
 import { PageViewPing } from "@/components/stats/PageViewPing";
+import { LogoBand } from "@/components/theme/LogoBand";
+import { loadTournamentBrandBySlug } from "@/lib/brand/tournament-brand";
 import { screenData } from "@/lib/live/screen-views";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { createServerSupabase } from "@/lib/supabase/server";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -16,27 +19,45 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * Écran géant public (spec § 5.4) : la page ne rend que l'instantané publié projeté
  * sur ce que lit l'écran ; déroulé, résultats, classement et chrono dans le navigateur.
+ * Bandeau compact des logos (UFOLEP + structure) en haut, ni en-tête ni bas de page.
  */
 export default async function PresenterScreenPage({ params }: Props) {
   const { slug } = await params;
-  const { tournament, schedule } = await loadPublicSchedule(slug);
+  const supabase = await createServerSupabase();
+  const [{ tournament, schedule }, { structure }] = await Promise.all([
+    loadPublicSchedule(slug),
+    loadTournamentBrandBySlug(supabase, slug),
+  ]);
   if (!schedule)
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-        <PageViewPing slug={tournament.slug} />
-        <Link href={`/t/${tournament.slug}`} className="text-primary underline">
-          ← {tournament.name}
-        </Link>
-        <h1 className="text-4xl break-words">Écran géant</h1>
-        <p role="status" className="rounded border border-muted bg-surface p-3">
-          Écran disponible après la publication du planning.
-        </p>
-      </main>
+      <>
+        <LogoBand structure={structure} compact />
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+          <PageViewPing slug={tournament.slug} />
+          <Link
+            href={`/t/${tournament.slug}`}
+            className="text-primary underline"
+          >
+            ← {tournament.name}
+          </Link>
+          <h1 className="text-4xl break-words">Écran géant</h1>
+          <p
+            role="status"
+            className="rounded border border-muted bg-surface p-3"
+          >
+            Écran disponible après la publication du planning.
+          </p>
+        </main>
+      </>
     );
   return (
     <>
       <PageViewPing slug={tournament.slug} />
-      <PresenterScreen slug={tournament.slug} data={screenData(tournament.name, schedule.snapshot)} />
+      <PresenterScreen
+        slug={tournament.slug}
+        data={screenData(tournament.name, schedule.snapshot)}
+        structure={structure}
+      />
     </>
   );
 }

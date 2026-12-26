@@ -35,7 +35,7 @@ describe("bas de page", () => {
   const year = String(new Date().getFullYear());
 
   it("slogan, copyright de l'année et logos UFOLEP blancs", () => {
-    const html = renderToStaticMarkup(<SiteFooter contact={null} />);
+    const html = renderToStaticMarkup(<SiteFooter contact={null} signedIn={false} />);
     expect(html).toContain("Fais vivre le ballon");
     expect(html).toContain(`UFOSTREET League, un dispositif de l&#x27;UFOLEP · © ${year}`);
     const srcs = imgs(html).map((i) => i.match(/src="([^"]*)"/)?.[1]);
@@ -44,14 +44,27 @@ describe("bas de page", () => {
     expect(html).not.toContain("Mentions légales");
   });
 
+  it("lien « Se connecter » hors connexion, « Mon espace » une fois connecté (comme l'en-tête)", () => {
+    const out = renderToStaticMarkup(<SiteFooter contact={null} signedIn={false} />);
+    expect(out).toContain('href="/connexion"');
+    expect(out).not.toContain("Mon espace");
+    const inside = renderToStaticMarkup(<SiteFooter contact={null} signedIn />);
+    expect(inside).toContain('href="/espace"');
+    expect(inside).toContain("Mon espace");
+    expect(inside).not.toContain("Se connecter");
+  });
+
   it("sans contact : pas de colonne Contact", () => {
-    expect(renderToStaticMarkup(<SiteFooter contact={null} />)).not.toContain(">Contact<");
-    expect(renderToStaticMarkup(<SiteFooter contact={{}} />)).not.toContain(">Contact<");
+    expect(renderToStaticMarkup(<SiteFooter contact={null} signedIn={false} />)).not.toContain(">Contact<");
+    expect(renderToStaticMarkup(<SiteFooter contact={{}} signedIn={false} />)).not.toContain(">Contact<");
   });
 
   it("avec contact : colonne Contact avec ses champs", () => {
     const html = renderToStaticMarkup(
-      <SiteFooter contact={{ name: "UFOLEP Meurthe-et-Moselle", phone: "03 83 28 70 28", instagram: "ufolep54" }} />,
+      <SiteFooter
+        signedIn={false}
+        contact={{ name: "UFOLEP Meurthe-et-Moselle", phone: "03 83 28 70 28", instagram: "ufolep54" }}
+      />,
     );
     expect(html).toContain(">Contact<");
     expect(html).toContain("UFOLEP Meurthe-et-Moselle");

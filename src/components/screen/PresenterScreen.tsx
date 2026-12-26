@@ -20,6 +20,8 @@ import {
   screenViews,
   type ScreenData,
 } from "@/lib/live/screen-views";
+import { LogoBand } from "@/components/theme/LogoBand";
+import type { StructureLogo } from "@/lib/brand/tournament-brand";
 import { qualificationUnits } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { categoryTags, snapshotPlayGroups, standingsGroups, standingsTables } from "@/lib/results/standings-tables";
@@ -47,7 +49,16 @@ type Result = PublicResults["results"][number];
  * relus à chaque signal et toutes les 10 s ; classement calculé dans le navigateur.
  * Aucune donnée de joueur·se ni motif de fermeture.
  */
-export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData }) {
+export function PresenterScreen({
+  slug,
+  data,
+  structure = null,
+}: {
+  slug: string;
+  data: ScreenData;
+  /** Logo de la structure organisatrice, au centre du bandeau compact. */
+  structure?: StructureLogo | null;
+}) {
   const feed = useLiveFeed(slug, { intervalMs: 10_000, realtime: true });
   const { live, offsetMs } = feed;
   const res = useLiveResults(slug, 10_000, live?.tournamentId ?? null);
@@ -213,6 +224,7 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-text">
+      <LogoBand structure={structure} compact />
       <header className="bg-street-dark grid grid-cols-[1fr_auto_1fr] items-center gap-8 px-12 py-6 text-on-primary">
         <h1 className="line-clamp-2 text-5xl break-words">{data.name}</h1>
         <LiveClock live={live} offsetMs={offsetMs} snapshot={data} size="large" />

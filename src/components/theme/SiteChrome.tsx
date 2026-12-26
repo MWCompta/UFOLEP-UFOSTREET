@@ -24,7 +24,7 @@ export async function SiteChrome({
       <LogoBand structure={structure} />
       <SiteHeader signedIn={signedIn} />
       <div className="flex flex-1 flex-col">{children}</div>
-      <SiteFooter contact={theme.contact ?? null} />
+      <SiteFooter contact={theme.contact ?? null} signedIn={signedIn} />
     </>
   );
 }
