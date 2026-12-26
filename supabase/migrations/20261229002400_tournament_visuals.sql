@@ -17,6 +17,32 @@ alter table public.tournaments
   add constraint tournaments_poster_pdf_needs_image_check
     check (poster_pdf_path is null or poster_image_path is not null);
 
+-- Même règle que _tournament_asset_path_ok (« <id>/… », sans « .. », 300 caractères au plus), écrite en
+-- ligne : la politique tournaments_update permet au chargé d'écrire ces colonnes sans passer par les
+-- fonctions, et une contrainte ne peut pas appeler la fonction (exécution retirée à authenticated).
+alter table public.tournaments
+  add constraint tournaments_structure_logo_path_check check (
+    structure_logo_path is null or (
+      structure_logo_path like id::text || '/_%'
+      and position('..' in structure_logo_path) = 0
+      and length(structure_logo_path) <= 300
+    )
+  ),
+  add constraint tournaments_poster_image_path_check check (
+    poster_image_path is null or (
+      poster_image_path like id::text || '/_%'
+      and position('..' in poster_image_path) = 0
+      and length(poster_image_path) <= 300
+    )
+  ),
+  add constraint tournaments_poster_pdf_path_check check (
+    poster_pdf_path is null or (
+      poster_pdf_path like id::text || '/_%'
+      and position('..' in poster_pdf_path) = 0
+      and length(poster_pdf_path) <= 300
+    )
+  );
+
 -- Bandeau et affiche des pages publiques : lecture anon des colonnes (le bucket est public).
 grant select (structure_logo_path, structure_name, poster_image_path, poster_pdf_path) on public.tournaments to anon;
 
