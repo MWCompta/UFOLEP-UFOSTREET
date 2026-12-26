@@ -311,6 +311,7 @@ test("saison : qualifiant obligatoire, archivage manuel et en lot, doublons, exp
       await wb.xlsx.load(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
       const sheet = wb.getWorksheet("Tournois");
       expect(sheet, "feuille « Tournois »").toBeTruthy();
+      expect(sheet!.getImages(), "logos UFOLEP et UFOLEP 54").toHaveLength(2);
       const cells: string[] = [];
       sheet!.eachRow((row) => row.eachCell((c) => cells.push(String(c.value))));
       expect(cells).toContain("E2E Saison Metz automne");

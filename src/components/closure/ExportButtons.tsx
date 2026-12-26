@@ -16,6 +16,7 @@ import {
 import { fetchClosure } from "@/lib/closure/fetch";
 import { publicResultsView } from "@/lib/closure/public-view";
 import type { Closure } from "@/lib/closure/results";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
 import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
@@ -54,9 +55,11 @@ async function closureOf(slug: string, finalsFormat: FinalsFormat): Promise<Clos
  * mineur·es, demande une confirmation.
  */
 export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, categories, colors }: Props) {
+  const excelBrand = () => loadExcelBrand(window.location.origin, tournament.structureLogoUrl);
+
   async function results() {
     const closure = await closureOf(slug, finalsFormat);
-    await downloadWorkbook(await resultsWorkbook(closure, { categories }), `resultats-${slug}.xlsx`);
+    await downloadWorkbook(await resultsWorkbook(closure, { categories }, await excelBrand()), `resultats-${slug}.xlsx`);
   }
 
   async function participants() {
@@ -72,7 +75,7 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
     if (error) console.error("teams", error.message);
     const teams = error ? null : toParticipantTeams(data, categories);
     if (!teams) throw new ExportError("Les équipes ne peuvent pas être lues pour le moment. Réessayez.");
-    await downloadWorkbook(await participantsWorkbook(teams), `participants-${slug}.xlsx`);
+    await downloadWorkbook(await participantsWorkbook(teams, undefined, await excelBrand()), `participants-${slug}.xlsx`);
   }
 
   async function palmares() {

@@ -24,6 +24,7 @@ import {
   type QualificationTeam,
 } from "@/lib/closure/qualification";
 import type { NationalProposal } from "@/lib/closure/results";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
@@ -36,6 +37,8 @@ type Props = {
   finalsFormat: FinalsFormat;
   /** Catégories du tournoi, dans l'ordre. */
   categories: Category[];
+  /** Logo de la structure organisatrice (export Excel). */
+  structureLogoUrl?: string | null;
   /** Décisions enregistrées (`national_qualifications`). */
   decisions: QualificationDecision[];
   /** Équipes ayant pris part au tournoi. */
@@ -59,6 +62,7 @@ export function NationalQualification({
   slug,
   finalsFormat,
   categories,
+  structureLogoUrl,
   decisions,
   teams,
   archived,
@@ -108,7 +112,7 @@ export function NationalQualification({
     if (error) console.error("teams", error.message);
     const rows = error ? null : toQualifiedRows(data, categories);
     if (!rows) throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
-    await downloadWorkbook(await qualifiedWorkbook(rows), `qualifiees-${slug}.xlsx`);
+    await downloadWorkbook(await qualifiedWorkbook(rows, undefined, await loadExcelBrand(window.location.origin, structureLogoUrl)), `qualifiees-${slug}.xlsx`);
   }
 
   const labels = new Map(categories.map((c) => [c.id, c.label]));

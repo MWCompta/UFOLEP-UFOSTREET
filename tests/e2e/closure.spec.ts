@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { Client } from "pg";
 import { E2E_PASSWORD } from "../../scripts/lib/e2e-constants";
 import { computeMatchPoints } from "../../src/domain/scoring/match-points";
@@ -380,6 +381,9 @@ test("clôture : terminer, page publique, exports, qualification nationale, corr
     const file = await readFile((await download.path())!);
     expect(file.byteLength).toBeGreaterThan(1000);
     expect(file.subarray(0, 2).toString()).toBe("PK");
+    const results = new ExcelJS.Workbook();
+    await results.xlsx.load(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+    expect(results.worksheets[0].getImages(), "logos UFOLEP et UFOLEP 54").toHaveLength(2);
 
     // 6. Qualification : confirmer A, annuler, confirmer de nouveau ; le focus revient sur un bouton.
     const younger1 = category(CATEGORIES[0]);

@@ -8,6 +8,7 @@
 import type ExcelJSType from "exceljs";
 import { z } from "zod";
 import { placeLabel } from "@/lib/finals/views";
+import { addBrandTitle, styleHeaderRow, type ExcelBrand } from "@/lib/excel/brand";
 import { AFFILIATION_LABELS, AFFILIATIONS, hasAffiliationNumber, type Affiliation } from "@/lib/registration/forms";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { closureTeamLabel } from "./team-label";
@@ -187,12 +188,19 @@ function addRows(sheet: ExcelJSType.Worksheet, rows: Cell[][]): void {
   }
 }
 
-function header(sheet: ExcelJSType.Worksheet, rowNumber: number, widths: number[]): void {
-  sheet.getRow(rowNumber).font = { bold: true };
-  sheet.views = [{ state: "frozen", ySplit: rowNumber }];
+/** Largeurs des colonnes : à fixer avant le titre (placement des logos). */
+function setWidths(sheet: ExcelJSType.Worksheet, widths: number[]): void {
   widths.forEach((w, i) => {
     sheet.getColumn(i + 1).width = w;
   });
+}
+
+/** Ligne d'en-têtes de colonnes, habillée, volets figés dessous. */
+function addHeader(sheet: ExcelJSType.Worksheet, labels: string[]): void {
+  addRows(sheet, [labels]);
+  const row = sheet.lastRow!;
+  styleHeaderRow(row);
+  sheet.views = [{ state: "frozen", ySplit: row.number }];
 }
 
 const frDate = (ymd: string) => (/^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : ymd);
@@ -220,14 +228,14 @@ function addUnitSheet(
   u: ClosureUnit,
   used: Set<string>,
   categories: Map<string, string>,
+  brand: ExcelBrand | null,
 ): void {
   const sheet = wb.addWorksheet(sheetName(u.label, used));
   const isFinal = u.finalRows.some((r) => r.finalPlace !== undefined);
-  const title: Cell[][] = [[u.label], ...(u.complete ? [] : [[INCOMPLETE]])];
-  addRows(sheet, title);
-  sheet.getRow(1).font = { bold: true, size: 14 };
-  addRows(sheet, [["Place", "Équipe", "Points", "V", "N", "D", "Bonus"]]);
-  header(sheet, title.length + 1, [12, 36, 9, 6, 6, 6, 8]);
+  setWidths(sheet, [12, 36, 9, 6, 6, 6, 8]);
+  addBrandTitle(wb, sheet, brand, u.label);
+  if (!u.complete) addRows(sheet, [[INCOMPLETE]]);
+  addHeader(sheet, ["Place", "Équipe", "Points", "V", "N", "D", "Bonus"]);
   addRows(
     sheet,
     u.finalRows.length === 0
@@ -243,12 +251,13 @@ function matchRound(m: ClosureMatch): Cell {
   return m.phase === "final" ? (m.label ?? m.round) : (m.round ?? m.label);
 }
 
-function addMatchesSheet(wb: ExcelJSType.Workbook, matches: ClosureMatch[]): void {
+function addMatchesSheet(wb: ExcelJSType.Workbook, matches: ClosureMatch[], brand: ExcelBrand | null): void {
   const sheet = wb.addWorksheet(MATCHES_SHEET);
   const width = Math.max(2, ...matches.map((m) => m.teams.length));
   const teamCols = Array.from({ length: width }, (_, i) => [`Équipe ${i + 1}`, `Score ${i + 1}`]).flat();
-  addRows(sheet, [["Phase", "Groupe", "Tour", "Atelier", ...teamCols, "Forfait"]]);
-  header(sheet, 1, [14, 22, 16, 22, ...Array.from({ length: width }, () => [28, 8]).flat(), 28]);
+  setWidths(sheet, [14, 22, 16, 22, ...Array.from({ length: width }, () => [28, 8]).flat(), 28]);
+  addBrandTitle(wb, sheet, brand, MATCHES_SHEET);
+  addHeader(sheet, ["Phase", "Groupe", "Tour", "Atelier", ...teamCols, "Forfait"]);
   addRows(
     sheet,
     matches.map((m) => {
@@ -276,6 +285,7 @@ function addMatchesSheet(wb: ExcelJSType.Workbook, matches: ClosureMatch[]): voi
 export async function resultsWorkbook(
   closure: Closure,
   options: { categories?: { id: string; label: string }[]; excel?: ExcelJS } = {},
+  brand: ExcelBrand | null = null,
 ): Promise<ExcelJSType.Workbook> {
   const ExcelJS = options.excel ?? (await loadExcelJs());
   const categories = new Map((options.categories ?? []).map((c) => [c.id, c.label]));
@@ -283,8 +293,8 @@ export async function resultsWorkbook(
   wb.creator = "UFO Street League";
   // « Rencontres » réservé : une unité de ce nom prend « Rencontres (2) ».
   const used = new Set([MATCHES_SHEET]);
-  for (const u of closure.units) addUnitSheet(wb, u, used, categories);
-  addMatchesSheet(wb, closure.matches);
+  for (const u of closure.units) addUnitSheet(wb, u, used, categories, brand);
+  addMatchesSheet(wb, closure.matches, brand);
   return wb;
 }
 
@@ -320,13 +330,18 @@ const PARTICIPANT_COLUMNS: [string, number][] = [
  * Participant·es : équipes confirmées, présentes ou forfait (les autres sont écartées ici aussi),
  * une ligne par joueur·se avec ses données d'inscription ; une équipe sans joueur·se garde une ligne.
  */
-export async function participantsWorkbook(teams: ParticipantTeam[], excel?: ExcelJS): Promise<ExcelJSType.Workbook> {
+export async function participantsWorkbook(
+  teams: ParticipantTeam[],
+  excel?: ExcelJS,
+  brand: ExcelBrand | null = null,
+): Promise<ExcelJSType.Workbook> {
   const ExcelJS = excel ?? (await loadExcelJs());
   const wb = new ExcelJS.Workbook();
   wb.creator = "UFO Street League";
   const sheet = wb.addWorksheet("Participants");
-  addRows(sheet, [PARTICIPANT_COLUMNS.map(([label]) => label)]);
-  header(sheet, 1, PARTICIPANT_COLUMNS.map(([, w]) => w));
+  setWidths(sheet, PARTICIPANT_COLUMNS.map(([, w]) => w));
+  addBrandTitle(wb, sheet, brand, "Participants");
+  addHeader(sheet, PARTICIPANT_COLUMNS.map(([label]) => label));
   const rows: Cell[][] = [];
   for (const t of teams.filter((t) => PARTICIPATING_STATUSES.includes(t.status))) {
     const team: Cell[] = [
@@ -368,13 +383,18 @@ export async function participantsWorkbook(teams: ParticipantTeam[], excel?: Exc
 }
 
 /** Qualifiées : une ligne par jeune des équipes confirmées, colonnes `QUALIFIED_COLUMNS`. */
-export async function qualifiedWorkbook(rows: QualifiedPlayerRow[], excel?: ExcelJS): Promise<ExcelJSType.Workbook> {
+export async function qualifiedWorkbook(
+  rows: QualifiedPlayerRow[],
+  excel?: ExcelJS,
+  brand: ExcelBrand | null = null,
+): Promise<ExcelJSType.Workbook> {
   const ExcelJS = excel ?? (await loadExcelJs());
   const wb = new ExcelJS.Workbook();
   wb.creator = "UFO Street League";
   const sheet = wb.addWorksheet("Qualifiées");
-  addRows(sheet, [[...QUALIFIED_COLUMNS]]);
-  header(sheet, 1, [18, 28, 20, 18, 14, 6, 28, 10, 20, 12, 18]);
+  setWidths(sheet, [18, 28, 20, 18, 14, 6, 28, 10, 20, 12, 18]);
+  addBrandTitle(wb, sheet, brand, "Qualifiées");
+  addHeader(sheet, [...QUALIFIED_COLUMNS]);
   addRows(
     sheet,
     rows.map((r) => [

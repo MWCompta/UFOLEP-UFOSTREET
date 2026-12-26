@@ -132,7 +132,7 @@ describe("resultsWorkbook", () => {
   it("classement : titre, colonnes Place, Équipe, Points, V, N, D, Bonus", async () => {
     const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.worksheets[0]);
-    expect(rows[0][0]).toBe("11-14 ans");
+    expect(rows[1][0]).toBe("11-14 ans");
     expect(rows).not.toContainEqual(expect.arrayContaining(["Résultats incomplets"]));
     const header = rows.findIndex((r) => r[0] === "Place");
     expect(rows[header]).toEqual(["Place", "Équipe", "Points", "V", "N", "D", "Bonus"]);
@@ -143,8 +143,8 @@ describe("resultsWorkbook", () => {
   it("unité incomplète : ligne de titre « Résultats incomplets »", async () => {
     const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.worksheets[1]);
-    expect(rows[0][0]).toBe(closure.units[1].label);
-    expect(rows[1][0]).toBe("Résultats incomplets");
+    expect(rows[1][0]).toBe(closure.units[1].label);
+    expect(rows[3][0]).toBe("Résultats incomplets");
   });
 
   it("places de la phase finale, ex æquo en toutes lettres", async () => {
@@ -162,9 +162,9 @@ describe("resultsWorkbook", () => {
   it("Rencontres : phase, groupe, tour, atelier, équipes, scores, forfait", async () => {
     const { reread } = await roundTrip(await resultsWorkbook(closure, { excel: ExcelJS }));
     const rows = values(reread.getWorksheet("Rencontres")!);
-    expect(rows[0]).toEqual(["Phase", "Groupe", "Tour", "Atelier", "Équipe 1", "Score 1", "Équipe 2", "Score 2", "Forfait"]);
-    expect(rows[1]).toEqual(["Préliminaire", "11-14 ans", 1, "Atelier A", "Équipe 1", 3, "Équipe 2", 1]);
-    expect(rows[2]).toEqual(["Phase finale", "11-14 ans", "Finale", undefined, "Équipe 1", undefined, "+33 l'équipe", undefined, "+33 l'équipe"]);
+    expect(rows[3]).toEqual(["Phase", "Groupe", "Tour", "Atelier", "Équipe 1", "Score 1", "Équipe 2", "Score 2", "Forfait"]);
+    expect(rows[4]).toEqual(["Préliminaire", "11-14 ans", 1, "Atelier A", "Équipe 1", 3, "Équipe 2", 1]);
+    expect(rows[5]).toEqual(["Phase finale", "11-14 ans", "Finale", undefined, "Équipe 1", undefined, "+33 l'équipe", undefined, "+33 l'équipe"]);
   });
 
   it("équipe forfait signalée ; catégorie précisée dans un groupe fusionné seulement", async () => {
@@ -202,7 +202,7 @@ describe("resultsWorkbook", () => {
     };
     const { reread } = await roundTrip(await resultsWorkbook(empty, { excel: ExcelJS }));
     expect(reread.worksheets.map((w) => w.name)).toEqual(["11-14 ans", "Rencontres"]);
-    expect(values(reread.worksheets[0])[1][0]).toBe("Résultats incomplets");
+    expect(values(reread.worksheets[0])[3][0]).toBe("Résultats incomplets");
   });
 });
 
@@ -252,16 +252,16 @@ describe("participantsWorkbook", () => {
     const { reread } = await roundTrip(await participantsWorkbook(teams, ExcelJS));
     const sheet = reread.worksheets[0];
     const rows = values(sheet);
-    const header = rows[0] as string[];
+    const header = rows[3] as string[];
     const nameCol = header.indexOf("Équipe");
     const lastCol = header.indexOf("Nom");
-    expect(rows.slice(1).map((r) => [r[nameCol], r[lastCol]])).toEqual([
+    expect(rows.slice(4).map((r) => [r[nameCol], r[lastCol]])).toEqual([
       ["Équipe 1", "Alpha"],
       ["Équipe 1", "Bravo"],
       ["Équipe 2", "Nom2"],
       ["Équipe 3", "Nom3"],
     ]);
-    const first = rows[1];
+    const first = rows[4];
     expect(first[header.indexOf("Statut")]).toBe("Confirmée");
     expect(first[header.indexOf("Voie")]).toBe("rue de l'Église");
     expect(first[header.indexOf("Licence / UFOPASS / TIPO")]).toBe("Licence");
@@ -295,10 +295,10 @@ describe("qualifiedWorkbook", () => {
       "Licence / UFOPASS / TIPO",
       "N° de licence / UFOPASS",
     ]);
-    expect(v[0]).toEqual(QUALIFIED_COLUMNS);
-    expect(v[1]).toEqual(["11-14 ans", "Équipe 1", "Alpha", "Zoé", "04/03/2012", "12", "rue de l'Église", "54000", "Nancy", "Licence", "L-123"]);
-    expect(v[2].slice(9)).toEqual(["UFOPASS", "U-9"]);
-    expect([v[3][5], v[3][9], v[3][10]]).toEqual([undefined, undefined, undefined]);
+    expect(v[3]).toEqual(QUALIFIED_COLUMNS);
+    expect(v[4]).toEqual(["11-14 ans", "Équipe 1", "Alpha", "Zoé", "04/03/2012", "12", "rue de l'Église", "54000", "Nancy", "Licence", "L-123"]);
+    expect(v[5].slice(9)).toEqual(["UFOPASS", "U-9"]);
+    expect([v[6][5], v[6][9], v[6][10]]).toEqual([undefined, undefined, undefined]);
   });
 });
 

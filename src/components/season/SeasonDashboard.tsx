@@ -8,6 +8,7 @@ import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { RefreshError } from "./RefreshError";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { canOpenStats, readErrorMessage } from "@/lib/season/access";
 import { seasonFileName, seasonWorkbook } from "@/lib/season/excel";
@@ -118,7 +119,9 @@ export function SeasonDashboard({
   if (view.empty) return <p className={NOTICE.info}>{view.empty}</p>;
 
   async function exportExcel() {
-    const wb = await seasonWorkbook(view, { season: seasonLabel, scope: scopeLabel });
+    // Vue de saison : aucun logo de structure.
+    const brand = await loadExcelBrand(window.location.origin);
+    const wb = await seasonWorkbook(view, { season: seasonLabel, scope: scopeLabel }, brand);
     await downloadWorkbook(wb, seasonFileName(seasonLabel, scopeLabel));
   }
 

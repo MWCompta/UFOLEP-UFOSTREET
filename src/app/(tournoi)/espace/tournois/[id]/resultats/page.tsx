@@ -39,6 +39,7 @@ export default async function ResultsPage({
   const { erreur, ok } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
   if (!isClosed(t.status)) notFound();
+  const structureLogoUrl = visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.structureLogoPath);
   const archived = t.status === "archived";
 
   const supabase = await createServerSupabase();
@@ -106,7 +107,7 @@ export default async function ResultsPage({
           finalsFormat={t.finals.format}
           tournament={{
             name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on),
-            structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.structureLogoPath),
+            structureLogoUrl,
           }}
           categories={categories}
           colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
@@ -129,6 +130,7 @@ export default async function ResultsPage({
                   slug: t.slug,
                   finalsFormat: t.finals.format,
                   categories,
+                  structureLogoUrl,
                   decisions,
                   teams,
                   archived,
