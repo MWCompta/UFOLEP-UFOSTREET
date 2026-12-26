@@ -1,5 +1,5 @@
 /** Défis d'équipe calculés sur les seules rencontres de l'équipe (spec module 8 § 5). */
-import { teamFinished, teamSequence } from "./sequence";
+import { teamFinished, teamSequence, teamTimeline } from "./sequence";
 import type { ChallengeState, GamificationInput, TeamChallenge, TeamChallengeCode } from "./types";
 
 type SimpleCode = Exclude<TeamChallengeCode, "meilleure_attaque" | "remontada">;
@@ -33,17 +33,21 @@ export function simpleTeamChallenges(input: GamificationInput, teamId: string): 
   const scores = matches.map((m) => m.mine.score).filter((s) => s !== null);
   const ruptures = matches.filter((m) => m.result.phase === "rupture").map((m) => m.mine.outcome);
 
+  // Issues dans l'ordre prévu ; `null` : trou, qui interrompt la continuité.
+  const run = teamTimeline(input, teamId)
+    .map((m) => (m ? m.mine.outcome : null))
+    .filter((o) => o !== "none");
   let streak = 0;
   let longestStreak = 0;
   let bounces = 0;
-  outcomes.forEach((o, i) => {
+  run.forEach((o, i) => {
     streak = o === "win" ? streak + 1 : 0;
     longestStreak = Math.max(longestStreak, streak);
-    if (o === "win" && outcomes[i - 1] === "loss") bounces += 1;
+    if (o === "win" && run[i - 1] === "loss") bounces += 1;
   });
   const draws = outcomes.filter((o) => o === "draw").length;
   const cleanSheets = matches.filter((m) => m.mine.goalsAgainst === 0).length;
-  const firstTwo = outcomes.slice(0, 2);
+  const firstTwo = run.slice(0, 2);
   const lastThree = outcomes.slice(-3);
 
   const states: Record<SimpleCode, ChallengeState> = {
@@ -56,7 +60,12 @@ export function simpleTeamChallenges(input: GamificationInput, teamId: string): 
     // « Toutes gagnées » : une rupture sans issue n'est pas gagnée.
     briseurs: atTheEnd(ruptures.length >= 2, finished, ruptures.some((o) => o !== "win")),
     tir_groupe: atTheEnd(scores.length >= 3, finished, scores.includes(0)),
-    demarrage: firstTwo.some((o) => o !== "win") ? "failed" : asSoonAs(firstTwo.length === 2, finished),
+    // Une non-victoire connue parmi les 2 premières est définitive ; un trou laisse en attente.
+    demarrage: firstTwo.some((o) => o !== null && o !== "win")
+      ? "failed"
+      : firstTwo.includes(null)
+        ? "pending"
+        : asSoonAs(firstTwo.length === 2, finished),
   };
   return CODES.map((code) => ({ code, state: states[code] }));
 }

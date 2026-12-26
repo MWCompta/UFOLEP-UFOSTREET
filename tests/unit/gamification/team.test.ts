@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedResults, plannedCount, slotIndex, teamFinished, teamSequence } from "@/domain/gamification/sequence";
+import { countedResults, hasResultFor, plannedCount, slotIndex, teamFinished, teamSequence } from "@/domain/gamification/sequence";
 import { simpleTeamChallenges } from "@/domain/gamification/team";
 import type { GamificationInput, TeamChallengeCode } from "@/domain/gamification/types";
 import type { PublicResults } from "@/lib/results/schemas";
@@ -182,6 +182,71 @@ describe("défis d'équipe simples", () => {
 
   it("équipe forfait : tous failed", () => {
     const i = duel("WWW.", { status: { A: "forfeit" } });
+    expect(simpleTeamChallenges(i, "A").every((c) => c.state === "failed")).toBe(true);
+  });
+
+  it("match libre de rupture : ne remplace pas une rencontre prévue non jouée", () => {
+    const planned: SlotKey[] = ["r1", "r2", "r3", "r4", "r5"];
+    const i = buildInput({
+      teams: [{ id: "A" }, { id: "B" }],
+      slots: ["r1", "r2", "b0", "r3", "r4", "r5"],
+      matches: planned.map((slot) => ({ slot, workshop: "foot", teams: ["A", "B"] })),
+      results: (["r1", "r2", "b0", "r3", "r4"] as const).map((slot) => ({
+        slot,
+        workshop: "foot",
+        outcomes: { A: "W" as const, B: "L" as const },
+      })),
+    });
+    expect(teamSequence(i, "A")).toHaveLength(5);
+    expect(hasResultFor(i, i.snapshot.matches[4])).toBe(false);
+    expect(teamFinished(i, "A")).toBe(false);
+    for (const code of ["invaincus", "equilibristes", "finisseurs", "briseurs", "tir_groupe"] as const) {
+      expect(state(i, "A", code)).toBe("pending");
+    }
+  });
+
+  it("résultat d'une autre paire sur le même créneau et le même atelier : rencontre toujours attendue", () => {
+    const i = buildInput({
+      teams: [{ id: "A" }, { id: "B" }, { id: "C" }, { id: "D" }],
+      slots: ["b0"],
+      matches: [
+        { slot: "b0", workshop: "foot", teams: ["A", "B"] },
+        { slot: "b0", workshop: "foot", teams: ["C", "D"] },
+      ],
+      results: [{ slot: "b0", workshop: "foot", outcomes: { C: "W", D: "L" } }],
+    });
+    expect(teamFinished(i, "A")).toBe(false);
+    expect(teamFinished(i, "C")).toBe(true);
+  });
+
+  it("trou : r1 manquant, r2 W, r3 W → demarrage pending", () => {
+    expect(state(duel(".WW."), "A", "demarrage")).toBe("pending");
+  });
+
+  it("trou : une défaite sûrement parmi les 2 premières → demarrage failed", () => {
+    expect(state(duel(".LW."), "A", "demarrage")).toBe("failed");
+    expect(state(duel("L.W."), "A", "demarrage")).toBe("failed");
+    expect(state(duel("..L."), "A", "demarrage")).toBe("pending");
+  });
+
+  it("trou : W, trou, W, W → serie pas encore acquise", () => {
+    expect(state(duel("W.WW"), "A", "serie")).toBe("pending");
+    expect(state(duel("W.WWW"), "A", "serie")).toBe("won");
+  });
+
+  it("trou : interrompt aussi le rebond", () => {
+    expect(state(duel("L.WLW."), "A", "rebond")).toBe("pending");
+    expect(state(duel("LWL.W."), "A", "rebond")).toBe("pending");
+  });
+
+  it("closed : une rencontre jamais saisie n'est plus un trou", () => {
+    const i = duel(".WW", { closed: true });
+    expect(state(i, "A", "demarrage")).toBe("won");
+    expect(state(duel("W.WW", { closed: true }), "A", "serie")).toBe("won");
+  });
+
+  it("seules rencontres prévues sur un atelier fermé : tous failed", () => {
+    const i = duel("....", { closedWorkshops: ["foot"] });
     expect(simpleTeamChallenges(i, "A").every((c) => c.state === "failed")).toBe(true);
   });
 

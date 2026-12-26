@@ -37,15 +37,65 @@ export function teamSequence(
   });
 }
 
+type PlannedMatch = GamificationSnapshot["matches"][number];
+
+const plannedMatches = (input: GamificationInput, teamId: string): PlannedMatch[] => {
+  const closed = closedWorkshops(input);
+  return input.snapshot.matches.filter((m) => !closed.has(m.workshopId) && m.teamIds.includes(teamId));
+};
+
 /** Rencontres prévues de l'équipe dans l'instantané, hors ateliers fermés. */
 export function plannedCount(input: GamificationInput, teamId: string): number {
-  const closed = closedWorkshops(input);
-  return input.snapshot.matches.filter((m) => !closed.has(m.workshopId) && m.teamIds.includes(teamId)).length;
+  return plannedMatches(input, teamId).length;
 }
 
-/** Tournoi clos, ou toutes les rencontres prévues de l'équipe ont un résultat (forfaits compris). */
+/**
+ * La rencontre prévue a un résultat : même tour ou pause, même atelier, même
+ * groupe, et au moins une de ses équipes (plusieurs rencontres d'une rupture
+ * partagent le reste). Forfaits compris.
+ */
+export function hasResultFor(input: GamificationInput, planned: PlannedMatch): boolean {
+  return countedResults(input).some(
+    (r) =>
+      r.phase === planned.phase &&
+      r.round === planned.round &&
+      r.breakIndex === planned.breakIndex &&
+      r.workshopId === planned.workshopId &&
+      r.groupId === planned.groupId &&
+      r.teams.some((t) => planned.teamIds.includes(t.teamId)),
+  );
+}
+
+/**
+ * Tournoi clos, ou chaque rencontre prévue de l'équipe a son résultat. Les
+ * rencontres libres (hors planning) n'en remplacent aucune.
+ */
 export function teamFinished(input: GamificationInput, teamId: string): boolean {
   if (input.closed) return true;
-  const entered = countedResults(input).filter((r) => r.teams.some((t) => t.teamId === teamId));
-  return entered.length >= plannedCount(input, teamId);
+  return plannedMatches(input, teamId).every((m) => hasResultFor(input, { ...m, teamIds: [teamId] }));
+}
+
+/**
+ * `teamSequence` où chaque trou vaut `null` : rencontre prévue avant la dernière
+ * saisie de l'équipe et encore sans résultat (issue inconnue, à ne pas confondre
+ * avec « sans issue »). Tournoi clos : on évalue sur ce qui a été joué, sans trou.
+ */
+export function teamTimeline(
+  input: GamificationInput,
+  teamId: string,
+): (ReturnType<typeof teamSequence>[number] | null)[] {
+  const entered = teamSequence(input, teamId);
+  if (input.closed) return entered;
+  const latest = Math.max(
+    -1,
+    ...countedResults(input)
+      .filter((r) => r.teams.some((t) => t.teamId === teamId))
+      .map((r) => slotIndex(input.snapshot, r)),
+  );
+  const gaps = plannedMatches(input, teamId)
+    .map((m) => ({ m, slot: slotIndex(input.snapshot, m) }))
+    .filter(({ m, slot }) => slot < latest && !hasResultFor(input, { ...m, teamIds: [teamId] }));
+  return [...entered, ...gaps.map(({ slot }) => ({ slot, entry: null }))]
+    .sort((a, b) => a.slot - b.slot)
+    .map((e) => ("entry" in e ? null : e));
 }
