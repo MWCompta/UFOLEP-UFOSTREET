@@ -5,6 +5,7 @@ import { Flash } from "@/components/ui/Flash";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { approveRequest, rejectRequest } from "./actions";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 type Row = {
   id: string;
@@ -42,41 +43,48 @@ export default async function DemandesPage({
   const rows = (data ?? []) as unknown as Row[];
 
   const tab = (active: boolean) =>
-    `rounded px-3 py-2 text-sm font-semibold ${active ? "bg-primary text-on-primary" : "border border-primary text-primary"}`;
+    `flex min-h-11 items-center border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      active ? "bg-primary text-secondary" : "bg-background text-text"
+    }`;
 
   return (
     <>
-      <h1 className="font-heading text-3xl">Demandes d&apos;accès</h1>
+      <SectionTitle as="h1">Demandes d&apos;accès</SectionTitle>
       <Flash erreur={erreur} ok={ok} />
-      <div className="flex gap-2">
-        <Link href="/admin/demandes" className={tab(!treated)}>
+      <nav aria-label="Filtrer les demandes" className="flex flex-wrap gap-2">
+        <Link href="/admin/demandes" aria-current={!treated ? "page" : undefined} className={tab(!treated)}>
           En attente
         </Link>
-        <Link href="/admin/demandes?onglet=traitees" className={tab(treated)}>
+        <Link
+          href="/admin/demandes?onglet=traitees"
+          aria-current={treated ? "page" : undefined}
+          className={tab(treated)}
+        >
           Traitées
         </Link>
-      </div>
-      {rows.length === 0 && <p className="text-muted">Aucune demande.</p>}
+      </nav>
+      {rows.length === 0 && <p className="panel p-4 text-sm">Aucune demande.</p>}
       <ul className="flex flex-col gap-4">
         {rows.map((r) => {
           const name = [r.profiles?.first_name, r.profiles?.last_name].filter(Boolean).join(" ") || "—";
           return (
-            <li key={r.id} className="flex flex-col gap-2 rounded border border-muted bg-surface p-4">
-              <p className="font-semibold">
-                {name} <span className="font-normal text-muted">({r.profiles?.email ?? "—"})</span>
+            <li key={r.id} className="panel flex min-w-0 flex-col gap-2 p-4">
+              <p className="break-words">
+                <span className="font-heading text-2xl leading-none tracking-wide">{name}</span>{" "}
+                <span className="text-sm text-muted">({r.profiles?.email ?? "—"})</span>
               </p>
               <p className="text-sm">
                 Comité : {r.committees ? `${r.committees.code} – ${r.committees.name}` : "—"} · Fonction :{" "}
                 {r.function_title} · Demande du {date(r.created_at)}
               </p>
-              {r.message && <p className="text-sm">Message : {r.message}</p>}
+              {r.message && <p className="border-l-4 border-secondary pl-3 text-sm break-words">Message : {r.message}</p>}
               {treated ? (
-                <p className="text-sm text-muted">
+                <p className="text-sm font-semibold">
                   {STATUTS[r.status] ?? r.status} le {date(r.decided_at)}
                   {r.decision_note ? ` — Motif : ${r.decision_note}` : ""}
                 </p>
               ) : (
-                <form className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <form className="flex flex-col gap-3 border-t-2 border-primary/15 pt-3 sm:flex-row sm:items-end">
                   <input type="hidden" name="requestId" value={r.id} />
                   <div className="flex-1">
                     <Field label="Motif (facultatif)">
@@ -84,7 +92,7 @@ export default async function DemandesPage({
                     </Field>
                   </div>
                   <Button formAction={approveRequest}>Valider</Button>
-                  <Button formAction={rejectRequest} variant="secondary">
+                  <Button formAction={rejectRequest} variant="danger">
                     Refuser
                   </Button>
                 </form>

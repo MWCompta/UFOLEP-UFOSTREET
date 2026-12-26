@@ -6,6 +6,7 @@ import { UFOSTREET_DEFAULT_RULES, scoringRuleSchema, type ScoringRule } from "@/
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createActivity, setActivityArchived, updateActivity } from "./actions";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 type Family = { id: string; label: string };
 type Program = { id: string; name: string };
@@ -99,11 +100,11 @@ export default async function CataloguePage({
 
   return (
     <>
-      <h1 className="font-heading text-3xl">Catalogue officiel</h1>
+      <SectionTitle as="h1">Catalogue officiel</SectionTitle>
       <Flash erreur={erreur} ok={ok} />
 
-      <details className="rounded border border-muted bg-surface p-4">
-        <summary className="cursor-pointer font-semibold text-primary">Créer une activité</summary>
+      <details className="panel p-4">
+        <summary className="flex min-h-11 cursor-pointer items-center font-heading text-xl leading-none tracking-wide underline decoration-secondary decoration-4 underline-offset-4">Créer une activité</summary>
         <form action={createActivity} className="mt-3 flex flex-col gap-3">
           <ActivityFields families={fams} programs={progs} />
           <Button className="self-start">Créer</Button>
@@ -113,28 +114,28 @@ export default async function CataloguePage({
       {fams.map((f) => {
         const items = all.filter((a) => a.family_id === f.id);
         return (
-          <section key={f.id} className="flex flex-col gap-2">
-            <h2 className="font-heading text-xl">{f.label}</h2>
+          <section key={f.id} className="flex flex-col gap-3">
+            <h2 className="border-b-4 border-secondary pb-1 font-heading text-3xl leading-none">{f.label}</h2>
             {items.length === 0 && <p className="text-sm text-muted">Aucune activité.</p>}
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-3">
               {items.map((a) => (
-                <li key={a.id} className="rounded border border-muted p-3">
+                <li key={a.id} className="border-2 border-primary bg-background px-4 py-2">
                   <details>
-                    <summary className="cursor-pointer">
-                      <span className="font-semibold">{a.name}</span>{" "}
+                    <summary className="flex min-h-11 cursor-pointer flex-wrap items-baseline gap-x-2 pt-1">
+                      <span className="font-heading text-xl leading-tight tracking-wide">{a.name}</span>{" "}
                       <span className="text-sm text-muted">
                         {a.default_duration_minutes} min{a.is_archived ? " · archivée" : ""}
                       </span>
                     </summary>
-                    <form action={updateActivity} className="mt-3 flex flex-col gap-3">
+                    <form action={updateActivity} className="mt-2 flex flex-col gap-3 border-t-2 border-primary/15 pt-3">
                       <input type="hidden" name="id" value={a.id} />
                       <ActivityFields activity={a} families={fams} programs={progs} />
                       <Button className="self-start">Enregistrer</Button>
                     </form>
-                    <form action={setActivityArchived} className="mt-3">
+                    <form action={setActivityArchived} className="mt-3 mb-2">
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="archived" value={a.is_archived ? "false" : "true"} />
-                      <Button variant="secondary">{a.is_archived ? "Désarchiver" : "Archiver"}</Button>
+                      <Button variant="neutral">{a.is_archived ? "Désarchiver" : "Archiver"}</Button>
                     </form>
                   </details>
                 </li>

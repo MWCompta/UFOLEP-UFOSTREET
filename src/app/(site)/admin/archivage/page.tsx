@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { z } from "zod";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { requireArchitect } from "@/lib/auth/session";
@@ -7,6 +8,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { autoArchiveDate } from "@/lib/tournaments/archive";
 import { archiveTournaments } from "./actions";
 import { ArchiveAll } from "./ArchiveAll";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 const itemSchema = z.object({
   tournamentId: z.string(),
@@ -57,12 +59,12 @@ export default async function ArchivagePage({
 
   return (
     <>
-      <h1 className="font-heading text-3xl">Archivage suspendu</h1>
-      <p className="text-sm">
+      <SectionTitle as="h1">Archivage suspendu</SectionTitle>
+      <p className="max-w-3xl text-sm">
         Tournois terminés depuis plus de 30 jours dont l&apos;archivage automatique attend la confirmation d&apos;une
         qualification nationale.
       </p>
-      <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+      <form className="panel flex flex-col gap-3 p-5 sm:flex-row sm:flex-wrap sm:items-end">
         <Field label="Comité">
           <Select name="comite" defaultValue={committeeId ?? ""}>
             <option value="">Tous les comités</option>
@@ -89,18 +91,18 @@ export default async function ArchivagePage({
       </form>
 
       {items === null ? (
-        <p role="alert" className="rounded border border-primary p-3">
+        <p role="alert" className={NOTICE.alert}>
           La liste ne peut pas être chargée pour le moment. Réessayez plus tard.
         </p>
       ) : items.length === 0 ? (
-        <p className="text-muted">Aucun tournoi en attente d&apos;archivage.</p>
+        <p className="panel p-4 text-sm">Aucun tournoi en attente d&apos;archivage.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {items.map((i) => (
-            <li key={i.tournamentId} className="flex min-w-0 flex-col gap-1 rounded border border-muted bg-surface p-3">
+            <li key={i.tournamentId} className="panel flex min-w-0 flex-col gap-1 p-4">
               <Link
                 href={`/espace/tournois/${i.tournamentId}/resultats`}
-                className="font-semibold break-words text-primary underline"
+                className="self-start font-heading text-2xl leading-tight tracking-wide break-words underline decoration-secondary decoration-4 underline-offset-4"
               >
                 {i.name}
               </Link>

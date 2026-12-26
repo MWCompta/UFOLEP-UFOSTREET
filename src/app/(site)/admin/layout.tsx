@@ -1,40 +1,9 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { signOut } from "@/app/(site)/connexion/actions";
+import { AdminNavLinks } from "@/components/admin/AdminNav";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
-
-const LINKS = [
-  { href: "/admin/demandes", label: "Demandes", badge: true },
-  { href: "/admin/utilisateurs", label: "Utilisateurs" },
-  { href: "/admin/comites", label: "Comités" },
-  { href: "/admin/dispositifs", label: "Dispositifs" },
-  { href: "/admin/catalogue", label: "Catalogue" },
-  { href: "/admin/archivage", label: "Archivage suspendu" },
-  { href: "/admin/parametres", label: "Paramètres" },
-] as const;
-
-function NavLinks({ pending }: { pending: number }) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {LINKS.map((l) => (
-        <li key={l.href}>
-          <Link href={l.href} className="flex items-center justify-between rounded px-3 py-2 hover:bg-surface">
-            {l.label}
-            {"badge" in l && pending > 0 && (
-              <span
-                className="rounded-full bg-primary px-2 text-xs font-semibold text-on-primary"
-                aria-label={`${pending} demande(s) en attente`}
-              >
-                {pending}
-              </span>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 async function AdminShell({ children }: { children: ReactNode }) {
   await requireArchitect();
@@ -46,31 +15,40 @@ async function AdminShell({ children }: { children: ReactNode }) {
   const pending = count ?? 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 md:flex-row md:items-start md:p-6">
-      <aside className="panel p-4 md:w-60 md:shrink-0">
-        <div className="mb-2 flex items-center justify-between">
-          <Link href="/espace" className="font-heading text-lg font-semibold">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-3 py-4 md:flex-row md:items-start md:gap-8 md:px-6 md:py-8">
+      <aside className="bg-wall flex flex-col gap-4 border-2 border-primary p-4 text-on-primary shadow-[6px_6px_0_var(--color-secondary)] md:sticky md:top-4 md:w-64 md:shrink-0">
+        <div className="flex flex-col gap-1">
+          <span className="tag-tilt self-start bg-secondary px-2 pt-1 pb-0.5 font-heading text-base leading-none text-on-secondary">
+            Architecte
+          </span>
+          <Link
+            href="/espace"
+            className="font-heading text-4xl leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             Administration
           </Link>
         </div>
         <details className="md:hidden">
-          <summary className="cursor-pointer rounded border border-primary px-3 py-2 text-sm font-semibold text-primary">
+          <summary className="flex min-h-11 cursor-pointer items-center border-2 border-on-primary px-3 pt-2 pb-1 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Menu{pending > 0 ? ` (${pending} en attente)` : ""}
           </summary>
-          <nav aria-label="Administration" className="mt-2">
-            <NavLinks pending={pending} />
+          <nav aria-label="Administration" className="mt-3">
+            <AdminNavLinks pending={pending} />
           </nav>
         </details>
         <nav aria-label="Administration" className="hidden md:block">
-          <NavLinks pending={pending} />
+          <AdminNavLinks pending={pending} />
         </nav>
-        <form action={signOut} className="mt-4">
-          <button type="submit" className="text-sm text-primary underline">
+        <form action={signOut} className="border-t-2 border-on-primary/30 pt-3">
+          <button
+            type="submit"
+            className="min-h-11 text-sm font-semibold text-on-primary underline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             Se déconnecter
           </button>
         </form>
       </aside>
-      <main className="panel flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8">{children}</main>
+      <main className="flex min-w-0 flex-1 flex-col gap-6">{children}</main>
     </div>
   );
 }

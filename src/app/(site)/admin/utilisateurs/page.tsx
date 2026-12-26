@@ -5,6 +5,7 @@ import { cleanSearch } from "@/lib/admin/search";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { grantRole, revokeRole } from "./actions";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 type Assignment = {
   id: string;
@@ -61,9 +62,9 @@ export default async function UtilisateursPage({
 
   return (
     <>
-      <h1 className="font-heading text-3xl">Utilisateurs</h1>
+      <SectionTitle as="h1">Utilisateurs</SectionTitle>
       <Flash erreur={erreur} ok={ok} />
-      <form className="flex items-end gap-2">
+      <form className="panel flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
         <div className="flex-1">
           <Field label="Rechercher par nom ou e-mail">
             <TextInput name="q" defaultValue={search} maxLength={80} />
@@ -71,15 +72,16 @@ export default async function UtilisateursPage({
         </div>
         <Button>Rechercher</Button>
       </form>
-      {(profiles ?? []).length === 0 && <p className="text-muted">Aucun utilisateur trouvé.</p>}
+      {(profiles ?? []).length === 0 && <p className="panel p-4 text-sm">Aucun utilisateur trouvé.</p>}
       <ul className="flex flex-col gap-4">
         {(profiles ?? []).map((p) => {
           const roles = byUser.get(p.id) ?? [];
           const name = [p.first_name, p.last_name].filter(Boolean).join(" ") || "—";
           return (
-            <li key={p.id} className="flex flex-col gap-3 rounded border border-muted bg-surface p-4">
-              <p className="font-semibold">
-                {name} <span className="font-normal text-muted">({p.email ?? "—"})</span>
+            <li key={p.id} className="panel flex min-w-0 flex-col gap-3 p-4">
+              <p className="break-words">
+                <span className="font-heading text-2xl leading-none tracking-wide">{name}</span>{" "}
+                <span className="text-sm text-muted">({p.email ?? "—"})</span>
               </p>
               {roles.length === 0 ? (
                 <p className="text-sm text-muted">Aucun rôle.</p>
@@ -87,13 +89,13 @@ export default async function UtilisateursPage({
                 <ul className="flex flex-col gap-2">
                   {roles.map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center gap-3 text-sm">
-                      <span>
+                      <span className="border-2 border-primary bg-secondary px-2 pt-1 pb-0.5 font-heading text-base leading-none tracking-wide text-on-secondary">
                         {ROLES[r.role] ?? r.role}
                         {r.committees ? ` – ${r.committees.code} ${r.committees.name}` : ""}
                       </span>
                       <details>
-                        <summary className="cursor-pointer text-primary underline">Retirer</summary>
-                        <form action={revokeRole} className="mt-2 flex items-center gap-2">
+                        <summary className="flex min-h-11 cursor-pointer items-center font-heading text-xl leading-none tracking-wide underline decoration-secondary decoration-4 underline-offset-4">Retirer</summary>
+                        <form action={revokeRole} className="mt-2 flex flex-wrap items-center gap-3">
                           <input type="hidden" name="assignmentId" value={r.id} />
                           <span>Confirmer le retrait de ce rôle ?</span>
                           <Button variant="danger">Confirmer</Button>
@@ -104,8 +106,8 @@ export default async function UtilisateursPage({
                 </ul>
               )}
               <details>
-                <summary className="cursor-pointer text-sm text-primary underline">Attribuer un rôle</summary>
-                <form action={grantRole} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <summary className="flex min-h-11 cursor-pointer items-center font-heading text-xl leading-none tracking-wide underline decoration-secondary decoration-4 underline-offset-4 self-start">Attribuer un rôle</summary>
+                <form action={grantRole} className="mt-3 flex flex-col gap-3 border-t-2 border-primary/15 pt-3 sm:flex-row sm:items-end">
                   <input type="hidden" name="userId" value={p.id} />
                   <Field label="Rôle">
                     <Select name="role" defaultValue="tournament_manager">

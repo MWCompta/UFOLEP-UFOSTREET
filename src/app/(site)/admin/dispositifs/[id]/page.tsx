@@ -9,6 +9,7 @@ import { requireArchitect } from "@/lib/auth/session";
 import { programAssetUrl, programLogoUrl } from "@/lib/theme/program-theme";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { changeHeroImage, saveTheme, uploadHeroImage, uploadLogo } from "../actions";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 export default async function DispositifPage({
   params,
@@ -31,10 +32,10 @@ export default async function DispositifPage({
 
   return (
     <>
-      <Link href="/admin/dispositifs" className="text-sm text-primary underline">
-        ← Dispositifs
+      <Link href="/admin/dispositifs" className="self-start text-sm font-semibold underline">
+        <span aria-hidden="true">←</span> Dispositifs
       </Link>
-      <h1 className="font-heading text-3xl">{program.name}</h1>
+      <SectionTitle as="h1">{program.name}</SectionTitle>
       <Flash erreur={erreur} ok={ok} />
       <ThemeEditor
         programId={program.id}

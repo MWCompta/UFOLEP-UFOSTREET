@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import type { ActionFailure } from "@/lib/results/save";
 
@@ -45,9 +46,9 @@ export function ArchiveAll({
           ref={panel}
           role="group"
           aria-labelledby="archiver-tous-titre"
-          className="flex min-w-0 flex-col gap-3 rounded border border-primary bg-surface p-3"
+          className="flex min-w-0 flex-col gap-3 border-2 border-l-8 border-primary border-l-accent bg-background p-4"
         >
-          <h2 id="archiver-tous-titre" className="font-semibold">
+          <h2 id="archiver-tous-titre" className="font-heading text-2xl leading-none">
             {n === 1 ? "Archiver ce tournoi ?" : `Archiver ces ${n} tournois ?`}
           </h2>
           <p className="text-sm">
@@ -55,10 +56,10 @@ export function ArchiveAll({
             action est définitive. Aucune qualification nationale ne pourra plus être confirmée.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={pending} onClick={archive}>
+            <Button type="button" variant="danger" disabled={pending} onClick={archive}>
               {n === 1 ? "Archiver 1 tournoi" : `Archiver ${n} tournois`}
             </Button>
-            <Button type="button" variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+            <Button type="button" variant="neutral" disabled={pending} onClick={() => setOpen(false)}>
               Annuler
             </Button>
           </div>
@@ -79,7 +80,7 @@ export function ArchiveAll({
         )
       )}
       {message && (
-        <p role={message.error ? "alert" : "status"} className="text-sm">
+        <p role={message.error ? "alert" : "status"} className={message.error ? NOTICE.alert : NOTICE.ok}>
           {message.text}
         </p>
       )}
