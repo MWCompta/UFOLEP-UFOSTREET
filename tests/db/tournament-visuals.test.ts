@@ -164,6 +164,13 @@ describe("suppression avant le début", () => {
          values ($1, $2, 1, 'Équipe', 'Sam', 'sam@example.org', 'confirmed', 'online')`,
         [id, cat.id],
       );
+      // Joueur·se seul·e : sa catégorie est « on delete restrict », la cascade doit passer quand même.
+      await db.query(
+        `insert into free_agents (tournament_id, category_id, last_name, first_name, birth_date, street, postal_code, city,
+           parental_consent, image_consent, contact_name, contact_email, idempotency_key)
+         values ($1, $2, 'Seul', 'Ana', '2014-05-12', 'rue des Tests', '54300', 'Lunéville', true, true, 'Sam', 'sam@example.org', $3)`,
+        [id, cat.id, crypto.randomUUID()],
+      );
       expect(
         await callAs(f.manager54, "delete from tournaments where id = $1 returning id", [id]),
         status,

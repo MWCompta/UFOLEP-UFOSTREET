@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, devices, type Page } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { deleteE2eTournaments, forceTournamentSlug, login } from "./helpers";
+import { deleteE2eTournaments, forceTournamentSlug, localDb, login, serviceClient } from "./helpers";
 
 // Parcours complet : le chargé crée et ouvre un tournoi, un visiteur inscrit une équipe, le chargé la
 // confirme, puis le staff (sans compte) accueille les équipes jusqu'à la révocation de son accès.
@@ -365,6 +365,94 @@ test("module 2 bis : joueur·ses seul·es, modèle et import Excel, staff comple
   await entry.getByText("Afficher le lien et le QR").click();
   await expect(entry.getByTestId("staff-link")).toHaveCount(0);
   await chargeCtx.close();
+});
+
+/** Crée un brouillon par l'interface (slug `e2e-…` pour le ménage) et rend son identifiant. */
+async function createDraft(page: Page, name: string, slug: string): Promise<string> {
+  await page.goto("/espace/tournois/nouveau");
+  await page.getByLabel("Nom du tournoi").fill(name);
+  await page.getByLabel("Début", { exact: true }).fill(isoDay(7));
+  await page.getByLabel("Fin", { exact: true }).fill(isoDay(7));
+  await page.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
+  await page.getByRole("radio", { name: "Oui", exact: true }).check();
+  await page.getByRole("button", { name: "Créer le tournoi" }).click();
+  await page.waitForURL(/\/espace\/tournois\/[0-9a-f-]{36}\/infos/);
+  const id = /tournois\/([0-9a-f-]{36})\//.exec(page.url())![1];
+  await forceTournamentSlug(id, slug);
+  return id;
+}
+
+test("chargé : suppression d'un tournoi avant son début", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await login(page, "charge54@test.local");
+  const name = "E2E Créé par erreur";
+  const id = await createDraft(page, name, `${SLUG}-suppr`);
+
+  // Une équipe inscrite (annoncée dans la fenêtre) et un fichier dans le dossier du tournoi.
+  const db = await localDb("suppression");
+  try {
+    const cat = await db.query<{ id: string }>(
+      `insert into tournament_categories (tournament_id, label, birth_year_min, birth_year_max, gender_rule, sort_order)
+       values ($1, '11-14 ans', 2013, 2016, 'mixed', 0) returning id`,
+      [id],
+    );
+    const team = await db.query<{ id: string }>(
+      `insert into teams (tournament_id, category_id, number, name, referent_name, referent_email, status, registered_via)
+       values ($1, $2, 1, 'Équipe', 'Sam', 'sam@test.local', 'confirmed', 'online') returning id`,
+      [id, cat.rows[0].id],
+    );
+    await db.query(
+      `insert into players (team_id, last_name, first_name, birth_date, street, postal_code, city, parental_consent, image_consent)
+       values ($1, 'Test', 'Ana', '2014-05-12', 'rue des Tests', '54300', 'Lunéville', true, true)`,
+      [team.rows[0].id],
+    );
+  } finally {
+    await db.end();
+  }
+  const bucket = serviceClient().storage.from("tournament-assets");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const uploaded = await bucket.upload(`${id}/logo-1.png`, png, { contentType: "image/png" });
+  expect(uploaded.error).toBeNull();
+
+  await page.goto(`/espace/tournois/${id}/infos`);
+  await page.getByRole("button", { name: "Supprimer le tournoi" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("1 équipe et 1 joueur·se inscrits seront supprimés.");
+  await expect(dialog).toContainText("Les équipes ne sont pas prévenues automatiquement.");
+  const field = dialog.getByLabel("Retapez le nom du tournoi");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Supprimer le tournoi" }).click();
+  const confirm = dialog.getByRole("button", { name: "Supprimer définitivement" });
+  await field.fill("E2E Créé par");
+  await expect(confirm).toBeDisabled();
+  await field.fill(name);
+  await confirm.click();
+  await page.waitForURL(/\/espace\?supprime=1$/);
+  await expect(page.getByRole("status").filter({ hasText: "Tournoi supprimé" })).toBeVisible();
+  await page.goto("/espace/tournois");
+  await expect(page.getByRole("link", { name })).toHaveCount(0);
+  const files = await bucket.list(id);
+  expect(files.data).toEqual([]);
+
+  // Tournoi en cours : ni bouton ni zone sensible.
+  const runningId = await createDraft(page, "E2E Déjà commencé", `${SLUG}-cours`);
+  const db2 = await localDb("suppression");
+  try {
+    await db2.query("update tournaments set status = 'in_progress' where id = $1", [runningId]);
+  } finally {
+    await db2.end();
+  }
+  await page.reload();
+  await expect(page.getByText("Statut actuel :")).toContainText("En cours");
+  await expect(page.getByRole("button", { name: "Supprimer le tournoi" })).toHaveCount(0);
+  await ctx.close();
 });
 
 test("mobile : le formulaire d'inscription n'a pas de défilement horizontal", async ({ browser }) => {

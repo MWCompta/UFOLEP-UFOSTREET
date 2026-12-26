@@ -2,16 +2,33 @@ import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { ArchivedNotice } from "@/components/espace/ArchivedBanner";
+import { DeleteTournament } from "@/components/espace/DeleteTournament";
 import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { VisualsEditor } from "@/components/visuals/VisualsEditor";
 import Link from "next/link";
-import { manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
+import { canDelete, manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { visualPublicUrl } from "@/lib/visuals/paths";
 import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
+
+/** Équipes et joueur·ses qu'une suppression emporterait (null : comptage illisible). */
+async function registeredCounts(tournamentId: string) {
+  const supabase = await createServerSupabase();
+  const [teams, players] = await Promise.all([
+    supabase.from("teams").select("id", { count: "exact", head: true }).eq("tournament_id", tournamentId),
+    supabase
+      .from("players")
+      .select("id, teams!inner(tournament_id)", { count: "exact", head: true })
+      .eq("teams.tournament_id", tournamentId),
+  ]);
+  const error = teams.error ?? players.error;
+  if (error) console.error("comptage des inscrits", tournamentId, error.message);
+  return { teamCount: teams.error ? null : teams.count, playerCount: players.error ? null : players.count };
+}
 
 export default async function InfosPage({
   params,
@@ -29,6 +46,7 @@ export default async function InfosPage({
   const archived = t.status === "archived";
   const nextStatuses = manualStatusTargets(t.status);
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const counts = canDelete(t.status) ? await registeredCounts(t.id) : null;
 
   return (
     <>
@@ -123,6 +141,8 @@ export default async function InfosPage({
           readOnly={archived}
         />
       </section>
+
+      {counts && <DeleteTournament tournamentId={t.id} name={t.name} status={t.status} {...counts} />}
     </>
   );
 }

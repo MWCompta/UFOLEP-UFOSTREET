@@ -40,7 +40,9 @@ async function AccessRequestState({ userId }: { userId: string }) {
   );
 }
 
-async function EspaceContent() {
+type SearchParams = Promise<{ supprime?: string }>;
+
+async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await getSessionUser();
   if (!user) redirect("/connexion");
 
@@ -49,6 +51,7 @@ async function EspaceContent() {
   const seasonAccess =
     isArchitect(user) ||
     user.roles.some((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null);
+  const { supprime } = await searchParams;
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
 
   return (
@@ -62,6 +65,11 @@ async function EspaceContent() {
         </form>
       </header>
       <p className="text-muted">Connecté·e : {name}</p>
+      {supprime === "1" && (
+        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+          Tournoi supprimé.
+        </p>
+      )}
 
       {isArchitect(user) && (
         <Link href="/admin/demandes" className="text-primary underline">
@@ -97,11 +105,11 @@ async function EspaceContent() {
   );
 }
 
-export default function EspacePage() {
+export default function EspacePage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-6 p-4 md:my-8 md:p-6">
       <Suspense fallback={<p>Chargement…</p>}>
-        <EspaceContent />
+        <EspaceContent searchParams={searchParams} />
       </Suspense>
     </main>
   );

@@ -6,7 +6,9 @@ import type { TournamentSettings } from "@/domain/tournament/settings";
 import { canTransition, manualStatusTargets } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { failure, type ActionFailure } from "@/lib/results/save";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { statusFormSchema, tournamentDetailsSchema } from "@/lib/tournaments/forms";
 import { mergeSettings } from "@/lib/tournaments/merge-settings";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -126,4 +128,46 @@ export async function archiveTournament(tournamentId: string): Promise<ActionRes
   if (error) return failure(failureCode(error));
   revalidatePath("/espace/tournois", "layout");
   return { ok: true };
+}
+
+/**
+ * Efface le dossier du tournoi dans le bucket (best-effort : n'échoue jamais). Clé de service : une
+ * fois le tournoi supprimé, la base ne reconnaît plus le chargé comme gestionnaire de ce dossier.
+ * À n'appeler qu'après la suppression effective du tournoi.
+ */
+async function removeTournamentFiles(tournamentId: string) {
+  try {
+    const bucket = createAdminSupabase().storage.from("tournament-assets");
+    const { data, error } = await bucket.list(tournamentId, { limit: 1000 });
+    if (error) throw error;
+    if (!data || data.length === 0) return;
+    const removed = await bucket.remove(data.map((f) => `${tournamentId}/${f.name}`));
+    if (removed.error) throw removed.error;
+  } catch (error) {
+    console.error("Impossible de supprimer les fichiers du tournoi", tournamentId, error);
+  }
+}
+
+/**
+ * Suppression d'un tournoi qui n'a pas commencé (la base fait foi : TOURNAMENT_STARTED), confirmée
+ * en retapant son nom. Équipes, joueur·ses, etc. partent en cascade. Rend une réponse seulement en
+ * cas de refus.
+ */
+export async function deleteTournament(
+  tournamentId: string,
+  confirmName: string,
+): Promise<{ ok: false; message: string }> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  if (confirmName.trim() !== tournament.name) return { ok: false, message: "Le nom saisi ne correspond pas." };
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.from("tournaments").delete().eq("id", tournament.id).select("id");
+  if (error) return { ok: false, message: tournamentErrorMessage(failureCode(error)) };
+  if (!data || data.length === 0) return { ok: false, message: tournamentErrorMessage("FORBIDDEN") };
+
+  await removeTournamentFiles(tournament.id);
+  revalidatePath(`/t/${tournament.slug}`, "layout");
+  revalidatePath("/");
+  revalidatePath("/espace/tournois", "layout");
+  redirect("/espace?supprime=1");
 }
