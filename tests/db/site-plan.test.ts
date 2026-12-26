@@ -49,6 +49,16 @@ async function callAs<T>(userId: string | null, sql: string, params: unknown[]):
   }
 }
 
+async function expectCode(p: Promise<unknown>, code: string): Promise<void> {
+  try {
+    await p;
+  } catch (err) {
+    expect((err as { code?: string }).code).toBe(code);
+    return;
+  }
+  throw new Error(`Erreur ${code} attendue, mais la requête a réussi`);
+}
+
 beforeAll(async () => {
   const c54 = (await one<{ id: string }>("select id from committees where code = '54'")).id;
   const c57 = (await one<{ id: string }>("select id from committees where code = '57'")).id;
@@ -114,6 +124,27 @@ describe("plan du site : image", () => {
       (await one<{ p: string | null }>("select site_plan_path p from tournaments where id = $1", [t.id])).p,
     ).toBeNull();
     await expectRaise(callAs(f.manager57, SET_PLAN, [t.id, null]), "FORBIDDEN");
+  });
+
+  it("refuse un chemin avec « .. » ou réduit au dossier du tournoi", async () => {
+    const t = await seed("registration_open");
+    const other = crypto.randomUUID();
+    for (const bad of [`${t.id}/../${other}/plan.png`, `${t.id}/`]) {
+      await expectRaise(callAs(f.manager54, SET_PLAN, [t.id, bad]), "SITE_PLAN_PATH_INVALID");
+    }
+  });
+
+  it("écriture directe (politique tournaments_update) : chemin hors du dossier refusé par la contrainte 23514", async () => {
+    const t = await seed("registration_open");
+    const other = crypto.randomUUID();
+    const update = "update tournaments set site_plan_path = $2 where id = $1 returning id";
+    for (const bad of ["../x.png", `${other}/plan.png`, `${t.id}/../${other}/plan.png`, `${t.id}/`, `${t.id}/${"x".repeat(300)}`]) {
+      await expectCode(callAs(f.manager54, update, [t.id, bad]), "23514");
+    }
+    expect(
+      (await one<{ p: string | null }>("select site_plan_path p from tournaments where id = $1", [t.id])).p,
+    ).toBeNull();
+    expect(await callAs(f.manager54, update, [t.id, `${t.id}/plan-3.png`])).toHaveLength(1);
   });
 
   it("audit sans donnée personnelle", async () => {
