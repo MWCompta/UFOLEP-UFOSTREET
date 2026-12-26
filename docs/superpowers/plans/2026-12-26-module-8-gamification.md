@@ -14,6 +14,7 @@
 
 - Aucun nom ni prénom de joueur·se dans une lecture publique, une page publique, l'écran géant ou la carte PNG (spec § 2, § 4, § 9).
 - Badge « Autre département » jamais en public (spec § 4).
+- Le figement 24 h n'est qu'une photo de la liste pour juger « Tous présents » : il ne bloque, ne retarde ni ne signale aucune modification des inscriptions, des équipes ou des statuts, possibles jusqu'au dernier moment comme aujourd'hui (une modification fait seulement rater le défi). Aucun contrôle, déclencheur ou politique existant n'est modifié pour lui (décision du porteur, 2026-12-26).
 - Aucune saisie supplémentaire sur le terrain ; le barème, le classement et le planning ne changent pas (spec § 1).
 - Issue d'une rencontre = `TeamPoints.outcome` tel que calculé aujourd'hui ; `none` sauté ; rencontre avec au moins une équipe forfait ignorée ; seules les phases `rotation` et `rupture` comptent ; ateliers fermés ignorés (spec § 3 bis).
 - Ordre des rencontres d'une équipe : ordre de `snapshot.timeline` (tour, puis pause de rupture), jamais l'ordre de saisie.

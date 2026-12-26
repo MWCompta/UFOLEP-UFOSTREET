@@ -113,6 +113,7 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 - **Contrôle, par jour** **[Choix du rédacteur]** : au lancement du premier tour de chaque jour (premier `live_launch` du jour), toutes les équipes figées qui jouent ce jour-là (catégories du jour, `days[].categoryIds`) doivent être pointées « présente ». Le pointage peut avoir été fait avant ou après le passage en « En cours » : seul compte l'état au lancement du premier tour.
 - Réussi si le contrôle passe chaque jour **et** qu'aucune équipe n'a été ajoutée, retirée ou remplacée depuis le figement (liste des équipes retenues identique, forfait compris comme retrait). Raté dès qu'un contrôle échoue ou qu'un changement survient.
 - Pas de figement (planning publié moins de 24 h avant) → défi non proposé pour ce tournoi.
+- Le figement ne sert qu'à juger le défi : la liste des inscrit·es reste modifiable jusqu'au dernier moment, sans blocage ni avertissement ; une modification fait seulement rater le défi **[Décidé par le porteur, 2026-12-26]**.
 
 ### 6.2 Barre d'avancement (pas un défi)
 - Pourcentage des rencontres comptées qui ont un résultat, sur le total prévu. Toujours croissante sauf correction. Affichée sur l'écran géant et sur la page publique du tournoi.
