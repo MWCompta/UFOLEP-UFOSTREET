@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ThemeFormState } from "@/components/admin/ThemeEditor";
-import { HERO_IMAGES_MAX, type ThemeContact, validateTheme } from "@/domain/theme/tokens";
+import { HERO_IMAGES_MAX, type ThemeContact, validateStoredTheme, validateTheme } from "@/domain/theme/tokens";
 import { moveHeroImage as moveInList, withoutHeroImage } from "@/lib/admin/hero-images";
 import { hasImageSignature, logoExtension } from "@/lib/admin/logo";
 import { requireArchitect } from "@/lib/auth/session";
@@ -93,7 +93,7 @@ export async function uploadLogo(formData: FormData) {
     if (error) console.error("Impossible de supprimer le logo orphelin", path, error);
   };
 
-  const next = validateTheme({ ...(program.theme as object), logoPath: path });
+  const next = validateStoredTheme({ ...(program.theme as object), logoPath: path });
   if (!next.ok) {
     await discardUpload();
     redirect(`${back}?erreur=LOGO_UPLOAD`);
@@ -144,7 +144,7 @@ export async function uploadHeroImage(formData: FormData) {
     if (error) console.error("Impossible de supprimer la photo orpheline", path, error);
   };
 
-  const next = validateTheme({ ...(program.theme as object), heroImages: [...current, path] });
+  const next = validateStoredTheme({ ...(program.theme as object), heroImages: [...current, path] });
   if (!next.ok) {
     await discardUpload();
     redirect(`${back}?erreur=HERO_UPLOAD`);
@@ -179,7 +179,7 @@ export async function changeHeroImage(formData: FormData) {
         ? moveInList(current, path, intent)
         : null;
   if (!list) redirect(`${back}?erreur=INVALID_FORM`);
-  const next = validateTheme({ ...(program.theme as object), heroImages: list });
+  const next = validateStoredTheme({ ...(program.theme as object), heroImages: list });
   if (!next.ok) redirect(`${back}?erreur=INVALID_FORM`);
   const { error } = await supabase.from("programs").update({ theme: next.theme }).eq("id", id.data);
   if (error) redirect(`${back}?erreur=HERO_UPLOAD`);
