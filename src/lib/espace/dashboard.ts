@@ -1,8 +1,8 @@
 /**
  * « Mon espace » du chargé (module 7, spec § 6.10) : faits par tournoi (préparation, inscriptions en
  * attente, planning, qualification nationale), liste « À faire maintenant » et chiffres de la saison.
- * Lectures groupées par lot d'identifiants (aucune lecture par tournoi, sauf la qualification
- * nationale des seuls tournois terminés).
+ * Comptes lus avec la liste des tournois (agrégats embarqués), plannings publiés par lot
+ * d'identifiants ; seule la qualification nationale des tournois terminés est lue tournoi par tournoi.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TournamentStatus } from "@/domain/tournament/status";
@@ -63,11 +63,26 @@ export function inView(status: TournamentStatus, view: DashboardView): boolean {
   return status !== "finished" && status !== "archived";
 }
 
-export type ManagedTournament = { tournament: TournamentRow; teams: number };
+/** Comptes par tournoi lus avec la liste (agrégats embarqués : aucune limite de 1 000 lignes). */
+export type ManagedCounts = { categories: number; workshops: number; pendingTeams: number };
+export type ManagedTournament = { tournament: TournamentRow; teams: number; counts: ManagedCounts };
+
+type CountEmbed = { count: number }[] | null | undefined;
+type ManagedRaw = Record<string, unknown> & {
+  teams?: CountEmbed;
+  categories?: CountEmbed;
+  pending?: CountEmbed;
+  workshops?: { id: string }[] | null;
+};
+
+const embedCount = (embed: CountEmbed) => embed?.[0]?.count ?? 0;
 
 /**
  * Tournois gérés : tous pour l'architecte, sinon ceux des comités du chargé (la RLS laisse lire
  * les tournois publiés : restriction explicite). Erreur de lecture levée (jamais « Aucun tournoi »).
+ * Catégories, équipes et équipes en attente sont comptées par la base dans la même lecture ; les
+ * ateliers sont embarqués par identifiant (lecture de `workshops` accordée colonne par colonne :
+ * l'agrégat `count` y est refusé), comptés ici.
  */
 export async function loadManagedTournaments(supabase: SupabaseClient, user: SessionUser): Promise<ManagedTournament[]> {
   const committeeIds = managedCommitteeIds(user);
@@ -75,43 +90,40 @@ export async function loadManagedTournaments(supabase: SupabaseClient, user: Ses
   let query = supabase
     .from("tournaments")
     // Relation nommée : story_results relie aussi tournaments et teams (embarquement ambigu sinon).
-    .select(`${TOURNAMENT_COLUMNS}, teams!teams_tournament_id_fkey(count)`)
+    .select(
+      `${TOURNAMENT_COLUMNS}, teams!teams_tournament_id_fkey(count), pending:teams!teams_tournament_id_fkey(count), categories:tournament_categories(count), workshops(id)`,
+    )
+    .eq("pending.status", "pending")
     .order("starts_on", { ascending: false });
   if (!isArchitect(user)) query = query.in("committee_id", committeeIds);
   const { data, error } = await query;
   if (error) throw new Error(`Lecture des tournois impossible : ${error.code ?? ""} ${error.message}`);
-  return ((data ?? []) as unknown as (Record<string, unknown> & { teams?: { count: number }[] | null })[]).map(
-    ({ teams, ...raw }) => ({ tournament: toTournamentRow(raw), teams: teams?.[0]?.count ?? 0 }),
-  );
+  return ((data ?? []) as unknown as ManagedRaw[]).map(({ teams, pending, categories, workshops, ...raw }) => ({
+    tournament: toTournamentRow(raw),
+    teams: embedCount(teams),
+    counts: { categories: embedCount(categories), workshops: workshops?.length ?? 0, pendingTeams: embedCount(pending) },
+  }));
 }
 
 export type TournamentProgress = { steps: PrepStep[]; facts: TournamentFacts };
 
-const countBy = (rows: { tournament_id: string }[] | null) => {
-  const counts = new Map<string, number>();
-  for (const r of rows ?? []) counts.set(r.tournament_id, (counts.get(r.tournament_id) ?? 0) + 1);
-  return counts;
-};
-
 /**
- * Préparation et faits de chaque tournoi non archivé : quatre lectures groupées en parallèle, et la
- * qualification nationale (même source que l'archivage suspendu : `archive_suspended`) des seuls
- * tournois terminés. Lecture en erreur : comptée à zéro (journalisée), la page reste lisible.
+ * Préparation et faits de chaque tournoi non archivé, à partir des comptes de la liste : une lecture
+ * groupée des plannings publiés (au plus une ligne par tournoi) et la qualification nationale (même
+ * source que l'archivage suspendu : `archive_suspended`) des seuls tournois terminés. Lecture en
+ * erreur : journalisée, planning compté non publié et qualification non signalée.
  */
 export async function loadProgress(
   supabase: SupabaseClient,
-  tournaments: TournamentRow[],
+  managed: ManagedTournament[],
 ): Promise<Map<string, TournamentProgress>> {
-  const live = tournaments.filter((t) => t.status !== "archived");
-  const ids = live.map((t) => t.id);
+  const live = managed.filter((m) => m.tournament.status !== "archived");
   const result = new Map<string, TournamentProgress>();
-  if (ids.length === 0) return result;
-  const finished = live.filter((t) => t.status === "finished").map((t) => t.id);
-  const [categoriesRes, workshopsRes, schedulesRes, pendingRes, suspended] = await Promise.all([
-    supabase.from("tournament_categories").select("tournament_id").in("tournament_id", ids),
-    supabase.from("workshops").select("tournament_id").in("tournament_id", ids),
+  if (live.length === 0) return result;
+  const ids = live.map((m) => m.tournament.id);
+  const finished = live.filter((m) => m.tournament.status === "finished").map((m) => m.tournament.id);
+  const [schedulesRes, suspended] = await Promise.all([
     supabase.from("schedules").select("tournament_id").in("tournament_id", ids).not("published_snapshot", "is", null),
-    supabase.from("teams").select("tournament_id").in("tournament_id", ids).eq("status", "pending"),
     Promise.all(
       finished.map(async (id) => {
         const { data, error } = await supabase.rpc("archive_suspended", { p_tournament_id: id });
@@ -120,27 +132,18 @@ export async function loadProgress(
       }),
     ),
   ]);
-  for (const [name, res] of [
-    ["tournament_categories", categoriesRes],
-    ["workshops", workshopsRes],
-    ["schedules", schedulesRes],
-    ["teams", pendingRes],
-  ] as const)
-    if (res.error) console.error(name, res.error.message);
-  const categories = countBy(categoriesRes.data);
-  const workshops = countBy(workshopsRes.data);
-  const schedules = countBy(schedulesRes.data);
-  const pending = countBy(pendingRes.data);
+  if (schedulesRes.error) console.error("schedules", schedulesRes.error.message);
+  const published = new Set(((schedulesRes.data ?? []) as { tournament_id: string }[]).map((r) => r.tournament_id));
   const pendingQualification = new Map(suspended);
-  for (const t of live) {
-    const scheduleDone = (schedules.get(t.id) ?? 0) >= 1;
+  for (const { tournament: t, counts } of live) {
+    const scheduleDone = published.has(t.id);
     result.set(t.id, {
-      steps: prepSteps(t, { categories: categories.get(t.id) ?? 0, workshops: workshops.get(t.id) ?? 0, scheduleDone }),
+      steps: prepSteps(t, { categories: counts.categories, workshops: counts.workshops, scheduleDone }),
       facts: {
         id: t.id,
         name: t.name,
         status: t.status,
-        pendingTeams: pending.get(t.id) ?? 0,
+        pendingTeams: counts.pendingTeams,
         scheduleDone,
         qualificationPending: pendingQualification.get(t.id) ?? false,
       },

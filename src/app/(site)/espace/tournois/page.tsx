@@ -25,10 +25,7 @@ async function ListContent({
 
   const supabase = await createServerSupabase();
   const managed = await loadManagedTournaments(supabase, user);
-  const progress = await loadProgress(
-    supabase,
-    managed.map((m) => m.tournament),
-  );
+  const progress = await loadProgress(supabase, managed);
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
   return (

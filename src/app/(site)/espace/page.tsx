@@ -113,7 +113,7 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
   const [{ managed, progress }, context] = await Promise.all([
     (async () => {
       const managed = isTournamentManager ? await loadManagedTournaments(supabase, user) : [];
-      return { managed, progress: await loadProgress(supabase, managed.map((m) => m.tournament)) };
+      return { managed, progress: await loadProgress(supabase, managed) };
     })(),
     loadSeasonContext(supabase, user, seasonAccess),
   ]);
@@ -179,7 +179,7 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
           <section aria-label="Chiffres clés de la saison" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatTile value={num(season?.tournaments ?? null)} label="Tournois cette saison" />
             <StatTile value={num(season?.teams ?? null)} label="Équipes inscrites" />
-            <StatTile value={num(pendingTotal)} label="Inscriptions à valider" tone="red" />
+            <StatTile value={num(isTournamentManager ? pendingTotal : null)} label="Inscriptions à valider" tone="red" />
             <StatTile value={num(season?.participants ?? null)} label="Jeunes touchés" tone="dark" />
           </section>
         )}

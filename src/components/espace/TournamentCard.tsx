@@ -6,7 +6,17 @@ import { StatusTag } from "@/components/ui/StatusTag";
 import { BRAND } from "@/lib/brand/assets";
 import type { TournamentProgress } from "@/lib/espace/dashboard";
 import type { TournamentRow } from "@/lib/tournaments/access";
-import { nextStep } from "@/lib/tournaments/preparation";
+import { nextStep, type PrepStep } from "@/lib/tournaments/preparation";
+
+/** Action proposée pour chaque étape à faire. */
+const NEXT_ACTION: Record<PrepStep["key"], string> = {
+  categories: "Ajouter une catégorie",
+  workshops: "Ajouter un atelier",
+  format: "Choisir le format",
+  registration: "Paramétrer les inscriptions",
+  schedule: "Publier le planning",
+};
+const PREPARING = new Set(["draft", "registration_open", "registration_closed"]);
 import { duplicateTournament } from "@/app/(site)/espace/tournois/actions";
 
 const dayFr = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", timeZone: "UTC" });
@@ -85,20 +95,23 @@ export function TournamentCard({
                 <div className="h-full bg-secondary" style={{ width: `${(done / steps.length) * 100}%` }} />
               </div>
             </div>
-            <p className="text-sm">
-              <strong>Prochaine étape :</strong>{" "}
-              {next ? (
+            {next ? (
+              <p className="text-sm">
+                <strong>Prochaine étape :</strong>{" "}
                 <Link href={next.href} className="underline">
-                  {next.label}
+                  {NEXT_ACTION[next.key]}
                 </Link>
-              ) : progress?.facts.qualificationPending ? (
+              </p>
+            ) : progress?.facts.qualificationPending ? (
+              <p className="text-sm">
+                <strong>Prochaine étape :</strong>{" "}
                 <Link href={`/espace/tournois/${t.id}/resultats`} className="underline">
-                  confirmer la qualification nationale
+                  Confirmer la qualification nationale
                 </Link>
-              ) : (
-                "aucune, tout est prêt"
-              )}
-            </p>
+              </p>
+            ) : (
+              PREPARING.has(t.status) && <p className="text-sm font-semibold">Tout est prêt</p>
+            )}
           </>
         )}
         <div className="mt-auto flex flex-wrap gap-2.5 pt-1.5">
