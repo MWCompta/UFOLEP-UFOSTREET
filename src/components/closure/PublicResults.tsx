@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { RowDecoration } from "@/components/gamification/RowDecoration";
+import { CollectiveSection } from "@/components/gamification/TournamentChallenges";
+import { useGamification } from "@/components/gamification/useGamification";
 import { RankingTable } from "@/components/results/RankingTable";
 import { Button } from "@/components/ui/Button";
 import type { FinalsFormat } from "@/domain/tournament/finals";
@@ -28,7 +31,8 @@ type State =
 /**
  * Résultats publics d'un tournoi terminé (spec module 6a § 5.1) : lus et calculés dans le navigateur
  * (limite CPU des Workers) ; podiums, onglets « Classement final » / « Tous les scores », qualifiées
- * confirmées. Aucune donnée de joueur·se.
+ * confirmées. Aucune donnée de joueur·se. Trophées, badges et défis du tournoi (module 8), lus une fois
+ * ici : la page l'enveloppe d'un `LiveProvider`.
  */
 export function PublicResults({
   slug,
@@ -42,6 +46,7 @@ export function PublicResults({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const gamification = useGamification(slug);
 
   useEffect(() => {
     let live = true;
@@ -128,7 +133,9 @@ export function PublicResults({
         </section>
       )}
 
-      <ResultsTabs view={view} />
+      <ResultsTabs view={view} decorate={(teamId) => <RowDecoration teamId={teamId} {...gamification} />} />
+
+      <CollectiveSection state={gamification.state} data={gamification.data} />
     </div>
   );
 }
@@ -175,7 +182,13 @@ const TABS = [
   { id: "scores", label: "Tous les scores" },
 ] as const;
 
-function ResultsTabs({ view }: { view: PublicResultsView }) {
+function ResultsTabs({
+  view,
+  decorate,
+}: {
+  view: PublicResultsView;
+  decorate: (teamId: string) => ReactNode;
+}) {
   const [active, setActive] = useState<(typeof TABS)[number]["id"]>("final");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const base = useId();
@@ -220,7 +233,7 @@ function ResultsTabs({ view }: { view: PublicResultsView }) {
         className="flex min-w-0 flex-col gap-6"
       >
         {active === "final" ? (
-          view.tabs.final.map((t) => <FinalTable key={t.unitId} table={t} />)
+          view.tabs.final.map((t) => <FinalTable key={t.unitId} table={t} decorate={decorate} />)
         ) : view.tabs.scores.length === 0 ? (
           <p className="text-muted">Aucune rencontre jouée.</p>
         ) : (
@@ -240,12 +253,18 @@ function ResultsTabs({ view }: { view: PublicResultsView }) {
   );
 }
 
-function FinalTable({ table }: { table: PublicFinalTable }) {
+function FinalTable({ table, decorate }: { table: PublicFinalTable; decorate: (teamId: string) => ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h3 className="text-2xl break-words">{table.label}</h3>
       {table.incomplete && <Incomplete />}
-      <RankingTable rows={table.rows} caption={table.label} final={table.final} empty="Aucune équipe classée." />
+      <RankingTable
+        rows={table.rows}
+        caption={table.label}
+        final={table.final}
+        empty="Aucune équipe classée."
+        decorate={decorate}
+      />
     </div>
   );
 }

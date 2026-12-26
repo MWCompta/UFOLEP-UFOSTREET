@@ -131,8 +131,8 @@ describe("publicResultsView", () => {
       "podiums", "tabs", "final", "scores", "qualified", "incompleteIds",
       // unités
       "unitId", "label", "incomplete", "rows", "title", "matches",
-      // équipes : nom, numéro, catégorie (badge)
-      "name", "number", "category", "colorIndex", "categoryId", "categoryLabel", "teamName",
+      // équipes : identifiant (badges et trophées du classement), nom, numéro, catégorie (badge)
+      "teamId", "name", "number", "category", "colorIndex", "categoryId", "categoryLabel", "teamName",
       // places, points, scores
       "place", "placeLabel", "points", "bonus", "played", "wins", "draws", "losses", "goalDiff", "forfeit",
       "teams", "score", "winner", "workshop", "group", "note",

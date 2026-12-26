@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import type { CategoryTag } from "@/lib/schedule/views";
 
@@ -31,6 +32,7 @@ export function RankingTable({
   caption,
   final = false,
   empty,
+  decorate,
 }: {
   rows: RankingRow[];
   /** Nom du groupe ou de la catégorie (légende lue par les lecteurs d'écran). */
@@ -39,6 +41,8 @@ export function RankingTable({
   final?: boolean;
   /** Texte d'un tableau sans équipe. */
   empty: string;
+  /** Badges, défis ou trophées d'une équipe, sous son nom. */
+  decorate?: (teamId: string) => ReactNode;
 }) {
   if (rows.length === 0) return <p className="text-muted">{empty}</p>;
   const th = "px-2 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide whitespace-nowrap";
@@ -97,6 +101,7 @@ export function RankingTable({
                 {r.forfeit && (
                   <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
                 )}
+                {r.teamId !== undefined && decorate?.(r.teamId)}
               </td>
               <td className={`${tdNum} font-heading text-xl leading-none`}>{r.points}</td>
               {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}

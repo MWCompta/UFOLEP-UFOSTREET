@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PublicResults } from "@/components/closure/PublicResults";
+import { TournamentChallenges } from "@/components/gamification/TournamentChallenges";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
 import { TournamentHero } from "@/components/public/TournamentHero";
@@ -85,7 +86,10 @@ export default async function PublicTournamentPage({ params }: Props) {
                 Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
               </p>
             ) : (
-              <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+              // Déroulé : ateliers fermés, pour l'avancement des défis du tournoi.
+              <LiveProvider slug={t.slug}>
+                <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+              </LiveProvider>
             )}
           </div>
         </div>
@@ -109,31 +113,33 @@ export default async function PublicTournamentPage({ params }: Props) {
           </section>
 
           {published && (
-            <aside className="flex min-w-0 flex-col gap-5" aria-label="Suivre le tournoi">
-              {t.status === "in_progress" && (
-                <section aria-labelledby="en-direct" className="panel flex min-w-0 flex-col gap-3 p-5">
-                  <h2
-                    id="en-direct"
-                    className="inline-flex items-center gap-2 self-start bg-accent px-2.5 pt-1 pb-0.5 font-heading text-lg leading-none font-normal text-white"
-                  >
-                    <span aria-hidden="true" className="size-2 rounded-full bg-white" />
-                    En direct
-                  </h2>
-                  <LiveProvider slug={t.slug}>
+            // Une seule lecture du déroulé : bandeau en direct et défis du tournoi.
+            <LiveProvider slug={t.slug}>
+              <aside className="flex min-w-0 flex-col gap-5" aria-label="Suivre le tournoi">
+                {t.status === "in_progress" && (
+                  <section aria-labelledby="en-direct" className="panel flex min-w-0 flex-col gap-3 p-5">
+                    <h2
+                      id="en-direct"
+                      className="inline-flex items-center gap-2 self-start bg-accent px-2.5 pt-1 pb-0.5 font-heading text-lg leading-none font-normal text-white"
+                    >
+                      <span aria-hidden="true" className="size-2 rounded-full bg-white" />
+                      En direct
+                    </h2>
                     <LiveHeader data={liveHeaderData(schedule.snapshot)} />
-                  </LiveProvider>
-                  <Link href={`/t/${t.slug}/classement`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
-                    Classement en direct
-                  </Link>
-                </section>
-              )}
-              <Link
-                href={`/t/${t.slug}/ecran`}
-                className="flex min-h-11 items-center self-start text-sm text-muted underline underline-offset-4"
-              >
-                Écran géant
-              </Link>
-            </aside>
+                    <Link href={`/t/${t.slug}/classement`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
+                      Classement en direct
+                    </Link>
+                  </section>
+                )}
+                <TournamentChallenges slug={t.slug} />
+                <Link
+                  href={`/t/${t.slug}/ecran`}
+                  className="flex min-h-11 items-center self-start text-sm text-muted underline underline-offset-4"
+                >
+                  Écran géant
+                </Link>
+              </aside>
+            </LiveProvider>
           )}
         </div>
       )}

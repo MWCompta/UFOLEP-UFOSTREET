@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useFinals } from "@/components/finals/useFinals";
+import { RowDecoration } from "@/components/gamification/RowDecoration";
+import { useGamification } from "@/components/gamification/useGamification";
 import { useLive } from "@/components/live/LiveProvider";
 import {
   computeStandings,
@@ -35,6 +37,8 @@ const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "E
 export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
   const { results, stale: resultsStale, refreshedAt } = useLiveResults(slug);
   const finals = useFinals(slug);
+  const gamification = useGamification(slug);
+  const decorate = (teamId: string) => <RowDecoration teamId={teamId} {...gamification} />;
   const feed = useLive();
   const { live, offsetMs } = feed;
   // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
@@ -155,6 +159,7 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
                 filter={filter}
                 categories={categories}
                 finals={finals}
+                decorate={decorate}
                 tieBreakers={results?.tieBreakers ?? []}
               />
             ) : (
@@ -218,6 +223,7 @@ function GroupStandings({
   categories,
   finals,
   tieBreakers,
+  decorate,
 }: {
   slug: string;
   group: StandingsGroup;
@@ -226,6 +232,7 @@ function GroupStandings({
   categories: StandingsSnapshot["categories"];
   finals: FinalsRead;
   tieBreakers: TieBreaker[];
+  decorate: (teamId: string) => ReactNode;
 }) {
   const view = groupStandingsView({ group, rows, filter, categories, finals, tieBreakers });
   return (
@@ -250,6 +257,7 @@ function GroupStandings({
         }))}
         caption={view.label}
         final={view.final}
+        decorate={decorate}
         empty={
           group.categoryIds.length > 1 && !filter
             ? "Aucune équipe classée dans ce groupe."

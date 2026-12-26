@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { TeamGamification } from "@/components/gamification/TeamGamification";
 import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
@@ -75,6 +76,7 @@ export default async function PublicTeamPage({ params }: Props) {
         <p className="text-muted">{it.team.categoryLabel}</p>
         <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
         <LiveProvider slug={tournament.slug}>
+          <TeamGamification slug={tournament.slug} teamId={teamId} />
           <LiveHeader data={liveHeaderData(schedule.snapshot)} />
           <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
           <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />

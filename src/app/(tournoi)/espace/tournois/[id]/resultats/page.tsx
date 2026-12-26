@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArchiveTournament } from "@/components/closure/ArchiveTournament";
 import { ExportButtons } from "@/components/closure/ExportButtons";
 import { ClosureTools } from "@/components/closure/ClosureTools";
+import { RecomputeTrophies } from "@/components/closure/RecomputeTrophies";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { NOTICE } from "@/components/ui/Notice";
 import { buttonClass } from "@/components/ui/Button";
@@ -22,7 +23,7 @@ import { requireTournamentManager } from "@/lib/tournaments/access";
 import { archiveInfo } from "@/lib/tournaments/archive";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { visualPublicUrl } from "@/lib/visuals/paths";
-import { archiveTournament } from "../actions";
+import { archiveTournament, recomputeTrophies } from "../actions";
 
 /**
  * Onglet « Résultats » (spec module 6a § 5.2) : tournoi terminé, ou archivé en lecture seule ; chargé
@@ -155,6 +156,8 @@ export default async function ResultsPage({
               }
         }
       />
+
+      {t.status === "finished" && <RecomputeTrophies tournamentId={t.id} recomputeTrophies={recomputeTrophies} />}
 
       {!archived && <ArchiveTournament tournamentId={t.id} info={archiving} archiveTournament={archiveTournament} />}
     </>
