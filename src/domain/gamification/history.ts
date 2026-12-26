@@ -1,6 +1,6 @@
 /** Classements après chaque tour d'un groupe de rencontre : Remontada et Suspense (spec module 8 § 5.2, § 6). */
 import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
-import { countedResults, resultMatcher, slotIndex, teamFinished, teamSequence } from "./sequence";
+import { closedWorkshops, countedResults, resultMatcher, slotIndex, teamFinished, teamSequence } from "./sequence";
 import type { ChallengeState, CollectiveState, GamificationInput } from "./types";
 
 const REMONTADA_MIN_TEAMS = 6;
@@ -20,7 +20,7 @@ const notForfeit = (input: GamificationInput) => (teamId: string) => input.resul
 
 /** Rencontres prévues du groupe, hors ateliers fermés. */
 function plannedOfGroup(input: GamificationInput, groupId: string) {
-  const closed = new Set(input.live?.closedWorkshopIds ?? []);
+  const closed = closedWorkshops(input);
   return input.snapshot.matches.filter((m) => m.groupId === groupId && !closed.has(m.workshopId));
 }
 
@@ -132,12 +132,14 @@ export function suspense(input: GamificationInput): CollectiveState {
   let undecided = false;
   for (const groupId of groupsOf(input)) {
     if (retainedTeams(input, groupId).filter(notForfeit(input)).length < SUSPENSE_MIN_TEAMS) continue;
-    const planned = plannedOfGroup(input, groupId).filter((m) => m.phase === "rotation");
-    const rounds = new Set(planned.map((m) => m.round!));
+    const planned = plannedOfGroup(input, groupId);
+    const rounds = new Set(planned.flatMap((m) => (m.phase === "rotation" ? [m.round!] : [])));
     if (rounds.size < 2) continue;
     eligible = true;
     const last = Math.max(...rounds);
-    const complete = planned.filter((m) => m.round === last).every(hasResult);
+    // Une saisie tardive avant le dernier tour changerait l'écart : tout doit être saisi jusqu'à lui.
+    const lastSlot = input.snapshot.slots.findIndex((s) => s.kind === "round" && s.round === last);
+    const complete = planned.filter((m) => slotIndex(input.snapshot, m) <= lastSlot).every(hasResult);
     if (!complete && !input.closed) {
       undecided = true;
       continue;

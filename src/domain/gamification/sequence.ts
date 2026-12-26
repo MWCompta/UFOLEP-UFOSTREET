@@ -13,7 +13,7 @@ export function slotIndex(
   );
 }
 
-const closedWorkshops = (input: GamificationInput) => new Set(input.live?.closedWorkshopIds ?? []);
+export const closedWorkshops = (input: GamificationInput) => new Set(input.live?.closedWorkshopIds ?? []);
 
 /** Résultats hors ateliers fermés, dans l'ordre de la timeline (jamais l'ordre de saisie). */
 export function countedResults(input: GamificationInput): GamificationResult[] {

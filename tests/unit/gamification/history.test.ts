@@ -148,6 +148,49 @@ describe("suspense", () => {
     expect(suspense(input)).toBe("pending");
   });
 
+  it("résultat manquant avant le dernier tour → pending, même dernier tour complet", () => {
+    const rounds: Partial<Record<SlotKey, Duel[]>> = {
+      r1: [["A", "W", "B"]],
+      r2: [["A", "W", "C"]],
+      r3: [["B", "W", "C"]],
+    };
+    for (const missing of [{ round: 1 }, { round: 2 }]) {
+      const input = tournament(three, rounds);
+      input.results.results = input.results.results.filter((r) => r.round !== missing.round);
+      expect(suspense(input)).toBe("pending");
+    }
+    const rupture = tournament(three, { r1: rounds.r1, b0: [["B", "D", "C"]], r2: rounds.r2, r3: rounds.r3 });
+    rupture.results.results = rupture.results.results.filter((r) => r.phase !== "rupture");
+    expect(suspense(rupture)).toBe("pending");
+  });
+
+  describe("plusieurs groupes", () => {
+    const two = [...three, ...["D", "E", "F"].map((id) => ({ id, group: "g2" }))];
+    // g1 : écart 6 avant le dernier tour (raté). g2 : écart 4 (acquis).
+    const rounds: Partial<Record<SlotKey, Duel[]>> = {
+      r1: [["A", "W", "B"], ["D", "W", "E"]],
+      r2: [["A", "W", "C"], ["D", "W", "F"]],
+      r3: [["B", "D", "C"], ["E", "W", "F"]],
+      r4: [["A", "D", "B"], ["D", "D", "E"]],
+    };
+    const without = (round: number, teamId: string) => {
+      const input = tournament(two, rounds);
+      input.results.results = input.results.results.filter(
+        (r) => !(r.round === round && r.teams.some((t) => t.teamId === teamId)),
+      );
+      return input;
+    };
+
+    it("un groupe raté et un en attente → pending", () => {
+      expect(suspense(without(4, "D"))).toBe("pending");
+    });
+
+    it("un groupe acquis → won, même si l'autre est raté ou en attente", () => {
+      expect(suspense(tournament(two, rounds))).toBe("won");
+      expect(suspense(without(4, "A"))).toBe("won");
+    });
+  });
+
   it("groupe de 2 équipes ignoré", () => {
     const input = tournament(ids("AB"), { r1: [["A", "D", "B"]], r2: [["A", "D", "B"]] });
     expect(suspense(input)).toBe("pending");

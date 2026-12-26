@@ -1,5 +1,5 @@
 /** Meilleure attaque de chaque atelier à score, par groupe de rencontre (spec module 8 § 5.1). */
-import { resultMatcher, teamSequence } from "./sequence";
+import { closedWorkshops, resultMatcher, teamSequence } from "./sequence";
 import type { ChallengeState, GamificationInput, TeamChallenge } from "./types";
 
 type Average = { teamId: string; goals: number; matches: number };
@@ -8,7 +8,7 @@ type Average = { teamId: string; goals: number; matches: number };
 const compare = (a: Average, b: Average) => a.goals * b.matches - b.goals * a.matches;
 
 export function bestAttack(input: GamificationInput): Record<string, TeamChallenge[]> {
-  const closedWorkshops = new Set(input.live?.closedWorkshopIds ?? []);
+  const closed = closedWorkshops(input);
   const groupOfCategory = new Map(input.snapshot.categories.map((c) => [c.id, c.groupId]));
   const retained = input.snapshot.teams.filter((t) => input.results.teamStatus[t.teamId]);
   const sequences = new Map(retained.map((t) => [t.teamId, teamSequence(input, t.teamId)]));
@@ -16,7 +16,7 @@ export function bestAttack(input: GamificationInput): Record<string, TeamChallen
   const challenges: Record<string, TeamChallenge[]> = Object.fromEntries(retained.map((t) => [t.teamId, []]));
 
   for (const workshopId of input.scoredWorkshopIds) {
-    if (closedWorkshops.has(workshopId)) continue;
+    if (closed.has(workshopId)) continue;
     for (const groupId of new Set(groupOfCategory.values())) {
       const planned = input.snapshot.matches.filter((m) => m.workshopId === workshopId && m.groupId === groupId);
       const contenders = retained.filter(
