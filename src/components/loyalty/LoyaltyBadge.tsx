@@ -285,7 +285,8 @@ function BadgeSvg({
   );
 }
 
-export function LoyaltyBadge({ tier, size = 28 }: { tier: LoyaltyTier; size?: number }) {
+/** `still` : seul le SVG fixe est rendu (petites tailles dans les listes). */
+export function LoyaltyBadge({ tier, size = 28, still = false }: { tier: LoyaltyTier; size?: number; still?: boolean }) {
   const label = loyaltyLabel(tier);
   // Identifiants uniques par badge (plusieurs badges du même palier sur une page) ; caractères de
   // useId hors [A-Za-z0-9_-] retirés pour rester sûr dans url(#…).
@@ -298,14 +299,22 @@ export function LoyaltyBadge({ tier, size = 28 }: { tier: LoyaltyTier; size?: nu
       className="inline-block shrink-0 align-middle"
       style={{ width: size, height: size }}
     >
+      {!still && (
+        <BadgeSvg
+          tier={tier}
+          size={size}
+          uid={`${uid}a`}
+          animated
+          className="motion-reduce:hidden print:hidden block badge-anim"
+        />
+      )}
       <BadgeSvg
         tier={tier}
         size={size}
-        uid={`${uid}a`}
-        animated
-        className="motion-reduce:hidden print:hidden block badge-anim"
+        uid={`${uid}s`}
+        animated={false}
+        className={still ? "block" : "hidden motion-reduce:block print:block"}
       />
-      <BadgeSvg tier={tier} size={size} uid={`${uid}s`} animated={false} className="hidden motion-reduce:block print:block" />
     </span>
   );
 }
