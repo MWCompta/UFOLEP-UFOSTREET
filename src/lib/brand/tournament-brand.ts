@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
 import { BRAND_ALT } from "@/lib/brand/assets";
 import { visualPublicUrl } from "@/lib/visuals/paths";
 
@@ -40,12 +41,32 @@ async function loadBy(
   }
 }
 
+type Brand = { structure: StructureLogo | null };
+
+/**
+ * Lectures déjà lancées pendant la requête (une Map par rendu serveur, via React `cache`) : le layout
+ * et la page lisent le même tournoi une seule fois. La clé ignore le client Supabase, recréé par
+ * chaque appelant mais identique dans une requête (session de la même personne).
+ */
+const requestBrands = cache(() => new Map<string, Promise<Brand>>());
+
+function loadOnce(supabase: SupabaseClient, column: "id" | "slug", value: string): Promise<Brand> {
+  const brands = requestBrands();
+  const key = `${column}:${value}`;
+  let brand = brands.get(key);
+  if (!brand) {
+    brand = loadBy(supabase, column, value);
+    brands.set(key, brand);
+  }
+  return brand;
+}
+
 /** Logo de structure d'un tournoi (par identifiant) ; null si absent ou illisible. */
 export function loadTournamentBrand(
   supabase: SupabaseClient,
   tournamentId: string,
 ): Promise<{ structure: StructureLogo | null }> {
-  return loadBy(supabase, "id", tournamentId);
+  return loadOnce(supabase, "id", tournamentId);
 }
 
 /** Logo de structure d'un tournoi (par adresse publique) ; null si absent, en brouillon ou illisible. */
@@ -53,5 +74,5 @@ export function loadTournamentBrandBySlug(
   supabase: SupabaseClient,
   slug: string,
 ): Promise<{ structure: StructureLogo | null }> {
-  return loadBy(supabase, "slug", slug);
+  return loadOnce(supabase, "slug", slug);
 }
