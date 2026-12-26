@@ -150,6 +150,39 @@ describe("logo de structure et affiche", () => {
   });
 });
 
+describe("écriture directe des chemins (politique tournaments_update)", () => {
+  it("le chargé ne peut pas écrire un chemin hors du dossier du tournoi : contrainte 23514", async () => {
+    const id = await seed("registration_open");
+    const other = crypto.randomUUID();
+    for (const column of ["structure_logo_path", "poster_image_path", "poster_pdf_path"]) {
+      for (const bad of ["../x.png", `${other}/x.png`, `${id}/../${other}/x.png`, `${id}/`, `${id}/${"x".repeat(300)}`]) {
+        // Image présente pour le PDF : seule la contrainte de chemin peut refuser.
+        const extra = column === "poster_pdf_path" ? `, poster_image_path = '${id}/affiche.webp'` : "";
+        await expectCode(
+          callAs(f.manager54, `update tournaments set ${column} = $2${extra} where id = $1 returning id`, [id, bad]),
+          "23514",
+        );
+      }
+    }
+    expect(await one<Visuals>(VISUALS, [id])).toEqual({
+      structure_logo_path: null,
+      structure_name: null,
+      poster_image_path: null,
+      poster_pdf_path: null,
+    });
+  });
+
+  it("chemin du tournoi accepté en écriture directe", async () => {
+    const id = await seed("registration_open");
+    const rows = await callAs(
+      f.manager54,
+      "update tournaments set structure_logo_path = $2, poster_image_path = $3, poster_pdf_path = $4 where id = $1 returning id",
+      [id, `${id}/logo-1.png`, `${id}/affiche-1.webp`, `${id}/affiche-1.pdf`],
+    );
+    expect(rows).toHaveLength(1);
+  });
+});
+
 describe("suppression avant le début", () => {
   it("autorisée en brouillon, inscriptions ouvertes ou closes (équipe comprise)", async () => {
     for (const status of ["draft", "registration_open", "registration_closed"]) {
@@ -177,6 +210,72 @@ describe("suppression avant le début", () => {
       ).toHaveLength(1);
       expect(await db.query("select 1 from tournaments where id = $1", [id])).toHaveLength(0);
     }
+  });
+
+  it("inscriptions closes avec planning publié (jours, pause, rencontres) : supprimé, planning emporté", async () => {
+    const id = await seed("registration_closed");
+    const cat = await one<{ id: string }>(
+      `insert into tournament_categories (tournament_id, label, birth_year_min, birth_year_max, gender_rule, sort_order)
+       values ($1, '11-14 ans', 2013, 2016, 'mixed', 0) returning id`,
+      [id],
+    );
+    const teams: string[] = [];
+    for (const n of [1, 2]) {
+      teams.push(
+        (
+          await one<{ id: string }>(
+            `insert into teams (tournament_id, category_id, number, name, referent_name, referent_email, status, registered_via)
+             values ($1, $2, $3, $4, 'Sam', 'sam@example.org', 'confirmed', 'online') returning id`,
+            [id, cat.id, n, `Équipe ${n}`],
+          )
+        ).id,
+      );
+    }
+    const activity = (
+      await one<{ id: string }>("select id from activities where program_id = $1 and family_id = 'classic' limit 1", [
+        f.programId,
+      ])
+    ).id;
+    const workshop = (
+      await one<{ id: string }>(
+        `insert into workshops (tournament_id, activity_id, label, location_label, rule, duration_minutes)
+         values ($1, $2, 'Foot', 'Terrain 1', '{"type":"versus"}', 10) returning id`,
+        [id, activity],
+      )
+    ).id;
+    await db.query(
+      `insert into schedules (tournament_id, scenario, round_minutes, status, published_snapshot, published_version, published_at)
+       values ($1, 'single_day', 10, 'published', '{}', 1, now())`,
+      [id],
+    );
+    await db.query(
+      "insert into schedule_days (tournament_id, day_index, date, start_time, round_count) values ($1, 1, '2027-04-10', '09:00', 2)",
+      [id],
+    );
+    await db.query(
+      `insert into schedule_breaks (tournament_id, day_index, after_round, kind, label, minutes)
+       values ($1, 1, 1, 'pause', 'Pause', 5)`,
+      [id],
+    );
+    for (const round of [1, 2]) {
+      const match = await one<{ id: string }>(
+        `insert into matches (tournament_id, phase, round, workshop_id, category_id)
+         values ($1, 'rotation', $2, $3, $4) returning id`,
+        [id, round, workshop, cat.id],
+      );
+      await db.query("insert into match_teams (match_id, team_id, position) values ($1, $2, 1), ($1, $3, 2)", [
+        match.id,
+        teams[0],
+        teams[1],
+      ]);
+    }
+
+    expect(await callAs(f.manager54, "delete from tournaments where id = $1 returning id", [id])).toHaveLength(1);
+    for (const table of ["tournaments", "schedules", "schedule_days", "schedule_breaks", "matches", "teams", "workshops"]) {
+      const column = table === "tournaments" ? "id" : "tournament_id";
+      expect(await db.query(`select 1 from ${table} where ${column} = $1`, [id]), table).toHaveLength(0);
+    }
+    expect(await db.query("select 1 from match_teams where team_id = any($1::uuid[])", [teams])).toHaveLength(0);
   });
 
   it("refusée une fois le tournoi commencé : TOURNAMENT_STARTED", async () => {
