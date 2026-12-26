@@ -59,12 +59,14 @@ export function ScreenStandings({
         </thead>
         <tbody>
           {rows.map((r) => {
+            // 1er une fois des matchs joués (avant, toutes les équipes sont 1res ex æquo), comme RankingTable.
+            const first = !r.forfeit && r.rank === 1 && r.played > 0;
             // Fond posé sur chaque cellule et filets opaques : la ligne du 1er reste jaune d’un bloc (cellule du nom tronquée comprise).
-            const hl = !r.forfeit && r.rank === 1 ? "bg-secondary" : "";
+            const hl = first ? "bg-secondary" : "";
             return (
               <tr
                 key={r.teamId}
-                className={`border-b-2 ${hl ? "border-secondary" : "border-[color-mix(in_srgb,var(--color-primary)_15%,var(--color-paper))]"} ${r.forfeit ? "text-muted" : r.rank === 1 ? "text-on-secondary" : ""}`}
+                className={`border-b-2 ${hl ? "border-secondary" : "border-[color-mix(in_srgb,var(--color-primary)_15%,var(--color-paper))]"} ${r.forfeit ? "text-muted" : first ? "text-on-secondary" : ""}`}
               >
                 <td className={`${td} ${hl} font-heading`}>{r.rank}</td>
                 <td className={`max-w-0 truncate px-4 py-1.5 ${hl}`}>
