@@ -27,7 +27,7 @@ export function TieBreakerOrder({ initial }: { initial: Criterion[] }) {
         {order.map((c, i) => (
           <li key={c} className="flex flex-wrap items-center gap-2 border-b-2 border-primary/15 pb-2 text-sm">
             <input type="hidden" name="tieBreakers" value={c} />
-            <span className="w-8 font-heading text-3xl leading-none">{i + 1}</span>
+            <span className="w-8 font-heading text-3xl leading-none">{i + 1}.</span>
             <span className="min-w-0 flex-1 font-semibold">{TIE_BREAKER_LABELS[c]}</span>
             <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, -1)}>
               <span aria-hidden="true">↑</span>

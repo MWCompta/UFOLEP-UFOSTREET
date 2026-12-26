@@ -28,7 +28,14 @@ export function TournamentTabs({ tournamentId, status }: { tournamentId: string;
   const navRef = useRef<HTMLElement>(null);
   // Écran étroit (onglets sur une ligne qui défile) : l'onglet actif reste visible.
   useEffect(() => {
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    // Défilement horizontal de la barre seule : la page ne bouge pas (restauration du défilement, ancres).
+    const nav = navRef.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !tab) return;
+    const left = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+    if (left < nav.scrollLeft) nav.scrollLeft = left;
+    else if (left + tab.offsetWidth > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = left + tab.offsetWidth - nav.clientWidth;
   }, [pathname]);
   const base = `/espace/tournois/${tournamentId}`;
   const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
