@@ -63,7 +63,7 @@ export default async function InfosPage({
         </p>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card className="flex flex-col items-start gap-3">
           <SectionTitle>Statut</SectionTitle>
           <p>

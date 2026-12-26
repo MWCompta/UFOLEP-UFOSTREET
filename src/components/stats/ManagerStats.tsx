@@ -205,7 +205,7 @@ function Bars({ title, bars, empty }: { title: string; bars: Bar[]; empty: strin
   );
 }
 
-const th = "px-1.5 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide whitespace-nowrap text-right";
+const th = "px-1.5 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide whitespace-nowrap";
 const td = "px-1.5 py-2 font-heading text-xl leading-none tabular-nums whitespace-nowrap text-right";
 
 function ParticipationSection({ p }: { p: ManagerStatsView["participation"] }) {
@@ -239,11 +239,11 @@ function ParticipationSection({ p }: { p: ManagerStatsView["participation"] }) {
                 <th scope="col" className={`${th} w-full text-left`}>
                   Tranche
                 </th>
-                <th scope="col" className={th}>
+                <th scope="col" className={`${th} text-right`}>
                   Total
                 </th>
                 {p.ageBands[0]?.affiliation.map((a) => (
-                  <th key={a.label} scope="col" className={th}>
+                  <th key={a.label} scope="col" className={`${th} text-right`}>
                     {a.label}
                   </th>
                 ))}
@@ -356,22 +356,22 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
                   <th scope="col" className={`${th} text-left`}>
                     Journée
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     Prévue
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     Réelle
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     Début – fin
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     Écart
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     Pauses
                   </th>
-                  <th scope="col" className={th}>
+                  <th scope="col" className={`${th} text-right`}>
                     <abbr title="Retards ajoutés à la main">Retards</abbr>
                   </th>
                 </tr>
