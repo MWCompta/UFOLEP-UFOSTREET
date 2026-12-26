@@ -74,7 +74,12 @@ export function PlanningDocuments(props: Props) {
     return { snapshot, version: null, publishedAt: null, data };
   }
 
-  const header = (d: DocumentsData) => ({ name: tournament.name, location: d.location, dates: d.dates });
+  const header = (d: DocumentsData) => ({
+    name: tournament.name,
+    location: d.location,
+    dates: d.dates,
+    structureLogoUrl: d.structureLogoUrl,
+  });
 
   async function teamSheets(kind: "published" | "draft") {
     const [{ teamSheetsDoc }, src] = await Promise.all([import("@/lib/pdf/team-sheets"), source(kind)]);

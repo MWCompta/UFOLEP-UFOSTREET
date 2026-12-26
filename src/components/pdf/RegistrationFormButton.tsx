@@ -1,7 +1,7 @@
 "use client";
 
 import { PdfButton } from "@/components/pdf/PdfButton";
-import { pdfFileName } from "@/lib/pdf/common";
+import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
 import type { RegistrationRules } from "@/lib/registration/forms";
 
 /** Fiche d'inscription papier VIERGE, construite dans le navigateur (aucune donnée d'équipe). */
@@ -10,7 +10,7 @@ export function RegistrationFormButton({
   categories,
   rules,
 }: {
-  tournament: { name: string; location: string; dates: string };
+  tournament: PdfTournament;
   categories: string[];
   rules: RegistrationRules;
 }) {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ExcelImport, ExcelTemplateButton } from "@/components/registration/ExcelTools";
 import { RegistrationFormButton } from "@/components/pdf/RegistrationFormButton";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 
@@ -32,7 +33,10 @@ export default async function ImportTeamsPage({ params }: { params: Promise<{ id
       {categories.length > 0 && t.settingsValid && (
         <div className="flex flex-col gap-1">
           <RegistrationFormButton
-            tournament={{ name: t.name, location: t.location ?? "", dates: publicPeriod(t.starts_on, t.ends_on) }}
+            tournament={{
+            name: t.name, location: t.location ?? "", dates: publicPeriod(t.starts_on, t.ends_on),
+            structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.structureLogoPath),
+          }}
             categories={categories.map((c) => c.label)}
             rules={t.settings.registration}
           />

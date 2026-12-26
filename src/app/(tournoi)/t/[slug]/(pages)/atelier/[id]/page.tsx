@@ -12,10 +12,12 @@ import { PageViewPing } from "@/components/stats/PageViewPing";
 import { TournamentBar } from "@/components/public/TournamentBar";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";
+import { loadTournamentBrandBySlug } from "@/lib/brand/tournament-brand";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
 import { recentResultsLabels } from "@/lib/results/recent-labels";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { versionLabel, workshopSheet } from "@/lib/schedule/views";
 
@@ -36,7 +38,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicWorkshopPage({ params }: Props) {
   const { slug, id } = await params;
   if (!UUID.test(id)) notFound();
-  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+  const supabase = await createServerSupabase();
+  const [{ tournament, schedule, plan }, { structure }] = await Promise.all([
+    loadPublicSchedule(slug),
+    loadTournamentBrandBySlug(supabase, slug),
+  ]);
   if (!schedule) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
@@ -84,6 +90,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
             name: tournament.name,
             location: tournament.location,
             dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+            structureLogoUrl: structure?.url ?? null,
           }}
           url={base ? `${base}${path}` : null}
           workshopId={id}

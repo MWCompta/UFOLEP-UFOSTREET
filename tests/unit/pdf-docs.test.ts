@@ -83,10 +83,12 @@ describe("teamSheetsDoc", () => {
   });
 
   it("pied : version publiée ou BROUILLON, nom du tournoi, page X/Y", () => {
-    expect(footerText(teamDoc(2, "2026-06-14T07:05:00Z"), 2, 3)).toContain(
-      "Planning version 2 du 14/06/2026 09:05 · UFO Street Lyon · page 2/3",
-    );
-    expect(footerText(teamDoc(null, null), 1, 3)).toContain("BROUILLON · UFO Street Lyon · page 1/3");
+    const published = footerText(teamDoc(2, "2026-06-14T07:05:00Z"), 2, 3);
+    expect(published).toContain("Planning version 2 du 14/06/2026 09:05 · UFO Street Lyon");
+    expect(published).toContain("page 2/3");
+    const draft = footerText(teamDoc(null, null), 1, 3);
+    expect(draft).toContain("BROUILLON · UFO Street Lyon");
+    expect(draft).toContain("page 1/3");
   });
 
   it("en-tête : événement, date, lieu, catégorie ; QR de l'équipe", () => {
@@ -133,7 +135,8 @@ describe("workshopSheetsDoc", () => {
       expect(text).toContain(s);
     expect(text).toContain("n° 1 Équipe 1");
     expect(text).toContain("Goûter");
-    expect(footerText(doc, 1, 2)).toContain("Planning version 2 du 14/06/2026 09:05 · UFO Street Lyon · page 1/2");
+    expect(footerText(doc, 1, 2)).toContain("Planning version 2 du 14/06/2026 09:05 · UFO Street Lyon");
+    expect(footerText(doc, 1, 2)).toContain("page 1/2");
   });
 
   it("fiche publique : aucun éducateur·rice", () => {
@@ -185,9 +188,9 @@ describe("sous-ensembles pour les pages publiques", () => {
 });
 
 describe("footer", () => {
-  it("texte du pied commun", () => {
+  it("texte du pied commun : devise à gauche, version et tournoi au centre, page à droite", () => {
     expect(footer("BROUILLON", "T")(1, 2, { width: 595, height: 842, orientation: "portrait" })).toMatchObject({
-      text: "BROUILLON · T · page 1/2",
+      columns: [{ text: "Fais vivre le ballon" }, { text: "BROUILLON · T" }, { text: "page 1/2" }],
     });
   });
 });
@@ -271,8 +274,9 @@ const snapshot2 = publishedScheduleSchema.parse({
 
 /** Lignes du tableau de la page i, en texte (cellules fusionnées : chaîne vide). */
 const rows = (doc: { content: Content }, i: number) => {
-  const page = pages(doc)[i] as { stack: [unknown, { table: { body: unknown[][] } }] };
-  return page.stack[1].table.body.map((row) =>
+  // stack : en-tête de logos, bandeau (catégorie ou terrain, QR), tableau.
+  const page = pages(doc)[i] as { stack: [unknown, unknown, { table: { body: unknown[][] } }] };
+  return page.stack[2].table.body.map((row) =>
     row.map((c) => (typeof c === "string" ? c : String((c as { text?: unknown }).text ?? ""))),
   );
 };
@@ -303,7 +307,7 @@ describe("passages, trio, repos, pas de rencontre, plusieurs jours", () => {
       ["Tour 2", "09:00 – 09:10", "Terrain w2", "Atelier w2", "n° 1 Équipe 1"],
     ]);
     // L'intertitre de jour couvre toute la largeur.
-    const body = (pages(doc)[0] as { stack: [unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[1].table
+    const body = (pages(doc)[0] as { stack: [unknown, unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[2].table
       .body;
     expect(body[1][0].colSpan).toBe(5);
   });
@@ -333,7 +337,7 @@ describe("passages, trio, repos, pas de rencontre, plusieurs jours", () => {
       day2,
       none("Tour 2", "09:00 – 09:10"),
     ]);
-    const body = (pages(doc)[0] as { stack: [unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[1].table
+    const body = (pages(doc)[0] as { stack: [unknown, unknown, { table: { body: { colSpan?: number }[][] } }] }).stack[2].table
       .body;
     expect(body[1][0].colSpan).toBe(7);
   });

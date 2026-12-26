@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import { Button } from "@/components/ui/Button";
+import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 
 /**
@@ -27,8 +28,8 @@ export function PdfButton({
     setBusy(true);
     setFailed(false);
     try {
-      const [pdfMake, doc] = await Promise.all([loadPdfMake(), build()]);
-      await pdfMake.createPdf(doc).download(fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`);
+      const pdfMake = await loadPdfMake();
+      await downloadPdf(pdfMake, build, fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`);
     } catch (e) {
       console.error("PDF", e);
       setFailed(true);

@@ -9,8 +9,8 @@ import { versionLabel, workshopSheet } from "@/lib/schedule/views";
 import {
   FILL_BREAK,
   baseDoc,
+  brandHeader,
   dayTitle,
-  eventLines,
   hhmm,
   pageHeader,
   timeRange,
@@ -141,10 +141,9 @@ export function workshopSheetsDoc(input: WorkshopSheetsInput): TDocumentDefiniti
     pages.push({
       ...(pages.length > 0 ? { pageBreak: "before" as const } : {}),
       stack: [
+        brandHeader(input.tournament, sheet.workshop.label),
         pageHeader(
           [
-            ...eventLines(input.tournament),
-            { text: sheet.workshop.label, style: "title" },
             ...(sheet.workshop.locationLabel ? [{ text: sheet.workshop.locationLabel, style: "subtitle" }] : []),
             ...(educators ? [{ text: `Éducateur·rices : ${educators}`, style: "meta" }] : []),
             ...(rule ? [{ text: `Barème : ${rule}`, style: "meta" }] : []),
@@ -159,7 +158,7 @@ export function workshopSheetsDoc(input: WorkshopSheetsInput): TDocumentDefiniti
   return baseDoc({
     title: `Fiches d'atelier — ${input.tournament.name}`,
     versionLabel: label,
-    tournamentName: input.tournament.name,
+    tournament: input.tournament,
     content: pages,
   });
 }

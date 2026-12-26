@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ExportError } from "@/lib/closure/export-error";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
+import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { readSportStats, type SportStatsRead } from "@/lib/stats/fetch";
 import {
@@ -160,7 +161,7 @@ export function ManagerStats({
     const [{ bilanDoc }, pdfMake] = await Promise.all([import("@/lib/pdf/bilan"), loadPdfMake()]).catch(() => {
       throw new ExportError("Le bilan ne peut pas être préparé pour le moment. Réessayez.");
     });
-    await pdfMake.createPdf(bilanDoc(view, { tournament, colors })).download(pdfFileName("bilan", tournament.name));
+    await downloadPdf(pdfMake, () => bilanDoc(view, { tournament, colors }), pdfFileName("bilan", tournament.name));
   }
 
   return (

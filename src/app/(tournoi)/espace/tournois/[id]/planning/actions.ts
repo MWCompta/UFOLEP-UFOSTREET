@@ -14,6 +14,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 
 export type ActionFailure = { ok: false; code: string; message: string };
 export type ScheduleActionResult = { ok: true; revision: number } | ActionFailure;
@@ -230,6 +231,8 @@ export type DocumentsData = {
   appUrl: string | null;
   location: string;
   dates: string;
+  /** Logo de la structure (en-tête des PDF) ; null sans logo. */
+  structureLogoUrl: string | null;
   /** Réservés au chargé : fiches d'atelier imprimées, jamais publiques. */
   educators: Record<string, string>;
   ruleSummary: Record<string, string>;
@@ -266,6 +269,7 @@ export async function loadDocumentsData(
     appUrl: appBaseUrl(process.env),
     location: tournament.location ?? "",
     dates: publicPeriod(tournament.starts_on, tournament.ends_on),
+    structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, tournament.structureLogoPath),
     educators: Object.fromEntries(rows.map((w) => [w.id, w.educators ?? ""])),
     ruleSummary: Object.fromEntries(rows.map((w) => [w.id, scoringRuleSummary(w.rule)])),
     published: published.data ?? null,

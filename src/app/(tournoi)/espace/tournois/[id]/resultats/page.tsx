@@ -20,6 +20,7 @@ import { loadSiteTheme } from "@/lib/theme/program-theme";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { archiveInfo } from "@/lib/tournaments/archive";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 import { archiveTournament } from "../actions";
 
 /**
@@ -103,7 +104,10 @@ export default async function ResultsPage({
           tournamentId={t.id}
           slug={t.slug}
           finalsFormat={t.finals.format}
-          tournament={{ name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on) }}
+          tournament={{
+            name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on),
+            structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.structureLogoPath),
+          }}
           categories={categories}
           colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
         />

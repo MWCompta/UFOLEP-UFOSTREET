@@ -17,6 +17,7 @@ import { fetchClosure } from "@/lib/closure/fetch";
 import { publicResultsView } from "@/lib/closure/public-view";
 import type { Closure } from "@/lib/closure/results";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
+import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
@@ -88,8 +89,11 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
       throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
     }
     const view = publicResultsView(closure, qualified.data, categories);
-    const doc = palmaresDoc(closure, view.qualified, { tournament, colors, categories });
-    await pdfMake.createPdf(doc).download(pdfFileName("palmares", tournament.name));
+    await downloadPdf(
+      pdfMake,
+      () => palmaresDoc(closure, view.qualified, { tournament, colors, categories }),
+      pdfFileName("palmares", tournament.name),
+    );
   }
 
   return (

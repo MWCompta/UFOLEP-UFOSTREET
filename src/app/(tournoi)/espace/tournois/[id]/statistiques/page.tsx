@@ -8,6 +8,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadSiteTheme } from "@/lib/theme/program-theme";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 
 /**
  * Onglet « Statistiques » (spec module 6b § 6.6) : tout statut sauf brouillon ; chargé du tournoi ou
@@ -44,7 +45,10 @@ export default async function StatisticsPage({ params }: { params: Promise<{ id:
           slug={t.slug}
           closed={isClosed(t.status)}
           categories={(rows ?? []) as { id: string; label: string }[]}
-          tournament={{ name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on) }}
+          tournament={{
+            name: t.name, location: t.location, dates: publicPeriod(t.starts_on, t.ends_on),
+            structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.structureLogoPath),
+          }}
           colors={{ primary: theme.colors.primary, onPrimary: theme.colors.onPrimary }}
         />
       )}

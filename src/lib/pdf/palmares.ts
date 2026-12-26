@@ -23,32 +23,6 @@ export type PalmaresOptions = {
 
 const teamLabel = (number: number | null, name: string) => (number !== null ? `n° ${number} ${name}` : name);
 
-function banner(t: PdfTournament, colors: { primary: string; onPrimary: string }): Content {
-  return {
-    table: {
-      widths: ["*"],
-      body: [
-        [
-          {
-            stack: [
-              { text: "PALMARÈS", font: FONT_TITLE, fontSize: 34, color: colors.onPrimary },
-              { text: t.name, font: FONT_TITLE, fontSize: 20, color: colors.onPrimary },
-              {
-                text: [t.dates, t.location].filter(Boolean).join(" · "),
-                fontSize: 10,
-                color: colors.onPrimary,
-              },
-            ],
-            fillColor: colors.primary,
-            margin: [12, 10, 12, 10],
-          },
-        ],
-      ],
-    },
-    layout: "noBorders",
-    margin: [0, 0, 0, 16],
-  };
-}
 
 function unitSection(
   u: ClosureUnit,
@@ -130,7 +104,7 @@ function unitSection(
 export function palmaresDoc(closure: Closure, qualified: PalmaresQualified[], options: PalmaresOptions): TDocumentDefinitions {
   const colors = options.colors ?? PROVISIONAL_UFOSTREET_THEME.colors;
   const labels = new Map((options.categories ?? []).map((c) => [c.id, c.label]));
-  const content: Content[] = [banner(options.tournament, colors)];
+  const content: Content[] = [];
 
   if (qualified.length > 0) {
     content.push(
@@ -153,7 +127,8 @@ export function palmaresDoc(closure: Closure, qualified: PalmaresQualified[], op
   return baseDoc({
     title: `Palmarès · ${options.tournament.name}`,
     versionLabel: "Palmarès",
-    tournamentName: options.tournament.name,
+    tournament: options.tournament,
+    heading: "PALMARÈS",
     content,
   });
 }

@@ -34,28 +34,6 @@ const header = (labels: string[]): TableCell[] =>
     }),
   );
 
-function banner(t: PdfTournament, colors: Colors): Content {
-  return {
-    table: {
-      widths: ["*"],
-      body: [
-        [
-          {
-            stack: [
-              { text: "BILAN", font: FONT_TITLE, fontSize: 34, color: colors.onPrimary },
-              { text: t.name, font: FONT_TITLE, fontSize: 20, color: colors.onPrimary },
-              { text: [t.dates, t.location].filter(Boolean).join(" · "), fontSize: 10, color: colors.onPrimary },
-            ],
-            fillColor: colors.primary,
-            margin: [12, 10, 12, 10],
-          },
-        ],
-      ],
-    },
-    layout: "noBorders",
-    margin: [0, 0, 0, 16],
-  };
-}
 
 const sectionTitle = (text: string, colors: Colors): Content => ({
   text,
@@ -247,9 +225,9 @@ export function bilanDoc(view: ManagerStatsView, opts: BilanOptions): TDocumentD
   return baseDoc({
     title: `Bilan · ${opts.tournament.name}`,
     versionLabel: "Bilan",
-    tournamentName: opts.tournament.name,
+    tournament: opts.tournament,
+    heading: "BILAN",
     content: [
-      banner(opts.tournament, colors),
       ...participation(view.participation, colors),
       ...sport(view.sport, colors),
       ...organisation(view.organisation, colors),
