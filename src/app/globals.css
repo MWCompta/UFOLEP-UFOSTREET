@@ -220,3 +220,25 @@ input[type="radio"] {
     animation: none !important;
   }
 }
+
+/*
+ * Écran géant (<PresenterScreen>) : dessiné pour 1920 × 1080. Sur un écran plus petit (720p, fenêtre
+ * réduite), espacements et tailles de texte du thème rétrécissent en proportion de la hauteur (ou de la
+ * largeur) de l'écran : tout tient sans défilement et garde les mêmes proportions. Jamais agrandi.
+ */
+.screen-fit {
+  --spacing: min(0.25rem, 0.37vh, 0.208vw);
+  --text-xs: min(0.75rem, 1.111vh, 0.625vw);
+  --text-sm: min(0.875rem, 1.296vh, 0.729vw);
+  --text-base: min(1rem, 1.481vh, 0.833vw);
+  --text-lg: min(1.125rem, 1.667vh, 0.938vw);
+  --text-xl: min(1.25rem, 1.852vh, 1.042vw);
+  --text-2xl: min(1.5rem, 2.222vh, 1.25vw);
+  --text-3xl: min(1.875rem, 2.778vh, 1.563vw);
+  --text-4xl: min(2.25rem, 3.333vh, 1.875vw);
+  --text-5xl: min(3rem, 4.444vh, 2.5vw);
+  --text-6xl: min(3.75rem, 5.556vh, 3.125vw);
+  --text-7xl: min(4.5rem, 6.667vh, 3.75vw);
+  --text-8xl: min(6rem, 8.889vh, 5vw);
+  --text-9xl: min(8rem, 11.852vh, 6.667vw);
+}

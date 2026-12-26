@@ -37,7 +37,7 @@ function Side({
   size: (typeof SIZE)[Density];
 }) {
   return (
-    <div className={`flex items-baseline gap-3 rounded px-3 py-1 ${won ? "bg-primary text-on-primary" : ""}`}>
+    <div className={`flex items-baseline gap-3 px-3 py-1 ${won ? "bg-secondary text-on-secondary" : ""}`}>
       <span className={`min-w-0 flex-1 truncate ${size.name} ${name ? "font-semibold" : "text-muted italic"}`}>
         {name ?? source}
         {forfeit && " (forfait)"}
@@ -68,10 +68,10 @@ function MatchCard({
   const started = card.live || card.done || card.periods.some((p) => p.entered);
   const won = (id: string | null) => card.done && id !== null && card.winner === id;
   return (
-    <div className={`flex min-w-0 flex-col ${size.gap} rounded border-2 border-text ${size.pad}`}>
+    <div className={`flex min-w-0 flex-col ${size.gap} border-4 border-primary bg-background ${size.pad}`}>
       <p className={`font-heading ${size.label}`}>
         {card.label}
-        {card.live && <span className="ml-3 rounded bg-secondary px-2 text-on-secondary">En cours</span>}
+        {card.live && <span className="ml-3 bg-accent px-2 text-white">En cours</span>}
       </p>
       <Side
         name={teamName(card.teamA)}

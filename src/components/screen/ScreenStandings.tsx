@@ -21,17 +21,17 @@ export function ScreenStandings({
   /** Au moins une équipe du groupe a un bonus qualificatif. */
   showBonus: boolean;
 }) {
-  const th = "px-4 py-2 font-semibold whitespace-nowrap";
+  const th = "px-4 pt-2.5 pb-1.5 font-heading font-normal tracking-wide whitespace-nowrap";
   const td = "px-4 py-1.5 tabular-nums whitespace-nowrap";
   return (
     <section aria-label={`Classement ${label}`} className="flex min-h-0 flex-1 flex-col gap-4">
-      <h2 className="flex items-baseline gap-6 text-6xl">
-        Classement {label}
+      <h2 className="flex items-baseline gap-6 text-6xl leading-none">
+        <span className="brush">Classement</span> {label}
         {pages > 1 && <span className="text-4xl text-muted">{`${page}/${pages}`}</span>}
       </h2>
       <table className="w-full border-collapse text-4xl">
         <thead className="text-3xl">
-          <tr className="border-b-4 border-text">
+          <tr className="bg-primary text-on-primary">
             <th scope="col" className={`${th} text-left`}>
               <abbr title="Rang">#</abbr>
             </th>
@@ -59,7 +59,10 @@ export function ScreenStandings({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.teamId} className={`border-b-2 border-muted ${r.forfeit ? "text-muted" : ""}`}>
+            <tr
+              key={r.teamId}
+              className={`border-b-2 border-primary/15 ${r.forfeit ? "text-muted" : r.rank === 1 ? "bg-secondary text-on-secondary" : ""}`}
+            >
               <td className={`${td} font-heading`}>{r.rank}</td>
               <td className="max-w-0 truncate px-4 py-1.5">
                 {r.number !== null && <span className="font-semibold">n° {r.number} </span>}

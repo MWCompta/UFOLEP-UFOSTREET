@@ -24,11 +24,13 @@ export function ScreenRecent({
 }) {
   return (
     <section aria-label="Derniers résultats" className="flex min-h-0 flex-1 flex-col gap-4">
-      <h2 className="text-6xl">Derniers résultats</h2>
+      <h2 className="text-6xl leading-none">
+        <span className="brush">Derniers</span> résultats
+      </h2>
       {closed.length > 0 && (
         <ul className="flex flex-wrap gap-3">
           {closed.map((label) => (
-            <li key={label} className="rounded border-4 border-secondary px-4 py-1 text-3xl font-semibold">
+            <li key={label} className="border-4 border-primary bg-accent px-4 pt-2 pb-1 font-heading text-3xl text-white">
               Atelier {label} fermé
             </li>
           ))}
@@ -41,7 +43,7 @@ export function ScreenRecent({
       ) : (
         <ol className="flex min-h-0 flex-col">
           {results.map((r) => (
-            <li key={r.matchId} className="flex items-baseline gap-6 border-b-2 border-muted py-1.5 text-3xl">
+            <li key={r.matchId} className="flex items-baseline gap-6 border-b-2 border-primary/15 py-1.5 text-3xl">
               <span className="w-72 shrink-0 truncate text-2xl text-muted">
                 {slotLabel(r)} · {workshopLabel(r.workshopId)}
               </span>

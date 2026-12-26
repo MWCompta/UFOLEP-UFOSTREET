@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { PresenterScreen } from "@/components/screen/PresenterScreen";
+import { PageHero } from "@/components/ui/PageHero";
 import { PageViewPing } from "@/components/stats/PageViewPing";
 import { LogoBand } from "@/components/theme/LogoBand";
 import { loadTournamentBrandBySlug } from "@/lib/brand/tournament-brand";
@@ -32,21 +34,20 @@ export default async function PresenterScreenPage({ params }: Props) {
     return (
       <>
         <LogoBand structure={structure} compact />
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+        <main className="flex flex-1 flex-col">
           <PageViewPing slug={tournament.slug} />
-          <Link
-            href={`/t/${tournament.slug}`}
-            className="text-primary underline"
-          >
-            ← {tournament.name}
-          </Link>
-          <h1 className="text-4xl break-words">Écran géant</h1>
-          <p
-            role="status"
-            className="rounded border border-muted bg-surface p-3"
-          >
-            Écran disponible après la publication du planning.
-          </p>
+          <PageHero eyebrow={tournament.name} title="Écran géant" />
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-8 pb-14">
+            <p role="status" className={NOTICE.info}>
+              Écran disponible après la publication du planning.
+            </p>
+            <Link
+              href={`/t/${tournament.slug}`}
+              className="self-start font-semibold underline"
+            >
+              ← {tournament.name}
+            </Link>
+          </div>
         </main>
       </>
     );
