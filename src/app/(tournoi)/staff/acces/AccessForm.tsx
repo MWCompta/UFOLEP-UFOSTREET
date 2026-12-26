@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { parseStaffHash } from "@/lib/tournaments/staff";

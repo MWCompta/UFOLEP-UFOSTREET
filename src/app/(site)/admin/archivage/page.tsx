@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { z } from "zod";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { requireArchitect } from "@/lib/auth/session";

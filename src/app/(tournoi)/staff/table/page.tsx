@@ -5,7 +5,7 @@ import { loadTablePage } from "@/lib/results/load";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { STAFF_ROLES } from "@/lib/tournaments/staff";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { StaffBand, TournamentSwitch } from "../StaffBand";
 
 export const metadata: Metadata = {

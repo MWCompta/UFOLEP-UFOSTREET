@@ -13,6 +13,7 @@ import { Field, TextInput } from "@/components/ui/Field";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { visualPath } from "@/lib/visuals/paths";
 import { checkVisualInput, posterImageExtension, prepareLogo, preparePosterImage } from "@/lib/visuals/prepare";
+import { NOTICE } from "@/components/ui/Notice";
 
 const BUCKET = "tournament-assets";
 
@@ -270,7 +271,7 @@ export function VisualsEditor({
           <Button variant="secondary" disabled={pending}>
             Enregistrer le nom
           </Button>
-          <p role="status" aria-live="polite" className={`w-full text-sm ${nameMessage && !nameMessage.ok ? "font-semibold text-accent" : ""}`}>
+          <p role="status" aria-live="polite" className={`w-full text-sm ${nameMessage && !nameMessage.ok ? NOTICE.inline : ""}`}>
             {nameMessage?.text ?? ""}
           </p>
         </form>

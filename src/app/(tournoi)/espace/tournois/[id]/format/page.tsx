@@ -1,7 +1,8 @@
 import { FinalTemplatesFields } from "@/components/espace/FinalTemplatesFields";
 import { FinalsFormatFields } from "@/components/espace/FinalsFormatFields";
 import { TieBreakerOrder } from "@/components/espace/TieBreakerOrder";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle } from "@/components/ui/SectionTitle";

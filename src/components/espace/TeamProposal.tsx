@@ -5,7 +5,7 @@ import { createTeamsFromFreeAgents } from "@/app/(tournoi)/espace/tournois/[id]/
 import { Button } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/Field";
 import { proposeTeams } from "@/domain/tournament/team-proposal";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Agent = { id: string; categoryId: string; label: string };
 type Group = { key: number; categoryId: string; name: string; members: string[]; added?: boolean };

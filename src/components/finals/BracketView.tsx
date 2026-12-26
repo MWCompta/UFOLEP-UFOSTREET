@@ -8,7 +8,7 @@ import { useFinals } from "@/components/finals/useFinals";
 import { bracketView, finalsState, qualificationUnits, type FinalMatchCard } from "@/lib/finals/views";
 import { categoryTags, snapshotPlayGroups } from "@/lib/results/standings-tables";
 import type { CategoryTag } from "@/lib/schedule/views";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * Phase finale publique (spec § 5.7) : onglets par unité de qualification (catégorie, ou groupe fusionné

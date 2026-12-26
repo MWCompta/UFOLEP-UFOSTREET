@@ -1,7 +1,7 @@
 "use client";
 
 import { useSelectedLayoutSegment } from "next/navigation";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 
 /** Onglets qui affichent déjà leur propre avis « archivé » (affiché une seule fois). */

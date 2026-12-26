@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition, type SyntheticEvent } from "react";
 import { revealStaffLink, type RevealedLink } from "./actions";
 import { StaffLinkView } from "./StaffLinkView";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * Réaffichage du lien d'un accès actif, à la demande : le lien est déchiffré côté serveur à
@@ -44,7 +45,7 @@ export function StaffLinkReveal({ tournamentId, tokenId, label }: { tournamentId
             Chargement…
           </p>
         ) : result && "error" in result ? (
-          <p role="alert" className="text-sm font-semibold text-accent">
+          <p role="alert" className={`${NOTICE.inline} text-sm`}>
             {result.error}
           </p>
         ) : result ? (

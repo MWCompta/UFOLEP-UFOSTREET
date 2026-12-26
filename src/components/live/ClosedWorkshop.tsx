@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useLive } from "./LiveProvider";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 /** Vrai si l'atelier est fermé d'après la dernière lecture du déroulé. */
 export function useWorkshopClosed(workshopId: string | null | undefined): boolean {

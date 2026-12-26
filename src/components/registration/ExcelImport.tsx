@@ -6,7 +6,7 @@ import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import { parseTemplateRows, TEMPLATE_SHEET, type ParseResult } from "@/lib/registration/excel-template";
 import { geocodeImportTeams, type GeocodeOutcome } from "@/lib/registration/geocode-players";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Category = { id: string; label: string };
 

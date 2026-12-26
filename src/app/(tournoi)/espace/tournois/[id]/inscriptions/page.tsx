@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PublicLink } from "@/components/espace/PublicLink";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle } from "@/components/ui/SectionTitle";

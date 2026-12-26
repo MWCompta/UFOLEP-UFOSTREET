@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { NOTICE } from "@/components/ui/Notice";
 
 export type QrItem = { key: string; title: string; subtitle: string; url: string };
 
@@ -30,7 +31,7 @@ export function QrBoard({ items }: { items: QrItem[] }) {
         Imprimer la planche
       </Button>
       {failed && (
-        <p role="alert" className="text-sm font-semibold text-accent">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           Les QR n&apos;ont pas pu être préparés. Rechargez la page.
         </p>
       )}

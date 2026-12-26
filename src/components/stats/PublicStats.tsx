@@ -18,7 +18,7 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { BarChart } from "./BarChart";
 import { RadarChart } from "./RadarChart";
 import { RankLineChart } from "./RankLineChart";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 type State = { kind: "loading" } | PublicStatsResult;
 

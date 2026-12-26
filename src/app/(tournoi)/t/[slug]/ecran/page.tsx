@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { PresenterScreen } from "@/components/screen/PresenterScreen";
 import { PageHero } from "@/components/ui/PageHero";
 import { PageViewPing } from "@/components/stats/PageViewPing";

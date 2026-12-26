@@ -7,6 +7,7 @@ import { SectionTitle } from "@/components/ui/SectionTitle";
 import { groupLabel, type PlayGroup } from "@/domain/schedule/groups";
 import { allGroups, composeGroups, type GroupAction, type GroupCategory } from "@/lib/tournaments/play-groups";
 import type { PlayGroupsResult } from "@/app/(tournoi)/espace/tournois/[id]/categories/actions";
+import { NOTICE } from "@/components/ui/Notice";
 
 const FINALS_OPTIONS = [
   { merged: false, label: "Première phase seulement" },
@@ -190,7 +191,7 @@ export function PlayGroupsEditor({
         </div>
       )}
 
-      <p role="status" aria-live="polite" className={`min-h-5 text-sm ${message?.error ? "font-semibold text-accent" : ""}`}>
+      <p role="status" aria-live="polite" className={`min-h-5 text-sm ${message?.error ? NOTICE.inline : ""}`}>
         {pending ? "Enregistrement…" : (message?.text ?? "")}
       </p>
     </section>

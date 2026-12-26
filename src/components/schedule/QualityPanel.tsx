@@ -3,6 +3,7 @@ import { capacityNotice } from "@/domain/schedule/capacity";
 import { roundsOf } from "@/domain/schedule/conflicts";
 import { evaluateRotation } from "@/domain/schedule/quality";
 import type { ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
+import { NOTICE } from "@/components/ui/Notice";
 
 /** Rapport de qualité de la rotation (calcul léger, refait à chaque modification). */
 export function QualityPanel({
@@ -49,7 +50,7 @@ export function QualityPanel({
         </p>
       )}
       {truncated && (
-        <p role="alert" className="font-semibold text-accent">
+        <p role="alert" className={NOTICE.inline}>
           Génération interrompue (temps limite), résultat partiel.
         </p>
       )}

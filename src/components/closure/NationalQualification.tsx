@@ -28,6 +28,7 @@ import { loadExcelBrand } from "@/lib/excel/brand";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Category = { id: string; label: string };
 
@@ -378,7 +379,7 @@ function CategoryQualification({
       )}
 
       {message && (
-        <p role="alert" className="text-sm font-semibold text-accent">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           {message}
         </p>
       )}

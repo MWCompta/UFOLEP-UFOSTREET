@@ -8,7 +8,7 @@ import { arrangeMatches, loadEntryPage, type EntryMatch } from "@/lib/results/lo
 import { createServerSupabase } from "@/lib/supabase/server";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { STAFF_ROLES } from "@/lib/tournaments/staff";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { StaffBand, TournamentSwitch } from "../StaffBand";
 import { saveMatchResult } from "./actions";
 

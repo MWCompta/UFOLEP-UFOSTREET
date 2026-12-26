@@ -16,7 +16,7 @@ import {
   type PublicResultsView,
 } from "@/lib/closure/public-view";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 const qualifiedSchema = z.array(z.object({ categoryId: z.string(), teamName: z.string() }));
 

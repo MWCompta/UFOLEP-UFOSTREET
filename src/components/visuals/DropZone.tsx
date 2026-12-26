@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { NOTICE } from "@/components/ui/Notice";
 
 export type DropZoneMessage = { ok: boolean; text: string } | null;
 
@@ -107,7 +108,7 @@ export function DropZone({
         </div>
       )}
       {extra}
-      <p role="status" aria-live="polite" className={`text-sm ${message && !message.ok ? "font-semibold text-accent" : ""}`}>
+      <p role="status" aria-live="polite" className={`text-sm ${message && !message.ok ? NOTICE.inline : ""}`}>
         {message?.text ?? ""}
       </p>
     </div>

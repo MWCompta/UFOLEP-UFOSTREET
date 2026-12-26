@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { checkClass, Field, TextInput } from "@/components/ui/Field";
 import { SectionTitle } from "@/components/ui/SectionTitle";

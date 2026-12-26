@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { QrBoard, type QrItem } from "@/components/schedule/QrBoard";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";

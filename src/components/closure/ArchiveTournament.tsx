@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { ArchiveInfo } from "@/lib/tournaments/archive";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * « Archiver le tournoi » (module 6c, spec § 6.2) : tournoi terminé, chargé ou architecte ; panneau de
@@ -60,7 +61,7 @@ export function ArchiveTournament({
             {suspended && <> Aucune qualification nationale ne pourra plus être confirmée.</>}
           </p>
           {message && (
-            <p role="alert" className="text-sm font-semibold text-accent">
+            <p role="alert" className={`${NOTICE.inline} text-sm`}>
               {message}
             </p>
           )}

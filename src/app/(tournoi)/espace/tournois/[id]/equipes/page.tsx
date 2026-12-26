@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { TeamStatusTag } from "@/components/espace/TeamStatusTag";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
@@ -241,7 +242,7 @@ export default async function TeamsPage({
                     </ul>
                   )}
                   {warnings > 0 && (
-                    <p className="w-fit border-2 border-accent px-2 py-0.5 text-sm font-semibold text-accent">
+                    <p className="w-fit border-2 border-accent bg-background px-2 py-0.5 text-sm font-semibold text-accent">
                       <span aria-hidden="true">⚠ </span>
                       {warnings} avertissement{warnings > 1 ? "s" : ""} d&apos;éligibilité
                     </p>

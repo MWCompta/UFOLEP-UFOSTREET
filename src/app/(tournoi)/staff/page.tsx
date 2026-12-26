@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import type { CategoryOption } from "@/components/registration/TeamForm";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";

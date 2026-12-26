@@ -22,6 +22,7 @@ import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/ui/Notice";
 
 export const PERSONAL_DATA_WARNING =
   "Ce fichier contient des données personnelles de mineur·es : ne le transmettez qu'aux personnes qui en ont besoin.";
@@ -182,7 +183,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
         </Button>
       )}
       {failure && (
-        <p role="alert" className="text-sm font-semibold text-accent">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           {failure}
         </p>
       )}

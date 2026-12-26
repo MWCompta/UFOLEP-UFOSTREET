@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { closureWarnings, fetchClosure } from "@/lib/closure/fetch";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * « Terminer le tournoi / voir les résultats » : avant de terminer, panneau de confirmation qui liste
@@ -98,7 +99,7 @@ export function FinishTournament({
         </ul>
       )}
       {message && (
-        <p role="alert" className="text-sm font-semibold text-accent">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           {message}
         </p>
       )}

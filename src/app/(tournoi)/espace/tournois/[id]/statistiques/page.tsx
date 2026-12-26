@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { ManagerStats } from "@/components/stats/ManagerStats";
 import { buttonClass } from "@/components/ui/Button";
 import { isClosed } from "@/domain/tournament/status";

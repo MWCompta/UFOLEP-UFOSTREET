@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type ComponentProps } from "react";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { ClosedCorrection } from "./ClosedCorrection";
 import { NationalQualification } from "./NationalQualification";
 

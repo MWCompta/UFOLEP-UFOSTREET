@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Field, TextInput } from "@/components/ui/Field";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { canDelete, type TournamentStatus } from "@/domain/tournament/status";
+import { NOTICE } from "@/components/ui/Notice";
 
 const DELETE_FAILED = "La suppression a échoué : vérifiez votre connexion et réessayez.";
 
@@ -94,7 +95,7 @@ export function DeleteTournament({
             <TextInput ref={field} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
           </Field>
           {message && (
-            <p role="alert" className="text-sm font-semibold text-accent">
+            <p role="alert" className={`${NOTICE.inline} text-sm`}>
               {message}
             </p>
           )}

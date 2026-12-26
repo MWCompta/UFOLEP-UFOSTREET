@@ -98,19 +98,32 @@ export function contrastRatio(hexA: string, hexB: string): number {
 
 const MIN_CONTRAST = 4.5;
 
-const CONTRAST_CHECKS: ReadonlyArray<{
-  fg: keyof ThemeTokens["colors"];
-  bg: keyof ThemeTokens["colors"];
-  label: string;
-}> = [
+type ColorKey = keyof ThemeTokens["colors"];
+
+/** Fond « papier » du contenu, commun à tous les dispositifs (`--color-paper` de `globals.css`). */
+export const PAPER = "#F5F4F0";
+/** Texte posé sur la couleur d'accent (bouton de suppression, « En direct », pastilles). */
+export const ON_ACCENT = "#FFFFFF";
+
+/** Couleur du thème, ou couleur fixe de l'interface (`#RRGGBB`). */
+type ContrastColor = ColorKey | { fixed: string };
+
+const CONTRAST_CHECKS: ReadonlyArray<{ fg: ContrastColor; bg: ContrastColor; label: string }> = [
   { fg: "text", bg: "background", label: "le texte et le fond" },
   { fg: "text", bg: "surface", label: "le texte et les surfaces" },
+  { fg: "text", bg: { fixed: PAPER }, label: "le texte et le fond papier" },
   { fg: "onPrimary", bg: "primary", label: "le texte sur couleur principale et la couleur principale" },
   { fg: "primary", bg: "background", label: "la couleur principale et le fond" },
   { fg: "primary", bg: "surface", label: "la couleur principale et les surfaces" },
   { fg: "muted", bg: "background", label: "le texte discret et le fond" },
   { fg: "muted", bg: "surface", label: "le texte discret et les surfaces" },
+  { fg: "muted", bg: { fixed: PAPER }, label: "le texte discret et le fond papier" },
   { fg: "onSecondary", bg: "secondary", label: "le texte sur couleur secondaire et la couleur secondaire" },
+  // Liens et titres jaunes sur le mur noir (en-tête, bas de page, écran géant).
+  { fg: "secondary", bg: "primary", label: "la couleur secondaire et la couleur principale" },
+  // Étiquettes « refusée », avertissements : texte rouge sur fond blanc.
+  { fg: "accent", bg: "background", label: "la couleur d'accent et le fond" },
+  { fg: { fixed: ON_ACCENT }, bg: "accent", label: "le texte blanc et la couleur d'accent" },
 ];
 
 export function validateTheme(
@@ -126,7 +139,8 @@ export function validateTheme(
   const theme = parsed.data;
   const errors: string[] = [];
   for (const { fg, bg, label } of CONTRAST_CHECKS) {
-    const ratio = contrastRatio(theme.colors[fg], theme.colors[bg]);
+    const color = (c: ContrastColor) => (typeof c === "string" ? theme.colors[c] : c.fixed);
+    const ratio = contrastRatio(color(fg), color(bg));
     if (ratio < MIN_CONTRAST) {
       // Troncature (pas d'arrondi) pour ne jamais afficher « 4.5 » sous le seuil.
       const shown = (Math.floor(ratio * 10) / 10).toFixed(1);

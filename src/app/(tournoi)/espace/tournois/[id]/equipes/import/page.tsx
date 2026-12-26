@@ -5,7 +5,7 @@ import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { visualPublicUrl } from "@/lib/visuals/paths";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 export default async function ImportTeamsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

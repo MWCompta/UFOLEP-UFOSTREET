@@ -17,6 +17,7 @@ import type {
 import { dayRoundRanges, normalizeBreaks, normalizeBreaksWithOrder, type RuptureOverrun } from "@/lib/schedule/build";
 import { BREAK_KIND_LABELS, RUPTURE_FORMAT_LABELS, timelineEntryTitle } from "@/lib/schedule/labels";
 import { dayCategoriesLabel, groupNames } from "@/lib/tournaments/play-groups";
+import { NOTICE } from "@/components/ui/Notice";
 
 const DEFAULT_MINUTES: Record<BreakKind, number> = {
   rupture: 15,
@@ -516,7 +517,7 @@ export function TimelineEditor({
                           </ul>
                         ))}
                         {overrun && (
-                          <p role="alert" className="mt-1 text-xs font-semibold text-accent">
+                          <p role="alert" className={`mt-1 ${NOTICE.inline} text-xs`}>
                             Les passages dépassent le bloc de {overrun.minutes} min : allongez le bloc ou changez de
                             format.
                           </p>

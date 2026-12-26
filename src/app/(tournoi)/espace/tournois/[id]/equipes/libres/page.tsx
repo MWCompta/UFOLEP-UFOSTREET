@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TeamProposal } from "@/components/espace/TeamProposal";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";

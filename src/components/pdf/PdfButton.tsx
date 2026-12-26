@@ -5,6 +5,7 @@ import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import { Button } from "@/components/ui/Button";
 import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * Génère un PDF dans le navigateur au clic (pdfmake chargé à ce moment-là,
@@ -44,7 +45,7 @@ export function PdfButton({
         {busy ? "Préparation…" : label}
       </Button>
       {failed && (
-        <p role="alert" className="text-sm font-semibold text-accent">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           Le PDF n&apos;a pas pu être préparé. Réessayez ; si le problème persiste, rechargez la page.
         </p>
       )}

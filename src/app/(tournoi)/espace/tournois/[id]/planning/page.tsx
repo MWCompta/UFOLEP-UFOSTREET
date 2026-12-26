@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { canTransition, type TournamentStatus } from "@/domain/tournament/status";
 import { PlanningWorkspaceLoader } from "@/components/schedule/PlanningWorkspaceLoader";

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PROVISIONAL_UFOSTREET_THEME, THEME_FONTS, contrastRatio, resolveTheme, validateTheme } from "@/domain/theme/tokens";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { PAPER, PROVISIONAL_UFOSTREET_THEME, THEME_FONTS, contrastRatio, resolveTheme, validateTheme } from "@/domain/theme/tokens";
 import { pageBackground, themeToCssVars } from "@/domain/theme/css-vars";
 
 const withColors = (c: Partial<typeof PROVISIONAL_UFOSTREET_THEME.colors>) => ({
@@ -50,6 +52,28 @@ describe("validateTheme", () => {
     const r = validateTheme(withColors({ ...extra, [key]: value }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join(" ")).toContain(label);
+  });
+  // Paires ajoutées au module 7 : chacune est refusée (le reste du thème provisoire est valide).
+  it.each([
+    [{ accent: "#FF4D6A" }, "la couleur d'accent et le fond"],
+    [{ accent: "#FF8FA0" }, "le texte blanc et la couleur d'accent"],
+    [{ secondary: "#333333", onSecondary: "#FFFFFF" }, "la couleur secondaire et la couleur principale"],
+    // Lisibles sur fond et surfaces blancs (4.54:1), pas sur le papier (4.13:1).
+    [{ text: "#767676", surface: "#FFFFFF" }, "le texte et le fond papier"],
+    [{ muted: "#767676", surface: "#FFFFFF" }, "le texte discret et le fond papier"],
+  ] as const)("refuse un contraste insuffisant (module 7) : %o", (colors, label) => {
+    const r = validateTheme(withColors(colors));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toContain(label);
+  });
+  it("papier : seule la paire papier échoue pour un texte à 4.54:1 sur blanc", () => {
+    const r = validateTheme(withColors({ text: "#767676", surface: "#FFFFFF" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toEqual([expect.stringContaining("le texte et le fond papier (4.1:1")]);
+  });
+  it("fond papier : même couleur que --color-paper de globals.css", () => {
+    const css = readFileSync(path.resolve(__dirname, "../../src/app/globals.css"), "utf8");
+    expect(css.match(/--color-paper:\s*(#[0-9a-f]{6})/i)?.[1].toUpperCase()).toBe(PAPER);
   });
   it.each(THEME_FONTS)("accepte la police %s", (font) => {
     expect(validateTheme({ ...PROVISIONAL_UFOSTREET_THEME, fonts: { heading: font, body: font } }).ok).toBe(true);
@@ -157,17 +181,19 @@ describe("pageBackground (fond gris du site)", () => {
   });
   it("reste sur la couleur des surfaces quand assombrir ferait perdre le contraste", () => {
     // Texte discret tout juste lisible sur les surfaces : aucun assombrissement possible.
-    const tight = withColors({ surface: "#FFFFFF", background: "#FFFFFF", muted: "#757575" });
+    const tight = withColors({ surface: "#F5F4F0", background: "#FFFFFF", muted: "#6F6F6F" });
     expect(validateTheme(tight).ok).toBe(true);
     const page = pageBackground(tight);
     expect(minContrast(tight, page)).toBeGreaterThanOrEqual(4.5);
   });
-  it("garde le contraste sur un thème sombre", () => {
+  it("garde le contraste sur un thème sombre (thème refusé : texte clair sur le fond papier)", () => {
     const dark = withColors({
       background: "#111111", surface: "#1F1F1F", text: "#FFFFFF", muted: "#C4C4C4",
       primary: "#FFD400", onPrimary: "#111111",
     });
-    expect(validateTheme(dark).ok).toBe(true);
+    const r = validateTheme(dark);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join(" ")).toContain("le texte et le fond papier");
     expect(minContrast(dark, pageBackground(dark))).toBeGreaterThanOrEqual(4.5);
   });
 });

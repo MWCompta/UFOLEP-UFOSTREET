@@ -4,7 +4,7 @@ import type { GenderRule } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { addTeamManually } from "../actions";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 export default async function NewTeamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

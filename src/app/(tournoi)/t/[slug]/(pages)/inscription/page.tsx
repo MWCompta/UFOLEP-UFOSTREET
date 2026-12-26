@@ -8,7 +8,7 @@ import { isRegistrationOpen } from "@/lib/registration/open";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import type { GenderRule } from "@/domain/tournament/eligibility";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 export default async function RegistrationPage({
   params,

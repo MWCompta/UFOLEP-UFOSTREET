@@ -12,7 +12,7 @@ import {
 } from "@/domain/tournament/eligibility";
 import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
 import { submitRegistration, type SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 
 export type CategoryOption = {
   id: string;

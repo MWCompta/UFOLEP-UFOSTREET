@@ -8,7 +8,7 @@ import {
   saveScheduleRest,
   unpublishSchedule,
 } from "@/app/(tournoi)/espace/tournois/[id]/planning/actions";
-import { NOTICE } from "@/components/espace/TournamentFlash";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { detectConflicts } from "@/domain/schedule/conflicts";
@@ -661,7 +661,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
             </div>
           )}
           {save.kind === "error" && (
-            <p role="alert" className="text-sm font-semibold text-accent">
+            <p role="alert" className={`${NOTICE.inline} text-sm`}>
               {save.message}
             </p>
           )}
@@ -723,7 +723,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           </div>
           {publishBlocker && <p className="text-xs text-muted">{publishBlocker}</p>}
           {publish.kind === "error" && (
-            <p role="alert" className="text-sm font-semibold text-accent">
+            <p role="alert" className={`${NOTICE.inline} text-sm`}>
               {publish.message}
             </p>
           )}
@@ -773,7 +773,7 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       <section aria-labelledby="grille-titre" className="panel flex min-w-0 flex-col gap-3 p-5">
         <SectionTitle id="grille-titre">Grille de rotation</SectionTitle>
         {frozenNotice && restScope && (
-          <p role="alert" className="text-sm font-semibold text-accent">
+          <p role="alert" className={`${NOTICE.inline} text-sm`}>
             {frozenNotice}
           </p>
         )}
