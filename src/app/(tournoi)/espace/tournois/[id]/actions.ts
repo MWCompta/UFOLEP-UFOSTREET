@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { TournamentSettings } from "@/domain/tournament/settings";
 import { canTransition, manualStatusTargets } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
+import { storeTrophies } from "@/lib/gamification/store";
 import { failure, type ActionFailure } from "@/lib/results/save";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -98,10 +99,13 @@ export async function changeTournamentStatus(formData: FormData) {
 /**
  * « Terminer le tournoi / voir les résultats » : « En cours » → « Terminé », puis l'onglet Résultats.
  * Rien n'est exigé des résultats (spec module 6a § 5.0) ; rend une erreur seulement en cas de refus.
+ * Les trophées sont enregistrés d'abord : jamais de tournoi clos sans trophées (spec module 8 § 8).
  */
 export async function finishTournament(tournamentId: string): Promise<ActionResult> {
   const { tournament } = await requireTournamentManager(tournamentId);
   if (!canTransition(tournament.status, "finished")) return failure("INVALID_STATUS_TRANSITION");
+  const trophies = await storeTrophies(tournament.id, tournament.slug);
+  if (!trophies.ok) return failure("TROPHIES_FAILED");
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
@@ -113,6 +117,18 @@ export async function finishTournament(tournamentId: string): Promise<ActionResu
   if (!data || data.length === 0) return failure("FORBIDDEN");
   revalidatePath("/espace/tournois", "layout");
   redirect(`/espace/tournois/${tournament.id}/resultats`);
+}
+
+/**
+ * « Recalculer les trophées » : relance l'écriture après une correction dont elle avait échoué
+ * (spec module 8 § 8). Tournoi terminé seulement : archivé, il garde ses trophées.
+ */
+export async function recomputeTrophies(tournamentId: string): Promise<ActionResult> {
+  const { tournament } = await requireTournamentManager(tournamentId);
+  if (tournament.status === "archived") return failure("ARCHIVED");
+  if (tournament.status !== "finished") return failure("INVALID_STATUS");
+  const trophies = await storeTrophies(tournament.id, tournament.slug);
+  return trophies.ok ? { ok: true } : failure("TROPHIES_RECOMPUTE_FAILED");
 }
 
 /**

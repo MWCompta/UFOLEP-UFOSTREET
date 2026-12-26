@@ -151,6 +151,9 @@ const MESSAGES: Record<string, string> = {
   QUALIFICATION_CLOSED: "La qualification nationale se décide sur un tournoi terminé, non archivé.",
   NOT_NATIONAL_QUALIFIER: "Ce tournoi n'est pas qualifiant pour la finale nationale.",
   QUALIFICATIONS_EXIST: "Annulez d'abord les qualifications confirmées.",
+  // Trophées (module 8)
+  TROPHIES_FAILED: "Les trophées n'ont pas pu être enregistrés : le tournoi n'est pas terminé. Réessayez.",
+  TROPHIES_RECOMPUTE_FAILED: "Les trophées n'ont pas pu être enregistrés. Réessayez.",
   // Archivage (module 6c)
   ARCHIVED: "Ce tournoi est archivé : il ne peut plus être modifié.",
   // Actions du planning (pas de code de la base)
