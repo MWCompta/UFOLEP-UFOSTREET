@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkVisualInput,
   fitWithin,
+  IMAGE_INPUT_MAX_BYTES,
   IMAGE_MAX_BYTES,
   LOGO_MAX_WIDTH,
   POSTER_MAX_HEIGHT,
@@ -38,6 +39,15 @@ describe("checkVisualInput", () => {
       source: "pdf",
     });
     expect(checkVisualInput({ type: "application/pdf", size: 1000 }, "logo").ok).toBe(false);
+  });
+  it("image de plus de 25 Mo refusée avant tout décodage (logo comme affiche), 25 Mo pile acceptée", () => {
+    for (const kind of ["logo", "poster"] as const) {
+      const tooBig = checkVisualInput({ type: "image/jpeg", size: IMAGE_INPUT_MAX_BYTES + 1 }, kind);
+      expect(tooBig.ok).toBe(false);
+      if (!tooBig.ok) expect(tooBig.message).toBe("L'image dépasse 25 Mo : choisissez une image plus légère.");
+      expect(checkVisualInput({ type: "image/png", size: IMAGE_INPUT_MAX_BYTES }, kind).ok).toBe(true);
+    }
+    expect(IMAGE_INPUT_MAX_BYTES).toBe(25 * 1024 * 1024);
   });
   it("PDF de plus de 10 Mo refusé, 10 Mo pile accepté", () => {
     const tooBig = checkVisualInput({ type: "application/pdf", size: 10_485_761 }, "poster");

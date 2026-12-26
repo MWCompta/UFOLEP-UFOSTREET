@@ -5,6 +5,8 @@ export const LOGO_MAX_WIDTH = 600;
 export const POSTER_MAX_HEIGHT = 1600;
 export const IMAGE_MAX_BYTES = 1048576;
 export const POSTER_PDF_MAX_BYTES = 10485760;
+/** Taille maximale d'une image choisie, avant décodage (une photo énorme peut bloquer un téléphone). */
+export const IMAGE_INPUT_MAX_BYTES = 26214400;
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const POSTER_WEBP_QUALITY = 0.85;
@@ -20,7 +22,12 @@ export function checkVisualInput(file: { type: string; size: number }, kind: "lo
       ? "Format non accepté : choisissez une image PNG, JPEG ou WebP."
       : "Format non accepté : choisissez une image PNG, JPEG ou WebP, ou un PDF.";
   if (file.size <= 0) return { ok: false, message: "Le fichier est vide." };
-  if (IMAGE_TYPES.has(file.type)) return { ok: true, source: "image" };
+  if (IMAGE_TYPES.has(file.type)) {
+    if (file.size > IMAGE_INPUT_MAX_BYTES) {
+      return { ok: false, message: "L'image dépasse 25 Mo : choisissez une image plus légère." };
+    }
+    return { ok: true, source: "image" };
+  }
   if (kind === "poster" && file.type === "application/pdf") {
     if (file.size > POSTER_PDF_MAX_BYTES) return { ok: false, message: "Le PDF dépasse 10 Mo." };
     return { ok: true, source: "pdf" };
