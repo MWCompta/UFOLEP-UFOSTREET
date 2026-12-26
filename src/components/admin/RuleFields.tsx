@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Field, Select, TextInput, checkClass } from "@/components/ui/Field";
 import type { ScoringRule } from "@/domain/scoring/rules";
 
 const TYPES: { value: ScoringRule["type"]; label: string }[] = [
@@ -25,8 +25,10 @@ export function RuleFields({ initial }: { initial: ScoringRule }) {
   const [type, setType] = useState<ScoringRule["type"]>(initial.type);
   const r = initial.type === type ? initial : undefined;
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 font-semibold">Barème</legend>
+    <fieldset className="flex min-w-0 flex-col gap-3 border-2 border-l-8 border-primary border-l-secondary bg-background p-4">
+      <legend className="bg-primary px-2 pt-1 pb-0.5 font-heading text-xl leading-none tracking-wide text-secondary">
+        Barème
+      </legend>
       <Field label="Type de barème">
         <Select name="ruleType" value={type} onChange={(e) => setType(e.target.value as ScoringRule["type"])}>
           {TYPES.map((t) => (
@@ -77,9 +79,10 @@ export function RuleFields({ initial }: { initial: ScoringRule }) {
         )}
       </div>
       {(type === "versus" || type === "winners") && (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold">
           <input
             type="checkbox"
+            className={checkClass}
             name="ruleTieCountsAsWin"
             defaultChecked={r && (r.type === "versus" || r.type === "winners") ? !!r.tieCountsAsWin : false}
           />

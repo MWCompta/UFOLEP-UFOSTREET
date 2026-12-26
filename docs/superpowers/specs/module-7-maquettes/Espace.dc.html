@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mon espace — chargé de tournoi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.g{background-image:url(/_blob/a4f0fbac46dca51998a2035e7d2b65a5);background-size:420px}
+.brush{background:url(/_blob/170d340f9216dbbac640a9df8969e2e6) center/100% 100% no-repeat;padding:0 10px}
+.bb{font-family:'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;font-weight:400}
+</style>
+</helmet>
+<div style="width: 1440px; background: #F5F4F0; font-family: Inter, sans-serif; color: #111111">
+<dc-import name="Bandeau" hint-size="1440px,140px"></dc-import>
+
+<div class="g" style="background-color: #111111; color: #FFFFFF; padding: 36px 64px 40px; display: flex; justify-content: space-between; align-items: flex-end; gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span class="bb" style="align-self: flex-start; background: #FFD400; color: #111111; font-size: 18px; padding: 3px 10px 0; transform: rotate(-2deg)">Chargée de tournoi · UFOLEP 54</span>
+<h1 class="bb" style="margin: 0; font-size: 72px; line-height: .9">Bonjour Charlotte</h1>
+<p style="margin: 0; font-size: 16px; color: #D1D5DB">2 tournois en préparation, 1 à clôturer. Voici où vous en êtes.</p>
+</div>
+<div style="display: flex; gap: 14px">
+<a href="#" class="bb" style="font-size: 22px; background: #FFD400; color: #111111; border: 2px solid #111111; box-shadow: 4px 4px 0 #E4002B; padding: 12px 22px 8px; text-decoration: none">+ Créer un tournoi</a>
+<a href="#" class="bb" style="font-size: 22px; background: transparent; color: #FFFFFF; border: 2px solid #FFFFFF; padding: 12px 22px 8px; text-decoration: none">Tableau de saison</a>
+</div>
+</div>
+
+<div style="padding: 36px 64px 56px; display: flex; flex-direction: column; gap: 36px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px">
+<div style="background: #FFFFFF; border: 2px solid #111111; border-top: 8px solid #FFD400; padding: 14px 16px"><div class="bb" style="font-size: 52px; line-height: 1">4</div><div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px">Tournois cette saison</div></div>
+<div style="background: #FFFFFF; border: 2px solid #111111; border-top: 8px solid #FFD400; padding: 14px 16px"><div class="bb" style="font-size: 52px; line-height: 1">38</div><div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px">Équipes inscrites</div></div>
+<div style="background: #FFFFFF; border: 2px solid #111111; border-top: 8px solid #E4002B; padding: 14px 16px"><div class="bb" style="font-size: 52px; line-height: 1">3</div><div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px">Inscriptions à valider</div></div>
+<div class="g" style="background-color: #111111; color: #FFFFFF; border: 2px solid #111111; border-top: 8px solid #FFD400; padding: 14px 16px"><div class="bb" style="font-size: 52px; line-height: 1; color: #FFD400">267</div><div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px">Jeunes touchés</div></div>
+</div>
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end">
+<h2 class="bb" style="margin: 0; font-size: 52px; line-height: 1">Mes <span class="brush">tournois</span></h2>
+<div style="display: flex; gap: 8px; font-size: 14px; font-weight: 600"><span class="bb" style="font-size: 18px; padding: 6px 12px 3px; background: #111111; color: #FFD400">À venir</span><span class="bb" style="font-size: 18px; padding: 6px 12px 3px; border: 2px solid #111111">Terminés</span><span class="bb" style="font-size: 18px; padding: 6px 12px 3px; border: 2px solid #111111">Archivés</span></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="3">
+<article style="background: #FFFFFF; border: 2px solid #111111; box-shadow: 6px 6px 0 #111111; display: flex; flex-direction: column">
+<div class="g" style="background-color: #111111; height: 150px; position: relative; display: flex; align-items: flex-end; padding: 12px 14px; overflow: hidden">
+<sc-if value="{{c.poster}}" hint-placeholder-val="{{ false }}"><img src="/_blob/7ea2f5d8e860fca70db3fb920cea6467" alt="Affiche" style="position: absolute; right: 14px; top: 12px; width: 92px; height: 130px; object-fit: cover; transform: rotate(3deg); border: 2px solid #FFFFFF"></sc-if>
+<sc-if value="{{c.noPoster}}" hint-placeholder-val="{{ false }}"><img src="/_blob/ab5deb723426af65474bbc5ede0395e3" alt="" style="position: absolute; right: 14px; top: 22px; height: 70px; opacity: .9"></sc-if>
+<div style="display: flex; flex-direction: column; gap: 2px; position: relative; max-width: 62%"><span class="bb" style="font-size: 44px; line-height: .9; color: #FFD400">{{c.day}}</span><span class="bb" style="font-size: 20px; color: #FFFFFF">{{c.month}}</span></div>
+</div>
+<div style="padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1">
+<span class="bb" style="align-self: flex-start; font-size: 16px; padding: 3px 9px 0; transform: rotate(-2deg); background: {{c.statusBg}}; color: {{c.statusFg}}; border: 2px solid #111111">{{c.status}}</span>
+<h3 class="bb" style="margin: 0; font-size: 30px; line-height: 1">{{c.name}}</h3>
+<div style="font-size: 13px; color: #4B5563">{{c.place}}</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; text-transform: uppercase"><span>Préparation</span><span>{{c.progressLabel}}</span></div>
+<div style="height: 12px; border: 2px solid #111111; background: #FFFFFF"><div style="height: 100%; width: {{c.progress}}; background: #FFD400"></div></div>
+</div>
+<div style="font-size: 13px"><strong>Prochaine étape :</strong> {{c.next}}</div>
+<div style="display: flex; gap: 10px; margin-top: auto; padding-top: 6px">
+<a href="#" class="bb" style="font-size: 18px; background: #111111; color: #FFFFFF; padding: 8px 14px 5px; text-decoration: none; box-shadow: 3px 3px 0 #FFD400">Ouvrir</a>
+<a href="#" class="bb" style="font-size: 18px; border: 2px solid #111111; color: #111111; padding: 6px 12px 3px; text-decoration: none">Page publique</a>
+</div>
+</div>
+</article>
+</sc-for>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px">
+<section style="background: #FFFFFF; border: 2px solid #111111; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
+<h2 class="bb" style="margin: 0; font-size: 30px; border-bottom: 4px solid #FFD400; align-self: flex-start">À faire maintenant</h2>
+<div style="display: flex; gap: 12px; align-items: center; font-size: 14px"><span class="bb" style="background: #E4002B; color: #FFFFFF; padding: 2px 8px 0; font-size: 16px">3</span>inscriptions en attente — UFOSTREET Lunéville<a href="#" style="margin-left: auto; color: #111111; font-weight: 700">Valider</a></div>
+<div style="display: flex; gap: 12px; align-items: center; font-size: 14px"><span class="bb" style="background: #FFD400; padding: 2px 8px 0; font-size: 16px">!</span>planning à publier — UFOSTREET Toul<a href="#" style="margin-left: auto; color: #111111; font-weight: 700">Publier</a></div>
+<div style="display: flex; gap: 12px; align-items: center; font-size: 14px"><span class="bb" style="background: #111111; color: #FFFFFF; padding: 2px 8px 0; font-size: 16px">✓</span>qualification nationale à confirmer — UFOSTREET Nancy<a href="#" style="margin-left: auto; color: #111111; font-weight: 700">Confirmer</a></div>
+</section>
+<section class="g" style="background-color: #111111; color: #FFFFFF; border: 2px solid #111111; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
+<h2 class="bb" style="margin: 0; font-size: 30px; color: #FFD400">Votre saison 2026-2027</h2>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span style="width: 90px">Filles</span><span style="height: 16px; width: 46%; background: #FFD400; border: 2px solid #FFFFFF"></span><span class="bb" style="font-size: 20px">46 %</span></div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span style="width: 90px">QPV</span><span style="height: 16px; width: 31%; background: #E4002B; border: 2px solid #FFFFFF"></span><span class="bb" style="font-size: 20px">31 %</span></div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span style="width: 90px">Fidèles</span><span style="height: 16px; width: 22%; background: #FFFFFF; border: 2px solid #FFFFFF"></span><span class="bb" style="font-size: 20px">22 %</span></div>
+<a href="#" style="color: #FFD400; font-weight: 700; font-size: 14px">Voir le tableau de bord complet →</a>
+</section>
+</div>
+</div>
+<dc-import name="PiedDePage" hint-size="1440px,320px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const mk = (o) => o;
+    return { cards: [
+      { name: 'UFOSTREET Lunéville', place: 'Parc de la médiathèque · 11-14 ans', day: '23', month: 'avril 2027', status: 'Inscriptions ouvertes', statusBg: '#FFD400', statusFg: '#111111', progress: '80%', progressLabel: '4 / 5', next: 'publier le planning', poster: true, noPoster: false },
+      { name: 'UFOSTREET Toul', place: 'City stade · 11-17 ans', day: '14', month: 'mai 2027', status: 'Brouillon', statusBg: '#FFFFFF', statusFg: '#111111', progress: '40%', progressLabel: '2 / 5', next: 'choisir le format de phase finale', poster: false, noPoster: true },
+      { name: 'UFOSTREET Nancy', place: 'Gymnase Provençal · 15-17 ans', day: '08', month: 'mars 2027', status: 'Terminé', statusBg: '#111111', statusFg: '#FFFFFF', progress: '100%', progressLabel: '5 / 5', next: 'confirmer la qualification nationale', poster: false, noPoster: true },
+    ].map(mk) };
+  }
+}
+</script>
+</body>
+</html>

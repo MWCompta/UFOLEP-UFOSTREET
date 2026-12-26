@@ -8,6 +8,7 @@ import { useFinals } from "@/components/finals/useFinals";
 import { bracketView, finalsState, qualificationUnits, type FinalMatchCard } from "@/lib/finals/views";
 import { categoryTags, snapshotPlayGroups } from "@/lib/results/standings-tables";
 import type { CategoryTag } from "@/lib/schedule/views";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * Phase finale publique (spec § 5.7) : onglets par unité de qualification (catégorie, ou groupe fusionné
@@ -41,7 +42,7 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
   }
   if (qualified.length === 0) {
     return (
-      <p role="status" className="rounded border border-muted bg-surface p-3">
+      <p role="status" className={NOTICE.info}>
         La phase finale n&apos;a pas encore commencé.
       </p>
     );
@@ -83,8 +84,8 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
               tabIndex={current.id === c.id ? 0 : -1}
               onClick={() => setActive(c.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`min-h-11 rounded border border-primary px-4 py-2 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                current.id === c.id ? "bg-primary text-on-primary" : "text-primary"
+              className={`min-h-11 border-2 border-primary px-3.5 pt-2 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                current.id === c.id ? "bg-primary text-secondary" : "bg-background text-text"
               }`}
             >
               {c.label}
@@ -157,7 +158,7 @@ function MatchCard({ match: m, teamName }: { match: FinalMatchCard; teamName: (i
   return (
     <article
       aria-label={m.label}
-      className={`flex flex-col gap-2 rounded border-2 p-3 ${m.live ? "border-secondary bg-surface shadow" : "border-muted"}`}
+      className={`flex flex-col gap-2 rounded border-2 p-3 ${m.live ? "border-secondary bg-background shadow" : "border-muted"}`}
     >
       <header className="flex items-center justify-between gap-2 text-sm">
         <h3 className="font-semibold">{m.label}</h3>

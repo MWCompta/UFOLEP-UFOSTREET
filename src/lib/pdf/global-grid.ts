@@ -8,7 +8,7 @@
  */
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { globalGrid, groupOfCategory, versionLabel, type GridMatch } from "@/lib/schedule/views";
-import { FILL_BREAK, baseDoc, dayTitle, eventLines, timeRange, type PdfTournament, type Snapshot } from "./common";
+import { FILL_BREAK, baseDoc, brandHeader, dayTitle, timeRange, type PdfTournament, type Snapshot } from "./common";
 
 export const MAX_WORKSHOP_COLUMNS = 8;
 
@@ -97,8 +97,7 @@ function gridContent(snapshot: Snapshot, categoryId: string | null): Content[] {
 export function globalGridDoc(input: GlobalGridInput): TDocumentDefinitions {
   const { snapshot } = input;
   const heading = (cat?: string): Content[] => [
-    ...eventLines(input.tournament),
-    { text: cat ? `Planning global · ${cat}` : "Planning global", style: "title", margin: [0, 0, 0, 4] },
+    brandHeader(input.tournament, cat ? `Planning global · ${cat}` : "Planning global", "landscape"),
   ];
   // Titre d'un groupe : la catégorie seule, ou le nom du groupe fusionné (« Mixte + Féminine »).
   const groupTitle = (groupId: string): string | undefined => {
@@ -124,11 +123,11 @@ export function globalGridDoc(input: GlobalGridInput): TDocumentDefinitions {
       });
     }
   }
-  const doc = baseDoc({
+  return baseDoc({
     title: `Planning global — ${input.tournament.name}`,
     versionLabel: versionLabel(input.version, input.publishedAt),
-    tournamentName: input.tournament.name,
+    tournament: input.tournament,
+    orientation: "landscape",
     content,
   });
-  return { ...doc, pageOrientation: "landscape" };
 }

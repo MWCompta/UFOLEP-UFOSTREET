@@ -20,7 +20,7 @@ export function SitePlanView({
   const numbered = markers.map((m, i) => ({ ...m, n: m.number ?? i + 1 }));
   return (
     <figure className="flex flex-col gap-2">
-      <div className="relative w-full overflow-hidden rounded border border-muted">
+      <div className="relative w-full overflow-hidden border-2 border-primary">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={imageUrl} alt="Plan du site du tournoi" className="block h-auto w-full" />
         {numbered.map((m) => {
@@ -47,7 +47,7 @@ export function SitePlanView({
           <ul className="flex flex-col gap-1 text-sm">
             {numbered.map((m) => (
               <li key={m.workshopId} className={m.workshopId === highlightId ? "font-semibold" : undefined}>
-                <span className="font-bold">{m.n}</span> {m.label}
+                <span className="font-heading text-lg leading-none">{m.n}</span> {m.label}
                 {m.workshopId === highlightId ? ` (${highlightSuffix})` : ""}
               </li>
             ))}

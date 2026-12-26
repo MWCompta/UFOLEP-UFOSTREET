@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { FinalTemplates, PeriodTemplate } from "@/domain/finals/templates";
 
 const MAX_PERIODS = 6;
@@ -43,8 +45,8 @@ export function FinalTemplatesFields({
   const remove = (k: Key, key: number) => setRows((r) => ({ ...r, [k]: r[k].filter((p) => p.key !== key) }));
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="font-heading text-xl">Composition des rencontres</h2>
+    <section className="panel flex flex-col gap-4 p-5">
+      <SectionTitle>Composition des rencontres</SectionTitle>
       <p className="text-sm text-muted">
         Chaque rencontre de la phase finale se joue en 1 à {MAX_PERIODS} périodes. Mode « Score » : le score saisi
         s&apos;ajoute au cumul ; « Point au vainqueur » : 1 point au vainqueur de la période. La composition est copiée
@@ -52,18 +54,21 @@ export function FinalTemplatesFields({
       </p>
       {SECTIONS.map((s) => (
         <fieldset key={s.key} className="flex flex-col gap-2">
-          <legend className="font-semibold">{s.title}</legend>
+          <legend className="font-heading text-2xl leading-none tracking-wide">{s.title}</legend>
           <p className="text-xs text-muted">{s.hint}</p>
           <ol className="flex flex-col gap-3">
             {rows[s.key].map((p, i) => {
               const name = (f: string) => `tpl.${s.key}.${i}.${f}`;
               const id = `${s.key}-${p.key}`;
               return (
-                <li key={p.key} className="flex flex-col gap-2 rounded border border-muted p-2">
-                  <span className="text-sm font-semibold">Période {i + 1}</span>
+                <li
+                  key={p.key}
+                  className="flex flex-col gap-2 border-2 border-l-8 border-primary border-l-secondary bg-background p-3"
+                >
+                  <span className="font-heading text-xl leading-none tracking-wide">Période {i + 1}</span>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    <label className="flex flex-col gap-1 text-sm" htmlFor={`${id}-label`}>
-                      Libellé
+                    <label className="flex flex-col gap-1.5 text-sm" htmlFor={`${id}-label`}>
+                      <span className="font-heading text-lg leading-tight tracking-wide">Libellé</span>
                       <TextInput
                         id={`${id}-label`}
                         name={name("label")}
@@ -73,8 +78,8 @@ export function FinalTemplatesFields({
                         onChange={(e) => update(s.key, p.key, { label: e.target.value })}
                       />
                     </label>
-                    <label className="flex flex-col gap-1 text-sm" htmlFor={`${id}-minutes`}>
-                      Minutes (1 à 30)
+                    <label className="flex flex-col gap-1.5 text-sm" htmlFor={`${id}-minutes`}>
+                      <span className="font-heading text-lg leading-tight tracking-wide">Minutes (1 à 30)</span>
                       <TextInput
                         id={`${id}-minutes`}
                         type="number"
@@ -86,8 +91,8 @@ export function FinalTemplatesFields({
                         onChange={(e) => update(s.key, p.key, { minutes: Number(e.target.value) })}
                       />
                     </label>
-                    <label className="flex flex-col gap-1 text-sm" htmlFor={`${id}-mode`}>
-                      Mode de score
+                    <label className="flex flex-col gap-1.5 text-sm" htmlFor={`${id}-mode`}>
+                      <span className="font-heading text-lg leading-tight tracking-wide">Mode de score</span>
                       <Select
                         id={`${id}-mode`}
                         name={name("mode")}
@@ -98,8 +103,8 @@ export function FinalTemplatesFields({
                         <option value="winner_point">Point au vainqueur</option>
                       </Select>
                     </label>
-                    <label className="flex flex-col gap-1 text-sm" htmlFor={`${id}-workshop`}>
-                      Atelier (facultatif)
+                    <label className="flex flex-col gap-1.5 text-sm" htmlFor={`${id}-workshop`}>
+                      <span className="font-heading text-lg leading-tight tracking-wide">Atelier (facultatif)</span>
                       <Select
                         id={`${id}-workshop`}
                         name={name("workshopId")}
@@ -119,7 +124,7 @@ export function FinalTemplatesFields({
                     <button
                       type="button"
                       onClick={() => remove(s.key, p.key)}
-                      className="min-h-11 self-start rounded border border-muted px-3 text-sm underline"
+                      className={`${buttonClass("neutral")} self-start`}
                     >
                       Retirer la période {i + 1}
                     </button>
@@ -129,11 +134,7 @@ export function FinalTemplatesFields({
             })}
           </ol>
           {rows[s.key].length < MAX_PERIODS && (
-            <button
-              type="button"
-              onClick={() => add(s.key)}
-              className="min-h-11 self-start rounded border border-primary px-4 text-primary"
-            >
+            <button type="button" onClick={() => add(s.key)} className={`${buttonClass("secondary")} self-start`}>
               Ajouter une période
             </button>
           )}

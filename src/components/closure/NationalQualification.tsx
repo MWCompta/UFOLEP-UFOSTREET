@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { cancelQualification, confirmQualification } from "@/app/espace/tournois/[id]/resultats/actions";
+import { cancelQualification, confirmQualification } from "@/app/(tournoi)/espace/tournois/[id]/resultats/actions";
 import { ExportAction, PERSONAL_DATA_WARNING } from "@/components/closure/ExportButtons";
 import { Button } from "@/components/ui/Button";
+import { inputClass } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { qualifiedWorkbook } from "@/lib/closure/excel";
 import { ExportError } from "@/lib/closure/export-error";
@@ -22,9 +24,11 @@ import {
   type QualificationTeam,
 } from "@/lib/closure/qualification";
 import type { NationalProposal } from "@/lib/closure/results";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Category = { id: string; label: string };
 
@@ -34,6 +38,8 @@ type Props = {
   finalsFormat: FinalsFormat;
   /** Catégories du tournoi, dans l'ordre. */
   categories: Category[];
+  /** Logo de la structure organisatrice (export Excel). */
+  structureLogoUrl?: string | null;
   /** Décisions enregistrées (`national_qualifications`). */
   decisions: QualificationDecision[];
   /** Équipes ayant pris part au tournoi. */
@@ -57,6 +63,7 @@ export function NationalQualification({
   slug,
   finalsFormat,
   categories,
+  structureLogoUrl,
   decisions,
   teams,
   archived,
@@ -106,7 +113,7 @@ export function NationalQualification({
     if (error) console.error("teams", error.message);
     const rows = error ? null : toQualifiedRows(data, categories);
     if (!rows) throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
-    await downloadWorkbook(await qualifiedWorkbook(rows), `qualifiees-${slug}.xlsx`);
+    await downloadWorkbook(await qualifiedWorkbook(rows, undefined, await loadExcelBrand(window.location.origin, structureLogoUrl)), `qualifiees-${slug}.xlsx`);
   }
 
   const labels = new Map(categories.map((c) => [c.id, c.label]));
@@ -128,11 +135,11 @@ export function NationalQualification({
       );
 
   return (
-    <section aria-labelledby="qualification" className="flex min-w-0 flex-col gap-3">
-      <h2 id="qualification" className="font-heading text-2xl">
-        Qualification nationale
-      </h2>
-      <p className="text-sm">Une équipe qualifiée par catégorie : confirmez la proposition ou désignez une autre équipe avec un motif.</p>
+    <section aria-labelledby="qualification" className="panel flex min-w-0 flex-col gap-4 p-5">
+      <SectionTitle id="qualification">Qualification nationale</SectionTitle>
+      <p className="text-sm">
+        Une équipe qualifiée par catégorie : confirmez la proposition ou désignez une autre équipe avec un motif.
+      </p>
 
       {(proposals === null || refreshing) && (
         <p role="status" className="text-sm">
@@ -140,9 +147,9 @@ export function NationalQualification({
         </p>
       )}
       {proposals === "error" && (
-        <div role="alert" className="flex flex-col gap-2 rounded border border-primary p-3">
+        <div role="alert" className="flex flex-col gap-2 border-2 border-l-8 border-accent bg-background p-3">
           <p>Les propositions ne peuvent pas être calculées pour le moment.</p>
-          <Button type="button" variant="secondary" className="w-fit" onClick={() => void load()}>
+          <Button type="button" variant="neutral" className="w-fit" onClick={() => void load()}>
             Réessayer
           </Button>
         </div>
@@ -212,7 +219,11 @@ function CategoryQualification({
     if (pending || refocus.current === null) return;
     const preferred = refocus.current === "trigger" ? trigger.current : null;
     refocus.current = null;
-    (preferred ?? actions.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? status.current)?.focus();
+    (
+      preferred ??
+      actions.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") ??
+      status.current
+    )?.focus();
   }, [designating, pending, row]);
 
   const { decision, proposed } = row;
@@ -249,8 +260,8 @@ function CategoryQualification({
   }
 
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded border border-muted bg-surface p-3">
-      <h3 className="break-words font-semibold">{label}</h3>
+    <li className="flex min-w-0 flex-col gap-2 border-2 border-l-8 border-primary border-l-secondary bg-background p-4">
+      <h3 className="font-heading text-2xl leading-none tracking-wide break-words">{label}</h3>
       <p className="break-words text-sm">
         {unavailable ? (
           PROPOSAL_UNAVAILABLE
@@ -273,10 +284,8 @@ function CategoryQualification({
         )}
       </p>
       {decision?.designated && decision.reason && <p className="break-words text-sm">Motif : {decision.reason}</p>}
-      {row.drift && (
-        <p className="rounded border border-primary p-2 text-sm font-semibold">{DRIFT_WARNING}</p>
-      )}
-      {tipo && <p className="break-words rounded border border-primary p-2 text-sm">{tipo}</p>}
+      {row.drift && <p className="border-2 border-accent p-2 text-sm font-semibold">{DRIFT_WARNING}</p>}
+      {tipo && <p className="border-2 border-dashed border-primary p-2 text-sm break-words">{tipo}</p>}
 
       {!archived && !designating && (
         <div ref={actions} className="flex flex-wrap gap-2">
@@ -290,7 +299,13 @@ function CategoryQualification({
             </Button>
           )}
           {!unavailable && candidates.length > 0 && (
-            <Button ref={trigger} type="button" variant="secondary" disabled={pending} onClick={() => setDesignating(true)}>
+            <Button
+              ref={trigger}
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => setDesignating(true)}
+            >
               {proposed ? "Désigner une autre équipe" : "Désigner une équipe"}
             </Button>
           )}
@@ -308,8 +323,12 @@ function CategoryQualification({
       )}
 
       {!archived && designating && (
-        <form onSubmit={designate} aria-label={`Désigner l'équipe qualifiée : ${label}`} className="flex min-w-0 flex-col gap-2">
-          <label htmlFor={`${id}-team`} className="text-sm font-semibold">
+        <form
+          onSubmit={designate}
+          aria-label={`Désigner l'équipe qualifiée : ${label}`}
+          className="flex min-w-0 flex-col gap-2"
+        >
+          <label htmlFor={`${id}-team`} className="font-heading text-lg leading-tight tracking-wide">
             Équipe désignée
           </label>
           <select
@@ -318,7 +337,7 @@ function CategoryQualification({
             value={teamId}
             onChange={(e) => setTeamId(e.target.value)}
             required
-            className="w-full min-w-0 rounded border border-muted bg-surface p-2"
+            className={`${inputClass} min-w-0`}
           >
             <option value="">Choisir une équipe</option>
             {candidates.map((t) => (
@@ -327,7 +346,7 @@ function CategoryQualification({
               </option>
             ))}
           </select>
-          <label htmlFor={`${id}-reason`} className="text-sm font-semibold">
+          <label htmlFor={`${id}-reason`} className="font-heading text-lg leading-tight tracking-wide">
             Motif (obligatoire)
           </label>
           <textarea
@@ -337,7 +356,7 @@ function CategoryQualification({
             required
             maxLength={500}
             rows={2}
-            className="w-full min-w-0 rounded border border-muted bg-surface p-2"
+            className={`${inputClass} min-w-0`}
           />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending} aria-busy={pending}>
@@ -345,7 +364,7 @@ function CategoryQualification({
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="neutral"
               disabled={pending}
               onClick={() => {
                 setMessage(null);
@@ -360,7 +379,7 @@ function CategoryQualification({
       )}
 
       {message && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           {message}
         </p>
       )}

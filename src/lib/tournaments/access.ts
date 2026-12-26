@@ -31,10 +31,19 @@ export type TournamentRow = {
   /** false quand le JSON stocké est invalide (les défauts sont alors utilisés). */
   settingsValid: boolean;
   finalsValid: boolean;
+  /** Chemins d'objets du bucket « tournament-assets » (null : absent). */
+  structureLogoPath: string | null;
+  structureName: string | null;
+  posterImagePath: string | null;
+  posterPdfPath: string | null;
 };
 
+type VisualFields = "structureLogoPath" | "structureName" | "posterImagePath" | "posterPdfPath";
+
 export const TOURNAMENT_COLUMNS =
-  "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals";
+  "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals, structure_logo_path, structure_name, poster_image_path, poster_pdf_path";
+
+const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** Convertit une ligne brute en TournamentRow (repli sur les défauts si settings/finals invalides). */
 export function toTournamentRow(raw: Record<string, unknown>): TournamentRow {
@@ -43,14 +52,25 @@ export function toTournamentRow(raw: Record<string, unknown>): TournamentRow {
   // Repli : qualifiant sauf « non » explicitement enregistré (on ne promeut pas un « non » en « oui »).
   const storedQualifier = (raw.settings as { nationalQualifier?: unknown } | null | undefined)?.nationalQualifier;
   const finals = finalsConfigSchema.safeParse(raw.finals);
+  const {
+    structure_logo_path: structureLogoPath,
+    structure_name: structureName,
+    poster_image_path: posterImagePath,
+    poster_pdf_path: posterPdfPath,
+    ...rest
+  } = raw;
   return {
-    ...(raw as Omit<TournamentRow, "settings" | "finals" | "settingsValid" | "finalsValid">),
+    ...(rest as Omit<TournamentRow, "settings" | "finals" | "settingsValid" | "finalsValid" | VisualFields>),
     settings: settings.success
       ? settings.data
       : { ...defaultSettings(eventType), nationalQualifier: storedQualifier !== false },
     finals: finals.success ? finals.data : DEFAULT_FINALS,
     settingsValid: settings.success,
     finalsValid: finals.success,
+    structureLogoPath: textOrNull(structureLogoPath),
+    structureName: textOrNull(structureName),
+    posterImagePath: textOrNull(posterImagePath),
+    posterPdfPath: textOrNull(posterPdfPath),
   };
 }
 

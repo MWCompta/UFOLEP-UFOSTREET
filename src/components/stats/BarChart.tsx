@@ -35,8 +35,15 @@ export function BarChart({ bars, title }: { bars: { label: string; value: number
           <g key={i} transform={`translate(0 ${i * ROW})`} fontSize={13} fill="var(--color-text)">
             <title>{`${b.label} : ${format(b.value)}`}</title>
             <text y={14}>{truncateLabel(b.label, LABEL_CHARS)}</text>
-            <rect y={20} width={length(b.value)} height={14} rx={3} fill="var(--color-primary)" />
-            <text x={length(b.value) + 6} y={32}>
+            <rect
+              y={20}
+              width={length(b.value)}
+              height={14}
+              fill={i % 2 === 0 ? "var(--color-secondary)" : "var(--color-primary)"}
+              stroke="var(--color-primary)"
+              strokeWidth={1.5}
+            />
+            <text x={length(b.value) + 6} y={34} fontFamily="var(--font-heading)" fontSize={18}>
               {format(b.value)}
             </text>
           </g>

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { loadDocumentsData, type DocumentsData } from "@/app/espace/tournois/[id]/planning/actions";
+import { SectionTitle } from "@/components/ui/SectionTitle";
+import { loadDocumentsData, type DocumentsData } from "@/app/(tournoi)/espace/tournois/[id]/planning/actions";
 import { PdfButton } from "@/components/pdf/PdfButton";
 import type { PlayGroup } from "@/domain/schedule/groups";
 import { buildSnapshot } from "@/domain/schedule/snapshot";
@@ -73,7 +74,12 @@ export function PlanningDocuments(props: Props) {
     return { snapshot, version: null, publishedAt: null, data };
   }
 
-  const header = (d: DocumentsData) => ({ name: tournament.name, location: d.location, dates: d.dates });
+  const header = (d: DocumentsData) => ({
+    name: tournament.name,
+    location: d.location,
+    dates: d.dates,
+    structureLogoUrl: d.structureLogoUrl,
+  });
 
   async function teamSheets(kind: "published" | "draft") {
     const [{ teamSheetsDoc }, src] = await Promise.all([import("@/lib/pdf/team-sheets"), source(kind)]);
@@ -149,46 +155,45 @@ export function PlanningDocuments(props: Props) {
   ];
 
   return (
-    <section
-      aria-labelledby="documents-titre"
-      className="flex flex-col gap-3 rounded border border-muted bg-surface p-3"
-    >
-      <h2 id="documents-titre" className="font-heading text-xl">
-        Documents
-      </h2>
+    <section aria-labelledby="documents-titre" className="panel flex flex-col gap-4 p-5">
+      <SectionTitle id="documents-titre">Documents</SectionTitle>
       <p className="text-sm">
         PDF à imprimer, préparés dans votre navigateur. Les fiches d&apos;atelier portent les prénoms des
         éducateur·rices : ne les diffusez pas en ligne.
       </p>
       {props.publishedVersion !== null && (
         <p className="text-sm">
-          <Link href={`/espace/tournois/${tournament.id}/planning/qr`} className="text-primary underline">
+          <Link href={`/espace/tournois/${tournament.id}/planning/qr`} className="font-semibold underline">
             Planche de QR à imprimer
           </Link>{" "}
           (une vignette par équipe et par atelier, version publiée).
         </p>
       )}
       {versions.map((v) => (
-        <div key={v.kind} className="flex flex-col gap-2">
-          <h3 className="font-semibold">{v.title}</h3>
+        <div key={v.kind} className="flex flex-col gap-2 border-t-2 border-primary/15 pt-3">
+          <h3 className="font-heading text-2xl leading-none tracking-wide">{v.title}</h3>
           <p className="text-xs text-muted">{v.hint}</p>
           <div className="flex flex-wrap gap-3">
             <PdfButton
+              variant="neutral"
               label={`Toutes les feuilles d'équipe (${v.suffix})`}
               fileName={pdfFileName("feuilles-equipes", tournament.name, v.suffix)}
               build={() => teamSheets(v.kind)}
             />
             <PdfButton
+              variant="neutral"
               label={`Toutes les fiches d'atelier (${v.suffix})`}
               fileName={pdfFileName("fiches-ateliers", tournament.name, v.suffix)}
               build={() => workshopSheets(v.kind)}
             />
             <PdfButton
+              variant="neutral"
               label={`Planning global (toutes catégories) (${v.suffix})`}
               fileName={pdfFileName("planning-global", tournament.name, v.suffix)}
               build={() => globalGrid(v.kind, false)}
             />
             <PdfButton
+              variant="neutral"
               label={`Planning global par catégorie (${v.suffix})`}
               fileName={pdfFileName("planning-global-categories", tournament.name, v.suffix)}
               build={() => globalGrid(v.kind, true)}

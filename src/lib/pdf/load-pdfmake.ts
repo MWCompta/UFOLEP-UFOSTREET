@@ -10,9 +10,24 @@ export type PdfMake = typeof PdfMakeModule & {
 let loading: Promise<PdfMake> | null = null;
 
 /**
+ * URL autorisée si, une fois normalisée (« .. », « %2e%2e » résolus), elle commence par l'un des
+ * préfixes : un chemin `<id>/../..` écrit en base ne sort pas du dossier public des visuels.
+ */
+export function urlAllowed(allowed: readonly string[], url: string, base: string): boolean {
+  let href: string;
+  try {
+    href = new URL(url, base).href;
+  } catch {
+    return false;
+  }
+  return allowed.some((prefix) => href.startsWith(prefix));
+}
+
+/**
  * pdfmake (build navigateur, jamais chargé côté serveur) : à appeler depuis un
- * gestionnaire d'événement. Chargé une fois, dans un chunk séparé ; polices
- * auto-hébergées téléchargées seulement depuis l'origine de la page.
+ * gestionnaire d'événement. Chargé une fois, dans un chunk séparé ; seules
+ * URL téléchargées : polices et logos auto-hébergés (origine de la page) et
+ * visuels publics du tournoi (bucket `tournament-assets`, logo de structure).
  */
 export function loadPdfMake(): Promise<PdfMake> {
   loading ??= (async () => {
@@ -20,7 +35,11 @@ export function loadPdfMake(): Promise<PdfMake> {
     const pdfMake = mod.default ?? (mod as unknown as PdfMake);
     const origin = window.location.origin;
     pdfMake.setFonts(pdfFonts(origin));
-    pdfMake.setUrlAccessPolicy((url) => url.startsWith(`${origin}${PDF_FONT_DIR}`));
+    const allowed = [`${origin}${PDF_FONT_DIR}`, `${origin}/brand/`];
+    // Même préfixe que `visualPublicUrl` (logo de la structure).
+    const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (supabase) allowed.push(`${supabase}/storage/v1/object/public/tournament-assets/`);
+    pdfMake.setUrlAccessPolicy((url) => urlAllowed(allowed, url, origin));
     pdfMake.setUrlResourceCaching(true);
     return pdfMake;
   })().catch((e: unknown) => {

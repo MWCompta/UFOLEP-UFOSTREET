@@ -39,7 +39,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
 const { qualifyCategory, savePeriod, finishMatch, forfeitFinal, launchFinalPeriods, reopenFinal, setMatchPeriods } =
-  await import("@/app/staff/table/finals-actions");
+  await import("@/app/(tournoi)/staff/table/finals-actions");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const T = id(1);

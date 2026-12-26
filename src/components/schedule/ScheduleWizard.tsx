@@ -1,14 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
-import { Field, TextInput } from "@/components/ui/Field";
+import { checkClass, Field, TextInput } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { capacityNotice } from "@/domain/schedule/capacity";
 import type { PlayGroup } from "@/domain/schedule/groups";
 import { roundsOf } from "@/domain/schedule/conflicts";
 import { buildDays, scenarioAvailable } from "@/domain/schedule/scenarios";
 import { computeTimeline, defaultRoundMinutes } from "@/domain/schedule/timeline";
-import type { Scenario, ScheduleBreak, ScheduleDay, ScheduleDraft, TeamRef, WorkshopRef } from "@/domain/schedule/types";
+import type {
+  Scenario,
+  ScheduleBreak,
+  ScheduleDay,
+  ScheduleDraft,
+  TeamRef,
+  WorkshopRef,
+} from "@/domain/schedule/types";
 import { defaultBreaks, hasOddGroup, normalizeBreaks, setDayRoundCount } from "@/lib/schedule/build";
 import { allGroups, dayCategoriesLabel, expandGroupDays } from "@/lib/tournaments/play-groups";
 import { BreaksEditor, formatDay, hhmm } from "./TimelineEditor";
@@ -37,7 +46,8 @@ export const SCENARIOS: { id: Scenario; title: string; description: string }[] =
   {
     id: "full_each_day",
     title: "Rotation complète chaque jour",
-    description: "Chaque équipe fait le tour des ateliers chaque jour, sans retrouver un adversaire de la veille si possible.",
+    description:
+      "Chaque équipe fait le tour des ateliers chaque jour, sans retrouver un adversaire de la veille si possible.",
   },
 ];
 
@@ -187,11 +197,9 @@ export function ScheduleWizard({
   }
 
   return (
-    <section aria-labelledby="assistant-titre" className="flex flex-col gap-4 rounded border border-muted p-4">
+    <section aria-labelledby="assistant-titre" className="panel flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="assistant-titre" className="font-heading text-xl">
-          Assistant de planning
-        </h2>
+        <SectionTitle id="assistant-titre">Assistant de planning</SectionTitle>
         <p className="text-sm text-muted" aria-live="polite">
           Étape {index + 1} sur {steps.length}
         </p>
@@ -201,14 +209,18 @@ export function ScheduleWizard({
           <li
             key={s}
             aria-current={i === index ? "step" : undefined}
-            className={`rounded border px-2 py-1 ${i === index ? "border-primary font-semibold text-primary" : "border-muted"}`}
+            className={`border-2 border-primary px-2 pt-1.5 pb-1 font-heading text-base leading-none tracking-wide ${i === index ? "bg-primary text-secondary" : "bg-background text-text"}`}
           >
             {i + 1}. {STEP_TITLES[s]}
           </li>
         ))}
       </ol>
 
-      <h3 ref={headingRef} tabIndex={-1} className="font-heading text-lg focus:outline-2 focus:outline-primary">
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        className="font-heading text-2xl leading-none tracking-wide focus:outline-2 focus:outline-primary"
+      >
         {STEP_TITLES[step]}
       </h3>
 
@@ -224,7 +236,7 @@ export function ScheduleWizard({
               return (
                 <label
                   key={s.id}
-                  className={`flex cursor-pointer gap-2 rounded border p-3 ${checked ? "border-primary" : "border-muted"} ${
+                  className={`flex cursor-pointer gap-3 border-2 border-primary p-3 ${checked ? "bg-secondary text-on-secondary" : "bg-background"} ${
                     available ? "" : "cursor-not-allowed opacity-60"
                   }`}
                 >
@@ -235,10 +247,10 @@ export function ScheduleWizard({
                     checked={checked}
                     disabled={!available}
                     onChange={() => setScenario(s.id)}
-                    className="mt-1"
+                    className={`mt-0.5 ${checkClass}`}
                   />
                   <span className="flex flex-col">
-                    <span className="font-semibold">{s.title}</span>
+                    <span className="font-heading text-xl leading-none tracking-wide">{s.title}</span>
                     <span className="text-sm">{s.description}</span>
                     {!available && (
                       <span className="text-xs text-muted">
@@ -258,8 +270,8 @@ export function ScheduleWizard({
       {step === "hours" && (
         <div className="flex flex-col gap-3">
           {answers.days.map((d) => (
-            <fieldset key={d.dayIndex} className="grid gap-2 rounded border border-muted p-3 md:grid-cols-2">
-              <legend className="px-1 font-semibold">
+            <fieldset key={d.dayIndex} className="grid gap-3 border-2 border-primary bg-background p-3 md:grid-cols-2">
+              <legend className="px-1 font-heading text-xl leading-none tracking-wide">
                 Jour {d.dayIndex} — {formatDay(d.date)}
                 {d.categoryIds ? ` (${dayCategoriesLabel(d.categoryIds, categories, groups)})` : ""}
               </legend>
@@ -342,18 +354,20 @@ export function ScheduleWizard({
       {step === "odd" && (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm">Une catégorie a un nombre impair d&apos;équipes. À chaque tour :</legend>
-          <label className="flex gap-2">
+          <label className="flex min-h-11 items-start gap-3 border-2 border-primary bg-background p-3 has-checked:bg-secondary has-checked:text-on-secondary has-disabled:opacity-60">
             <input
               type="radio"
+              className={`mt-0.5 ${checkClass}`}
               name="oddTeamMode"
               checked={answers.settings.oddTeamMode === "bye"}
               onChange={() => setAnswers((a) => ({ ...a, settings: { ...a.settings, oddTeamMode: "bye" } }))}
             />
             <span>Une équipe est au repos (repos répartis équitablement)</span>
           </label>
-          <label className="flex gap-2">
+          <label className="flex min-h-11 items-start gap-3 border-2 border-primary bg-background p-3 has-checked:bg-secondary has-checked:text-on-secondary has-disabled:opacity-60">
             <input
               type="radio"
+              className={`mt-0.5 ${checkClass}`}
               name="oddTeamMode"
               disabled={!trioPossible}
               checked={answers.settings.oddTeamMode === "trio"}
@@ -361,18 +375,23 @@ export function ScheduleWizard({
             />
             <span>
               Une rencontre à trois sur un atelier compatible (classement, coopération, gagnant·es, défi)
-              {!trioPossible && <span className="block text-xs text-muted">Aucun atelier en rotation ne le permet.</span>}
+              {!trioPossible && (
+                <span className="block text-xs text-muted">Aucun atelier en rotation ne le permet.</span>
+              )}
             </span>
           </label>
         </fieldset>
       )}
 
-      {isLast && (
-        <CapacityNotice rotationCount={rotationCount} capacity={capacity} />
-      )}
+      {isLast && <CapacityNotice rotationCount={rotationCount} capacity={capacity} />}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" disabled={index === 0 || generating} onClick={() => setIndex((i) => i - 1)}>
+        <Button
+          type="button"
+          variant="neutral"
+          disabled={index === 0 || generating}
+          onClick={() => setIndex((i) => i - 1)}
+        >
           Précédent
         </Button>
         {isLast ? (
@@ -403,16 +422,17 @@ function CapacityNotice({
 }) {
   const notes: string[] = [];
   if (rotationCount === 0)
-    notes.push("Aucun atelier n'est en rotation : cochez « En rotation » sur au moins un atelier dans l'onglet Ateliers.");
+    notes.push(
+      "Aucun atelier n'est en rotation : cochez « En rotation » sur au moins un atelier dans l'onglet Ateliers.",
+    );
   if (capacity && capacity.restingPerRound > 0)
     notes.push(
       `${capacity.restingPerRound} équipe${capacity.restingPerRound > 1 ? "s" : ""} au repos par tour (pas assez d'ateliers pour toutes les équipes) ; les repos seront équilibrés.`,
     );
-  if (capacity?.workshopsUnreachable)
-    notes.push("Certains ateliers ne seront pas visités par toutes les équipes.");
+  if (capacity?.workshopsUnreachable) notes.push("Certains ateliers ne seront pas visités par toutes les équipes.");
   if (notes.length === 0) return null;
   return (
-    <div role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+    <div role="status" className={NOTICE.info}>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         {notes.map((n) => (
           <li key={n}>{n}</li>

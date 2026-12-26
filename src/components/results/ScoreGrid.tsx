@@ -14,11 +14,11 @@ export const STATE_LABELS: Record<CellState, string> = {
 };
 const STATE_CLASSES: Record<CellState, string> = {
   missing: "border-2 border-primary font-semibold text-primary",
-  ongoing: "border border-primary",
-  upcoming: "border border-dashed border-muted text-muted",
-  saved: "border border-muted",
-  forfeit: "border border-muted italic",
-  corrected: "border border-muted underline decoration-dotted",
+  ongoing: "border-2 border-primary",
+  upcoming: "border-2 border-dashed border-primary/40 text-muted",
+  saved: "border-2 border-primary/40",
+  forfeit: "border-2 border-primary/40 italic",
+  corrected: "border-2 border-primary/40 underline decoration-dotted",
 };
 
 /** Ligne d'un atelier ; `closed` : atelier fermé (rencontres neutralisées, ligne barrée). */
@@ -54,12 +54,12 @@ export function ScoreGrid(props: ScoreGridProps) {
 
   return (
     <>
-      <div className="overflow-x-auto rounded border border-muted">
+      <div className="overflow-x-auto border-2 border-primary/40">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">Rencontres par atelier et par tour</caption>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 bg-surface p-2 text-left">
+              <th scope="col" className="sticky left-0 bg-paper p-2 text-left">
                 Atelier
               </th>
               {columns.map((col) => (
@@ -80,8 +80,8 @@ export function ScoreGrid(props: ScoreGridProps) {
           </thead>
           <tbody>
             {props.rows.map((row) => (
-              <tr key={row.workshopId} className={`border-t border-muted ${row.closed ? "bg-surface" : ""}`}>
-                <th scope="row" className="sticky left-0 bg-surface p-2 text-left font-semibold">
+              <tr key={row.workshopId} className={`border-t border-primary/40 ${row.closed ? "bg-paper" : ""}`}>
+                <th scope="row" className="sticky left-0 bg-paper p-2 text-left font-semibold">
                   <span className={row.closed ? "line-through" : undefined}>{row.label}</span>
                   {row.closed && <span className="block text-xs font-normal">Atelier fermé</span>}
                 </th>
@@ -98,7 +98,7 @@ export function ScoreGrid(props: ScoreGridProps) {
                             type="button"
                             onClick={() => props.onOpen(c.matchId)}
                             aria-label={`${col.label} · ${row.label} · ${props.longLabel(c)} : ${row.closed ? "atelier fermé, " : ""}${c.check ? "à vérifier, " : ""}${STATE_LABELS[c.state]}`}
-                            className={`min-h-11 rounded px-2 py-1 text-left ${row.closed ? "border border-dashed border-muted text-muted line-through" : STATE_CLASSES[c.state]} ${c.check ? "outline outline-2 outline-primary" : ""}`}
+                            className={`min-h-11 px-2 py-1 text-left ${row.closed ? "border-2 border-dashed border-primary/40 text-muted line-through" : STATE_CLASSES[c.state]} ${c.check ? "outline outline-2 outline-primary" : ""}`}
                           >
                             <span className="block">{props.shortLabel(c)}</span>
                             <span className="block text-xs">
@@ -112,7 +112,7 @@ export function ScoreGrid(props: ScoreGridProps) {
                           <button
                             type="button"
                             onClick={() => props.onAddFree(free)}
-                            className="min-h-11 rounded border border-primary px-2 text-left text-primary"
+                            className="min-h-11 border-2 border-primary px-2 text-left text-primary"
                           >
                             + Ajouter un résultat
                           </button>

@@ -41,7 +41,7 @@ const requireTournamentManager = vi.fn(async (tournamentId: string) => ({ user: 
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager }));
 
 const { correctClosedMatch, correctClosedFinalPeriod, correctClosedFinalForfeit } = await import(
-  "@/app/espace/tournois/[id]/resultats/actions"
+  "@/app/(tournoi)/espace/tournois/[id]/resultats/actions"
 );
 
 const calls = (name: string) => supabase.rpc.mock.calls.filter(([n]) => n === name).map(([, args]) => args);

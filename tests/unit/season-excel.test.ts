@@ -23,8 +23,8 @@ describe("seasonWorkbook", () => {
     expect(totals).toContainEqual(["Âge moyen", "13,4 ans"]);
     expect(totals).toContainEqual([LOYALTY_LIMIT]);
     const tournaments = values(wb.getWorksheet("Tournois")!);
-    expect(tournaments[0]).toEqual([...TOURNAMENT_COLUMNS]);
-    expect(tournaments[3]).toEqual([
+    expect(tournaments[1]).toEqual([...TOURNAMENT_COLUMNS]);
+    expect(tournaments[4]).toEqual([
       "UFOSTREET Épinal",
       "Vosges",
       "20/03/2027",
@@ -38,12 +38,12 @@ describe("seasonWorkbook", () => {
       "—",
     ]);
     const cities = values(wb.getWorksheet("Communes")!);
-    expect(cities).toEqual([[...CITY_COLUMNS], ["Nancy", "54000", 50], ["Metz", "57000", 40]]);
+    expect(cities).toEqual([["Saison 2026-2027 – National"], [...CITY_COLUMNS], ["Nancy", "54000", 50], ["Metz", "57000", 40]]);
   });
 
   it("écrit les chaînes en cellules texte (un nom commençant par = n'est pas une formule)", async () => {
     const wb = await seasonWorkbook(seasonView(seasonStats()), options);
-    const cell = wb.getWorksheet("Tournois")!.getRow(3).getCell(1);
+    const cell = wb.getWorksheet("Tournois")!.getRow(6).getCell(1);
     expect(cell.value).toBe("=UFOSTREET Metz");
     expect(cell.numFmt).toBe("@");
   });
@@ -51,7 +51,7 @@ describe("seasonWorkbook", () => {
   it("saison vide : message et feuilles sans ligne de données", async () => {
     const wb = await seasonWorkbook(seasonView(emptySeasonStats()), options);
     expect(values(wb.getWorksheet("Totaux")!)).toContainEqual([EMPTY_SEASON]);
-    expect(values(wb.getWorksheet("Communes")!)).toEqual([[...CITY_COLUMNS]]);
+    expect(values(wb.getWorksheet("Communes")!)).toEqual([["Saison 2026-2027 – National"], [...CITY_COLUMNS]]);
   });
 
   it("aucune donnée nominative", async () => {

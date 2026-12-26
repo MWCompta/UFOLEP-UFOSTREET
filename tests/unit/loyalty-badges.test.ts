@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 describe("badges de fidélité", () => {
   it("paliers", () => {
-    expect(LOYALTY_TIERS).toEqual([1, 2, 3, 4, 5, 7, 10, 15, 20]);
+    expect(LOYALTY_TIERS).toEqual([1, 2, 3, 4, 5, 7, 10]);
   });
 
   it("loyaltyTier : plus haut palier atteint", () => {
@@ -21,16 +21,16 @@ describe("badges de fidélité", () => {
     expect(loyaltyTier(6)).toBe(5);
     expect(loyaltyTier(7)).toBe(7);
     expect(loyaltyTier(9)).toBe(7);
-    expect(loyaltyTier(14)).toBe(10);
-    expect(loyaltyTier(15)).toBe(15);
-    expect(loyaltyTier(20)).toBe(20);
-    expect(loyaltyTier(25)).toBe(20);
+    expect(loyaltyTier(10)).toBe(10);
+    expect(loyaltyTier(12)).toBe(10);
+    expect(loyaltyTier(15)).toBe(10);
+    expect(loyaltyTier(25)).toBe(10);
   });
 
   it("libellés exacts", () => {
     expect(loyaltyLabel(1)).toBe("1 UFOSTREET déjà fait");
     expect(loyaltyLabel(2)).toBe("2 UFOSTREET déjà faits");
-    expect(loyaltyLabel(20)).toBe("20 UFOSTREET déjà faits");
+    expect(loyaltyLabel(10)).toBe("10 UFOSTREET déjà faits");
     expect(OTHER_COMMITTEE_LABEL).toBe("Déjà venu·e à un UFOSTREET dans un autre département");
   });
 

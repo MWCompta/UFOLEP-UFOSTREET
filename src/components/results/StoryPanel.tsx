@@ -45,8 +45,8 @@ export function StoryPanel(props: StoryPanelProps) {
   };
 
   return (
-    <section aria-label="11 Story" className="flex flex-col gap-2">
-      <h3 className="font-heading text-xl">11 Story</h3>
+    <section aria-label="11 Story" className="panel flex min-w-0 flex-col gap-3 p-4">
+      <h3 className="font-heading text-3xl leading-none">11 Story</h3>
       <p className="text-sm text-muted">
         Contrat rempli : {props.rule.fulfilled} pts, sinon {props.rule.failed} pt{props.rule.failed > 1 ? "s" : ""}
         {props.deadline ? ` · à cocher avant ${hhmm.format(new Date(props.deadline))}` : ""}.
@@ -56,7 +56,7 @@ export function StoryPanel(props: StoryPanelProps) {
           const checked = props.story[t.teamId] === true;
           return (
             <li key={t.teamId}>
-              <label className="flex min-h-11 items-center gap-2 rounded border border-muted px-2">
+              <label className="flex min-h-11 items-center gap-2 border-2 border-primary/40 px-2">
                 <input
                   type="checkbox"
                   className="size-5"

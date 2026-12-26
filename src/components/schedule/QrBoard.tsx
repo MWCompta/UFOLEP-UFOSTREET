@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { NOTICE } from "@/components/ui/Notice";
 
 export type QrItem = { key: string; title: string; subtitle: string; url: string };
 
@@ -25,15 +27,11 @@ export function QrBoard({ items }: { items: QrItem[] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className="w-fit rounded border border-primary px-3 py-2 text-sm print:hidden"
-      >
+      <Button type="button" variant="neutral" onClick={() => window.print()} className="w-fit print:hidden">
         Imprimer la planche
-      </button>
+      </Button>
       {failed && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           Les QR n&apos;ont pas pu être préparés. Rechargez la page.
         </p>
       )}
@@ -41,7 +39,7 @@ export function QrBoard({ items }: { items: QrItem[] }) {
         {items.map((i) => (
           <li
             key={i.key}
-            className="flex break-inside-avoid flex-col items-center gap-1 rounded border border-muted p-2 text-center"
+            className="flex break-inside-avoid flex-col items-center gap-1 border-2 border-primary bg-background p-2 text-center"
           >
             <div
               role="img"
@@ -49,7 +47,7 @@ export function QrBoard({ items }: { items: QrItem[] }) {
               className="aspect-square w-full max-w-40 bg-white [&>svg]:h-auto [&>svg]:w-full"
               dangerouslySetInnerHTML={{ __html: svgs?.[i.key] ?? "" }}
             />
-            <p className="font-semibold break-words">{i.title}</p>
+            <p className="font-heading text-lg leading-tight break-words">{i.title}</p>
             {i.subtitle && <p className="text-xs">{i.subtitle}</p>}
             <p className="text-[10px] break-all">{i.url.replace(/^https?:\/\//, "")}</p>
           </li>

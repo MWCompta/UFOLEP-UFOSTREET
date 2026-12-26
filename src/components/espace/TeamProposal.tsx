@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createTeamsFromFreeAgents } from "@/app/espace/tournois/[id]/equipes/libres/actions";
+import { createTeamsFromFreeAgents } from "@/app/(tournoi)/espace/tournois/[id]/equipes/libres/actions";
 import { Button } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/Field";
 import { proposeTeams } from "@/domain/tournament/team-proposal";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Agent = { id: string; categoryId: string; label: string };
 type Group = { key: number; categoryId: string; name: string; members: string[]; added?: boolean };
@@ -150,7 +151,7 @@ export function TeamProposal({
               const sameCategory = groups.filter((o) => o.categoryId === g.categoryId);
               const tooSmall = g.members.length < minPlayers;
               return (
-                <li key={g.key} className="flex flex-col gap-2 rounded border border-muted bg-surface p-3">
+                <li key={g.key} className="flex flex-col gap-2 border-2 border-primary bg-background p-3">
                   <div className="flex flex-wrap items-end justify-between gap-2">
                     <label className="flex flex-col gap-1 text-sm">
                       Nom de l&apos;équipe
@@ -210,7 +211,7 @@ export function TeamProposal({
             </ul>
           )}
           {error && (
-            <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+            <p role="alert" className={NOTICE.alert}>
               {error}
             </p>
           )}

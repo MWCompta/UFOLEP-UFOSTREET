@@ -61,16 +61,16 @@ export function TeamsPanel(props: TeamsPanelProps) {
     });
 
   return (
-    <section aria-label="Équipes" className="flex flex-col gap-2">
-      <h3 className="font-heading text-xl">Équipes, forfaits{props.coachCards ? " et cartes" : ""}</h3>
+    <section aria-label="Équipes" className="panel flex min-w-0 flex-col gap-3 p-4">
+      <h3 className="font-heading text-3xl leading-none">Équipes, forfaits{props.coachCards ? " et cartes" : ""}</h3>
       {message && (
-        <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+        <p role={message.alert ? "alert" : "status"} className="border-2 border-primary p-2 text-sm">
           {message.text}
         </p>
       )}
       <ul className="flex flex-col gap-1">
         {props.teams.map((t) => (
-          <li key={t.teamId} className="flex flex-wrap items-center gap-2 rounded border border-muted px-2 py-1">
+          <li key={t.teamId} className="flex flex-wrap items-center gap-2 border-2 border-primary/40 px-2 py-1">
             <span className="min-w-40 flex-1">
               <span className="font-semibold">{t.label}</span>{" "}
               <span className="text-sm text-muted">· {t.categoryLabel}</span>
@@ -83,7 +83,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
               </span>
             )}
             {t.forfeit ? (
-              <span className="rounded border border-primary px-2 py-1 text-sm font-semibold text-primary">
+              <span className="border-2 border-primary px-2 py-1 text-sm font-semibold text-primary">
                 Forfait
               </span>
             ) : props.readOnly ? null : confirming === t.teamId ? (
@@ -92,7 +92,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
                   type="button"
                   onClick={() => declare(t)}
                   disabled={pending}
-                  className="min-h-11 rounded bg-primary px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+                  className="min-h-11 bg-primary px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
                 >
                   {pending ? "Déclaration…" : "Confirmer le forfait"}
                 </button>
@@ -100,7 +100,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
                   type="button"
                   onClick={() => setConfirming(null)}
                   disabled={pending}
-                  className="min-h-11 rounded border border-primary px-3 text-sm text-primary"
+                  className="min-h-11 border-2 border-primary px-3 text-sm text-primary"
                 >
                   Annuler
                 </button>
@@ -110,7 +110,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
                 type="button"
                 onClick={() => setConfirming(t.teamId)}
                 disabled={pending}
-                className="min-h-11 rounded border border-primary px-3 text-sm text-primary disabled:opacity-50"
+                className="min-h-11 border-2 border-primary px-3 text-sm text-primary disabled:opacity-50"
               >
                 Forfait pour la journée…
               </button>

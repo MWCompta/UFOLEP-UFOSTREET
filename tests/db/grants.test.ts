@@ -235,7 +235,7 @@ describe("droits de table explicites", () => {
     expect(rows.filter((r) => !r.anon_sel).map((r) => r.attname)).toEqual(["created_by"]);
     // Colonnes lues par les pages publiques : TOURNAMENT_COLUMNS (src/lib/tournaments/access.ts).
     const publicColumns =
-      "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals";
+      "id, committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, location, description, status, settings, finals, structure_logo_path, structure_name, poster_image_path, poster_pdf_path";
     for (const column of publicColumns.split(", ")) {
       expect(readable, `tournaments.${column} lisible par anon`).toContain(column);
     }

@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { ArchiveInfo } from "@/lib/tournaments/archive";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * « Archiver le tournoi » (module 6c, spec § 6.2) : tournoi terminé, chargé ou architecte ; panneau de
@@ -42,18 +44,16 @@ export function ArchiveTournament({
     });
 
   return (
-    <section aria-labelledby="archivage-titre" className="flex min-w-0 flex-col gap-2">
-      <h2 id="archivage-titre" className="font-heading text-2xl">
-        Archivage
-      </h2>
+    <section aria-labelledby="archivage-titre" className="panel flex min-w-0 flex-col gap-3 p-5">
+      <SectionTitle id="archivage-titre">Archivage</SectionTitle>
       {open ? (
         <div
           ref={panel}
           role="group"
           aria-labelledby="archiver-titre"
-          className="flex min-w-0 flex-col gap-3 rounded border border-primary bg-surface p-3"
+          className="flex min-w-0 flex-col gap-3 border-2 border-l-8 border-primary border-l-accent bg-background p-4"
         >
-          <h3 id="archiver-titre" className="font-semibold">
+          <h3 id="archiver-titre" className="font-heading text-2xl leading-none">
             Archiver le tournoi ?
           </h3>
           <p className="text-sm">
@@ -61,7 +61,7 @@ export function ArchiveTournament({
             {suspended && <> Aucune qualification nationale ne pourra plus être confirmée.</>}
           </p>
           {message && (
-            <p role="alert" className="text-sm">
+            <p role="alert" className={`${NOTICE.inline} text-sm`}>
               {message}
             </p>
           )}
@@ -71,7 +71,7 @@ export function ArchiveTournament({
             </Button>
             <Button
               type="button"
-              variant="secondary"
+              variant="neutral"
               disabled={pending}
               onClick={() => {
                 setMessage(null);

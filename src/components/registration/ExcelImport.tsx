@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { importTeams } from "@/app/espace/tournois/[id]/equipes/import/actions";
+import { importTeams } from "@/app/(tournoi)/espace/tournois/[id]/equipes/import/actions";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import { parseTemplateRows, TEMPLATE_SHEET, type ParseResult } from "@/lib/registration/excel-template";
 import { geocodeImportTeams, type GeocodeOutcome } from "@/lib/registration/geocode-players";
+import { NOTICE } from "@/components/ui/Notice";
 
 type Category = { id: string; label: string };
 
@@ -139,7 +140,7 @@ export function ExcelImport({ tournamentId, categories }: { tournamentId: string
           type="file"
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={(e) => void onFile(e.target.files?.[0])}
-          className="rounded border border-muted bg-surface px-3 py-2 text-sm"
+          className="border-2 border-primary bg-background px-3 py-2 text-sm"
         />
       </label>
 
@@ -150,13 +151,13 @@ export function ExcelImport({ tournamentId, categories }: { tournamentId: string
         </p>
       )}
       {fileError && (
-        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="alert" className={NOTICE.alert}>
           {fileError}
         </p>
       )}
 
       {report && (
-        <section aria-label="Compte rendu de lecture" className="flex flex-col gap-2 rounded border border-muted bg-surface p-3 text-sm">
+        <section aria-label="Compte rendu de lecture" className="flex flex-col gap-2 border-2 border-primary bg-background p-3 text-sm">
           <p role="status" className="font-semibold">
             {report.teams.length} équipe{report.teams.length > 1 ? "s" : ""} trouvée{report.teams.length > 1 ? "s" : ""} ({playerCount}{" "}
             joueur·se{playerCount > 1 ? "s" : ""}).
@@ -205,7 +206,7 @@ export function ExcelImport({ tournamentId, categories }: { tournamentId: string
       )}
 
       {serverErrors.length > 0 && (
-        <div role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <div role="alert" className={NOTICE.alert}>
           <p className="font-semibold">Import refusé : aucune équipe n&apos;a été créée.</p>
           <ul className="list-disc pl-5">
             {serverErrors.map((e, i) => (

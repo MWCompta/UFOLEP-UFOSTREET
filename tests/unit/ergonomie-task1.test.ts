@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_TYPE_OPTIONS } from "@/app/espace/tournois/event-types";
+import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
 import { DEFAULT_FINALS, FINALS_FORMATS, finalsFieldState, neutralizeFinals } from "@/domain/tournament/finals";
 import { defaultSettings } from "@/domain/tournament/settings";
 import { applyDurationSchema } from "@/lib/tournaments/forms";

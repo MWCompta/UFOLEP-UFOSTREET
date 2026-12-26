@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { isClosed, type TournamentStatus } from "@/domain/tournament/status";
 
 const TABS = [
@@ -21,13 +22,26 @@ const RESULTS_TAB = ["resultats", "Résultats"] as const;
 /** Onglet « Statistiques » : tout statut sauf brouillon. */
 const STATS_TAB = ["statistiques", "Statistiques"] as const;
 
+/** Onglets sur la bande noire du haut de page : actif en bloc jaune (`aria-current="page"`). */
 export function TournamentTabs({ tournamentId, status }: { tournamentId: string; status: TournamentStatus }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  // Écran étroit (onglets sur une ligne qui défile) : l'onglet actif reste visible.
+  useEffect(() => {
+    // Défilement horizontal de la barre seule : la page ne bouge pas (restauration du défilement, ancres).
+    const nav = navRef.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !tab) return;
+    const left = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+    if (left < nav.scrollLeft) nav.scrollLeft = left;
+    else if (left + tab.offsetWidth > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = left + tab.offsetWidth - nav.clientWidth;
+  }, [pathname]);
   const base = `/espace/tournois/${tournamentId}`;
   const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
   return (
-    <nav aria-label="Sections du tournoi" className="overflow-x-auto border-b border-muted">
-      <ul className="flex gap-1 whitespace-nowrap">
+    <nav ref={navRef} aria-label="Sections du tournoi" className="overflow-x-auto border-t border-white/20">
+      <ul className="flex gap-0.5 whitespace-nowrap sm:flex-wrap">
         {tabs.map(([slug, label]) => {
           const href = `${base}/${slug}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -36,8 +50,8 @@ export function TournamentTabs({ tournamentId, status }: { tournamentId: string;
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-block px-3 py-2 text-sm ${
-                  active ? "border-b-2 border-primary font-semibold text-primary" : "text-text"
+                className={`flex min-h-11 items-center px-3.5 pt-2.5 pb-1.5 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-accent ${
+                  active ? "bg-secondary text-on-secondary" : "text-on-primary hover:bg-white/10"
                 }`}
               >
                 {label}

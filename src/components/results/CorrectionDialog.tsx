@@ -68,7 +68,7 @@ export function CorrectionDialog(props: CorrectionDialogProps) {
       ref={ref}
       onClose={onClose}
       aria-label={title}
-      className="m-auto w-[calc(100%-1.5rem)] max-w-xl rounded border border-muted bg-surface p-0 text-current backdrop:bg-black/50"
+      className="m-auto w-[calc(100%-1.5rem)] max-w-xl border-2 border-primary bg-paper p-0 text-current shadow-[6px_6px_0_var(--color-secondary)] backdrop:bg-black/50"
     >
       <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-4">
         <div className="flex items-start justify-between gap-2">
@@ -76,13 +76,13 @@ export function CorrectionDialog(props: CorrectionDialogProps) {
           <button
             type="button"
             onClick={() => ref.current?.close()}
-            className="min-h-11 rounded border border-primary px-3 text-primary"
+            className="min-h-11 border-2 border-primary px-3 text-primary"
           >
             Fermer
           </button>
         </div>
         {!m.rule ? (
-          <p role="alert" className="rounded border border-primary p-2 text-sm">
+          <p role="alert" className="border-2 border-primary p-2 text-sm">
             Barème de l&apos;atelier illisible : saisie impossible.
           </p>
         ) : props.readOnly ? (
@@ -117,7 +117,7 @@ export function CorrectionDialog(props: CorrectionDialogProps) {
           ) : (
             <ol className="flex flex-col gap-2 text-sm">
               {props.corrections.map((c, i) => (
-                <li key={`${c.at}-${i}`} className="rounded border border-muted p-2">
+                <li key={`${c.at}-${i}`} className="border-2 border-primary/40 p-2">
                   <p className="font-semibold">
                     {hhmm.format(new Date(c.at))}
                     {c.author ? ` · ${c.author}` : ""}

@@ -14,7 +14,7 @@ export type PeriodsEditorProps = {
   onCancel: () => void;
 };
 
-const field = "min-h-11 w-full min-w-0 rounded border border-muted bg-surface px-2 text-base";
+const field = "min-h-11 w-full min-w-0 border-2 border-primary bg-background px-2 text-base";
 
 /**
  * Composition d'une rencontre (spec § 5.3) avant sa première période : 1 à 6 périodes, chacune avec
@@ -43,11 +43,11 @@ export function PeriodsEditor(props: PeriodsEditorProps) {
   };
 
   return (
-    <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+    <fieldset className="flex flex-col gap-2 border-2 border-primary/40 p-2">
       <legend className="px-1 text-sm font-semibold">Composition de la rencontre</legend>
       <ol className="flex flex-col gap-2">
         {rows.map((r, i) => (
-          <li key={i} className="grid grid-cols-2 gap-2 rounded border border-muted p-2 sm:grid-cols-4">
+          <li key={i} className="grid grid-cols-2 gap-2 border-2 border-primary/40 p-2 sm:grid-cols-4">
             <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm sm:col-span-1">
               Période {i + 1}
               <input
@@ -118,7 +118,7 @@ export function PeriodsEditor(props: PeriodsEditorProps) {
         {rows.length < 6 && (
           <button
             type="button"
-            className="min-h-11 rounded border border-primary px-3 font-semibold text-primary disabled:opacity-50"
+            className="min-h-11 border-2 border-primary px-3 font-semibold text-primary disabled:opacity-50"
             disabled={props.pending}
             onClick={() =>
               setRows((rs) => [...rs, { label: "Foot à 5", minutes: 6, minutesText: "6", mode: "score", workshopId: null }])
@@ -129,7 +129,7 @@ export function PeriodsEditor(props: PeriodsEditorProps) {
         )}
         <button
           type="button"
-          className="min-h-11 rounded border border-primary bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
+          className="min-h-11 border-2 border-primary bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
           disabled={props.pending}
           onClick={save}
         >

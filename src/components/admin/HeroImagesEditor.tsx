@@ -24,8 +24,8 @@ export function HeroImagesEditor({
   const full = photos.length >= HERO_IMAGES_MAX;
 
   return (
-    <section aria-labelledby="photos-accueil" className="flex flex-col gap-4">
-      <h2 id="photos-accueil" className="font-heading text-2xl">
+    <section aria-labelledby="photos-accueil" className="panel flex flex-col gap-4 p-5">
+      <h2 id="photos-accueil" className="font-heading text-3xl leading-none">
         Photos d&apos;accueil
       </h2>
       <p className="text-sm text-muted">
@@ -37,10 +37,10 @@ export function HeroImagesEditor({
       {photos.length > 0 && (
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {photos.map((photo, i) => (
-            <li key={photo.path} className="flex flex-col gap-2 rounded border border-muted bg-surface p-2">
+            <li key={photo.path} className="flex flex-col gap-2 border-2 border-primary bg-paper p-2">
               {photo.url && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={photo.url} alt={`Photo d'accueil ${i + 1}`} className="aspect-video w-full rounded object-cover" />
+                <img src={photo.url} alt={`Photo d'accueil ${i + 1}`} className="aspect-video w-full border-2 border-primary object-cover" />
               )}
               <form action={changeAction} className="flex flex-wrap gap-2">
                 <input type="hidden" name="programId" value={programId} />
@@ -73,7 +73,7 @@ export function HeroImagesEditor({
       )}
 
       {full ? (
-        <p role="status" className="text-sm">
+        <p role="status" className="border-2 border-l-8 border-primary border-l-secondary bg-background px-4 py-3 text-sm">
           Nombre maximal de photos atteint : retirez-en une pour en ajouter une autre.
         </p>
       ) : (
@@ -97,11 +97,11 @@ export function HeroImagesEditor({
             />
           </Field>
           {fileError && (
-            <p role="alert" className="text-sm">
+            <p role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm font-semibold">
               {fileError}
             </p>
           )}
-          <Button variant="secondary" className="self-start">
+          <Button variant="neutral" className="self-start">
             Envoyer la photo
           </Button>
         </form>

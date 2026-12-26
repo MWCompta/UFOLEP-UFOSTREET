@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExportAction } from "@/components/closure/ExportButtons";
 import { BarChart } from "@/components/stats/BarChart";
+import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { RefreshError } from "./RefreshError";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { canOpenStats, readErrorMessage } from "@/lib/season/access";
 import { seasonFileName, seasonWorkbook } from "@/lib/season/excel";
@@ -89,18 +92,18 @@ export function SeasonDashboard({
 
   if (state.kind === "loading") {
     return (
-      <p role="status" className="text-muted">
+      <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
         Chargement des chiffres de la saison…
       </p>
     );
   }
   if (state.kind === "error") {
     return (
-      <div role="alert" className="flex flex-col items-start gap-2 rounded border border-primary p-3">
+      <div role="alert" className="flex flex-col items-start gap-2 border-2 border-l-8 border-accent bg-background p-4">
         <p>{state.message}</p>
         <Button
           type="button"
-          variant="secondary"
+          variant="neutral"
           onClick={() => {
             setState({ kind: "loading" });
             setAttempt((n) => n + 1);
@@ -113,15 +116,17 @@ export function SeasonDashboard({
   }
 
   const { view } = state;
-  if (view.empty) return <p className="text-muted">{view.empty}</p>;
+  if (view.empty) return <p className={NOTICE.info}>{view.empty}</p>;
 
   async function exportExcel() {
-    const wb = await seasonWorkbook(view, { season: seasonLabel, scope: scopeLabel });
+    // Vue de saison : aucun logo de structure.
+    const brand = await loadExcelBrand(window.location.origin);
+    const wb = await seasonWorkbook(view, { season: seasonLabel, scope: scopeLabel }, brand);
     await downloadWorkbook(wb, seasonFileName(seasonLabel, scopeLabel));
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="flex min-w-0 flex-col gap-7">
       {state.refreshError && (
         <RefreshError
           message={`${state.refreshError} Les chiffres affichés peuvent ne pas tenir compte de la dernière décision.`}
@@ -132,10 +137,8 @@ export function SeasonDashboard({
         />
       )}
       <ExportAction label="Exporter (Excel)" run={exportExcel} />
-      <section aria-labelledby="saison-totaux" className="flex min-w-0 flex-col gap-4">
-        <h2 id="saison-totaux" className={h2}>
-          Totaux de la saison
-        </h2>
+      <section aria-labelledby="saison-totaux" className={section}>
+        <SectionTitle id="saison-totaux">Totaux de la saison</SectionTitle>
         {view.noCounted && <p className="text-muted">{view.noCounted}</p>}
         <FigureGrid title="Tournois" figures={view.tournaments} />
         <FigureGrid title="Équipes" figures={view.teams} />
@@ -152,29 +155,23 @@ export function SeasonDashboard({
         ))}
       </section>
 
-      <section aria-labelledby="saison-fidelisation" className="flex min-w-0 flex-col gap-3">
-        <h2 id="saison-fidelisation" className={h2}>
-          Fidélisation
-        </h2>
+      <section aria-labelledby="saison-fidelisation" className={section}>
+        <SectionTitle id="saison-fidelisation">Fidélisation</SectionTitle>
         <p className="text-sm">
           Une personne est reconnue d&apos;un tournoi à l&apos;autre par son nom, son prénom et sa date de naissance ;
           seules les équipes présentes comptent.
         </p>
         <Figures figures={view.loyalty} />
-        <p className="rounded border border-muted p-2 text-sm">{LOYALTY_LIMIT}</p>
+        <p className={NOTICE.info}>{LOYALTY_LIMIT}</p>
       </section>
 
-      <section aria-labelledby="saison-tournois" className="flex min-w-0 flex-col gap-3">
-        <h2 id="saison-tournois" className={h2}>
-          Tournois
-        </h2>
+      <section aria-labelledby="saison-tournois" className={section}>
+        <SectionTitle id="saison-tournois">Tournois</SectionTitle>
         <TournamentTable view={view} national={committeeId === null} statsTournamentIds={statsTournamentIds} />
       </section>
 
-      <section aria-labelledby="saison-communes" className="flex min-w-0 flex-col gap-3">
-        <h2 id="saison-communes" className={h2}>
-          Communes
-        </h2>
+      <section aria-labelledby="saison-communes" className={section}>
+        <SectionTitle id="saison-communes">Communes</SectionTitle>
         {view.cities.length === 0 ? (
           <p className="text-muted">Aucune commune pour le moment.</p>
         ) : (
@@ -182,7 +179,7 @@ export function SeasonDashboard({
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">Participant·es par commune</caption>
               <thead>
-                <tr className="border-b border-primary">
+                <tr className="sticky top-0 bg-primary text-on-primary">
                   <th scope="col" className={th}>
                     Commune
                   </th>
@@ -217,18 +214,22 @@ export function SeasonDashboard({
   );
 }
 
-const h2 = "font-heading text-3xl";
-const h3 = "font-heading text-2xl break-words";
-const th = "px-2 py-2 font-semibold";
-const td = "border-b border-muted px-2 py-2 align-top";
+/** Bloc de section : carte blanche (même habillage que l'onglet Statistiques du tournoi). */
+const section = "panel flex min-w-0 flex-col gap-5 p-5";
+const h3 = "font-heading text-2xl leading-none tracking-wide break-words";
+const th = "px-2 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide";
+const td = "border-b-2 border-primary/15 px-2 py-2 align-top";
 
 function Figures({ figures }: { figures: Figure[] }) {
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {figures.map((f) => (
-        <div key={f.label} className="flex min-w-0 flex-col rounded border border-muted p-2">
-          <dt className="text-sm break-words text-muted">{f.label}</dt>
-          <dd className="font-heading text-2xl leading-tight break-words tabular-nums">{f.value}</dd>
+        <div
+          key={f.label}
+          className="flex min-w-0 flex-col-reverse justify-end gap-1 border-2 border-t-8 border-primary border-t-secondary bg-background px-3 pt-2.5 pb-3"
+        >
+          <dt className="text-xs font-semibold tracking-wide break-words uppercase">{f.label}</dt>
+          <dd className="font-heading text-4xl leading-none break-words tabular-nums sm:text-5xl">{f.value}</dd>
         </div>
       ))}
     </dl>
@@ -281,7 +282,7 @@ function TournamentTable({
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">Comparaison des tournois de la saison</caption>
           <thead>
-            <tr className="border-b border-primary">
+            <tr className="bg-primary text-on-primary">
               {headers.map((h) => (
                 <th key={h} scope="col" className={th}>
                   {h}
@@ -294,7 +295,7 @@ function TournamentTable({
               <tr key={r.tournamentId}>
                 <th scope="row" className={`${td} min-w-40 font-normal`}>
                   {canOpenStats(statsTournamentIds, r.tournamentId) ? (
-                    <Link href={`/espace/tournois/${r.tournamentId}/statistiques`} className="text-primary underline">
+                    <Link href={`/espace/tournois/${r.tournamentId}/statistiques`} className="font-semibold underline">
                       {r.name}
                     </Link>
                   ) : (
@@ -306,7 +307,7 @@ function TournamentTable({
                 <td className={td}>
                   {r.status}
                   {r.phase && (
-                    <span className="ml-1 inline-block rounded border border-primary px-1 text-xs text-primary">
+                    <span className="ml-1 inline-block border-2 border-primary bg-secondary px-1.5 pt-0.5 font-heading text-sm leading-none text-on-secondary">
                       {r.phase}
                     </span>
                   )}

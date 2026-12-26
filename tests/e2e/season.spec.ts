@@ -162,10 +162,10 @@ test("saison : qualifiant obligatoire, archivage manuel et en lot, doublons, exp
       await charge.getByLabel("Début", { exact: true }).fill(isoDay(0));
       await charge.getByLabel("Fin", { exact: true }).fill(isoDay(0));
       await charge.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
-      const question = charge.getByRole("group", {
+      const question = charge.getByRole("radiogroup", {
         name: "Ce tournoi désigne-t-il l'équipe (ou les équipes) envoyée(s) à la finale nationale ?",
       });
-      await expect(question).toContainText(
+      await expect(question).toHaveAccessibleDescription(
         "Non pour un tournoi intermédiaire qui qualifie seulement pour une finale départementale.",
       );
       await charge.getByRole("button", { name: "Créer le tournoi" }).click();
@@ -311,6 +311,7 @@ test("saison : qualifiant obligatoire, archivage manuel et en lot, doublons, exp
       await wb.xlsx.load(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
       const sheet = wb.getWorksheet("Tournois");
       expect(sheet, "feuille « Tournois »").toBeTruthy();
+      expect(sheet!.getImages(), "logos UFOLEP et UFOLEP 54").toHaveLength(2);
       const cells: string[] = [];
       sheet!.eachRow((row) => row.eachCell((c) => cells.push(String(c.value))));
       expect(cells).toContain("E2E Saison Metz automne");

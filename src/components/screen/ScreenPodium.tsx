@@ -21,7 +21,9 @@ export function ScreenPodium({
   const shown = units.filter((u) => (podium[u.id]?.length ?? 0) > 0);
   return (
     <section aria-label="Podium" className="flex min-h-0 flex-1 flex-col gap-6">
-      <h2 className="text-center text-7xl">Podium</h2>
+      <h2 className="text-center text-7xl">
+        <span className="brush">Podium</span>
+      </h2>
       {shown.length === 0 ? (
         <p className="text-center text-4xl text-muted">Classement en cours de calcul…</p>
       ) : (
@@ -35,8 +37,8 @@ export function ScreenPodium({
                   return (
                     <li
                       key={r.teamId}
-                      className={`flex items-baseline gap-4 rounded px-4 py-3 ${
-                        r.place === 1 ? "bg-primary text-on-primary" : "border-2 border-text"
+                      className={`flex items-baseline gap-4 border-4 border-primary px-4 py-3 ${
+                        r.place === 1 ? "bg-secondary text-on-secondary" : "bg-background"
                       }`}
                     >
                       {/* Largeur fixe (« 3e ex æquo » tient) : les noms des équipes restent alignés. */}

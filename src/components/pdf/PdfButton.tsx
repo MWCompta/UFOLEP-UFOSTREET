@@ -3,7 +3,9 @@
 import { useState } from "react";
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import { Button } from "@/components/ui/Button";
+import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
+import { NOTICE } from "@/components/ui/Notice";
 
 /**
  * Génère un PDF dans le navigateur au clic (pdfmake chargé à ce moment-là,
@@ -18,7 +20,7 @@ export function PdfButton({
   build: () => Promise<TDocumentDefinitions>;
   fileName: string;
   label: string;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "neutral";
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -27,8 +29,8 @@ export function PdfButton({
     setBusy(true);
     setFailed(false);
     try {
-      const [pdfMake, doc] = await Promise.all([loadPdfMake(), build()]);
-      await pdfMake.createPdf(doc).download(fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`);
+      const pdfMake = await loadPdfMake();
+      await downloadPdf(pdfMake, build, fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`);
     } catch (e) {
       console.error("PDF", e);
       setFailed(true);
@@ -43,7 +45,7 @@ export function PdfButton({
         {busy ? "Préparation…" : label}
       </Button>
       {failed && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           Le PDF n&apos;a pas pu être préparé. Réessayez ; si le problème persiste, rechargez la page.
         </p>
       )}

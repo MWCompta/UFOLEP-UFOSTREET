@@ -85,7 +85,7 @@ export function StationAlert() {
       role="alert"
       className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-6 bg-secondary p-16 text-center text-on-secondary"
     >
-      <p className="font-heading text-[11rem] leading-none tracking-wide uppercase">Changement de station</p>
+      <p className="font-heading text-[min(11rem,16.3vh,9.17vw)] leading-none tracking-wide uppercase">Changement de station</p>
       <p className="text-5xl font-semibold">Fin du jeu : rejoignez votre prochain atelier.</p>
     </div>
   );
@@ -98,7 +98,7 @@ export function PeriodEndAlert() {
       role="alert"
       className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-6 bg-secondary p-16 text-center text-on-secondary"
     >
-      <p className="font-heading text-[11rem] leading-none tracking-wide uppercase">Fin de la période</p>
+      <p className="font-heading text-[min(11rem,16.3vh,9.17vw)] leading-none tracking-wide uppercase">Fin de la période</p>
       <p className="text-5xl font-semibold">Posez le jeu : la table de marque saisit le score.</p>
     </div>
   );

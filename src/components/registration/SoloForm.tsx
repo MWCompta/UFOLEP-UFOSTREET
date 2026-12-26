@@ -5,8 +5,9 @@ import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/ad
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
-import { submitSoloRegistration, type SubmitResult } from "@/app/t/[slug]/inscription/actions";
+import { submitSoloRegistration, type SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
 import { eligibilityWarnings, type CategoryOption } from "@/components/registration/TeamForm";
+import { NOTICE } from "@/components/ui/Notice";
 
 type PersonState = AddressValue & {
   lastName: string;
@@ -117,7 +118,7 @@ export function SoloForm({
 
   if (done) {
     return (
-      <section className="flex flex-col gap-3 rounded border border-primary bg-surface p-4">
+      <section className="flex flex-col gap-3 border-2 border-primary bg-background p-4">
         <h2 ref={doneRef} tabIndex={-1} className="font-heading text-2xl">
           Inscription enregistrée
         </h2>
@@ -275,7 +276,7 @@ export function SoloForm({
       </div>
 
       {error && (
-        <p ref={errorRef} tabIndex={-1} role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p ref={errorRef} tabIndex={-1} role="alert" className={NOTICE.alert}>
           {error}
         </p>
       )}

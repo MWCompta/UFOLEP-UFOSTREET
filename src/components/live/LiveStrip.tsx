@@ -23,7 +23,7 @@ export function LiveStrip({
   if (!live) return null;
   const today = snapshot.days.find((d) => d.date === parisDate.format(new Date(live.serverNow)))?.dayIndex;
   return (
-    <div className="flex flex-col gap-2 rounded border border-muted px-3 py-2">
+    <div className="flex flex-col gap-2 border-2 border-primary/40 px-3 py-2">
       <LiveClock live={live} offsetMs={offsetMs} snapshot={snapshot} />
       {today !== undefined && <DelayBanner delays={live.delays} dayIndex={today} />}
     </div>

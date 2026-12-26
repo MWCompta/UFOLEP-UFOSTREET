@@ -144,7 +144,7 @@ export function AddressInput({
           role="listbox"
           aria-label="Adresses proposées"
           hidden={!open}
-          className="absolute z-10 mt-1 w-full rounded border border-muted bg-surface text-sm shadow"
+          className="absolute z-10 mt-1 w-full rounded border border-muted bg-background text-sm shadow"
         >
           {suggestions.map((s, i) => (
             <li

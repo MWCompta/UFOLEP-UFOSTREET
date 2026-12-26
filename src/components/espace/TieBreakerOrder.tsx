@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/Button";
 import { TIE_BREAKER_LABELS, TIE_BREAKERS } from "@/domain/tournament/settings";
 
 type Criterion = (typeof TIE_BREAKERS)[number];
@@ -18,16 +19,16 @@ export function TieBreakerOrder({ initial }: { initial: Criterion[] }) {
     setOrder(next);
   }
 
-  const btn = "rounded border border-muted px-2 py-1 text-sm disabled:opacity-40";
+  const btn = `${buttonClass("neutral")} px-3!`;
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-semibold">Ordre de départage</legend>
-      <ol className="flex flex-col gap-1">
+      <legend className="mb-2 font-heading text-3xl leading-[0.95] sm:text-4xl">Ordre de départage</legend>
+      <ol className="flex flex-col gap-2">
         {order.map((c, i) => (
-          <li key={c} className="flex items-center gap-2 text-sm">
+          <li key={c} className="flex flex-wrap items-center gap-2 border-b-2 border-primary/15 pb-2 text-sm">
             <input type="hidden" name="tieBreakers" value={c} />
-            <span className="w-6 text-muted">{i + 1}.</span>
-            <span className="flex-1">{TIE_BREAKER_LABELS[c]}</span>
+            <span className="w-8 font-heading text-3xl leading-none">{i + 1}.</span>
+            <span className="min-w-0 flex-1 font-semibold">{TIE_BREAKER_LABELS[c]}</span>
             <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, -1)}>
               <span aria-hidden="true">↑</span>
               <span className="sr-only">Monter {TIE_BREAKER_LABELS[c]}</span>
@@ -49,7 +50,7 @@ export function TieBreakerOrder({ initial }: { initial: Criterion[] }) {
       </ol>
       {unused.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">Ajouter :</span>
+          <span className="font-heading text-lg leading-none">Ajouter :</span>
           {unused.map((c) => (
             <button key={c} type="button" className={btn} onClick={() => setOrder([...order, c])}>
               {TIE_BREAKER_LABELS[c]}

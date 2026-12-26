@@ -119,8 +119,8 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
               tabIndex={active === g.id ? 0 : -1}
               onClick={() => show(g.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`min-h-11 rounded border border-primary px-4 py-2 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                active === g.id ? "bg-primary text-on-primary" : "text-primary"
+              className={`min-h-11 border-2 border-primary px-3.5 pt-2 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                active === g.id ? "bg-primary text-secondary" : "bg-background text-text"
               }`}
             >
               {g.label}
@@ -177,8 +177,8 @@ function CategoryFilter({
   onChange: (categoryId: string | null) => void;
 }) {
   const chip = (selected: boolean) =>
-    `min-h-11 rounded-full border border-primary px-4 py-2 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-      selected ? "bg-primary text-on-primary" : "text-primary"
+    `min-h-11 rounded-full border-2 border-primary px-4 py-2 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      selected ? "bg-primary text-on-primary" : "bg-background text-text"
     }`;
   return (
     <div role="group" aria-label="Filtrer par catégorie" className="flex flex-wrap gap-2">

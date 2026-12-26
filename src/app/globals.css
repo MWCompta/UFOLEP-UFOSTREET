@@ -13,45 +13,31 @@
   --color-muted: #6b7280;
   /* Fond de page : surfaces assombries (calculé par `pageBackground`, contraste ≥ 4.5 garanti). */
   --color-page: #e5e7eb;
+  /* Fond « papier » du contenu (blanc cassé), commun à tous les dispositifs. */
+  --color-paper: #f5f4f0;
   --font-heading: "Inter", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
 }
 
-/*
- * Grain « béton » : bruit fractal en SVG embarqué (aucune requête externe).
- * Points clairs uniquement : le grain éclaircit le fond et ne réduit jamais le contraste du texte sombre.
- */
 :root {
-  --grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --grain-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .3 -.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Masque « lettrage usé » : opaque avec de petites éraflures transparentes. */
   --grain-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -14 9.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
 }
 
 body {
-  background-color: var(--color-page);
+  background-color: var(--color-paper);
   color: var(--color-text);
 }
 
-/* Fond gris texturé du site : grain + taches claires façon béton. */
+/* Anciens noms, gardés pour les pages pas encore refaites : fond « papier » et mur noir. */
 .bg-street {
-  background-color: var(--color-page);
-  background-image:
-    var(--grain-light),
-    radial-gradient(ellipse 60% 40% at 15% 10%, color-mix(in srgb, var(--color-background) 35%, transparent), transparent 70%),
-    radial-gradient(ellipse 50% 45% at 85% 60%, color-mix(in srgb, var(--color-background) 25%, transparent), transparent 70%);
+  background-color: var(--color-paper);
 }
-
-/* Variante sombre (en-tête, bandeau d'accueil) : couleur principale + grain + rayures diagonales. */
 .bg-street-dark {
   background-color: var(--color-primary);
-  background-image:
-    var(--grain-soft),
-    repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--color-on-primary) 4%, transparent) 0 2px,
-      transparent 2px 14px
-    );
+  background-image: url("/brand/texture-mur.png");
+  background-size: 420px;
+  background-repeat: repeat;
 }
 
 /* Lettrage usé : le texte garde sa couleur, quelques éraflures laissent voir le fond. */
@@ -138,11 +124,121 @@ input[type="radio"] {
   }
 }
 
-/* Carte blanche lisible posée sur le fond texturé. */
+/* Carte blanche à bord noir de 2 px et ombre décalée, sans arrondi. */
 @utility panel {
   background-color: var(--color-background);
-  border-radius: 0.5rem;
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--color-text) 18%, transparent),
-    0 10px 28px -14px color-mix(in srgb, var(--color-text) 45%, transparent);
+  border: 2px solid var(--color-primary);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 var(--color-primary);
+}
+
+/* Mur noir texturé (haut de page, tuile phare) : texture purement décorative, le texte reste sur noir. */
+@utility bg-wall {
+  background-color: var(--color-primary);
+  background-image: url("/brand/texture-mur.png");
+  background-size: 420px;
+  background-repeat: repeat;
+}
+
+/* Coup de pinceau jaune étiré derrière un mot clé. */
+@utility brush {
+  background: url("/brand/pinceau-jaune.png") center / 100% 100% no-repeat;
+  color: var(--color-on-secondary);
+  padding: 0 0.3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Ombre « sticker » décalée de 4 px : noire, ou jaune (`sticker-accent`) pour les éléments noirs. */
+@utility sticker {
+  box-shadow: 4px 4px 0 var(--color-primary);
+}
+@utility sticker-accent {
+  box-shadow: 4px 4px 0 var(--color-secondary);
+}
+
+/* Inclinaison des étiquettes, comme le tag « UFOSTREET » des logos. */
+@utility tag-tilt {
+  transform: rotate(-2deg);
+}
+
+/*
+ * Badges de fidélité animés (module 7, § 6.6 ; <LoyaltyBadge>). Seul le SVG animé (`badge-anim`)
+ * porte ces classes ; impression et « moins d'animations » affichent le SVG fixe, sans elles.
+ * Origines en unités du viewBox (0 0 100 100).
+ */
+.badge-spin {
+  transform-origin: 50px 50px;
+  animation: badge-spin 14s linear infinite;
+}
+.badge-spin-r {
+  transform-origin: 50px 50px;
+  animation: badge-spin 9s linear infinite reverse;
+}
+.badge-shine {
+  animation: badge-shine 3.2s ease-in-out infinite;
+}
+.badge-pulse {
+  animation: badge-pulse 2.4s ease-in-out infinite;
+}
+.badge-hot {
+  animation: badge-hot 3s linear infinite;
+}
+.badge-stop1 {
+  animation: badge-stop1 3s linear infinite;
+}
+.badge-stop2 {
+  animation: badge-stop2 3s linear infinite;
+}
+.badge-glow {
+  animation: badge-glow 1.8s ease-in-out infinite;
+}
+@keyframes badge-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes badge-shine {
+  0%, 55% { transform: translateX(-120px); } 85%, 100% { transform: translateX(120px); }
+}
+@keyframes badge-pulse {
+  0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; }
+}
+@keyframes badge-hot {
+  0% { fill: #ffd400; } 33% { fill: #e4002b; } 66% { fill: #ffffff; } 100% { fill: #ffd400; }
+}
+@keyframes badge-stop1 {
+  0% { stop-color: #ffd400; } 50% { stop-color: #e4002b; } 100% { stop-color: #ffd400; }
+}
+@keyframes badge-stop2 {
+  0% { stop-color: #e4002b; } 50% { stop-color: #ffd400; } 100% { stop-color: #e4002b; }
+}
+@keyframes badge-glow {
+  0%, 100% { filter: drop-shadow(0 0 2px #ffd400); } 50% { filter: drop-shadow(0 0 9px #e4002b); }
+}
+@media (prefers-reduced-motion: reduce), print {
+  .badge-anim,
+  .badge-anim * {
+    animation: none !important;
+  }
+}
+
+/*
+ * Écran géant (<PresenterScreen>) : dessiné pour 1920 × 1080. Sur un écran plus petit (720p, fenêtre
+ * réduite), espacements et tailles de texte du thème rétrécissent en proportion de la hauteur (ou de la
+ * largeur) de l'écran : tout tient sans défilement et garde les mêmes proportions. Jamais agrandi.
+ */
+.screen-fit {
+  --spacing: min(0.25rem, 0.37vh, 0.208vw);
+  --text-xs: min(0.75rem, 1.111vh, 0.625vw);
+  --text-sm: min(0.875rem, 1.296vh, 0.729vw);
+  --text-base: min(1rem, 1.481vh, 0.833vw);
+  --text-lg: min(1.125rem, 1.667vh, 0.938vw);
+  --text-xl: min(1.25rem, 1.852vh, 1.042vw);
+  --text-2xl: min(1.5rem, 2.222vh, 1.25vw);
+  --text-3xl: min(1.875rem, 2.778vh, 1.563vw);
+  --text-4xl: min(2.25rem, 3.333vh, 1.875vw);
+  --text-5xl: min(3rem, 4.444vh, 2.5vw);
+  --text-6xl: min(3.75rem, 5.556vh, 3.125vw);
+  --text-7xl: min(4.5rem, 6.667vh, 3.75vw);
+  --text-8xl: min(6rem, 8.889vh, 5vw);
+  --text-9xl: min(8rem, 11.852vh, 6.667vw);
 }

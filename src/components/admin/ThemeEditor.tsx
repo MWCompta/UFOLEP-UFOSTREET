@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
-import { THEME_FONTS, type ThemeTokens } from "@/domain/theme/tokens";
+import { CONTACT_FIELD_MAX, THEME_FONTS, type ThemeContact, type ThemeTokens } from "@/domain/theme/tokens";
 import { LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/admin/logo";
 import { ThemePreview } from "./ThemePreview";
 
@@ -19,6 +19,13 @@ const COLOR_FIELDS: { key: keyof ThemeTokens["colors"]; label: string }[] = [
   { key: "surface", label: "Surfaces" },
   { key: "text", label: "Texte" },
   { key: "muted", label: "Texte discret" },
+];
+
+const CONTACT_FIELDS: { key: keyof ThemeContact; label: string; hint?: string }[] = [
+  { key: "name", label: "Nom affiché", hint: "Par exemple : UFOLEP Meurthe-et-Moselle." },
+  { key: "phone", label: "Téléphone" },
+  { key: "instagram", label: "Instagram", hint: "Nom du compte (@ufolep54) ou adresse complète." },
+  { key: "facebook", label: "Facebook", hint: "Nom de la page (Ufolep54) ou adresse complète." },
 ];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -48,15 +55,16 @@ export function ThemeEditor({
     fonts,
     logoPath: initial.logoPath,
     heroImages: initial.heroImages,
+    contact: initial.contact,
   };
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-6">
-        <form action={formAction} className="flex flex-col gap-4">
+        <form action={formAction} className="panel flex flex-col gap-5 p-5">
           <input type="hidden" name="programId" value={programId} />
           <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="mb-2 font-heading text-xl">Couleurs</legend>
+            <legend className="mb-2 font-heading text-3xl leading-none">Couleurs</legend>
             {COLOR_FIELDS.map(({ key, label }) => (
               <Field key={key} label={label}>
                 <span className="flex gap-2">
@@ -65,7 +73,7 @@ export function ThemeEditor({
                     aria-label={`${label} (sélecteur)`}
                     value={HEX.test(colors[key]) ? colors[key] : "#000000"}
                     onChange={(e) => setColors({ ...colors, [key]: e.target.value.toUpperCase() })}
-                    className="h-10 w-12 shrink-0 cursor-pointer rounded border border-muted"
+                    className="h-11 w-12 shrink-0 cursor-pointer border-2 border-primary"
                   />
                   <TextInput
                     name={`color.${key}`}
@@ -80,7 +88,7 @@ export function ThemeEditor({
             ))}
           </fieldset>
           <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="mb-2 font-heading text-xl">Polices</legend>
+            <legend className="mb-2 font-heading text-3xl leading-none">Polices</legend>
             <Field label="Titres">
               <Select
                 name="font.heading"
@@ -104,15 +112,31 @@ export function ThemeEditor({
               </Select>
             </Field>
           </fieldset>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 font-heading text-3xl leading-none">Contact du bas de page</legend>
+            <p className="text-sm text-muted sm:col-span-2">
+              Champs facultatifs ; la colonne « Contact » du bas de page n&apos;apparaît que si l&apos;un d&apos;eux est rempli.
+            </p>
+            {CONTACT_FIELDS.map(({ key, label, hint }) => (
+              <Field key={key} label={label} hint={hint}>
+                <TextInput
+                  name={`contact.${key}`}
+                  defaultValue={initial.contact?.[key] ?? ""}
+                  maxLength={CONTACT_FIELD_MAX}
+                  type={key === "phone" ? "tel" : "text"}
+                />
+              </Field>
+            ))}
+          </fieldset>
           {state.errors.length > 0 && (
-            <ul role="alert" className="list-disc rounded border border-primary bg-surface p-3 pl-7 text-sm">
+            <ul role="alert" className="list-disc border-2 border-l-8 border-accent bg-background py-3 pr-4 pl-9 text-sm font-semibold">
               {state.errors.map((e) => (
                 <li key={e}>{e}</li>
               ))}
             </ul>
           )}
           {state.saved && state.errors.length === 0 && (
-            <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+            <p role="status" className="border-2 border-primary bg-secondary px-4 py-3 text-sm font-semibold text-on-secondary">
               Thème enregistré.
             </p>
           )}
@@ -121,7 +145,7 @@ export function ThemeEditor({
           </Button>
         </form>
 
-        <form action={logoAction} className="flex flex-col gap-2">
+        <form action={logoAction} className="panel flex flex-col gap-3 p-5">
           <input type="hidden" name="programId" value={programId} />
           <Field label="Logo" hint="PNG, JPEG ou WebP, 1 Mo maximum.">
             <TextInput
@@ -141,18 +165,18 @@ export function ThemeEditor({
             />
           </Field>
           {logoError && (
-            <p role="alert" className="text-sm">
+            <p role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm font-semibold">
               {logoError}
             </p>
           )}
-          <Button variant="secondary" className="self-start">
+          <Button variant="neutral" className="self-start">
             Envoyer le logo
           </Button>
         </form>
       </div>
 
-      <section aria-label="Aperçu en direct" className="flex flex-col gap-2">
-        <h2 className="font-heading text-xl">Aperçu en direct</h2>
+      <section aria-label="Aperçu en direct" className="flex flex-col gap-3 self-start lg:sticky lg:top-4">
+        <h2 className="font-heading text-3xl leading-none">Aperçu en direct</h2>
         <ThemePreview theme={preview} logoUrl={logoUrl} />
       </section>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setWorkshopClosed } from "@/app/staff/table/live-actions";
+import { setWorkshopClosed } from "@/app/(tournoi)/staff/table/live-actions";
 
 export type WorkshopClosureProps = {
   tournamentId: string;
@@ -47,18 +47,18 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
       onDone();
     });
 
-  const base = "min-h-11 rounded border border-primary px-3 font-semibold disabled:opacity-50";
-  const button = `${base} text-primary`;
+  const base = "min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+  const button = `${base} bg-background text-text`;
 
   return (
     // Ouvert tant qu'un atelier est fermé, ou qu'un message est affiché (la dernière
     // réouverture ne replie pas le bloc sur son message « rouvert »).
-    <details className="rounded border border-muted px-2" open={closed.size > 0 || message !== null || undefined}>
+    <details className="border-2 border-primary/40 px-2" open={closed.size > 0 || message !== null || undefined}>
       <summary className="cursor-pointer py-2 font-semibold">
         Ateliers{closed.size > 0 ? ` · ${closed.size} fermé${closed.size > 1 ? "s" : ""}` : ""}
       </summary>
       {message && (
-        <p role={message.alert ? "alert" : "status"} className="mb-2 rounded border border-primary p-2 text-sm">
+        <p role={message.alert ? "alert" : "status"} className="mb-2 border-2 border-primary p-2 text-sm">
           {message.text}
         </p>
       )}
@@ -66,7 +66,7 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
         {sorted.map((w) => {
           const isClosed = closed.has(w.id);
           return (
-            <li key={w.id} className="flex flex-col gap-2 rounded border border-muted px-2 py-1">
+            <li key={w.id} className="flex flex-col gap-2 border-2 border-primary/40 px-2 py-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`min-w-32 flex-1 font-semibold ${isClosed ? "line-through" : ""}`}>{w.label}</span>
                 {isClosed && <span className="text-sm font-semibold">Atelier fermé</span>}
@@ -110,7 +110,7 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
                           required
                           maxLength={500}
                           rows={2}
-                          className="rounded border border-muted bg-surface p-2 text-base"
+                          className="border-2 border-primary/40 bg-paper p-2 text-base"
                           value={reason}
                           onChange={(e) => setReason(e.target.value)}
                         />

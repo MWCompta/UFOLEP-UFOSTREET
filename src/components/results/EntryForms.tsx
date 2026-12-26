@@ -14,9 +14,9 @@ export const COACH_CARD_LABELS: Record<CoachCard, string> = {
   double_point: "Double point",
 };
 
-const big = "min-h-12 min-w-12 rounded border text-lg font-semibold disabled:opacity-50";
+const big = "min-h-12 min-w-12 border-2 font-heading text-2xl leading-none disabled:opacity-50";
 const toggle = (on: boolean) =>
-  `${big} px-3 ${on ? "border-primary bg-primary text-on-primary" : "border-muted bg-surface text-text"}`;
+  `${big} px-3 ${on ? "border-primary bg-primary text-on-primary" : "border-primary bg-background text-text"}`;
 
 function ScoreStepper({
   team,
@@ -35,7 +35,7 @@ function ScoreStepper({
     <div className="flex items-center gap-2">
       <button
         type="button"
-        className={`${big} border-muted bg-surface`}
+        className={`${big} border-primary bg-background`}
         aria-label={`Retirer un point à ${team.label}`}
         disabled={disabled || score === 0}
         onClick={() => set(Math.max(0, (score ?? 0) - 1))}
@@ -48,7 +48,7 @@ function ScoreStepper({
         min={0}
         max={999}
         aria-label={`Score de ${team.label}`}
-        className="h-12 w-16 rounded border border-muted bg-surface text-center font-mono text-2xl"
+        className="h-12 w-16 border-2 border-primary bg-background text-center font-heading text-3xl"
         value={score ?? ""}
         disabled={disabled}
         onChange={(e) => {
@@ -58,7 +58,7 @@ function ScoreStepper({
       />
       <button
         type="button"
-        className={`${big} border-muted bg-surface`}
+        className={`${big} border-primary bg-background`}
         aria-label={`Ajouter un point à ${team.label}`}
         disabled={disabled}
         onClick={() => set(Math.min(999, (score ?? 0) + 1))}
@@ -148,7 +148,7 @@ export function TeamFields({
   onChange: Patch;
   disabled: boolean;
 }) {
-  if (entry.forfeit) return <span className="rounded border border-text px-2 py-1 text-sm font-semibold">Forfait</span>;
+  if (entry.forfeit) return <span className="border-2 border-primary px-2 py-1 text-sm font-semibold">Forfait</span>;
   switch (rule.type) {
     case "versus":
       return <ScoreStepper team={team} entry={entry} onChange={onChange} disabled={disabled} />;
@@ -203,7 +203,7 @@ export function ForfeitFields({
   disabled: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2 rounded border border-muted p-3">
+    <fieldset className="flex flex-col gap-2 border-2 border-primary/40 p-3">
       <legend className="px-1 text-sm font-semibold">Forfait</legend>
       {teams.map((t) => (
         <label key={t.teamId} className="flex min-h-11 items-center gap-3 text-base">
@@ -236,7 +236,7 @@ export function CardFields({
   disabled: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-3 rounded border border-muted p-3">
+    <fieldset className="flex flex-col gap-3 border-2 border-primary/40 p-3">
       <legend className="px-1 text-sm font-semibold">Cartes coachs</legend>
       {teams.map((t) => {
         const e = entries[t.teamId] ?? { teamId: t.teamId };
@@ -246,7 +246,7 @@ export function CardFields({
             <label className="flex flex-col gap-1 text-sm">
               Carte jouée par {t.label}
               <select
-                className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
+                className="min-h-11 border-2 border-primary bg-background px-2 text-base"
                 value={e.card ?? ""}
                 disabled={disabled || e.forfeit === true}
                 onChange={(ev) =>

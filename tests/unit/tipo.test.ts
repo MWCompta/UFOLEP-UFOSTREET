@@ -218,17 +218,17 @@ describe("exports de clôture", () => {
       players: [participant("Alpha")],
     };
     const rows = await sheetValues(await participantsWorkbook([team], ExcelJS));
-    const header = rows[0] as string[];
+    const header = rows[3] as string[];
     expect(header).toContain("Licence / UFOPASS / TIPO");
     expect(header).not.toContain("Licence / UFOPASS");
-    expect(rows[1][header.indexOf("Licence / UFOPASS / TIPO")]).toBe("TIPO");
-    expect(rows[1][header.indexOf("N° de licence / UFOPASS")]).toBeUndefined();
+    expect(rows[4][header.indexOf("Licence / UFOPASS / TIPO")]).toBe("TIPO");
+    expect(rows[4][header.indexOf("N° de licence / UFOPASS")]).toBeUndefined();
   });
 
   it("Qualifiées : même colonne, valeur « TIPO », numéro vide", async () => {
     expect(QUALIFIED_COLUMNS[9]).toBe("Licence / UFOPASS / TIPO");
     const rows = await sheetValues(await qualifiedWorkbook([{ category: "11-14 ans", team: "Équipe 1", ...participant("Alpha") }], ExcelJS));
-    expect(rows[1].slice(9)).toEqual(["TIPO"]);
+    expect(rows[4].slice(9)).toEqual(["TIPO"]);
   });
 
   it("lectures : TIPO accepté (participant·es et qualifiées)", () => {

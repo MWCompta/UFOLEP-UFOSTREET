@@ -1,6 +1,9 @@
-import { setTeamStatus } from "@/app/espace/tournois/[id]/equipes/actions";
-import { Button } from "@/components/ui/Button";
+import { setTeamStatus } from "@/app/(tournoi)/espace/tournois/[id]/equipes/actions";
+import { Button, type ButtonVariant } from "@/components/ui/Button";
 import { STATUS_ACTIONS, TEAM_STATUS_LABELS, type TeamStatus } from "@/lib/tournaments/teams";
+
+/** Action « positive » (confirmer, présente) en noir ; les autres sur blanc, « Refuser » en rouge. */
+const variantFor = (to: TeamStatus): ButtonVariant => (to === "confirmed" || to === "present" ? "secondary" : "neutral");
 
 /** Actions de statut pertinentes pour le statut courant (RPC set_team_status). */
 export function TeamStatusButtons({
@@ -26,7 +29,7 @@ export function TeamStatusButtons({
           <input type="hidden" name="teamId" value={teamId} />
           <input type="hidden" name="status" value={a.to} />
           <input type="hidden" name="from" value={from === "fiche" ? "fiche" : "liste"} />
-          <Button variant={a.to === "confirmed" ? "primary" : "secondary"} className="px-2 py-1">
+          <Button variant={variantFor(a.to)} className={`px-3! text-lg! ${a.to === "rejected" ? "border-accent! text-accent" : ""}`}>
             {a.label}
             <span className="sr-only"> : {teamName}</span>
           </Button>

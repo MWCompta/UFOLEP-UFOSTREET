@@ -26,7 +26,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
 const { launchSlot, pauseLive, resumeLive, stopLive, setDelay, setWorkshopClosed, setScreen } =
-  await import("@/app/staff/table/live-actions");
+  await import("@/app/(tournoi)/staff/table/live-actions");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const T = id(1);

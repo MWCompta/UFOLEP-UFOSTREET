@@ -1,6 +1,6 @@
 /**
- * Feuilles d'équipe (une page par équipe) : en-tête de l'événement, numéro,
- * nom et catégorie de l'équipe, parcours complet (tours, ruptures, pauses et
+ * Feuilles d'équipe (une page par équipe) : en-tête de logos avec l'événement,
+ * numéro, nom et catégorie de l'équipe, parcours complet (tours, ruptures, pauses et
  * repos intercalés), QR vers la page publique. Définition pdfmake pure.
  */
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
@@ -8,8 +8,8 @@ import { teamItinerary, versionLabel, type ItineraryStep } from "@/lib/schedule/
 import {
   FILL_BREAK,
   baseDoc,
+  brandHeader,
   dayTitle,
-  eventLines,
   hhmm,
   pageHeader,
   timeRange,
@@ -88,15 +88,8 @@ export function teamSheetsDoc(input: TeamSheetsInput): TDocumentDefinitions {
     pages.push({
       ...(pages.length > 0 ? { pageBreak: "before" as const } : {}),
       stack: [
-        pageHeader(
-          [
-            ...eventLines(input.tournament),
-            { text: `Équipe n° ${it.team.number} ${it.team.name}`, style: "title" },
-            { text: it.team.categoryLabel, style: "subtitle" },
-          ],
-          input.qr[n],
-          input.urls[n],
-        ),
+        brandHeader(input.tournament, `Équipe n° ${it.team.number} ${it.team.name}`),
+        pageHeader([{ text: it.team.categoryLabel, style: "subtitle" }], input.qr[n], input.urls[n]),
         itineraryTable(it.steps, input.snapshot.days),
       ],
     });
@@ -104,7 +97,7 @@ export function teamSheetsDoc(input: TeamSheetsInput): TDocumentDefinitions {
   return baseDoc({
     title: `Feuilles d'équipe — ${input.tournament.name}`,
     versionLabel: label,
-    tournamentName: input.tournament.name,
+    tournament: input.tournament,
     content: pages,
   });
 }

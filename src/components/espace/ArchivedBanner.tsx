@@ -1,6 +1,7 @@
 "use client";
 
 import { useSelectedLayoutSegment } from "next/navigation";
+import { NOTICE } from "@/components/ui/Notice";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 
 /** Onglets qui affichent déjà leur propre avis « archivé » (affiché une seule fois). */
@@ -19,7 +20,7 @@ export function ArchivedBanner() {
 
 export function ArchivedNotice() {
   return (
-    <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+    <p role="status" className={NOTICE.info}>
       {tournamentErrorMessage("ARCHIVED")}
     </p>
   );

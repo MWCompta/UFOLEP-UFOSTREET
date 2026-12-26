@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, type ComponentProps } from "react";
+import { NOTICE } from "@/components/ui/Notice";
 import { ClosedCorrection } from "./ClosedCorrection";
 import { NationalQualification } from "./NationalQualification";
 
@@ -28,7 +29,7 @@ export function ClosureTools({ qualification, correction }: Props) {
       ) : (
         qualification === null && (
           // Décisions ou équipes illisibles : aucune qualification (propositions et confirmations fausses).
-          <p role="alert" className="rounded border border-primary p-3">
+          <p role="alert" className={NOTICE.alert}>
             La qualification nationale ne peut pas être chargée pour le moment. Réessayez plus tard.
           </p>
         )

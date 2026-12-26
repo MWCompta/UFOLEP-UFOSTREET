@@ -39,6 +39,47 @@ export function planMarkers(markers: PublicPlanMarker[]) {
 }
 
 /**
+ * Lectures publiques brutes du planning publié et du plan du site (RPC `public_schedule` /
+ * `public_site_plan`), mémorisées par requête : `loadPublicSchedule` et `loadPublicNav` les partagent.
+ */
+const readPublic = cache(async function readPublic(slug: string) {
+  const supabase = await createServerSupabase();
+  const [scheduleRes, planRes] = await Promise.all([
+    supabase.rpc("public_schedule", { p_slug: slug }),
+    supabase.rpc("public_site_plan", { p_slug: slug }),
+  ]);
+  return { supabase, scheduleRes, planRes };
+});
+
+type RpcResult = { data: unknown; error: { message: string } | null };
+
+/** Planning publié lisible, sinon null (erreur ou forme invalide journalisées, jamais d'exception). */
+function parseSchedule(scheduleRes: RpcResult): PublishedSchedule | null {
+  if (scheduleRes.error) {
+    console.error("public_schedule", scheduleRes.error.message);
+    return null;
+  }
+  if (scheduleRes.data == null) return null;
+  const parsed = publishedScheduleSchema.safeParse(scheduleRes.data);
+  if (parsed.success) return parsed.data;
+  console.error("public_schedule : forme invalide", parsed.error.message);
+  return null;
+}
+
+/** Plan du site lisible, sinon null (erreur ou forme invalide journalisées). */
+function parsePlan(planRes: RpcResult) {
+  if (planRes.error) {
+    console.error("public_site_plan", planRes.error.message);
+    return null;
+  }
+  const parsed = planSchema.safeParse(planRes.data);
+  if (parsed.success) return parsed.data;
+  // `public_site_plan` est null exactement pour un tournoi absent ou en brouillon : pas une anomalie.
+  if (planRes.data != null) console.error("public_site_plan : forme invalide", parsed.error.message);
+  return null;
+}
+
+/**
  * Mémorisée par requête (`cache`) : `generateMetadata` et la page partagent une seule lecture.
  * Lecture publique du planning publié et du plan du site (RPC `public_schedule` / `public_site_plan`).
  * `notFound()` si le tournoi est absent ou en brouillon ; `schedule = null` si rien n'est publié
@@ -50,26 +91,10 @@ export const loadPublicSchedule = cache(async function loadPublicSchedule(slug: 
   schedule: PublishedSchedule | null;
   plan: { imageUrl: string | null; markers: ReturnType<typeof planMarkers> };
 }> {
-  const supabase = await createServerSupabase();
-  const [scheduleRes, planRes] = await Promise.all([
-    supabase.rpc("public_schedule", { p_slug: slug }),
-    supabase.rpc("public_site_plan", { p_slug: slug }),
-  ]);
-
-  // `public_site_plan` est null exactement pour un tournoi absent ou en brouillon.
-  const planData = planRes.error ? null : planSchema.safeParse(planRes.data);
-  if (planRes.error) console.error("public_site_plan", planRes.error.message);
-  else if (planData && !planData.success) console.error("public_site_plan : forme invalide", planData.error.message);
-  if (!planData?.success) notFound();
-  const planInfo = planData.data;
-
-  let schedule: PublishedSchedule | null = null;
-  if (scheduleRes.error) console.error("public_schedule", scheduleRes.error.message);
-  else if (scheduleRes.data != null) {
-    const parsed = publishedScheduleSchema.safeParse(scheduleRes.data);
-    if (parsed.success) schedule = parsed.data;
-    else console.error("public_schedule : forme invalide", parsed.error.message);
-  }
+  const { supabase, scheduleRes, planRes } = await readPublic(slug);
+  const planInfo = parsePlan(planRes);
+  if (!planInfo) notFound();
+  const schedule = parseSchedule(scheduleRes);
 
   const path = planInfo.imagePath;
   const plan = {
@@ -89,3 +114,17 @@ export const loadPublicSchedule = cache(async function loadPublicSchedule(slug: 
     plan,
   };
 });
+
+/**
+ * Lecture tolérante pour la page du tournoi, l'inscription et le haut des sous-pages (rubriques) : ces
+ * pages lisent déjà le tournoi elles-mêmes (404 si absent ou brouillon). Une RPC en erreur ou de forme
+ * inattendue n'est jamais un 404 : planning et plan sont alors simplement absents (rubriques réduites).
+ */
+export async function loadPublicNav(slug: string): Promise<{ schedule: PublishedSchedule | null; planImageUrl: string | null }> {
+  const { supabase, scheduleRes, planRes } = await readPublic(slug);
+  const path = parsePlan(planRes)?.imagePath ?? null;
+  return {
+    schedule: parseSchedule(scheduleRes),
+    planImageUrl: path ? supabase.storage.from("tournament-assets").getPublicUrl(path).data.publicUrl : null,
+  };
+}

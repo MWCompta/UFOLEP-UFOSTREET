@@ -1,4 +1,5 @@
 import type ExcelJSType from "exceljs";
+import { styleHeaderRow } from "@/lib/excel/brand";
 import {
   blankTemplateRows,
   INSTRUCTIONS_SHEET,
@@ -28,8 +29,8 @@ const GUIDED_ROWS = 400;
 const FIRST_DATA_ROW = 3;
 
 const COLORS = {
-  team: { header: "FFF4B183", band: "FFFBE5D6", zone: "FFFEF6F0" },
-  player: { header: "FF9DC3E6", band: "FFDEEBF7", zone: "FFF3F8FC" },
+  team: { header: "FFF4B183", zone: "FFFEF6F0" },
+  player: { header: "FF9DC3E6", zone: "FFF3F8FC" },
 } as const;
 const GRID = { style: "thin", color: { argb: "FFBFBFBF" } } as const;
 
@@ -57,6 +58,8 @@ export function buildTemplateWorkbook(ExcelJS: typeof ExcelJSType, categoryLabel
   sheet.getRow(1).height = 22;
   sheet.getRow(2).height = 45;
   const endRow = FIRST_DATA_ROW + GUIDED_ROWS - 1;
+  // Seule la couleur change : les bordures propres au modèle sont reposées ci-dessous.
+  styleHeaderRow(sheet.getRow(2));
 
   TEMPLATE_COLUMNS.forEach((c, i) => {
     const column = sheet.getColumn(i + 1);
@@ -78,12 +81,6 @@ export function buildTemplateWorkbook(ExcelJS: typeof ExcelJSType, categoryLabel
       indent: 1,
     };
     const headerCell = sheet.getCell(2, i + 1);
-    headerCell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: colors.band },
-    };
-    headerCell.font = { bold: true };
     headerCell.alignment = { wrapText: true, vertical: "middle" };
     headerCell.border = {
       top: GRID,

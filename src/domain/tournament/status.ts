@@ -45,3 +45,8 @@ export const STATUS_LABELS: Record<TournamentStatus, string> = {
 export function isClosed(status: TournamentStatus): boolean {
   return status === "finished" || status === "archived";
 }
+
+/** Suppression permise tant que le tournoi n'a pas commencé (même règle que tournaments_delete_guard). */
+export function canDelete(status: TournamentStatus): boolean {
+  return status === "draft" || status === "registration_open" || status === "registration_closed";
+}

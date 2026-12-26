@@ -20,6 +20,9 @@ import {
   screenViews,
   type ScreenData,
 } from "@/lib/live/screen-views";
+import { LogoBand } from "@/components/theme/LogoBand";
+import { BRAND } from "@/lib/brand/assets";
+import type { StructureLogo } from "@/lib/brand/tournament-brand";
 import { qualificationUnits } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { categoryTags, snapshotPlayGroups, standingsGroups, standingsTables } from "@/lib/results/standings-tables";
@@ -47,7 +50,16 @@ type Result = PublicResults["results"][number];
  * relus à chaque signal et toutes les 10 s ; classement calculé dans le navigateur.
  * Aucune donnée de joueur·se ni motif de fermeture.
  */
-export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData }) {
+export function PresenterScreen({
+  slug,
+  data,
+  structure = null,
+}: {
+  slug: string;
+  data: ScreenData;
+  /** Logo de la structure organisatrice, au centre du bandeau compact. */
+  structure?: StructureLogo | null;
+}) {
   const feed = useLiveFeed(slug, { intervalMs: 10_000, realtime: true });
   const { live, offsetMs } = feed;
   const res = useLiveResults(slug, 10_000, live?.tournamentId ?? null);
@@ -209,16 +221,21 @@ export function PresenterScreen({ slug, data }: { slug: string; data: ScreenData
     content = <ScreenNext next={next} dateLabel={day ? longDate.format(new Date(`${day.date}T12:00:00Z`)) : null} />;
   }
 
-  const discreet = "rounded border border-muted px-3 py-1 text-base text-muted hover:text-text";
+  const discreet = "border-2 border-primary/30 px-3 py-1 text-base text-muted hover:border-primary hover:text-text";
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-text">
-      <header className="bg-street-dark grid grid-cols-[1fr_auto_1fr] items-center gap-8 px-12 py-6 text-on-primary">
-        <h1 className="line-clamp-2 text-5xl break-words">{data.name}</h1>
+    <div className="screen-fit fixed inset-0 z-50 flex flex-col overflow-hidden bg-paper text-text">
+      <LogoBand structure={structure} compact />
+      <header className="bg-wall grid grid-cols-[1fr_auto_1fr] items-center gap-8 border-b-8 border-secondary px-12 py-6 text-on-primary">
+        <div className="flex min-w-0 items-center gap-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={BRAND.ufostreet.white} alt="UFOSTREET" className="h-20 w-auto shrink-0" />
+          <h1 className="line-clamp-2 min-w-0 font-heading text-5xl font-normal break-words">{data.name}</h1>
+        </div>
         <LiveClock live={live} offsetMs={offsetMs} snapshot={data} size="large" />
         <div className="flex justify-end">
           {delay && (
-            <p role="status" className="rounded bg-secondary px-5 py-2 font-heading text-4xl text-on-secondary">
+            <p role="status" className="tag-tilt border-4 border-primary bg-secondary px-5 pt-3 pb-2 font-heading text-4xl text-on-secondary">
               {delay}
             </p>
           )}

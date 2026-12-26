@@ -16,10 +16,12 @@ export function ScreenNext({
       aria-label="Prochain évènement"
       className="flex flex-1 flex-col items-center justify-center gap-8 text-center"
     >
-      <h2 className="text-6xl text-muted">Prochain évènement</h2>
+      <h2 className="text-6xl">
+        <span className="brush">Prochain</span> évènement
+      </h2>
       {next ? (
         <>
-          <p className="font-heading text-[10rem] leading-none break-words">{next.label}</p>
+          <p className="font-heading text-[min(10rem,14.8vh,8.33vw)] leading-none break-words">{next.label}</p>
           <p className="flex items-baseline gap-8 font-heading text-8xl tabular-nums">
             {dateLabel && <span className="text-6xl">{dateLabel}</span>}
             <span>{shown}</span>

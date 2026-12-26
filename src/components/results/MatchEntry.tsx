@@ -242,7 +242,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const label = new Map(teams.map((t) => [t.teamId, t.label]));
 
   return (
-    <article className="flex flex-col gap-3 rounded border border-muted bg-surface p-3" aria-label={props.title}>
+    <article className="flex flex-col gap-3 border-2 border-primary bg-background p-3" aria-label={props.title}>
       <header>
         <h3 className="font-semibold">{props.title}</h3>
         <p className="text-sm text-muted">{props.subtitle}</p>
@@ -284,7 +284,7 @@ export function MatchEntry(props: MatchEntryProps) {
         <label className="flex flex-col gap-1 text-sm">
           {closed ? "Motif de la correction (obligatoire)" : "Motif de la correction (obligatoire après le délai)"}
           <textarea
-            className="rounded border border-muted bg-surface px-3 py-2 text-base"
+            className="border-2 border-primary bg-background px-3 py-2 text-base"
             maxLength={500}
             rows={2}
             value={reason}
@@ -299,7 +299,7 @@ export function MatchEntry(props: MatchEntryProps) {
           type="button"
           onClick={submit}
           disabled={disabled || invalid !== null || (version > 0 && !dirty)}
-          className="min-h-12 flex-1 rounded bg-primary px-4 text-lg font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-12 flex-1 border-2 border-primary bg-primary px-4 pt-1 font-heading text-2xl leading-none tracking-wide text-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? "Enregistrement…" : "Valider"}
         </button>
@@ -308,7 +308,7 @@ export function MatchEntry(props: MatchEntryProps) {
           aria-expanded={showForfeit}
           onClick={() => setShowForfeit((v) => !v)}
           disabled={disabled}
-          className="min-h-12 rounded border border-primary px-3 text-primary disabled:opacity-50"
+          className="min-h-12 border-2 border-primary px-3 text-primary disabled:opacity-50"
         >
           Forfait…
         </button>
@@ -318,7 +318,7 @@ export function MatchEntry(props: MatchEntryProps) {
             aria-expanded={showCards}
             onClick={() => setShowCards((v) => !v)}
             disabled={disabled}
-            className="min-h-12 rounded border border-primary px-3 text-primary disabled:opacity-50"
+            className="min-h-12 border-2 border-primary px-3 text-primary disabled:opacity-50"
           >
             Carte coach…
           </button>
@@ -330,12 +330,12 @@ export function MatchEntry(props: MatchEntryProps) {
       </p>
 
       {feedback?.kind === "error" && (
-        <p role="alert" className="rounded border border-primary p-2 text-sm">
+        <p role="alert" className="border-2 border-primary p-2 text-sm">
           {feedback.message}
         </p>
       )}
       {feedback?.kind === "conflict" && (
-        <div role="alert" className="flex flex-col gap-2 rounded border border-primary p-2 text-sm">
+        <div role="alert" className="flex flex-col gap-2 border-2 border-primary p-2 text-sm">
           <p>{feedback.message}</p>
           {feedback.current ? (
             <>
@@ -348,7 +348,7 @@ export function MatchEntry(props: MatchEntryProps) {
               <button
                 type="button"
                 onClick={() => resume(feedback.current as EntryCurrent)}
-                className="min-h-12 rounded border border-primary px-3 font-semibold text-primary"
+                className="min-h-12 border-2 border-primary px-3 font-semibold text-primary"
               >
                 Reprendre
               </button>

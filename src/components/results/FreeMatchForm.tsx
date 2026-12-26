@@ -61,7 +61,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
       ref={ref}
       onClose={props.onClose}
       aria-label={`Ajouter un résultat · ${props.title}`}
-      className="m-auto w-[calc(100%-1.5rem)] max-w-xl rounded border border-muted bg-surface p-0 text-current backdrop:bg-black/50"
+      className="m-auto w-[calc(100%-1.5rem)] max-w-xl border-2 border-primary bg-paper p-0 text-current shadow-[6px_6px_0_var(--color-secondary)] backdrop:bg-black/50"
     >
       <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-4">
         <div className="flex items-start justify-between gap-2">
@@ -69,7 +69,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
           <button
             type="button"
             onClick={() => ref.current?.close()}
-            className="min-h-11 rounded border border-primary px-3 text-primary"
+            className="min-h-11 border-2 border-primary px-3 text-primary"
           >
             Fermer
           </button>
@@ -78,7 +78,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
           <label className="flex flex-col gap-1 text-sm">
             {props.byGroup ? "Groupe" : "Catégorie"}
             <select
-              className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
+              className="min-h-11 border-2 border-primary/40 bg-paper px-2 text-base"
               value={groupId}
               onChange={(e) => {
                 setGroupId(e.target.value);
@@ -98,7 +98,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
           {props.teams
             .filter((t) => t.groupId === groupId)
             .map((t) => (
-              <label key={t.teamId} className="flex min-h-11 items-center gap-2 rounded border border-muted px-2">
+              <label key={t.teamId} className="flex min-h-11 items-center gap-2 border-2 border-primary/40 px-2">
                 <input
                   type="checkbox"
                   className="size-5"
@@ -115,7 +115,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
           type="button"
           onClick={create}
           disabled={pending || selected.length === 0}
-          className="min-h-12 rounded bg-primary px-4 text-lg font-semibold text-on-primary disabled:opacity-50"
+          className="min-h-12 bg-primary px-4 text-lg font-semibold text-on-primary disabled:opacity-50"
         >
           {pending ? "Création…" : `Créer la rencontre (${selected.length} équipe${selected.length > 1 ? "s" : ""})`}
         </button>

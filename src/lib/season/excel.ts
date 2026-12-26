@@ -5,6 +5,7 @@
  * les tests — en fournit un). Toute chaîne est écrite en cellule texte (aucune formule).
  */
 import type ExcelJSType from "exceljs";
+import { addBrandTitle, styleHeaderRow, type ExcelBrand } from "@/lib/excel/brand";
 import { pdfFileName } from "@/lib/pdf/common";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { LOYALTY_LIMIT, ROWS_NOTE, type Figure, type SeasonView } from "./view";
@@ -41,12 +42,23 @@ function addRows(sheet: ExcelJSType.Worksheet, rows: Cell[][]): void {
   }
 }
 
-function header(sheet: ExcelJSType.Worksheet, rowNumber: number, widths: number[]): void {
-  sheet.getRow(rowNumber).font = { bold: true };
-  sheet.views = [{ state: "frozen", ySplit: rowNumber }];
+/** Haut de feuille (logos et titre) puis ligne d'en-têtes de colonnes, volets figés dessous. */
+function header(
+  wb: ExcelJSType.Workbook,
+  sheet: ExcelJSType.Worksheet,
+  brand: ExcelBrand | null,
+  title: string,
+  labels: string[],
+  widths: number[],
+): void {
   widths.forEach((w, i) => {
     sheet.getColumn(i + 1).width = w;
   });
+  addBrandTitle(wb, sheet, brand, title);
+  addRows(sheet, [labels]);
+  const row = sheet.lastRow!;
+  styleHeaderRow(row);
+  sheet.views = [{ state: "frozen", ySplit: row.number }];
 }
 
 const section = (title: string, figures: Figure[]): Cell[][] => [[title], ...figures.map((f) => [f.label, f.value])];
@@ -54,15 +66,15 @@ const section = (title: string, figures: Figure[]): Cell[][] => [[title], ...fig
 export async function seasonWorkbook(
   view: SeasonView,
   options: { season: string; scope: string; excel?: ExcelJS },
+  brand: ExcelBrand | null = null,
 ): Promise<ExcelJSType.Workbook> {
   const ExcelJS = options.excel ?? (await loadExcelJs());
   const wb = new ExcelJS.Workbook();
   wb.creator = "UFO Street League";
+  const title = `Saison ${options.season} – ${options.scope}`;
 
   const totals = wb.addWorksheet("Totaux");
-  addRows(totals, [[`Saison ${options.season} – ${options.scope}`], ["Indicateur", "Valeur"]]);
-  totals.getRow(1).font = { bold: true, size: 14 };
-  header(totals, 2, [40, 20]);
+  header(wb, totals, brand, title, ["Indicateur", "Valeur"], [40, 20]);
   const bars = (title: string, list: { label: string; value: number }[]): Cell[][] => [
     [title],
     ...list.map((b) => [b.label, b.value]),
@@ -80,8 +92,7 @@ export async function seasonWorkbook(
   ]);
 
   const tournaments = wb.addWorksheet("Tournois");
-  addRows(tournaments, [[...TOURNAMENT_COLUMNS]]);
-  header(tournaments, 1, [32, 24, 12, 22, 12, 10, 14, 12, 12, 16, 14]);
+  header(wb, tournaments, brand, title, [...TOURNAMENT_COLUMNS], [32, 24, 12, 22, 12, 10, 14, 12, 12, 16, 14]);
   addRows(
     tournaments,
     view.rows.map((r) => [
@@ -101,8 +112,7 @@ export async function seasonWorkbook(
   addRows(tournaments, [[], [ROWS_NOTE]]);
 
   const cities = wb.addWorksheet("Communes");
-  addRows(cities, [[...CITY_COLUMNS]]);
-  header(cities, 1, [28, 12, 14]);
+  header(wb, cities, brand, title, [...CITY_COLUMNS], [28, 12, 14]);
   addRows(
     cities,
     view.cities.map((c) => [c.city, c.postalCode, c.players]),

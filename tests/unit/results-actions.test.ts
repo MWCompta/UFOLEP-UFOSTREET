@@ -30,7 +30,7 @@ vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
-const { saveMatchResult, declareDayForfeit } = await import("@/app/staff/saisie/actions");
+const { saveMatchResult, declareDayForfeit } = await import("@/app/(tournoi)/staff/saisie/actions");
 const { revalidatePath } = await import("next/cache");
 const { buildEntryMatches, arrangeMatches, applyLive } = await import("@/lib/results/load");
 const { snapshot } = await import("../fixtures/ranking-snapshot");

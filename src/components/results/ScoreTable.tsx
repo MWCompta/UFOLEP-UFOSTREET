@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { declareDayForfeit, saveMatchResult } from "@/app/staff/saisie/actions";
-import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/staff/table/actions";
+import { declareDayForfeit, saveMatchResult } from "@/app/(tournoi)/staff/saisie/actions";
+import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/(tournoi)/staff/table/actions";
 import { FinalsPanel } from "@/components/finals/FinalsPanel";
+import { inputClass } from "@/components/ui/Field";
 import { useFinalsFeed } from "@/components/finals/useFinals";
 import { LivePanel } from "@/components/live/LivePanel";
 import { useLiveFeed } from "@/components/live/useLiveFeed";
@@ -244,10 +245,10 @@ export function ScoreTable(props: ScoreTableProps) {
         }
       />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex min-w-0 flex-col gap-1.5 font-heading text-lg leading-tight tracking-wide">
           Catégorie
           <select
-            className="min-h-11 rounded border border-muted bg-surface px-2 text-base"
+            className={`${inputClass} font-body sm:w-auto`}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
@@ -267,8 +268,8 @@ export function ScoreTable(props: ScoreTableProps) {
                 type="button"
                 aria-pressed={d.dayIndex === day}
                 onClick={() => setPickedDay(d.dayIndex)}
-                className={`min-h-11 rounded border px-3 text-sm font-semibold ${
-                  d.dayIndex === day ? "border-primary bg-primary text-on-primary" : "border-primary text-primary"
+                className={`min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  d.dayIndex === day ? "bg-primary text-secondary" : "bg-background text-text"
                 }`}
               >
                 {dayLabel.format(new Date(`${d.date}T00:00:00Z`))}
@@ -276,32 +277,32 @@ export function ScoreTable(props: ScoreTableProps) {
             ))}
           </nav>
         )}
-        <p role="status" className="ml-auto text-sm text-muted">
+        <p role="status" className="text-sm text-muted sm:ml-auto">
           {refreshedAt ? `Actualisé à ${hms.format(refreshedAt)} · toutes les 10 s` : "Chargement des résultats…"}
         </p>
       </div>
 
       {loadError && (
-        <p role="alert" className="rounded border border-primary p-2 text-sm">
+        <p role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm font-semibold">
           {loadError}
         </p>
       )}
       {readOnly && (
-        <p role="status" className="rounded border border-muted p-2 text-sm">
+        <p role="status" className="border-2 border-l-8 border-primary border-l-secondary bg-background px-4 py-3 text-sm">
           Tournoi terminé : résultats en lecture seule ; le tirage au sort des égalités reste possible.
         </p>
       )}
 
       {staff && (
         <>
-          <p className="text-sm">
+          <p className="border-2 border-primary bg-background px-3 py-2 text-sm font-semibold">
             {counts.missing} manquant{counts.missing > 1 ? "s" : ""} · {counts.ongoing} en cours · {counts.saved} saisi
             {counts.saved > 1 ? "s" : ""} · {counts.forfeit} forfait{counts.forfeit > 1 ? "s" : ""} · {counts.corrected}{" "}
             corrigé{counts.corrected > 1 ? "s" : ""} · {counts.upcoming} à venir
           </p>
 
           {toCheck.length > 0 && (
-            <div role="alert" className="flex flex-col gap-2 rounded border-2 border-primary p-2 text-sm">
+            <div role="alert" className="flex flex-col gap-3 border-2 border-l-8 border-accent bg-background p-3 text-sm">
               <p>
                 À vérifier : forfait à contrôler (victoire par forfait d&apos;une équipe elle-même forfait, ou équipe
                 déclarée forfait pendant la rencontre). Ouvrez la rencontre et cochez le forfait des équipes concernées
@@ -313,7 +314,7 @@ export function ScoreTable(props: ScoreTableProps) {
                     key={c.matchId}
                     type="button"
                     onClick={() => setOpen({ kind: "match", matchId: c.matchId })}
-                    className="min-h-11 rounded border border-primary px-3 text-primary"
+                    className="min-h-11 border-2 border-primary bg-background px-3 text-left font-semibold sticker focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     {entries.get(c.matchId)?.slotLabel} · {workshopLabel.get(c.workshopId)} · {shortLabel(c)}
                   </button>
@@ -336,8 +337,8 @@ export function ScoreTable(props: ScoreTableProps) {
           />
 
           {(visibleTies.length > 0 || draws.length > 0) && (
-            <section aria-label="Égalités" className="flex flex-col gap-2">
-              <h3 className="font-heading text-xl">Égalités et tirages au sort</h3>
+            <section aria-label="Égalités" className="panel flex min-w-0 flex-col gap-3 p-4">
+              <h3 className="font-heading text-3xl leading-none">Égalités et tirages au sort</h3>
               <p className="text-sm text-muted">
                 Les équipes à égalité gardent le même rang tant que le tirage n&apos;est pas enregistré. Le tirage
                 s&apos;ouvre quand toutes les rencontres {merged.size > 0 ? "de la catégorie ou du groupe" : "de la catégorie"}{" "}
@@ -362,7 +363,7 @@ export function ScoreTable(props: ScoreTableProps) {
                     ) : (
                       <p
                         key={`${g.groupId}-${g.rank}-${g.teamIds.join(",")}`}
-                        className="rounded border border-dashed border-muted p-3 text-sm"
+                        className="border-2 border-dashed border-primary bg-paper p-3 text-sm"
                       >
                         {groupName.get(g.groupId)} · {g.rank === 1 ? "1re" : `${g.rank}e`} place à égalité
                         provisoire : {g.teamIds.map(teamLabel).join(", ")}. Tirage possible une fois{" "}
@@ -442,13 +443,13 @@ export function ScoreTable(props: ScoreTableProps) {
       )}
 
       {open?.kind === "match" && staff && !openMatch && (
-        <p role="alert" className="rounded border border-primary p-2 text-sm">
+        <p role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm font-semibold">
           Rencontre introuvable dans les résultats lus
           {loadError ? ` (${loadError})` : " : actualisation en cours"}.{" "}
-          <button type="button" onClick={after} className="text-primary underline">
+          <button type="button" onClick={after} className="min-h-11 px-1 font-semibold underline">
             Actualiser
           </button>{" "}
-          <button type="button" onClick={() => setOpen(null)} className="text-primary underline">
+          <button type="button" onClick={() => setOpen(null)} className="min-h-11 px-1 font-semibold underline">
             Fermer
           </button>
         </p>
@@ -501,7 +502,7 @@ export function ScoreTable(props: ScoreTableProps) {
             onClose={() => setOpen((o) => (o?.kind === "free" ? null : o))}
           />
         ) : (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm font-semibold">
             Bloc introuvable : rechargez la page.
           </p>
         ))}

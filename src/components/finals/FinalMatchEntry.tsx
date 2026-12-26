@@ -8,7 +8,7 @@ import {
   reopenFinal,
   savePeriod,
   setMatchPeriods,
-} from "@/app/staff/table/finals-actions";
+} from "@/app/(tournoi)/staff/table/finals-actions";
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
@@ -67,8 +67,8 @@ const draftOf = (p: PublicFinalPeriod): Draft => ({
   side: p.mode === "winner_point" ? (p.winnerSide ?? (p.entered ? "none" : "")) : "",
 });
 
-const field = "min-h-11 w-20 rounded border border-muted bg-surface px-2 text-base";
-const button = "min-h-11 rounded border px-3 font-semibold disabled:opacity-50";
+const field = "min-h-11 w-20 border-2 border-primary bg-background px-2 text-base";
+const button = "min-h-11 border-2 px-3 font-semibold disabled:opacity-50";
 const primary = `${button} border-primary bg-primary text-on-primary`;
 const secondary = `${button} border-primary text-primary`;
 
@@ -251,7 +251,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
   })();
 
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded border border-muted p-2">
+    <li className="flex min-w-0 flex-col gap-2 border-2 border-primary/40 p-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold">
@@ -271,7 +271,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
       {open && (
         <div className="flex flex-col gap-3">
           {message && (
-            <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+            <p role={message.alert ? "alert" : "status"} className="border-2 border-primary p-2 text-sm">
               {message.text}
             </p>
           )}
@@ -282,7 +282,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
                 ? "Motif de la correction (obligatoire)"
                 : "Motif de la correction (obligatoire pour modifier ou rouvrir une rencontre terminée)"}
               <input
-                className="min-h-11 w-full rounded border border-muted bg-surface px-2 text-base"
+                className="min-h-11 w-full border-2 border-primary bg-background px-2 text-base"
                 value={reason}
                 maxLength={500}
                 onChange={(e) => setReason(e.target.value)}
@@ -311,7 +311,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
                 const d = draft(p);
                 const where = props.workshops.find((w) => w.id === p.workshopId)?.label;
                 return (
-                  <li key={p.idx} className="flex flex-col gap-2 rounded border border-muted p-2">
+                  <li key={p.idx} className="flex flex-col gap-2 border-2 border-primary/40 p-2">
                     <p className="text-sm">
                       <span className="font-semibold">
                         {p.idx + 1}. {p.label}
@@ -402,7 +402,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
           )}
 
           {ready && !readOnly && !correction && score.complete && !editing && (
-            <div className="flex flex-col gap-2 rounded border border-muted p-2">
+            <div className="flex flex-col gap-2 border-2 border-primary/40 p-2">
               {m.stage === "pool" ? (
                 <p className="text-sm">
                   {score.a === score.b ? "Match nul (poule finale)." : `Vainqueur : ${nameOf(score.a > score.b ? "a" : "b")}.`}

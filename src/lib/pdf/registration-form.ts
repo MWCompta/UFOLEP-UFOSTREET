@@ -88,13 +88,6 @@ export function registrationFormDoc(input: RegistrationFormInput): TDocumentDefi
   const blankRow = (): TableCell[] => players.map(() => ({ text: "" }));
 
   const content: Content[] = [
-    { text: input.tournament.name, style: "event" },
-    {
-      text: [input.tournament.dates, input.tournament.location].filter(Boolean).join(" · "),
-      style: "meta",
-      margin: [0, 0, 0, 2],
-    },
-    { text: "Fiche d'inscription d'équipe", style: "title", margin: [0, 0, 0, 4] },
     {
       text: "Les champs marqués * sont obligatoires. Écrivez en lettres capitales, lisiblement.",
       fontSize: 8,
@@ -142,11 +135,12 @@ export function registrationFormDoc(input: RegistrationFormInput): TDocumentDefi
     },
   ];
 
-  const doc = baseDoc({
+  return baseDoc({
     title: `Fiche d'inscription — ${input.tournament.name}`,
     versionLabel: "Fiche d'inscription",
-    tournamentName: input.tournament.name,
+    tournament: input.tournament,
+    heading: "Fiche d'inscription d'équipe",
+    orientation: "landscape",
     content,
   });
-  return { ...doc, pageOrientation: "landscape" };
 }

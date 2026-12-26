@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { ExportError, exportFailureMessage } from "@/lib/closure/export-error";
 import {
@@ -15,10 +16,13 @@ import {
 import { fetchClosure } from "@/lib/closure/fetch";
 import { publicResultsView } from "@/lib/closure/public-view";
 import type { Closure } from "@/lib/closure/results";
+import { loadExcelBrand } from "@/lib/excel/brand";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
+import { downloadPdf } from "@/lib/pdf/download";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
 import { downloadWorkbook } from "@/lib/registration/load-exceljs";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/ui/Notice";
 
 export const PERSONAL_DATA_WARNING =
   "Ce fichier contient des données personnelles de mineur·es : ne le transmettez qu'aux personnes qui en ont besoin.";
@@ -52,9 +56,11 @@ async function closureOf(slug: string, finalsFormat: FinalsFormat): Promise<Clos
  * mineur·es, demande une confirmation.
  */
 export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, categories, colors }: Props) {
+  const excelBrand = () => loadExcelBrand(window.location.origin, tournament.structureLogoUrl);
+
   async function results() {
     const closure = await closureOf(slug, finalsFormat);
-    await downloadWorkbook(await resultsWorkbook(closure, { categories }), `resultats-${slug}.xlsx`);
+    await downloadWorkbook(await resultsWorkbook(closure, { categories }, await excelBrand()), `resultats-${slug}.xlsx`);
   }
 
   async function participants() {
@@ -70,7 +76,7 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
     if (error) console.error("teams", error.message);
     const teams = error ? null : toParticipantTeams(data, categories);
     if (!teams) throw new ExportError("Les équipes ne peuvent pas être lues pour le moment. Réessayez.");
-    await downloadWorkbook(await participantsWorkbook(teams), `participants-${slug}.xlsx`);
+    await downloadWorkbook(await participantsWorkbook(teams, undefined, await excelBrand()), `participants-${slug}.xlsx`);
   }
 
   async function palmares() {
@@ -87,16 +93,17 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
       throw new ExportError("Les qualifiées ne peuvent pas être lues pour le moment. Réessayez.");
     }
     const view = publicResultsView(closure, qualified.data, categories);
-    const doc = palmaresDoc(closure, view.qualified, { tournament, colors, categories });
-    await pdfMake.createPdf(doc).download(pdfFileName("palmares", tournament.name));
+    await downloadPdf(
+      pdfMake,
+      () => palmaresDoc(closure, view.qualified, { tournament, colors, categories }),
+      pdfFileName("palmares", tournament.name),
+    );
   }
 
   return (
-    <section aria-labelledby="exports" className="flex min-w-0 flex-col gap-3">
-      <h2 id="exports" className="font-heading text-2xl">
-        Exports
-      </h2>
-      <div className="flex flex-col gap-3">
+    <section aria-labelledby="exports" className="panel flex min-w-0 flex-col gap-4 p-5">
+      <SectionTitle id="exports">Exports</SectionTitle>
+      <div className="flex flex-wrap items-start gap-3">
         <ExportAction label="Résultats (Excel)" run={results} />
         <ExportAction label="Participants (Excel)" run={participants} warning={PERSONAL_DATA_WARNING} />
         <ExportAction label="Palmarès (PDF)" run={palmares} />
@@ -145,7 +152,11 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {confirming ? (
-        <div role="group" aria-label={label} className="flex flex-col gap-2 rounded border border-primary bg-surface p-3">
+        <div
+          role="group"
+          aria-label={label}
+          className="flex flex-col gap-2 border-2 border-l-8 border-primary border-l-accent bg-background p-3"
+        >
           <p role="alert" className="text-sm font-semibold">
             {warning}
           </p>
@@ -153,7 +164,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
             <Button ref={confirm} type="button" onClick={go}>
               Télécharger
             </Button>
-            <Button type="button" variant="secondary" onClick={closePanel}>
+            <Button type="button" variant="neutral" onClick={closePanel}>
               Annuler
             </Button>
           </div>
@@ -162,7 +173,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
         <Button
           ref={trigger}
           type="button"
-          variant="secondary"
+          variant="neutral"
           className="w-fit"
           disabled={busy}
           aria-busy={busy}
@@ -172,7 +183,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
         </Button>
       )}
       {failure && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className={`${NOTICE.inline} text-sm`}>
           {failure}
         </p>
       )}
