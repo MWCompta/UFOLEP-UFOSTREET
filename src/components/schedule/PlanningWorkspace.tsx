@@ -8,7 +8,9 @@ import {
   saveScheduleRest,
   unpublishSchedule,
 } from "@/app/(tournoi)/espace/tournois/[id]/planning/actions";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { detectConflicts } from "@/domain/schedule/conflicts";
 import { applyEdit, createHistory, redo, undo, type History } from "@/domain/schedule/edits";
 import type { PlayGroup } from "@/domain/schedule/groups";
@@ -62,8 +64,7 @@ export type PlanningWorkspaceProps = {
   rest: RestData;
 };
 
-const FROZEN_EDIT_MESSAGE =
-  "Modification refusée : elle touche un tour ou un bloc déjà commencé, qui ne change plus.";
+const FROZEN_EDIT_MESSAGE = "Modification refusée : elle touche un tour ou un bloc déjà commencé, qui ne change plus.";
 const FROZEN_SAVE_MESSAGE =
   "Les tours ou blocs déjà commencés ne correspondent plus au planning enregistré (saisie restaurée ou ancienne) : rechargez la page, puis relancez le recalcul.";
 
@@ -345,7 +346,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       result = await saveSchedule(tournament.id, revision, saving);
     } catch {
       // Réseau coupé, serveur indisponible : la saisie reste sur la page (et dans l'onglet).
-      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      setSave({
+        kind: "error",
+        code: "SCHEDULE_REQUEST_FAILED",
+        message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED"),
+      });
       return;
     }
     if (result.ok) {
@@ -387,7 +392,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
     const fromRound = restScope.fromRound;
     // Un tour a démarré depuis le calcul (données rechargées) : le serveur refuserait.
     if (plan.fromRound === null || plan.fromRound > fromRound) {
-      setSave({ kind: "error", code: "SCHEDULE_ROUND_STARTED", message: tournamentErrorMessage("SCHEDULE_ROUND_STARTED") });
+      setSave({
+        kind: "error",
+        code: "SCHEDULE_ROUND_STARTED",
+        message: tournamentErrorMessage("SCHEDULE_ROUND_STARTED"),
+      });
       return;
     }
     // Le brouillon doit garder les rencontres figées de la base : sinon l'instantané publié mentirait.
@@ -420,7 +429,11 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         : null;
       result = await saveScheduleRest(tournament.id, revision, fromRound, { ...draft, matches: payload }, snapshot);
     } catch {
-      setSave({ kind: "error", code: "SCHEDULE_REQUEST_FAILED", message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED") });
+      setSave({
+        kind: "error",
+        code: "SCHEDULE_REQUEST_FAILED",
+        message: tournamentErrorMessage("SCHEDULE_REQUEST_FAILED"),
+      });
       return;
     }
     if (result.ok) {
@@ -567,158 +580,155 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
           onConfirm={recalculate}
         />
       )}
-      <section
-        aria-labelledby="planning-etat"
-        className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
-      >
-        <h2 id="planning-etat" className="font-heading text-xl">
-          Planning
-        </h2>
-        <p className="text-sm" role="status">
-          {statusLine}
-        </p>
-        {restScope && plan && (
-          <p className="text-sm">
-            {restScope.fromRound > plan.totalRounds
-              ? "Tous les tours ont commencé : ils ne sont plus modifiables."
-              : restScope.fromRound > 1
-                ? `Tours 1 à ${restScope.fromRound - 1} commencés : ils ne sont plus modifiables, comme les blocs déjà lancés. Le déroulé (horaires, blocs) est figé.`
-                : "Suite du planning : le déroulé (horaires, blocs) est figé ; seules les rencontres se retouchent."}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <section aria-labelledby="planning-etat" className="panel flex min-w-0 flex-col gap-3 p-5">
+          <SectionTitle id="planning-etat">Planning</SectionTitle>
+          <p className="text-sm" role="status">
+            {statusLine}
           </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {publishWithSave ? (
-            <Button
-              type="button"
-              onClick={onSaveRest}
-              disabled={busy || blocking.length > 0 || !dirty || nothingToSave}
-            >
-              {save.kind === "saving" ? "Publication…" : "Valider et publier"}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={restScope ? onSaveRest : onSave}
-              disabled={busy || blocking.length > 0 || nothingToSave}
-            >
-              {save.kind === "saving" ? "Enregistrement…" : "Enregistrer"}
-            </Button>
+          {restScope && plan && (
+            <p className="text-sm">
+              {restScope.fromRound > plan.totalRounds
+                ? "Tous les tours ont commencé : ils ne sont plus modifiables."
+                : restScope.fromRound > 1
+                  ? `Tours 1 à ${restScope.fromRound - 1} commencés : ils ne sont plus modifiables, comme les blocs déjà lancés. Le déroulé (horaires, blocs) est figé.`
+                  : "Suite du planning : le déroulé (horaires, blocs) est figé ; seules les rencontres se retouchent."}
+            </p>
           )}
-          {!started && (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?"))
-                  setMode("wizard");
-              }}
-            >
-              Modifier les réponses et régénérer
-            </Button>
-          )}
-        </div>
-        {publishWithSave && (
-          <p className="text-xs text-muted">
-            Pendant le tournoi, la suite du planning est enregistrée et publiée en une seule opération : la table de
-            marque et l&apos;écran suivent la nouvelle version.
-          </p>
-        )}
-        {plan && plan.totalRounds > 0 && (
-          <details className="text-sm">
-            <summary className="cursor-pointer font-semibold">Plus d&apos;actions</summary>
-            <div className="mt-2 flex flex-col gap-1">
-              <p>
-                Recalcule les tours pas encore commencés avec la liste d&apos;équipes à jour (ajouts sur place,
-                forfaits).
-              </p>
-              <RecalculateButton plan={plan} busy={busy} variant="secondary" onClick={openRestConfirmation} />
-            </div>
-          </details>
-        )}
-        {blocking.length > 0 && (
-          <div role="alert" className="text-sm">
-            <p className="font-semibold">Enregistrement impossible tant que ces problèmes demeurent :</p>
-            <ul className="list-disc pl-5">
-              {blocking.slice(0, 5).map((c, i) => (
-                <li key={i}>{c.message}</li>
-              ))}
-            </ul>
-            {blocking.length > 5 && (
-              <p>… et {blocking.length - 5} autre(s) : voir la liste des conflits sous la grille.</p>
+          <div className="flex flex-wrap gap-2">
+            {publishWithSave ? (
+              <Button
+                type="button"
+                onClick={onSaveRest}
+                disabled={busy || blocking.length > 0 || !dirty || nothingToSave}
+              >
+                {save.kind === "saving" ? "Publication…" : "Valider et publier"}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={restScope ? onSaveRest : onSave}
+                disabled={busy || blocking.length > 0 || nothingToSave}
+              >
+                {save.kind === "saving" ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+            )}
+            {!started && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm("Régénérer remplace la rotation et les ruptures actuelles. Continuer ?"))
+                    setMode("wizard");
+                }}
+              >
+                Modifier les réponses et régénérer
+              </Button>
             )}
           </div>
-        )}
-        {save.kind === "error" && (
-          <p role="alert" className="text-sm font-semibold">
-            {save.message}
-          </p>
-        )}
-        {save.kind === "error" && save.code === "SCHEDULE_ROUND_STARTED" && plan && (
-          <RecalculateButton plan={plan} busy={busy} onClick={openRestConfirmation} />
-        )}
-        {save.kind === "stale" && (
-          <div role="alert" className="flex flex-col gap-2 text-sm">
-            <p className="font-semibold">{tournamentErrorMessage("SCHEDULE_STALE")}</p>
-            <p>Votre saisie est conservée sur cette page : copiez-la avant de recharger si vous voulez la garder.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={copyDraft}>
-                Copier ma saisie
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
-                Recharger la page
-              </Button>
-            </div>
-            {copied && <p role="status">Saisie copiée dans le presse-papiers.</p>}
-            <details>
-              <summary className="cursor-pointer">Afficher ma saisie (texte à copier)</summary>
-              <textarea
-                readOnly
-                aria-label="Saisie locale du planning"
-                className="mt-2 h-40 w-full rounded border border-muted bg-surface p-2 font-mono text-xs"
-                value={JSON.stringify(draft, null, 2)}
-              />
-            </details>
-          </div>
-        )}
-      </section>
-
-      <section
-        aria-labelledby="publication-titre"
-        className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
-      >
-        <h2 id="publication-titre" className="font-heading text-xl">
-          Publication
-        </h2>
-        <p className="text-sm" role="status">
-          {publication
-            ? `Version ${publication.version} publiée le ${publishedFormat.format(new Date(publication.at))}.`
-            : lastVersion > 0
-              ? `Non publié (dépublié ; dernière version : ${lastVersion}).`
-              : "Non publié : le public et le staff ne voient pas encore de planning."}
-        </p>
-        {modifiedSincePublication && (
-          <p className="text-sm font-semibold">
-            Modifié depuis la publication : le public et le staff voient encore la version {publication.version}.
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={onPublish} disabled={busy || publishBlocker !== null}>
-            {publish.kind === "busy" ? "Publication…" : `Publier le planning (version ${lastVersion + 1})`}
-          </Button>
-          {publication && (
-            <Button type="button" variant="danger" onClick={onUnpublish} disabled={busy}>
-              Dépublier
-            </Button>
+          {publishWithSave && (
+            <p className="text-xs text-muted">
+              Pendant le tournoi, la suite du planning est enregistrée et publiée en une seule opération : la table de
+              marque et l&apos;écran suivent la nouvelle version.
+            </p>
           )}
-        </div>
-        {publishBlocker && <p className="text-xs text-muted">{publishBlocker}</p>}
-        {publish.kind === "error" && (
-          <p role="alert" className="text-sm font-semibold">
-            {publish.message}
+          {plan && plan.totalRounds > 0 && (
+            <details className="border-t-2 border-primary/15 pt-2 text-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center font-heading text-lg leading-none tracking-wide">
+                Plus d&apos;actions
+              </summary>
+              <div className="mt-2 flex flex-col gap-1">
+                <p>
+                  Recalcule les tours pas encore commencés avec la liste d&apos;équipes à jour (ajouts sur place,
+                  forfaits).
+                </p>
+                <RecalculateButton plan={plan} busy={busy} variant="secondary" onClick={openRestConfirmation} />
+              </div>
+            </details>
+          )}
+          {blocking.length > 0 && (
+            <div role="alert" className="border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm">
+              <p className="font-semibold">Enregistrement impossible tant que ces problèmes demeurent :</p>
+              <ul className="list-disc pl-5">
+                {blocking.slice(0, 5).map((c, i) => (
+                  <li key={i}>{c.message}</li>
+                ))}
+              </ul>
+              {blocking.length > 5 && (
+                <p>… et {blocking.length - 5} autre(s) : voir la liste des conflits sous la grille.</p>
+              )}
+            </div>
+          )}
+          {save.kind === "error" && (
+            <p role="alert" className="text-sm font-semibold text-accent">
+              {save.message}
+            </p>
+          )}
+          {save.kind === "error" && save.code === "SCHEDULE_ROUND_STARTED" && plan && (
+            <RecalculateButton plan={plan} busy={busy} onClick={openRestConfirmation} />
+          )}
+          {save.kind === "stale" && (
+            <div
+              role="alert"
+              className="flex flex-col gap-2 border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm"
+            >
+              <p className="font-semibold">{tournamentErrorMessage("SCHEDULE_STALE")}</p>
+              <p>Votre saisie est conservée sur cette page : copiez-la avant de recharger si vous voulez la garder.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" onClick={copyDraft}>
+                  Copier ma saisie
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+                  Recharger la page
+                </Button>
+              </div>
+              {copied && <p role="status">Saisie copiée dans le presse-papiers.</p>}
+              <details>
+                <summary className="cursor-pointer">Afficher ma saisie (texte à copier)</summary>
+                <textarea
+                  readOnly
+                  aria-label="Saisie locale du planning"
+                  className="mt-2 h-40 w-full border-2 border-primary bg-background p-2 font-mono text-xs"
+                  value={JSON.stringify(draft, null, 2)}
+                />
+              </details>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="publication-titre" className="panel flex min-w-0 flex-col gap-3 p-5">
+          <SectionTitle id="publication-titre">Publication</SectionTitle>
+          <p className="text-sm" role="status">
+            {publication
+              ? `Version ${publication.version} publiée le ${publishedFormat.format(new Date(publication.at))}.`
+              : lastVersion > 0
+                ? `Non publié (dépublié ; dernière version : ${lastVersion}).`
+                : "Non publié : le public et le staff ne voient pas encore de planning."}
           </p>
-        )}
-      </section>
+          {modifiedSincePublication && (
+            <p className="text-sm font-semibold">
+              Modifié depuis la publication : le public et le staff voient encore la version {publication.version}.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={onPublish} disabled={busy || publishBlocker !== null}>
+              {publish.kind === "busy" ? "Publication…" : `Publier le planning (version ${lastVersion + 1})`}
+            </Button>
+            {publication && (
+              <Button type="button" variant="danger" onClick={onUnpublish} disabled={busy}>
+                Dépublier
+              </Button>
+            )}
+          </div>
+          {publishBlocker && <p className="text-xs text-muted">{publishBlocker}</p>}
+          {publish.kind === "error" && (
+            <p role="alert" className="text-sm font-semibold text-accent">
+              {publish.message}
+            </p>
+          )}
+        </section>
+      </div>
 
       <PlanningDocuments
         tournament={tournament}
@@ -733,11 +743,9 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
       {outOfSync.length > 0 && !showRestBanner && restScope === null && (
         <section
           aria-labelledby="decalage-titre"
-          className="flex flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3 text-sm"
+          className="flex flex-col gap-2 border-2 border-l-8 border-primary border-l-accent bg-background p-5 text-sm"
         >
-          <h2 id="decalage-titre" className="font-heading text-lg">
-            Le planning ne correspond plus aux équipes inscrites
-          </h2>
+          <SectionTitle id="decalage-titre">Le planning ne correspond plus aux équipes inscrites</SectionTitle>
           <ul className="list-disc pl-5">
             {outOfSync.slice(0, 8).map((c, i) => (
               <li key={i}>{c.message}</li>
@@ -762,12 +770,10 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
 
       <GenerationStatus generating={generating} error={generationError} onCancel={cancelGeneration} />
 
-      <section aria-labelledby="grille-titre" className="flex flex-col gap-3">
-        <h2 id="grille-titre" className="font-heading text-xl">
-          Grille de rotation
-        </h2>
+      <section aria-labelledby="grille-titre" className="panel flex min-w-0 flex-col gap-3 p-5">
+        <SectionTitle id="grille-titre">Grille de rotation</SectionTitle>
         {frozenNotice && restScope && (
-          <p role="alert" className="text-sm font-semibold">
+          <p role="alert" className="text-sm font-semibold text-accent">
             {frozenNotice}
           </p>
         )}
@@ -796,10 +802,8 @@ export function PlanningWorkspace(props: PlanningWorkspaceProps) {
         optimal={unchangedRotation(draft.matches, optimalRotation)}
       />
 
-      <section aria-labelledby="deroule-titre" className="flex flex-col gap-3">
-        <h2 id="deroule-titre" className="font-heading text-xl">
-          Déroulé
-        </h2>
+      <section aria-labelledby="deroule-titre" className="panel flex min-w-0 flex-col gap-3 p-5">
+        <SectionTitle id="deroule-titre">Déroulé</SectionTitle>
         <fieldset disabled={restScope !== null} className="contents">
           <TimelineEditor
             draft={draft}
@@ -826,11 +830,9 @@ function RestoreBanner({ onRestore, onDiscard }: { onRestore: () => void; onDisc
   return (
     <section
       aria-labelledby="restauration-titre"
-      className="flex flex-col gap-2 rounded border-2 border-primary bg-surface p-3 text-sm"
+      className="flex flex-col gap-3 border-2 border-primary bg-background p-5 text-sm shadow-[6px_6px_0_var(--color-secondary)]"
     >
-      <h2 id="restauration-titre" className="font-heading text-lg">
-        Saisie non enregistrée retrouvée
-      </h2>
+      <SectionTitle id="restauration-titre">Saisie non enregistrée retrouvée</SectionTitle>
       <p>
         Ce navigateur a gardé une version du planning modifiée dans cet onglet et jamais enregistrée. Voulez-vous la
         reprendre ?
@@ -839,7 +841,7 @@ function RestoreBanner({ onRestore, onDiscard }: { onRestore: () => void; onDisc
         <Button type="button" onClick={onRestore}>
           Reprendre ma saisie
         </Button>
-        <Button type="button" variant="secondary" onClick={onDiscard}>
+        <Button type="button" variant="neutral" onClick={onDiscard}>
           Ignorer
         </Button>
       </div>
@@ -859,10 +861,7 @@ function GenerationStatus({
   return (
     <div aria-live="polite">
       {generating && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-2 rounded border border-primary bg-surface p-3 text-sm"
-        >
+        <div role="status" className={`flex flex-wrap items-center gap-3 ${NOTICE.info}`}>
           <span>Génération… (quelques secondes)</span>
           <Button type="button" variant="danger" onClick={onCancel}>
             Annuler
@@ -870,7 +869,7 @@ function GenerationStatus({
         </div>
       )}
       {error && (
-        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm font-semibold">
+        <p role="alert" className={NOTICE.alert}>
           {error}
         </p>
       )}

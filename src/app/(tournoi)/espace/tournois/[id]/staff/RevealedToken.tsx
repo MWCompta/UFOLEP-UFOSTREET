@@ -36,8 +36,11 @@ export function RevealedToken({
   if (!shown) return null;
 
   return (
-    <section aria-label="Nouvel accès" className="flex flex-col gap-2 rounded border border-primary bg-surface p-3">
-      <h3 className="font-semibold">Accès créé : à transmettre maintenant</h3>
+    <section
+      aria-label="Nouvel accès"
+      className="flex flex-col items-start gap-3 border-2 border-primary bg-background p-5 shadow-[6px_6px_0_var(--color-secondary)]"
+    >
+      <h3 className="font-heading text-3xl leading-none">Accès créé : à transmettre maintenant</h3>
       <p className="text-sm">
         {shown.redisplayable
           ? "Copiez le lien ou faites scanner le QR code. Tant que l'accès est actif, vous pourrez le réafficher depuis la liste des accès."

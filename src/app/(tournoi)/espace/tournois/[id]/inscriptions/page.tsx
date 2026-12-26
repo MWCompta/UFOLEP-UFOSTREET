@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { PublicLink } from "@/components/espace/PublicLink";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { SectionTitle } from "@/components/ui/SectionTitle";
+import { StatTile } from "@/components/ui/StatTile";
 import { Field, TextInput, YesNo } from "@/components/ui/Field";
 import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
 import { readPlayerBadges } from "@/lib/loyalty/badges";
@@ -59,38 +62,35 @@ export default async function InscriptionsPage({
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
 
-      <section aria-label="Compteurs" className="grid grid-cols-3 gap-2 text-center">
-        {[
-          ["En attente", pending],
-          ["Confirmées", confirmed],
-          ["Liste d'attente", waitlisted],
-        ].map(([label, n]) => (
-          <div key={label} className="rounded border border-muted bg-surface p-3">
-            <p className="font-heading text-2xl">{n}</p>
-            <p className="text-sm">{label}</p>
-          </div>
-        ))}
+      <section aria-label="Compteurs" className="grid grid-cols-3 gap-3">
+        <StatTile value={pending} label="En attente" tone="dark" />
+        <StatTile value={confirmed} label="Confirmées" />
+        <StatTile value={waitlisted} label="Liste d'attente" tone="red" />
       </section>
 
-      <section className="flex flex-col gap-2" aria-labelledby="attente-h">
-        <h2 id="attente-h" className="font-heading text-xl">
-          Inscriptions en attente
-        </h2>
+      <section className="panel flex flex-col gap-4 p-5" aria-labelledby="attente-h">
+        <SectionTitle id="attente-h">Inscriptions en attente</SectionTitle>
         {pendingFailed ? (
-          <p role="alert" className="text-sm">
+          <p role="alert" className={NOTICE.alert}>
             La liste des inscriptions en attente ne peut pas être chargée.
           </p>
         ) : pendingTeams.length === 0 ? (
-          <p role="status" className="text-sm">
+          <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
             Aucune inscription en attente.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="grid gap-3 md:grid-cols-2">
             {pendingTeams.map((tm) => (
-              <li key={tm.id} className="flex flex-col gap-1 rounded border border-muted bg-surface p-3">
-                <p className="font-semibold">
-                  {tm.number !== null && <span className="font-mono">N° {tm.number} </span>}
-                  <Link href={`/espace/tournois/${t.id}/equipes/${tm.id}`} className="text-primary underline">
+              <li
+                key={tm.id}
+                className="flex flex-col gap-1.5 border-2 border-l-8 border-primary border-l-secondary bg-background p-3"
+              >
+                <p className="font-heading text-2xl leading-none tracking-wide">
+                  {tm.number !== null && <span className="text-muted">N° {tm.number} </span>}
+                  <Link
+                    href={`/espace/tournois/${t.id}/equipes/${tm.id}`}
+                    className="hover:underline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
                     {tm.name}
                   </Link>
                 </p>
@@ -110,11 +110,13 @@ export default async function InscriptionsPage({
         )}
       </section>
 
-      <PublicLink tournamentId={t.id} slug={t.slug} />
+      <Card>
+        <PublicLink tournamentId={t.id} slug={t.slug} />
+      </Card>
 
-      <form action={saveRegistration} className="flex flex-col gap-4">
+      <form action={saveRegistration} className="panel flex flex-col gap-4 p-5">
         <input type="hidden" name="id" value={t.id} />
-        <h2 className="font-heading text-xl">Réglages des inscriptions</h2>
+        <SectionTitle>Réglages des inscriptions</SectionTitle>
         <div className="grid gap-4 sm:grid-cols-2">
           <YesNo name="online" label="Inscriptions en ligne" value={r.online} />
           <Field label="Date de clôture (heure de Paris)" hint="Laisser vide pour ne pas fixer de date.">
@@ -131,7 +133,9 @@ export default async function InscriptionsPage({
             <TextInput type="number" name="maxPlayers" min={1} max={30} required defaultValue={r.maxPlayers} />
           </Field>
         </div>
-        <h3 className="font-heading text-lg">Exigences à l&apos;inscription</h3>
+        <h3 className="mt-2 border-t-2 border-primary/15 pt-4 font-heading text-2xl leading-none tracking-wide">
+          Exigences à l&apos;inscription
+        </h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <YesNo name="requireImageConsent" label="Droit à l'image" value={r.requireImageConsent} />
           <YesNo name="requireAffiliation" label="Affiliation / structure" value={r.requireAffiliation} />

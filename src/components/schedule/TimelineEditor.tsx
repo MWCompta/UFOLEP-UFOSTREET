@@ -100,7 +100,10 @@ export function BreaksEditor({
   function swap(i: number, j: number) {
     const next = [...sorted];
     const nextKeys = [...keys];
-    [next[i], next[j]] = [{ ...next[j], sortOrder: next[i].sortOrder }, { ...next[i], sortOrder: next[j].sortOrder }];
+    [next[i], next[j]] = [
+      { ...next[j], sortOrder: next[i].sortOrder },
+      { ...next[i], sortOrder: next[j].sortOrder },
+    ];
     [nextKeys[i], nextKeys[j]] = [nextKeys[j], nextKeys[i]];
     commit(next, nextKeys);
   }
@@ -133,32 +136,37 @@ export function BreaksEditor({
     const range = ranges.get(day.dayIndex)!;
     const w = kind === "rupture" ? ruptureWorkshops[0] : undefined;
     if (kind === "rupture" && !w) return;
-    commit([
-      ...sorted,
-      {
-        dayIndex: day.dayIndex,
-        afterRound: Math.floor((range.r0 + range.r1) / 2),
-        kind,
-        label: w ? w.label : BREAK_KIND_LABELS[kind].replace(/ \(.*\)$/, ""),
-        minutes: w ? w.durationMinutes : DEFAULT_MINUTES[kind],
-        sortOrder: sorted.length,
-        ...(w ? { workshopId: w.id, ruptureFormat: w.ruptureFormat } : {}),
-      },
-    ], [...keys, `bloc-${keyState.next}`]);
+    commit(
+      [
+        ...sorted,
+        {
+          dayIndex: day.dayIndex,
+          afterRound: Math.floor((range.r0 + range.r1) / 2),
+          kind,
+          label: w ? w.label : BREAK_KIND_LABELS[kind].replace(/ \(.*\)$/, ""),
+          minutes: w ? w.durationMinutes : DEFAULT_MINUTES[kind],
+          sortOrder: sorted.length,
+          ...(w ? { workshopId: w.id, ruptureFormat: w.ruptureFormat } : {}),
+        },
+      ],
+      [...keys, `bloc-${keyState.next}`],
+    );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {sorted.length === 0 && <p className="text-sm text-muted">Aucun bloc : la rotation s&apos;enchaîne sans pause.</p>}
+      {sorted.length === 0 && (
+        <p className="text-sm text-muted">Aucun bloc : la rotation s&apos;enchaîne sans pause.</p>
+      )}
       <ol className="flex flex-col gap-2">
         {sorted.map((b, i) => {
           const range = ranges.get(b.dayIndex) ?? { r0: 0, r1: 0 };
           const positions = Array.from({ length: range.r1 - range.r0 + 1 }, (_, k) => range.r0 + k);
           const legend = `Bloc ${i + 1} : ${b.label || BREAK_KIND_LABELS[b.kind]}`;
           return (
-            <li key={keys[i]} className="rounded border border-muted p-3 odd:bg-surface">
+            <li key={keys[i]} className="border-2 border-l-8 border-primary border-l-secondary bg-background p-3">
               <fieldset className="flex flex-col gap-2">
-                <legend className="font-semibold">{legend}</legend>
+                <legend className="font-heading text-xl leading-none tracking-wide">{legend}</legend>
                 <div className="grid gap-2 md:grid-cols-3">
                   <Field label="Type">
                     <Select value={b.kind} onChange={(e) => setKind(i, e.target.value as BreakKind)}>
@@ -172,7 +180,10 @@ export function BreaksEditor({
                   <Field label="Libellé">
                     <TextInput value={b.label} maxLength={120} onChange={(e) => update(i, { label: e.target.value })} />
                   </Field>
-                  <Field label="Durée (minutes)" hint={b.minutes === 0 ? "0 : en parallèle, sans décaler les horaires." : undefined}>
+                  <Field
+                    label="Durée (minutes)"
+                    hint={b.minutes === 0 ? "0 : en parallèle, sans décaler les horaires." : undefined}
+                  >
                     <TextInput
                       type="number"
                       min={0}
@@ -294,7 +305,9 @@ export function BreaksEditor({
         ))}
       </div>
       {ruptureWorkshops.length === 0 && (
-        <p className="text-xs text-muted">Aucun atelier de rupture dans ce tournoi : ajoutez-en dans l&apos;onglet Ateliers.</p>
+        <p className="text-xs text-muted">
+          Aucun atelier de rupture dans ce tournoi : ajoutez-en dans l&apos;onglet Ateliers.
+        </p>
       )}
     </div>
   );
@@ -350,7 +363,7 @@ export function TimelineEditor({
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="duree-tour" className="flex flex-col gap-2">
-        <h3 id="duree-tour" className="font-heading text-lg">
+        <h3 id="duree-tour" className="font-heading text-2xl leading-none tracking-wide">
           Durée d&apos;un tour
         </h3>
         <div className="max-w-xs">
@@ -372,8 +385,12 @@ export function TimelineEditor({
         const end = entries.length > 0 ? hhmm(entries[entries.length - 1].end) : day.startTime;
         const headingId = `jour-${day.dayIndex}`;
         return (
-          <section key={day.dayIndex} aria-labelledby={headingId} className="flex flex-col gap-3 rounded border border-muted p-3">
-            <h3 id={headingId} className="font-heading text-lg">
+          <section
+            key={day.dayIndex}
+            aria-labelledby={headingId}
+            className="flex flex-col gap-3 border-2 border-primary bg-background p-4"
+          >
+            <h3 id={headingId} className="font-heading text-2xl leading-none tracking-wide">
               Jour {day.dayIndex} — {formatDay(day.date)}
             </h3>
             <div className="grid gap-2 md:grid-cols-3">
@@ -403,14 +420,17 @@ export function TimelineEditor({
             </div>
             <p className="text-sm">
               {day.roundCount} tour{day.roundCount > 1 ? "s" : ""} de rotation
-              {day.categoryIds ? ` · catégories : ${dayCategoriesLabel(day.categoryIds, categories, groups)}` : ""} · fin
-              prévue à <strong>{end}</strong>
+              {day.categoryIds ? ` · catégories : ${dayCategoriesLabel(day.categoryIds, categories, groups)}` : ""} ·
+              fin prévue à <strong>{end}</strong>
             </p>
             {overrun && (
-              <div role="alert" className="flex flex-col gap-2 rounded border border-primary bg-surface p-3 text-sm">
+              <div
+                role="alert"
+                className="flex flex-col gap-2 border-2 border-l-8 border-accent bg-background px-4 py-3 text-sm"
+              >
                 <p>
-                  La journée finit à {overrun.endTime}, soit {overrun.overMinutes} min après l&apos;heure de fin souhaitée (
-                  {day.targetEndTime}).
+                  La journée finit à {overrun.endTime}, soit {overrun.overMinutes} min après l&apos;heure de fin
+                  souhaitée ({day.targetEndTime}).
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {overrun.suggestions.roundMinutes !== null && (
@@ -428,8 +448,8 @@ export function TimelineEditor({
                       variant="secondary"
                       onClick={() => onRemoveRounds(day.dayIndex, day.roundCount - overrun.suggestions.roundsToRemove)}
                     >
-                      Retirer {overrun.suggestions.roundsToRemove} tour{overrun.suggestions.roundsToRemove > 1 ? "s" : ""} ce
-                      jour-là (régénère la rotation)
+                      Retirer {overrun.suggestions.roundsToRemove} tour
+                      {overrun.suggestions.roundsToRemove > 1 ? "s" : ""} ce jour-là (régénère la rotation)
                     </Button>
                   )}
                 </div>
@@ -441,11 +461,17 @@ export function TimelineEditor({
             <table className="w-full text-sm">
               <caption className="sr-only">Déroulé du jour {day.dayIndex}</caption>
               <thead>
-                <tr className="text-left">
-                  <th scope="col" className="py-1 pr-2">
+                <tr className="bg-primary text-left text-on-primary">
+                  <th
+                    scope="col"
+                    className="px-2 pt-2 pb-1 font-heading text-lg leading-none font-normal tracking-wide"
+                  >
                     Horaire
                   </th>
-                  <th scope="col" className="py-1">
+                  <th
+                    scope="col"
+                    className="px-2 pt-2 pb-1 font-heading text-lg leading-none font-normal tracking-wide"
+                  >
                     Étape
                   </th>
                 </tr>
@@ -453,7 +479,7 @@ export function TimelineEditor({
               <tbody>
                 {entries.length === 0 && (
                   <tr>
-                    <td colSpan={2} className="py-1 text-muted">
+                    <td colSpan={2} className="px-2 py-1.5 text-muted">
                       Rien de prévu ce jour-là.
                     </td>
                   </tr>
@@ -466,12 +492,15 @@ export function TimelineEditor({
                       : [];
                   const overrun = overruns.find((o) => o.breakIndex === e.breakIndex);
                   return (
-                    <tr key={k} className={e.kind === "round" ? "" : "bg-surface"}>
-                      <td className="py-1 pr-2 align-top whitespace-nowrap">
+                    <tr
+                      key={k}
+                      className={`border-b-2 border-primary/15 ${e.kind === "round" ? "" : "bg-secondary/25 font-semibold"}`}
+                    >
+                      <td className="px-2 py-1.5 align-top font-heading text-lg leading-tight whitespace-nowrap">
                         {hhmm(e.start)}
                         {e.start !== e.end ? ` – ${hhmm(e.end)}` : ""}
                       </td>
-                      <td className="py-1 align-top">
+                      <td className="px-2 py-1.5 align-top">
                         {timelineEntryTitle(e.kind, e.label)}
                         {brk?.ruptureFormat && (
                           <span className="text-muted"> ({RUPTURE_FORMAT_LABELS[brk.ruptureFormat]})</span>
@@ -487,8 +516,9 @@ export function TimelineEditor({
                           </ul>
                         ))}
                         {overrun && (
-                          <p role="alert" className="mt-1 text-xs font-semibold">
-                            Les passages dépassent le bloc de {overrun.minutes} min : allongez le bloc ou changez de format.
+                          <p role="alert" className="mt-1 text-xs font-semibold text-accent">
+                            Les passages dépassent le bloc de {overrun.minutes} min : allongez le bloc ou changez de
+                            format.
                           </p>
                         )}
                       </td>
@@ -502,7 +532,7 @@ export function TimelineEditor({
       })}
 
       <section aria-labelledby="blocs-deroule" className="flex flex-col gap-2">
-        <h3 id="blocs-deroule" className="font-heading text-lg">
+        <h3 id="blocs-deroule" className="font-heading text-2xl leading-none tracking-wide">
           Blocs du déroulé
         </h3>
         <BreaksEditor

@@ -18,7 +18,7 @@ export function PdfButton({
   build: () => Promise<TDocumentDefinitions>;
   fileName: string;
   label: string;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "neutral";
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -43,7 +43,7 @@ export function PdfButton({
         {busy ? "Préparation…" : label}
       </Button>
       {failed && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-sm font-semibold text-accent">
           Le PDF n&apos;a pas pu être préparé. Réessayez ; si le problème persiste, rechargez la page.
         </p>
       )}

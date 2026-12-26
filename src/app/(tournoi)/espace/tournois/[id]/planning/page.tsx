@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
-import { Button } from "@/components/ui/Button";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { canTransition, type TournamentStatus } from "@/domain/tournament/status";
 import { PlanningWorkspaceLoader } from "@/components/schedule/PlanningWorkspaceLoader";
 import { loadScheduleContext } from "@/lib/schedule/load";
@@ -26,44 +26,44 @@ export default async function PlanningPage({
   return (
     <>
       {ok === "demarre" ? (
-        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.ok}>
           Tournoi démarré : la saisie des résultats est ouverte.
         </p>
       ) : (
         <TournamentFlash erreur={erreur} ok={ok} />
       )}
       {canStart && (
-        <form action={startTournament} className="flex flex-col gap-2 rounded border border-primary bg-surface p-3">
+        <form
+          action={startTournament}
+          className="bg-wall flex flex-col items-start gap-3 border-2 border-primary p-5 text-on-primary shadow-[6px_6px_0_var(--color-secondary)]"
+        >
           <input type="hidden" name="id" value={id} />
           <p className="text-sm">
             Le planning publié est à jour. Démarrer le tournoi ouvre la saisie des résultats (animateur·rices et table
             de marque).
           </p>
-          <Button className="self-start">Démarrer le tournoi</Button>
+          <Button size="lg">Démarrer le tournoi</Button>
         </form>
       )}
       {ctx.publishedAt !== null &&
         (ctx.tournament.status === "in_progress" || ctx.tournament.status === "finished") && (
-          <Link
-            href={`/staff/table?t=${id}`}
-            className="self-start rounded border border-primary px-4 py-2 font-semibold text-primary"
-          >
+          <Link href={`/staff/table?t=${id}`} className={`${buttonClass("secondary")} self-start`}>
             Ouvrir la table de marque
           </Link>
         )}
-      <p className="text-sm">
+      <p className={NOTICE.info}>
         Le planning se calcule dans votre navigateur : la génération peut prendre quelques secondes. Seules les équipes
         confirmées ou présentes sont planifiées ({schedulable} équipe{schedulable > 1 ? "s" : ""}) ; une équipe passée
         forfait reste au planning.
       </p>
       {ctx.categories.length === 0 || ctx.workshops.length === 0 ? (
-        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="alert" className={NOTICE.alert}>
           Ajoutez d&apos;abord des{" "}
-          <Link href={`/espace/tournois/${id}/categories`} className="text-primary underline">
+          <Link href={`/espace/tournois/${id}/categories`} className="underline">
             catégories
           </Link>{" "}
           et des{" "}
-          <Link href={`/espace/tournois/${id}/ateliers`} className="text-primary underline">
+          <Link href={`/espace/tournois/${id}/ateliers`} className="underline">
             ateliers
           </Link>
           .

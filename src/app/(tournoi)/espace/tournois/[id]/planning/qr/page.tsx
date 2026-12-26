@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { QrBoard, type QrItem } from "@/components/schedule/QrBoard";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";
 import { publicTeamPath, publicWorkshopPath } from "@/lib/pdf/common";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
@@ -23,7 +25,10 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
   const base = appBaseUrl(process.env);
 
   const back = (
-    <Link href={`/espace/tournois/${tournament.id}/planning`} className="text-sm text-primary underline print:hidden">
+    <Link
+      href={`/espace/tournois/${tournament.id}/planning`}
+      className="w-fit text-sm font-semibold underline print:hidden"
+    >
       Retour au planning (autres documents PDF : feuilles d&apos;équipe, fiches d&apos;atelier)
     </Link>
   );
@@ -32,7 +37,7 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
     return (
       <>
         {back}
-        <p role="alert" className="text-sm">
+        <p role="alert" className={NOTICE.alert}>
           Le planning n&apos;a pas pu être chargé. Rechargez la page.
         </p>
       </>
@@ -42,7 +47,7 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
     return (
       <>
         {back}
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Planning pas encore publié.
         </p>
       </>
@@ -52,7 +57,7 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
     return (
       <>
         {back}
-        <p role="alert" className="text-sm">
+        <p role="alert" className={NOTICE.alert}>
           APP_URL n&apos;est pas configurée : impossible de construire les adresses des QR.
         </p>
       </>
@@ -81,7 +86,7 @@ export default async function QrBoardPage({ params }: { params: Promise<{ id: st
   return (
     <>
       {back}
-      <h2 className="font-heading text-xl print:hidden">Planche de QR</h2>
+      <SectionTitle className="print:hidden">Planche de QR</SectionTitle>
       <p className="hidden text-sm print:block">
         {tournament.name} · {versionLabel(parsed.data.version, parsed.data.publishedAt)}
       </p>

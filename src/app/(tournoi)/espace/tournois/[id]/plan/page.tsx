@@ -1,4 +1,5 @@
 import { SitePlanEditor } from "@/components/site-plan/SitePlanEditor";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { sitePlanPublicUrl } from "@/lib/site-plan/image";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -25,8 +26,8 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     y: w.plan_y === null ? null : Number(w.plan_y),
   }));
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-heading text-xl">Plan du site</h2>
+    <section className="panel flex flex-col gap-4 p-5">
+      <SectionTitle>Plan du site</SectionTitle>
       <SitePlanEditor tournamentId={tournament.id} imageUrl={imageUrl} workshops={items} />
     </section>
   );

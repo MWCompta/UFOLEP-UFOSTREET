@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 
 /** Lien d'accès staff, bouton de copie et QR code (SVG généré côté serveur). */
 export function StaffLinkView({ link, svg }: { link: string; svg: string }) {
@@ -18,20 +19,16 @@ export function StaffLinkView({ link, svg }: { link: string; svg: string }) {
   return (
     <>
       <p data-testid="staff-link" className="break-all font-mono text-sm">{link}</p>
-      <button
-        type="button"
-        onClick={copy}
-        className="w-fit rounded border border-primary px-3 py-2 text-sm font-semibold text-primary"
-      >
+      <Button type="button" variant="neutral" onClick={copy} className="w-fit">
         Copier le lien
-      </button>
+      </Button>
       <p role="status" className="text-sm">
         {copied ? "Lien copié." : ""}
       </p>
       <div
         role="img"
         aria-label="QR code du lien d'accès staff"
-        className="w-48 rounded border border-muted bg-white p-1 [&>svg]:h-auto [&>svg]:w-full"
+        className="w-48 border-2 border-primary bg-white p-1 [&>svg]:h-auto [&>svg]:w-full"
         dangerouslySetInnerHTML={{ __html: svg }}
       />
     </>

@@ -74,11 +74,19 @@ export function RecalculateButton({
 }
 
 /** Bandeau : la liste des équipes du calcul diffère de celle du planning enregistré. */
-export function RestBanner({ plan, busy, onRecalculate }: { plan: RestPlan; busy: boolean; onRecalculate: () => void }) {
+export function RestBanner({
+  plan,
+  busy,
+  onRecalculate,
+}: {
+  plan: RestPlan;
+  busy: boolean;
+  onRecalculate: () => void;
+}) {
   return (
     <section
       aria-labelledby="recalcul-bandeau"
-      className="flex min-w-0 flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3 text-sm"
+      className="flex min-w-0 flex-col items-start gap-3 border-2 border-l-8 border-primary border-l-accent bg-background p-4 text-sm"
     >
       <p id="recalcul-bandeau" className="font-semibold break-words">
         La liste des équipes a changé depuis le planning : {changeSummary(plan)}.
@@ -138,10 +146,10 @@ export function RestConfirmation({
         e.preventDefault();
         onCancel();
       }}
-      className="m-auto w-[calc(100%-1.5rem)] max-w-lg rounded border border-primary bg-surface p-0 text-sm text-current backdrop:bg-black/50"
+      className="panel m-auto w-[calc(100%-1.5rem)] max-w-lg p-0 text-sm text-current backdrop:bg-black/50"
     >
       <div className="flex max-h-[90vh] min-w-0 flex-col gap-3 overflow-y-auto p-4 break-words">
-        <h2 id="recalcul-titre" className="font-heading text-xl">
+        <h2 id="recalcul-titre" className="font-heading text-3xl leading-none">
           {RECALCULATE_LABEL}
         </h2>
         <p>{roundsSentence(fromRound, plan.totalRounds)}</p>
@@ -216,7 +224,7 @@ export function RestConfirmation({
           </div>
         )}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="neutral" onClick={onCancel}>
             Annuler
           </Button>
           <Button type="button" onClick={onConfirm}>

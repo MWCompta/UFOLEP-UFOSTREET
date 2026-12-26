@@ -87,7 +87,7 @@ export function SitePlanEditor({
       </p>
 
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -101,7 +101,13 @@ export function SitePlanEditor({
         }}
       >
         <Field label={imageUrl ? "Remplacer l'image du plan" : "Image du plan"} hint="PNG, JPEG ou WebP, 2 Mo maximum.">
-          <input type="file" name="image" accept="image/png,image/jpeg,image/webp" required className="text-sm" />
+          <input
+            type="file"
+            name="image"
+            accept="image/png,image/jpeg,image/webp"
+            required
+            className="min-h-11 text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:border-2 file:border-primary file:bg-background file:px-3 file:font-heading file:text-lg file:tracking-wide"
+          />
         </Field>
         <Button disabled={pending}>Téléverser</Button>
         {imageUrl && (
@@ -117,12 +123,16 @@ export function SitePlanEditor({
       </form>
 
       {!imageUrl ? (
-        <p className="text-sm text-muted">Aucun plan pour le moment. Téléversez une image pour placer les ateliers.</p>
+        <p className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
+          Aucun plan pour le moment. Téléversez une image pour placer les ateliers.
+        </p>
       ) : workshops.length === 0 ? (
-        <p className="text-sm text-muted">Ajoutez d&apos;abord des ateliers dans l&apos;onglet Ateliers.</p>
+        <p className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
+          Ajoutez d&apos;abord des ateliers dans l&apos;onglet Ateliers.
+        </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-end gap-3">
             <Field label="Atelier à placer">
               <Select
                 value={selected}
@@ -172,15 +182,15 @@ export function SitePlanEditor({
 
           <ul className="flex flex-col gap-1 text-sm">
             {workshops.map((w) => (
-              <li key={w.id} className="flex flex-wrap items-center gap-2">
+              <li key={w.id} className="flex min-h-11 flex-wrap items-center gap-2 border-b-2 border-primary/15 py-1">
                 <span>
-                  <span className="font-bold">{w.number}</span> {w.label} :{" "}
+                  <span className="font-heading text-lg leading-none">{w.number}</span> {w.label} :{" "}
                   {w.x === null ? "pas placé" : `${pct(w.x)} % / ${pct(w.y)} %`}
                 </span>
                 {w.x !== null && (
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="neutral"
                     disabled={pending}
                     aria-label={`Retirer ${w.label} du plan`}
                     onClick={() => run(() => unplaceWorkshop(tournamentId, w.id), `${w.label} retiré du plan.`)}

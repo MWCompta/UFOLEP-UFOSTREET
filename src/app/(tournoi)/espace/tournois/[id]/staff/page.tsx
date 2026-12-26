@@ -2,9 +2,10 @@ import { cookies } from "next/headers";
 import { RevealedToken } from "./RevealedToken";
 import { StaffLinkReveal } from "./StaffLinkReveal";
 import { StaffRoleSelect } from "@/components/espace/StaffRoleSelect";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
-import { Field, TextInput } from "@/components/ui/Field";
+import { checkClass, Field, TextInput } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";
 import { qrSvg } from "@/lib/qr";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -61,7 +62,10 @@ export default async function StaffPage({
       ? await supabase
           .from("staff_grants")
           .select("token_id, display_name")
-          .in("token_id", tokens.map((k) => k.id))
+          .in(
+            "token_id",
+            tokens.map((k) => k.id),
+          )
           .order("created_at")
       : { data: [], error: null };
   const loadFailed = Boolean(tokensRes.error || grantsRes.error);
@@ -96,27 +100,31 @@ export default async function StaffPage({
         redisplayable={reveal?.redisplayable ?? false}
       />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl">Créer un accès staff</h2>
+      <section className="panel flex flex-col gap-4 p-5">
+        <SectionTitle>Créer un accès staff</SectionTitle>
         <p className="text-sm text-muted">
           Un lien ou un QR code donne accès, sans compte, à l&apos;écran du staff. Par défaut, l&apos;accès expire à la
           fin du dernier jour du tournoi (23h59, heure de Paris).
         </p>
-        <form action={createStaffAccess} className="flex flex-col gap-3 rounded border border-muted bg-surface p-3">
+        <form action={createStaffAccess} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={t.id} />
           <Field label="Libellé (ex. « Accueil samedi »)">
             <TextInput name="label" required maxLength={80} />
           </Field>
           <StaffRoleSelect />
           {workshops.length > 0 && (
-            <fieldset className="flex flex-col gap-1 text-sm">
-              <legend>Ateliers concernés (aucun = tous)</legend>
-              {workshops.map((w) => (
-                <label key={w.id} className="flex items-center gap-2">
-                  <input type="checkbox" name="workshopIds" value={w.id} />
-                  {w.label}
-                </label>
-              ))}
+            <fieldset className="flex flex-col text-sm">
+              <legend className="mb-1 font-heading text-lg leading-tight tracking-wide">
+                Ateliers concernés (aucun = tous)
+              </legend>
+              <div className="grid gap-x-4 sm:grid-cols-2">
+                {workshops.map((w) => (
+                  <label key={w.id} className="flex min-h-11 items-center gap-3">
+                    <input type="checkbox" name="workshopIds" value={w.id} className={checkClass} />
+                    {w.label}
+                  </label>
+                ))}
+              </div>
             </fieldset>
           )}
           <Field label="Expiration (heure de Paris)" hint="Laisser vide : fin du dernier jour du tournoi, 23h59.">
@@ -126,28 +134,35 @@ export default async function StaffPage({
         </form>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl">Accès ({tokens.length})</h2>
+      <section className="panel flex flex-col gap-4 p-5">
+        <SectionTitle>Accès ({tokens.length})</SectionTitle>
         {loadFailed ? (
-          <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+          <p role="alert" className={NOTICE.alert}>
             {tournamentErrorMessage("")}
           </p>
         ) : tokens.length === 0 ? (
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
             Aucun accès staff pour le moment.
           </p>
         ) : (
-          <ul className="flex flex-col gap-3">
+          <ul className="grid gap-4 lg:grid-cols-2">
             {tokens.map((k) => {
               const names = namesByToken.get(k.id) ?? [];
               const expired = new Date(k.expires_at) <= now;
               const state = k.revoked_at ? "Révoqué" : expired ? "Expiré" : "Actif";
               const scope = k.workshop_ids.map((w) => workshopLabel.get(w) ?? "Atelier supprimé");
               return (
-                <li key={k.id} className="flex flex-col gap-1 rounded border border-muted bg-surface p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold">{k.label}</p>
-                    <span className="rounded border border-primary px-2 py-0.5 text-sm text-primary">{state}</span>
+                <li
+                  key={k.id}
+                  className={`flex min-w-0 flex-col items-start gap-2 border-2 border-l-8 border-primary bg-background p-3 ${state === "Actif" ? "border-l-secondary" : ""}`}
+                >
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                    <p className="min-w-0 font-heading text-2xl leading-none tracking-wide break-words">{k.label}</p>
+                    <span
+                      className={`tag-tilt border-2 border-primary px-2 pt-1 pb-0.5 font-heading text-lg leading-none ${state === "Actif" ? "bg-secondary text-on-secondary" : "bg-background text-text"}`}
+                    >
+                      {state}
+                    </span>
                   </div>
                   <p className="text-sm text-muted">
                     {STAFF_ROLE_LABELS[k.staff_role]} · expire le {dateTime.format(new Date(k.expires_at))}

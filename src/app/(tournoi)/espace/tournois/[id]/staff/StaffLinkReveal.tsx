@@ -32,8 +32,8 @@ export function StaffLinkReveal({ tournamentId, tokenId, label }: { tournamentId
   }
 
   return (
-    <details onToggle={onToggle} className="rounded border border-muted p-2">
-      <summary className="cursor-pointer text-sm font-semibold text-primary">
+    <details onToggle={onToggle} className="w-full border-2 border-dashed border-primary p-2">
+      <summary className="flex min-h-11 cursor-pointer items-center font-heading text-lg leading-none tracking-wide">
         Afficher le lien et le QR<span className="sr-only"> de « {label} »</span>
       </summary>
       <section aria-label={`Lien de « ${label} »`} className="mt-2 flex flex-col gap-2">
@@ -42,7 +42,7 @@ export function StaffLinkReveal({ tournamentId, tokenId, label }: { tournamentId
             Chargement…
           </p>
         ) : result && "error" in result ? (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-sm font-semibold text-accent">
             {result.error}
           </p>
         ) : result ? (

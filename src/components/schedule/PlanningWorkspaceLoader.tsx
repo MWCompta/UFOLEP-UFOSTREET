@@ -12,7 +12,7 @@ import type { PlanningWorkspaceProps } from "./PlanningWorkspace";
 const PlanningWorkspace = dynamic(() => import("./PlanningWorkspace").then((m) => m.PlanningWorkspace), {
   ssr: false,
   loading: () => (
-    <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+    <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
       Chargement de l&apos;éditeur de planning…
     </p>
   ),
