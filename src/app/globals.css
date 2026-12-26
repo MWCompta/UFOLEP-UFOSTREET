@@ -161,3 +161,62 @@ input[type="radio"] {
 @utility tag-tilt {
   transform: rotate(-2deg);
 }
+
+/*
+ * Badges de fidélité animés (module 7, § 6.6 ; <LoyaltyBadge>). Seul le SVG animé (`badge-anim`)
+ * porte ces classes ; impression et « moins d'animations » affichent le SVG fixe, sans elles.
+ * Origines en unités du viewBox (0 0 100 100).
+ */
+.badge-spin {
+  transform-origin: 50px 50px;
+  animation: badge-spin 14s linear infinite;
+}
+.badge-spin-r {
+  transform-origin: 50px 50px;
+  animation: badge-spin 9s linear infinite reverse;
+}
+.badge-shine {
+  animation: badge-shine 3.2s ease-in-out infinite;
+}
+.badge-pulse {
+  animation: badge-pulse 2.4s ease-in-out infinite;
+}
+.badge-hot {
+  animation: badge-hot 3s linear infinite;
+}
+.badge-stop1 {
+  animation: badge-stop1 3s linear infinite;
+}
+.badge-stop2 {
+  animation: badge-stop2 3s linear infinite;
+}
+.badge-glow {
+  animation: badge-glow 1.8s ease-in-out infinite;
+}
+@keyframes badge-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes badge-shine {
+  0%, 55% { transform: translateX(-120px); } 85%, 100% { transform: translateX(120px); }
+}
+@keyframes badge-pulse {
+  0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; }
+}
+@keyframes badge-hot {
+  0% { fill: #ffd400; } 33% { fill: #e4002b; } 66% { fill: #ffffff; } 100% { fill: #ffd400; }
+}
+@keyframes badge-stop1 {
+  0% { stop-color: #ffd400; } 50% { stop-color: #e4002b; } 100% { stop-color: #ffd400; }
+}
+@keyframes badge-stop2 {
+  0% { stop-color: #e4002b; } 50% { stop-color: #ffd400; } 100% { stop-color: #e4002b; }
+}
+@keyframes badge-glow {
+  0%, 100% { filter: drop-shadow(0 0 2px #ffd400); } 50% { filter: drop-shadow(0 0 9px #e4002b); }
+}
+@media (prefers-reduced-motion: reduce), print {
+  .badge-anim,
+  .badge-anim * {
+    animation: none !important;
+  }
+}

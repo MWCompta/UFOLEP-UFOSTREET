@@ -7,8 +7,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-/** Paliers des badges de nombre (N = participations passées) ; seul le plus haut atteint s'affiche. */
-export const LOYALTY_TIERS = [1, 2, 3, 4, 5, 7, 10, 15, 20] as const;
+/**
+ * Paliers des badges de nombre (N = participations passées) ; seul le plus haut atteint s'affiche.
+ * Module 7 (spec § 6.6) : 15 et 20 supprimés, 10 participations ou plus → badge 10.
+ */
+export const LOYALTY_TIERS = [1, 2, 3, 4, 5, 7, 10] as const;
 export type LoyaltyTier = (typeof LOYALTY_TIERS)[number];
 
 /** Plus haut palier atteint avec `previous` participations passées ; null sous le premier palier. */

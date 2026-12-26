@@ -3,146 +3,310 @@ import { hasLoyaltyBadge, loyaltyLabel, loyaltyTier, type LoyaltyTier, type Play
 import { OtherCommitteeBadge } from "./OtherCommitteeBadge";
 
 /**
- * Badges de nombre (module 6c, spec § 6.5) : neuf dessins SVG de plus en plus travaillés, chiffre au
- * centre. 1-2 bronze, 3-4 argent, 5 or, puis bleu nuit (7), violet à rayons (10), grenat à rayons et
- * étoiles (15), noir et or rayonnant (20). Taille fixe en pixels : ne déforme pas les lignes à 390 px.
+ * Badges de nombre aux couleurs UFOSTREET (module 7, spec § 6.6 ; dessin validé :
+ * `docs/superpowers/specs/module-7-maquettes/Badge.dc.html`). Noir, jaune, rouge, chiffre en Bebas,
+ * étiquette inclinée « UFOSTREET ». Progression : rond (1-2) → hexagone (3-5, or au 5) → étoile à
+ * 12 branches qui tourne (7) → soleil (10) ; à partir du 3, étoiles sur une orbite inclinée qui passent
+ * devant puis derrière le badge (moitié arrière découpée, sous le badge et plus pâle).
+ *
+ * Deux SVG : l'animé pour l'écran, le fixe (aucune animation rendue, étoiles posées sur leur orbite)
+ * pour l'impression et les appareils réglés pour réduire les animations — les mouvements SMIL ne
+ * s'arrêtent pas par une règle CSS. Taille fixe en pixels (28 px dans les listes).
  */
 
-type Look = {
-  /** Dégradé du disque, du haut vers le bas. */
-  fill: [string, string];
-  ring: string;
-  text: string;
-  /** Bord festonné (nombre de festons), sinon disque lisse. */
-  scallops?: number;
-  /** Anneau intérieur : plein ou pointillé. */
-  inner?: "solid" | "dashed";
-  /** Rayons derrière le disque : nombre et couleur. */
-  rays?: { count: number; color: string };
-  /** Étoiles au-dessus du chiffre. */
-  stars?: number;
+const BLACK = "#111111";
+const YELLOW = "#FFD400";
+const RED = "#E4002B";
+const WHITE = "#FFFFFF";
+
+type Orbit = {
+  count: number;
+  rx: number;
+  ry: number;
+  /** Inclinaison de l'orbite, en degrés. */
+  tilt: number;
+  /** Durée d'un tour, en secondes. */
+  dur: number;
+  reverse: boolean;
+  starR: number;
+  fills: string[];
 };
 
-const LOOKS: Record<LoyaltyTier, Look> = {
-  1: { fill: ["#F3E3D3", "#E2C4A6"], ring: "#A0703F", text: "#4A2E12" },
-  2: { fill: ["#E0A36B", "#B8753A"], ring: "#6E4119", text: "#FFFFFF", inner: "solid" },
-  3: { fill: ["#EEF1F4", "#BCC5CE"], ring: "#5E6873", text: "#1F2933", inner: "solid" },
-  4: { fill: ["#F4F6F8", "#A9B4BF"], ring: "#4B5563", text: "#1F2933", inner: "dashed", scallops: 16 },
-  5: { fill: ["#FBE08A", "#D4A017"], ring: "#7A5A0C", text: "#3D2B00", inner: "solid", scallops: 18 },
-  7: { fill: ["#4F8DF7", "#1E3A8A"], ring: "#F2C14E", text: "#FFFFFF", inner: "dashed", scallops: 20 },
-  10: {
-    fill: ["#B57BF7", "#5B21B6"],
-    ring: "#F2C14E",
-    text: "#FFFFFF",
-    inner: "solid",
-    scallops: 20,
-    rays: { count: 12, color: "#E8B93A" },
-    stars: 1,
-  },
-  15: {
-    fill: ["#F7607A", "#8B1033"],
-    ring: "#F6D06A",
-    text: "#FFFFFF",
-    inner: "dashed",
-    scallops: 24,
-    rays: { count: 16, color: "#F2C14E" },
-    stars: 2,
-  },
-  20: {
-    fill: ["#374151", "#0B0F19"],
-    ring: "#F6D06A",
-    text: "#F9D776",
-    inner: "solid",
-    scallops: 28,
-    rays: { count: 24, color: "#F6C744" },
-    stars: 3,
-  },
+const TRICOLOR = [YELLOW, RED, WHITE];
+const mainOrbit = (count: number, dur: number, starR: number, fills: string[]): Orbit => ({
+  count,
+  rx: 56,
+  ry: 15,
+  tilt: -14,
+  dur,
+  reverse: false,
+  starR,
+  fills,
+});
+
+/** Orbites par palier (tableau § 6.6) : 10 a une seconde orbite croisée, en sens inverse. */
+const ORBITS: Record<LoyaltyTier, Orbit[]> = {
+  1: [],
+  2: [],
+  3: [mainOrbit(1, 6, 6, [RED])],
+  4: [mainOrbit(2, 5.5, 6, TRICOLOR)],
+  5: [mainOrbit(3, 5, 6, TRICOLOR)],
+  7: [mainOrbit(4, 4, 6.5, TRICOLOR)],
+  10: [
+    mainOrbit(4, 3.5, 6.5, TRICOLOR),
+    { count: 3, rx: 52, ry: 12, tilt: 18, dur: 4.5, reverse: true, starR: 5, fills: [WHITE, YELLOW] },
+  ],
 };
 
-const C = 20;
-const r2 = (n: number) => Math.round(n * 100) / 100;
-
-/** Points d'un polygone alterné (étoile, festons, rayons) centré en (cx, cy). */
-function starPoints(cx: number, cy: number, spikes: number, outer: number, inner: number): string {
+/** Étoile à 5 branches centrée en (cx, cy), en chemin SVG. */
+function starPath(cx: number, cy: number, r: number): string {
   const pts: string[] = [];
-  for (let i = 0; i < spikes * 2; i++) {
-    const radius = i % 2 === 0 ? outer : inner;
-    const angle = (Math.PI * i) / spikes - Math.PI / 2;
-    pts.push(`${r2(cx + radius * Math.cos(angle))},${r2(cy + radius * Math.sin(angle))}`);
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? r : r * 0.45;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(2)} ${(cy + rr * Math.sin(a)).toFixed(2)}`);
+  }
+  return `M${pts.join(" L")} Z`;
+}
+
+/** Polygone alterné (étoile, rayons) centré sur le badge. */
+function burstPoints(n: number, ro: number, ri: number, rot = 0): string {
+  const pts: string[] = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = rot + (i * Math.PI) / n;
+    const r = i % 2 === 0 ? ro : ri;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(2)},${(50 + r * Math.sin(a)).toFixed(2)}`);
   }
   return pts.join(" ");
 }
 
-export function LoyaltyBadge({ tier, size = 28 }: { tier: LoyaltyTier; size?: number }) {
-  const look = LOOKS[tier];
-  const label = loyaltyLabel(tier);
-  // Identifiant unique par badge (plusieurs badges du même palier sur une page) ; « : » de useId
-  // retirés pour rester sûr dans url(#…).
-  const gradient = `loyalty-fill-${tier}-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
-  // Disque plus petit quand des rayons l'entourent.
-  const disc = look.rays ? 15.8 : 18.5;
-  const starY = look.stars ? 10.6 : 0;
-  const starXs = look.stars === 3 ? [16, 20, 24] : look.stars === 2 ? [18, 22] : look.stars === 1 ? [20] : [];
-  const textY = look.stars ? 23.2 : 20.5;
-  const fontSize = tier >= 10 ? 12.5 : 15;
+const ellipsePath = (rx: number, ry: number) =>
+  `M ${50 - rx} 50 A ${rx} ${ry} 0 1 0 ${50 + rx} 50 A ${rx} ${ry} 0 1 0 ${50 - rx} 50`;
+
+const BURST12 = burstPoints(12, 49, 37);
+const BURST16 = burstPoints(16, 42, 33, Math.PI / 16);
+const RAYS24 = burstPoints(24, 49, 30);
+
+/** Une moitié (arrière ou avant) des orbites : chaque orbite découpée par le demi-plan voulu. */
+function OrbitHalf({
+  orbits,
+  clip,
+  opacity,
+  animated,
+}: {
+  orbits: Orbit[];
+  clip: string;
+  opacity: number;
+  animated: boolean;
+}) {
+  return orbits.map((o, oi) => (
+    <g key={oi} transform={`rotate(${o.tilt} 50 50)`} clipPath={`url(#${clip})`}>
+      {Array.from({ length: o.count }, (_, i) => {
+        const frac = i / o.count;
+        const angle = Math.PI + frac * 2 * Math.PI * (o.reverse ? -1 : 1);
+        const x = 50 + o.rx * Math.cos(angle);
+        const y = 50 - o.ry * Math.sin(angle);
+        return (
+          <path
+            key={i}
+            data-orbit-star=""
+            d={starPath(0, 0, o.starR)}
+            fill={o.fills[i % o.fills.length]}
+            fillOpacity={opacity}
+            stroke={BLACK}
+            strokeWidth={0.8}
+            transform={animated ? undefined : `translate(${x.toFixed(2)} ${y.toFixed(2)})`}
+          >
+            {animated && (
+              <animateMotion
+                path={ellipsePath(o.rx, o.ry)}
+                dur={`${o.dur}s`}
+                begin={`${(-frac * o.dur).toFixed(2)}s`}
+                repeatCount="indefinite"
+                keyPoints={o.reverse ? "1;0" : "0;1"}
+                keyTimes="0;1"
+                calcMode="linear"
+              />
+            )}
+          </path>
+        );
+      })}
+    </g>
+  ));
+}
+
+function BadgeSvg({
+  tier,
+  size,
+  uid,
+  animated,
+  className,
+}: {
+  tier: LoyaltyTier;
+  size: number;
+  uid: string;
+  animated: boolean;
+  className: string;
+}) {
+  const ids = { clip: `${uid}-c`, back: `${uid}-k`, front: `${uid}-f`, gold: `${uid}-g`, hot: `${uid}-h` };
+  const orbits = ORBITS[tier];
+  const isHex = tier >= 3 && tier <= 5;
+  // Classes d'animation CSS (globals.css) : seulement sur le SVG animé.
+  const anim = (cls: string) => (animated ? cls : undefined);
+  const tagBg = tier <= 2 ? BLACK : tier === 5 || tier === 10 ? RED : YELLOW;
+  const tagFg = tier <= 2 ? YELLOW : tier === 5 || tier === 10 ? WHITE : BLACK;
   return (
     <svg
-      role="img"
-      aria-label={label}
+      aria-hidden="true"
+      focusable="false"
       width={size}
       height={size}
-      viewBox="0 0 40 40"
-      className="inline-block shrink-0 align-middle"
+      viewBox="0 0 100 100"
+      overflow="visible"
+      className={`${className}${animated && tier === 10 ? " badge-glow" : ""}`}
     >
-      <title>{label}</title>
       <defs>
-        <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={look.fill[0]} />
-          <stop offset="1" stopColor={look.fill[1]} />
-        </linearGradient>
+        {animated && (
+          <clipPath id={ids.clip}>
+            <circle cx="50" cy="50" r="44" />
+          </clipPath>
+        )}
+        {orbits.length > 0 && (
+          <>
+            <clipPath id={ids.back} clipPathUnits="userSpaceOnUse">
+              <rect x="-30" y="-30" width="160" height="80" />
+            </clipPath>
+            <clipPath id={ids.front} clipPathUnits="userSpaceOnUse">
+              <rect x="-30" y="50" width="160" height="80" />
+            </clipPath>
+          </>
+        )}
+        {(tier === 5 || tier === 10) && (
+          <linearGradient id={ids.gold} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#FFF1A6" />
+            <stop offset=".45" stopColor={YELLOW} />
+            <stop offset="1" stopColor="#B88600" />
+          </linearGradient>
+        )}
+        {tier === 10 && (
+          <linearGradient id={ids.hot} x1="0" y1="0" x2="1" y2="1">
+            <stop className={anim("badge-stop1")} offset="0" stopColor={YELLOW} />
+            <stop className={anim("badge-stop2")} offset="1" stopColor={RED} />
+          </linearGradient>
+        )}
       </defs>
-      {look.rays && (
-        <polygon points={starPoints(C, C, look.rays.count, 19.9, disc + 0.3)} fill={look.rays.color} />
+
+      <OrbitHalf orbits={orbits} clip={ids.back} opacity={0.55} animated={animated} />
+
+      {tier === 1 && (
+        <>
+          <circle cx="50" cy="50" r="46" fill={YELLOW} stroke={BLACK} strokeWidth="6" />
+          <circle cx="50" cy="50" r="37" fill="none" stroke={BLACK} strokeWidth="1.5" strokeDasharray="3 3" />
+        </>
       )}
-      {look.scallops ? (
-        <polygon
-          points={starPoints(C, C, look.scallops, disc, disc - 1.4)}
-          fill={`url(#${gradient})`}
-          stroke={look.ring}
-          strokeWidth={1.6}
-          strokeLinejoin="round"
-        />
-      ) : (
-        <circle cx={C} cy={C} r={disc} fill={`url(#${gradient})`} stroke={look.ring} strokeWidth={tier === 1 ? 1.4 : 2} />
+      {tier === 2 && (
+        <>
+          <circle cx="50" cy="50" r="48" fill={RED} />
+          <circle cx="50" cy="50" r="41" fill={YELLOW} stroke={BLACK} strokeWidth="4" />
+          <circle cx="50" cy="50" r="34" fill="none" stroke={BLACK} strokeWidth="1.5" strokeDasharray="3 3" />
+        </>
       )}
-      {look.inner && (
-        <circle
-          cx={C}
-          cy={C}
-          r={disc - 4}
-          fill="none"
-          stroke={look.ring}
-          strokeWidth={1}
-          strokeDasharray={look.inner === "dashed" ? "2 1.6" : undefined}
-          opacity={0.85}
-        />
+      {isHex && (
+        <>
+          <polygon
+            points="50,2 92,26 92,74 50,98 8,74 8,26"
+            fill={tier === 5 ? `url(#${ids.gold})` : tier === 4 ? RED : YELLOW}
+          />
+          <polygon
+            points="50,9 86,30 86,70 50,91 14,70 14,30"
+            fill={BLACK}
+            stroke={tier === 5 ? RED : YELLOW}
+            strokeWidth="3"
+          />
+        </>
       )}
-      {starXs.map((x) => (
-        <polygon key={x} points={starPoints(x, starY, 5, 2.1, 0.9)} fill={look.ring} />
-      ))}
+      {tier === 7 && (
+        <>
+          <g className={anim("badge-spin")}>
+            <polygon points={BURST12} fill={YELLOW} />
+          </g>
+          <circle cx="50" cy="50" r="33" fill={BLACK} stroke={RED} strokeWidth="3.5" />
+        </>
+      )}
+      {tier === 10 && (
+        <>
+          <circle cx="50" cy="50" r="44" fill={RED} className={anim("badge-pulse")} />
+          <g className={anim("badge-spin")}>
+            <polygon points={RAYS24} fill={YELLOW} />
+          </g>
+          <g className={anim("badge-spin-r")}>
+            <polygon points={BURST16} fill={`url(#${ids.hot})`} />
+          </g>
+          <circle cx="50" cy="50" r="30" fill={BLACK} stroke={`url(#${ids.gold})`} strokeWidth="4" />
+        </>
+      )}
+
       <text
-        x={C}
-        y={textY}
+        x="50"
+        y={isHex ? 64 : 62}
         textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={fontSize}
-        fontWeight={800}
-        fontFamily="system-ui, sans-serif"
-        fill={look.text}
+        fontFamily="Bebas Neue, Impact, sans-serif"
+        fontSize={tier === 10 ? 36 : 46}
+        fill={tier <= 2 ? BLACK : YELLOW}
+        className={tier === 10 ? anim("badge-hot") : undefined}
       >
         {tier}
       </text>
+
+      {animated && (
+        <g clipPath={`url(#${ids.clip})`}>
+          {/* Reflet qui traverse (comme la maquette : la translation CSS remplace l'inclinaison). */}
+          <rect className="badge-shine" x="10" y="-20" width="14" height="140" fill={WHITE} opacity=".35" />
+        </g>
+      )}
+
+      <g transform="rotate(-7 50 82)">
+        <rect x="15" y="73" width="70" height="15" fill={tagBg} stroke={BLACK} strokeWidth="1.2" />
+        <text
+          x="50"
+          y="85"
+          textAnchor="middle"
+          fontFamily="Bebas Neue, Impact, sans-serif"
+          fontSize="12.5"
+          letterSpacing="1"
+          fill={tagFg}
+        >
+          UFOSTREET
+        </text>
+      </g>
+
+      <OrbitHalf orbits={orbits} clip={ids.front} opacity={1} animated={animated} />
     </svg>
+  );
+}
+
+export function LoyaltyBadge({ tier, size = 28 }: { tier: LoyaltyTier; size?: number }) {
+  const label = loyaltyLabel(tier);
+  // Identifiants uniques par badge (plusieurs badges du même palier sur une page) ; caractères de
+  // useId hors [A-Za-z0-9_-] retirés pour rester sûr dans url(#…).
+  const uid = `lb${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-block shrink-0 align-middle"
+      style={{ width: size, height: size }}
+    >
+      <BadgeSvg
+        tier={tier}
+        size={size}
+        uid={`${uid}a`}
+        animated
+        className="motion-reduce:hidden print:hidden block badge-anim"
+      />
+      <BadgeSvg tier={tier} size={size} uid={`${uid}s`} animated={false} className="hidden motion-reduce:block print:block" />
+    </span>
   );
 }
 
