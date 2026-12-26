@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { FinalsFormat } from "@/domain/tournament/finals";
 import { ExportError, exportFailureMessage } from "@/lib/closure/export-error";
 import {
@@ -92,11 +93,9 @@ export function ExportButtons({ tournamentId, slug, finalsFormat, tournament, ca
   }
 
   return (
-    <section aria-labelledby="exports" className="flex min-w-0 flex-col gap-3">
-      <h2 id="exports" className="font-heading text-2xl">
-        Exports
-      </h2>
-      <div className="flex flex-col gap-3">
+    <section aria-labelledby="exports" className="panel flex min-w-0 flex-col gap-4 p-5">
+      <SectionTitle id="exports">Exports</SectionTitle>
+      <div className="flex flex-wrap items-start gap-3">
         <ExportAction label="Résultats (Excel)" run={results} />
         <ExportAction label="Participants (Excel)" run={participants} warning={PERSONAL_DATA_WARNING} />
         <ExportAction label="Palmarès (PDF)" run={palmares} />
@@ -145,7 +144,11 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {confirming ? (
-        <div role="group" aria-label={label} className="flex flex-col gap-2 rounded border border-primary bg-surface p-3">
+        <div
+          role="group"
+          aria-label={label}
+          className="flex flex-col gap-2 border-2 border-l-8 border-primary border-l-accent bg-background p-3"
+        >
           <p role="alert" className="text-sm font-semibold">
             {warning}
           </p>
@@ -153,7 +156,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
             <Button ref={confirm} type="button" onClick={go}>
               Télécharger
             </Button>
-            <Button type="button" variant="secondary" onClick={closePanel}>
+            <Button type="button" variant="neutral" onClick={closePanel}>
               Annuler
             </Button>
           </div>
@@ -162,7 +165,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
         <Button
           ref={trigger}
           type="button"
-          variant="secondary"
+          variant="neutral"
           className="w-fit"
           disabled={busy}
           aria-busy={busy}
@@ -172,7 +175,7 @@ export function ExportAction({ label, run, warning }: { label: string; run: () =
         </Button>
       )}
       {failure && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-sm font-semibold text-accent">
           {failure}
         </p>
       )}

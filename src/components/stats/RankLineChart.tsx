@@ -91,7 +91,7 @@ export function RankLineChart({
       <ol aria-hidden="true" className="text-sm">
         {series.map((s, i) => (
           <li key={i} className="flex items-center gap-2">
-            <span className="w-5 text-right tabular-nums">{i + 1}</span>
+            <span className="w-5 text-right font-heading text-lg leading-none tabular-nums">{i + 1}</span>
             <svg width={24} height={4} className="shrink-0">
               <line x2={24} y1={2} y2={2} strokeWidth={3} {...styleOf(i)} />
             </svg>

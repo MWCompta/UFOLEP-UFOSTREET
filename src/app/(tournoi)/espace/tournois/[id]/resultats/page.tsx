@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { ArchiveTournament } from "@/components/closure/ArchiveTournament";
 import { ExportButtons } from "@/components/closure/ExportButtons";
 import { ClosureTools } from "@/components/closure/ClosureTools";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
+import { buttonClass } from "@/components/ui/Button";
 import { scoringRuleSchema, type ScoringRule } from "@/domain/scoring/rules";
 import { isNationalQualifier } from "@/domain/tournament/settings";
 import { isClosed } from "@/domain/tournament/status";
@@ -83,16 +84,18 @@ export default async function ResultsPage({
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
-      <section className="flex min-w-0 flex-col gap-2">
-        <h2 className="font-heading text-2xl">Résultats</h2>
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="font-heading text-5xl leading-none">Résultats</h2>
+          <Link href={`/t/${t.slug}`} className={buttonClass("neutral")}>
+            Voir la page publique des résultats
+          </Link>
+        </div>
         {archived && (
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          <p role="status" className={NOTICE.info}>
             Tournoi archivé : consultation et exports seulement, plus aucune modification.
           </p>
         )}
-        <Link href={`/t/${t.slug}`} className="self-start text-sm text-primary underline">
-          Voir la page publique des résultats
-        </Link>
       </section>
 
       {categories ? (
@@ -106,7 +109,7 @@ export default async function ResultsPage({
         />
       ) : (
         // Catégories illisibles : aucun export (libellés et qualifiées seraient faux).
-        <p role="alert" className="rounded border border-primary p-3">
+        <p role="alert" className={NOTICE.alert}>
           Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
         </p>
       )}

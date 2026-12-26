@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExportAction } from "@/components/closure/ExportButtons";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ExportError } from "@/lib/closure/export-error";
 import { pdfFileName, type PdfTournament } from "@/lib/pdf/common";
 import { loadPdfMake } from "@/lib/pdf/load-pdfmake";
@@ -131,18 +132,18 @@ export function ManagerStats({
 
   if (state.kind === "loading") {
     return (
-      <p role="status" className="text-muted">
+      <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
         Chargement des statistiques…
       </p>
     );
   }
   if (state.kind === "error") {
     return (
-      <div role="alert" className="flex flex-col items-start gap-2 rounded border border-primary p-3">
+      <div role="alert" className="flex flex-col items-start gap-2 border-2 border-l-8 border-accent bg-background p-4">
         <p>{state.message}</p>
         <Button
           type="button"
-          variant="secondary"
+          variant="neutral"
           onClick={() => {
             setState({ kind: "loading" });
             setAttempt((n) => n + 1);
@@ -163,7 +164,7 @@ export function ManagerStats({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="flex min-w-0 flex-col gap-6">
       <ExportAction label="Bilan (PDF)" run={bilan} />
       <ParticipationSection p={view.participation} />
       <SportSection sport={view.sport} error={sportError} />
@@ -173,8 +174,8 @@ export function ManagerStats({
   );
 }
 
-const h2 = "font-heading text-3xl";
-const h3 = "font-heading text-2xl break-words";
+const section = "panel flex min-w-0 flex-col gap-5 p-5";
+const h3 = "font-heading text-2xl leading-none tracking-wide break-words";
 
 function FigureGrid({ title, figures }: { title: string; figures: Figure[] }) {
   return (
@@ -182,9 +183,12 @@ function FigureGrid({ title, figures }: { title: string; figures: Figure[] }) {
       <h3 className={h3}>{title}</h3>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {figures.map((f) => (
-          <div key={f.label} className="flex min-w-0 flex-col rounded border border-muted p-2">
-            <dt className="text-sm break-words text-muted">{f.label}</dt>
-            <dd className="font-heading text-3xl leading-tight tabular-nums">{f.value}</dd>
+          <div
+            key={f.label}
+            className="flex min-w-0 flex-col-reverse gap-1 border-2 border-t-8 border-primary border-t-secondary bg-background px-3 pt-2.5 pb-3"
+          >
+            <dt className="text-xs font-semibold tracking-wide break-words uppercase">{f.label}</dt>
+            <dd className="font-heading text-5xl leading-none tabular-nums">{f.value}</dd>
           </div>
         ))}
       </dl>
@@ -201,16 +205,16 @@ function Bars({ title, bars, empty }: { title: string; bars: Bar[]; empty: strin
   );
 }
 
-const th = "px-1.5 py-2 font-semibold whitespace-nowrap text-right";
-const td = "px-1.5 py-2 tabular-nums whitespace-nowrap text-right";
+const th = "px-1.5 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide whitespace-nowrap text-right";
+const td = "px-1.5 py-2 font-heading text-xl leading-none tabular-nums whitespace-nowrap text-right";
 
 function ParticipationSection({ p }: { p: ManagerStatsView["participation"] }) {
   return (
-    <section aria-labelledby="manager-participation" className="flex min-w-0 flex-col gap-4">
-      <h2 id="manager-participation" className={h2}>
-        Participation
-      </h2>
-      <p className="rounded border border-primary p-3 text-lg font-semibold">{p.threshold}</p>
+    <section aria-labelledby="manager-participation" className={section}>
+      <SectionTitle id="manager-participation">Participation</SectionTitle>
+      <p className="w-fit border-2 border-primary bg-secondary px-4 pt-2.5 pb-1.5 font-heading text-3xl leading-none tracking-wide text-on-secondary">
+        {p.threshold}
+      </p>
       <FigureGrid title="Équipes" figures={p.teams} />
       <FigureGrid title="Joueur·ses" figures={p.players} />
       <Bars
@@ -231,7 +235,7 @@ function ParticipationSection({ p }: { p: ManagerStatsView["participation"] }) {
           <table className="w-full border-collapse text-sm sm:text-base">
             <caption className="sr-only">Affiliation des joueur·ses par tranche d&apos;âge des catégories</caption>
             <thead>
-              <tr className="border-b-2 border-text">
+              <tr className="bg-primary text-on-primary">
                 <th scope="col" className={`${th} w-full text-left`}>
                   Tranche
                 </th>
@@ -247,7 +251,7 @@ function ParticipationSection({ p }: { p: ManagerStatsView["participation"] }) {
             </thead>
             <tbody>
               {p.ageBands.map((b) => (
-                <tr key={b.label} className="border-b border-muted/30">
+                <tr key={b.label} className="border-b-2 border-primary/15">
                   <th scope="row" className="px-1.5 py-2 text-left font-semibold">
                     {b.label}
                   </th>
@@ -284,12 +288,10 @@ function SportSection({
   error: "no_schedule" | "read_error" | null;
 }) {
   return (
-    <section aria-labelledby="manager-sport" className="flex min-w-0 flex-col gap-4">
-      <h2 id="manager-sport" className={h2}>
-        Sport
-      </h2>
+    <section aria-labelledby="manager-sport" className={section}>
+      <SectionTitle id="manager-sport">Sport</SectionTitle>
       {!sport ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3">
+        <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
           {error === "no_schedule"
             ? "Aucun planning publié : pas de statistiques sportives."
             : "Les statistiques sportives ne peuvent pas être chargées pour le moment. Réessayez plus tard."}
@@ -302,7 +304,9 @@ function SportSection({
             <div className="grid gap-4 sm:grid-cols-2">
               {sport.podiums.map((u) => (
                 <div key={u.unitId} className="flex min-w-0 flex-col gap-1">
-                  <h4 className="border-b-4 border-secondary pb-1 text-xl font-semibold break-words">{u.label}</h4>
+                  <h4 className="border-b-4 border-secondary pb-1 font-heading text-2xl leading-none tracking-wide break-words">
+                    {u.label}
+                  </h4>
                   {!u.complete && <p className="text-sm font-semibold">Résultats incomplets</p>}
                   {u.rows.length === 0 ? (
                     <p className="text-muted">Aucun résultat.</p>
@@ -310,9 +314,9 @@ function SportSection({
                     <ol className="flex flex-col gap-1">
                       {u.rows.map((r) => (
                         <li key={`${r.place}-${r.team}`} className="flex gap-2 break-words">
-                          <span className="w-20 shrink-0 font-semibold">{r.place}</span>
+                          <span className="w-20 shrink-0 font-heading text-xl leading-tight">{r.place}</span>
                           <span className="min-w-0 flex-1">{r.team}</span>
-                          {r.points && <span className="tabular-nums">{r.points}</span>}
+                          {r.points && <span className="font-heading text-xl leading-tight tabular-nums">{r.points}</span>}
                         </li>
                       ))}
                     </ol>
@@ -333,14 +337,12 @@ function SportSection({
 
 function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
   return (
-    <section aria-labelledby="manager-organisation" className="flex min-w-0 flex-col gap-4">
-      <h2 id="manager-organisation" className={h2}>
-        Organisation
-      </h2>
+    <section aria-labelledby="manager-organisation" className={section}>
+      <SectionTitle id="manager-organisation">Organisation</SectionTitle>
       <div className="flex min-w-0 flex-col gap-2">
         <h3 className={h3}>Durée des journées</h3>
         {o.days === null ? (
-          <p role="status" className="rounded border border-muted bg-surface p-3">
+          <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
             {DAYS_LOAD_ERROR}
           </p>
         ) : o.days.length === 0 ? (
@@ -350,7 +352,7 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
             <table className="w-full border-collapse text-sm sm:text-base">
               <caption className="sr-only">Durée prévue et réelle de chaque journée</caption>
               <thead>
-                <tr className="border-b-2 border-text">
+                <tr className="bg-primary text-on-primary">
                   <th scope="col" className={`${th} text-left`}>
                     Journée
                   </th>
@@ -376,7 +378,7 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
               </thead>
               <tbody>
                 {o.days.map((d) => (
-                  <tr key={d.dayIndex} className="border-b border-muted/30">
+                  <tr key={d.dayIndex} className="border-b-2 border-primary/15">
                     <th scope="row" className="px-1.5 py-2 text-left font-semibold whitespace-nowrap">
                       {d.label}
                     </th>
@@ -406,8 +408,8 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
           <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
             {o.resultsByWorkshop.map((w, i) => (
               <div key={`${w.label}-${i}`} className="contents">
-                <dt className="border-b border-muted/30 py-1 break-words">{w.label}</dt>
-                <dd className="border-b border-muted/30 py-1 text-right tabular-nums">{w.value}</dd>
+                <dt className="border-b-2 border-primary/15 py-1 break-words">{w.label}</dt>
+                <dd className="border-b-2 border-primary/15 py-1 text-right font-heading text-xl leading-tight tabular-nums">{w.value}</dd>
               </div>
             ))}
           </dl>
@@ -419,13 +421,11 @@ function OrganisationSection({ o }: { o: ManagerStatsView["organisation"] }) {
 
 function AudienceSection({ a }: { a: ManagerStatsView["audience"] }) {
   return (
-    <section aria-labelledby="manager-audience" className="flex min-w-0 flex-col gap-4">
-      <h2 id="manager-audience" className={h2}>
-        Audience
-      </h2>
+    <section aria-labelledby="manager-audience" className={section}>
+      <SectionTitle id="manager-audience">Audience</SectionTitle>
       <p>
         <span className="font-semibold">Consultations des pages publiques :</span>{" "}
-        <span className="tabular-nums">{a.total.toLocaleString("fr-FR")}</span>
+        <span className="font-heading text-3xl leading-none tabular-nums">{a.total.toLocaleString("fr-FR")}</span>
       </p>
       <Bars title="Consultations par jour" bars={a.days} empty="Aucune consultation." />
     </section>

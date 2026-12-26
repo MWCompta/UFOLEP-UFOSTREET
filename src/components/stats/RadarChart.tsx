@@ -30,12 +30,23 @@ export function RadarChart({
   /** Nom du tracé superposé. */
   compareLabel?: string;
 }) {
-  const series = [{ name: label, values: axes.map((a) => a.value), color: "var(--color-primary)", dash: "" }];
+  const series = [
+    {
+      name: label,
+      values: axes.map((a) => a.value),
+      color: "var(--color-primary)",
+      fill: "var(--color-secondary)",
+      fillOpacity: 0.55,
+      dash: "",
+    },
+  ];
   if (compare) {
     series.push({
       name: compareLabel,
       values: axes.map((a) => compare.find((c) => c.familyId === a.familyId)?.value ?? null),
       color: "var(--color-accent)",
+      fill: "var(--color-accent)",
+      fillOpacity: 0.12,
       dash: "6 4",
     });
   }
@@ -56,7 +67,13 @@ export function RadarChart({
         </g>
         {series.map((s, k) => (
           <g key={k} fill={s.color} stroke={s.color}>
-            <polygon points={path(s.values)} fillOpacity={0.12} strokeWidth={2} strokeDasharray={s.dash} />
+            <polygon
+              points={path(s.values)}
+              fill={s.fill}
+              fillOpacity={s.fillOpacity}
+              strokeWidth={2}
+              strokeDasharray={s.dash}
+            />
             {radarPoints(s.values, RADIUS).map((p, i) =>
               s.values[i] === null ? null : (
                 <circle key={i} cx={p.x} cy={p.y} r={4} stroke="var(--color-background)" />
@@ -98,9 +115,9 @@ export function RadarChart({
         )}
         <ul>
           {axes.map((a, i) => (
-            <li key={i} className="flex justify-between gap-2 border-b border-muted/30 py-0.5">
+            <li key={i} className="flex items-baseline justify-between gap-2 border-b-2 border-primary/15 py-0.5">
               <span className="break-words">{a.label}</span>
-              <span className="whitespace-nowrap tabular-nums">
+              <span className="font-heading text-lg leading-none whitespace-nowrap tabular-nums">
                 {series.map((s) => percent(s.values[i])).join(" / ")}
               </span>
             </li>

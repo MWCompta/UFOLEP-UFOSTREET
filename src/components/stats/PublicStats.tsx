@@ -3,6 +3,7 @@
 import { createElement, useEffect, useId, useRef, useState, type HTMLAttributes } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { Button } from "@/components/ui/Button";
+import { inputClass } from "@/components/ui/Field";
 import { fetchSportStats } from "@/lib/stats/fetch";
 import {
   publicStatsResult,
@@ -143,7 +144,7 @@ function Heading({ level, ...props }: { level: number } & HTMLAttributes<HTMLHea
   return createElement(`h${level}`, props);
 }
 
-const selectClass = "w-full min-w-0 rounded border border-muted bg-surface p-2";
+const selectClass = `${inputClass} min-w-0`;
 
 /** Options du sélecteur, regroupées par groupe (l'ordre de `teams` est déjà groupe puis rang). */
 function TeamOptions({ teams }: { teams: PublicStatsTeam[] }) {
@@ -183,7 +184,7 @@ export function TeamRadar({ view, level = 2 }: { view: PublicStatsView; level?: 
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${id}-team`} className="text-sm font-semibold">
+              <label htmlFor={`${id}-team`} className="font-heading text-lg leading-tight tracking-wide">
                 Équipe
               </label>
               <select
@@ -199,7 +200,7 @@ export function TeamRadar({ view, level = 2 }: { view: PublicStatsView; level?: 
               </select>
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${id}-compare`} className="text-sm font-semibold">
+              <label htmlFor={`${id}-compare`} className="font-heading text-lg leading-tight tracking-wide">
                 Comparer avec (même groupe)
               </label>
               <select

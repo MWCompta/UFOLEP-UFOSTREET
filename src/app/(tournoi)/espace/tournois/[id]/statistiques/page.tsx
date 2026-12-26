@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { ManagerStats } from "@/components/stats/ManagerStats";
+import { buttonClass } from "@/components/ui/Button";
 import { isClosed } from "@/domain/tournament/status";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadSiteTheme } from "@/lib/theme/program-theme";
@@ -26,14 +28,14 @@ export default async function StatisticsPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <section className="flex min-w-0 flex-col gap-2">
-        <h2 className="font-heading text-2xl">Statistiques</h2>
-        <Link href={`/t/${t.slug}/statistiques`} className="self-start text-sm text-primary underline">
+      <section className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+        <h2 className="font-heading text-5xl leading-none">Statistiques</h2>
+        <Link href={`/t/${t.slug}/statistiques`} className={buttonClass("neutral")}>
           Voir la page publique des statistiques
         </Link>
       </section>
       {error ? (
-        <p role="alert" className="rounded border border-primary p-3">
+        <p role="alert" className={NOTICE.alert}>
           Les statistiques ne peuvent pas être chargées pour le moment. Réessayez plus tard.
         </p>
       ) : (

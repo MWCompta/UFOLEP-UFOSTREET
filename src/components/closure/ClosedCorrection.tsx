@@ -8,6 +8,9 @@ import {
 } from "@/app/(tournoi)/espace/tournois/[id]/resultats/actions";
 import { FinalMatchEntry, type FinalCorrection } from "@/components/finals/FinalMatchEntry";
 import { MatchEntry, type MatchEntryProps } from "@/components/results/MatchEntry";
+import { Button } from "@/components/ui/Button";
+import { inputClass } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import type { FinalsConfig } from "@/domain/tournament/finals";
@@ -59,7 +62,7 @@ async function readData(tournamentId: string, slug: string): Promise<Data | null
   return { snapshot: s.data.snapshot, staff: r.data, finals: f?.data ?? null };
 }
 
-const selectClass = "w-full min-w-0 rounded border border-muted bg-surface p-2";
+const selectClass = `${inputClass} min-w-0`;
 
 /**
  * « Corriger un score » (spec module 6a § 5.4) : tournoi terminé, chargé ou architecte. Choix de la
@@ -99,12 +102,15 @@ export function ClosedCorrection({ tournamentId, slug, settings, rules, tieBreak
 
   const ready = data !== null && data !== "error" ? data : null;
   const matches = useMemo(
-    () => (ready ? buildEntryMatches(ready.snapshot, { staff: ready.staff, rules: new Map(Object.entries(rules)) }) : []),
+    () =>
+      ready ? buildEntryMatches(ready.snapshot, { staff: ready.staff, rules: new Map(Object.entries(rules)) }) : [],
     [ready, rules],
   );
   const finals = useMemo(() => {
     if (!ready?.finals) return [];
-    const units = new Map(qualificationUnits(ready.snapshot.categories, ready.finals.groups).map((u) => [u.id, u.label]));
+    const units = new Map(
+      qualificationUnits(ready.snapshot.categories, ready.finals.groups).map((u) => [u.id, u.label]),
+    );
     return ready.finals.categories.flatMap((cat) =>
       bracketView(cat, ready.finals!).rounds.flatMap((r) =>
         r.matches
@@ -146,14 +152,12 @@ export function ClosedCorrection({ tournamentId, slug, settings, rules, tieBreak
   const chosenFinal = finals.find((f) => f.card.id === finalId);
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3">
-      <h2 id={`${id}-title`} className="font-heading text-2xl">
-        Corriger un score
-      </h2>
+    <section aria-labelledby={`${id}-title`} className="panel flex min-w-0 flex-col gap-3 p-5">
+      <SectionTitle id={`${id}-title`}>Corriger un score</SectionTitle>
       <p className="text-sm">
-        Scores et forfaits seulement, avec un motif obligatoire (journal des corrections). Les cartes coachs, le 11 Story
-        et les bonus ne changent plus ; une rencontre préliminaire d&apos;une catégorie qualifiée en phase finale reste
-        verrouillée.
+        Scores et forfaits seulement, avec un motif obligatoire (journal des corrections). Les cartes coachs, le 11
+        Story et les bonus ne changent plus ; une rencontre préliminaire d&apos;une catégorie qualifiée en phase finale
+        reste verrouillée.
       </p>
 
       {data === null && (
@@ -162,27 +166,33 @@ export function ClosedCorrection({ tournamentId, slug, settings, rules, tieBreak
         </p>
       )}
       {data === "error" && (
-        <div role="alert" className="flex flex-col gap-2 rounded border border-primary p-3">
+        <div role="alert" className="flex flex-col gap-2 border-2 border-l-8 border-accent bg-background p-3">
           <p>Les rencontres ne peuvent pas être chargées pour le moment.</p>
-          <button
+          <Button
             type="button"
-            className="min-h-11 w-fit rounded border border-primary px-3 font-semibold text-primary"
+            variant="neutral"
+            className="w-fit"
             onClick={() => {
               setData(null);
               void load();
             }}
           >
             Réessayer
-          </button>
+          </Button>
         </div>
       )}
 
       {ready && (
         <>
-          <label htmlFor={`${id}-match`} className="text-sm font-semibold">
+          <label htmlFor={`${id}-match`} className="font-heading text-lg leading-tight tracking-wide">
             Rencontre préliminaire
           </label>
-          <select id={`${id}-match`} value={matchId} onChange={(e) => setMatchId(e.target.value)} className={selectClass}>
+          <select
+            id={`${id}-match`}
+            value={matchId}
+            onChange={(e) => setMatchId(e.target.value)}
+            className={selectClass}
+          >
             <option value="">{matches.length === 0 ? "Aucune rencontre" : "Choisir une rencontre"}</option>
             {[...slots].map(([slot, list]) => (
               <optgroup key={slot} label={slot}>
@@ -215,17 +225,22 @@ export function ClosedCorrection({ tournamentId, slug, settings, rules, tieBreak
                 onSaved={changed}
               />
             ) : (
-              <p role="alert" className="rounded border border-primary p-2 text-sm">
+              <p role="alert" className="border-2 border-l-8 border-accent bg-background p-2 text-sm font-semibold">
                 Barème de l&apos;atelier illisible : correction impossible.
               </p>
             ))}
 
           {finals.length > 0 && (
             <>
-              <label htmlFor={`${id}-final`} className="text-sm font-semibold">
+              <label htmlFor={`${id}-final`} className="font-heading text-lg leading-tight tracking-wide">
                 Rencontre de phase finale
               </label>
-              <select id={`${id}-final`} value={finalId} onChange={(e) => setFinalId(e.target.value)} className={selectClass}>
+              <select
+                id={`${id}-final`}
+                value={finalId}
+                onChange={(e) => setFinalId(e.target.value)}
+                className={selectClass}
+              >
                 <option value="">Choisir une rencontre</option>
                 {finals.map((f) => (
                   <option key={f.card.id} value={f.card.id}>
