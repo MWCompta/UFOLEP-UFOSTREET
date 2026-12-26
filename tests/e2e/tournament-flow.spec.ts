@@ -91,7 +91,7 @@ test("chargé, visiteur et staff : du tournoi à la révocation de l'accès", as
   await expect(charge.getByRole("button", { name: "Supprimer Foot à 5" })).toBeVisible();
 
   await charge.goto(`${base}/inscriptions`);
-  await charge.getByLabel("Inscriptions en ligne").selectOption("oui");
+  await charge.getByRole("radiogroup", { name: "Inscriptions en ligne" }).getByRole("radio", { name: "Oui" }).check();
   await charge.getByLabel("Plafond d'équipes").fill("8");
   await charge.getByLabel("Joueur·ses par équipe (minimum)").fill("3");
   await charge.getByRole("button", { name: "Enregistrer" }).click();
