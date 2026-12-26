@@ -20,6 +20,7 @@ export function LogoBand({ structure = null, compact = false }: { structure?: St
     : { ufolep: "h-6 md:h-10", ufolep54: "h-[30px] md:h-[50px]", structure: "h-11 md:h-[74px]" };
   return (
     <div
+      data-testid="logo-band"
       className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-2 bg-white px-2 sm:px-6 md:px-10 print:hidden ${
         compact ? "min-h-[48px] py-[4px]" : "min-h-14 py-2 md:min-h-24"
       }`}

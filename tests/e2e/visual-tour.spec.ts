@@ -1,4 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { DEFAULT_FINALS } from "../../src/domain/tournament/finals";
 import { defaultSettings } from "../../src/domain/tournament/settings";
 import {
@@ -199,11 +205,21 @@ async function createPublishedTournament(page: Page) {
   ).toContainText("Version 1 publiée le");
 }
 
-/** Pages du tour, par profil (null : visiteur). */
-const tour = (): { who: string | null; path: string; name: string }[] => [
+/** Pages du tour, par profil (null : visiteur) ; `ready` : contenu attendu avant de mesurer. */
+const tour = (): {
+  who: string | null;
+  path: string;
+  name: string;
+  ready?: (page: Page) => Locator;
+}[] => [
   { who: null, path: "/", name: "accueil" },
   { who: null, path: `/t/${slug}`, name: "page publique" },
-  { who: null, path: `/t/${slug}/classement`, name: "classement" },
+  {
+    who: null,
+    path: `/t/${slug}/classement`,
+    name: "classement",
+    ready: (page) => page.getByRole("row").filter({ hasText: "Équipe 01" }),
+  },
   { who: null, path: "/connexion", name: "connexion" },
   { who: "charge54@test.local", path: "/espace", name: "Mon espace" },
   {
@@ -215,6 +231,7 @@ const tour = (): { who: string | null; path: string; name: string }[] => [
     who: "charge54@test.local",
     path: `/espace/tournois/${tournamentId}/equipes`,
     name: "équipes",
+    ready: (page) => page.getByRole("link", { name: "Équipe 01", exact: true }),
   },
   { who: "charge54@test.local", path: "/espace/saison", name: "saison" },
   {
@@ -235,9 +252,8 @@ async function newSession(
   return { ctx, page };
 }
 
-/** Bandeau des logos : le premier bloc qui porte le logo UFOLEP 54 (le bas de page a aussi des logos). */
-const logoBand = (page: Page) =>
-  page.locator("div:has(> img[alt='UFOLEP Meurthe-et-Moselle'])").first();
+/** Bandeau des logos (LogoBand) ; le bas de page porte aussi des logos UFOLEP de même texte alternatif. */
+const logoBand = (page: Page) => page.getByTestId("logo-band");
 
 const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -285,6 +301,8 @@ test("pages clés à 1280 et 320 px : pas de défilement horizontal, logos UFOLE
             page.getByRole("heading", { level: 1 }).first(),
             `${where} : titre`,
           ).toBeVisible();
+          if (stop.ready)
+            await expect(stop.ready(page), `${where} : contenu`).toBeVisible();
           for (const alt of UFOLEP_ALTS) {
             await expect(
               logoBand(page).getByRole("img", { name: alt, exact: true }),
@@ -393,14 +411,15 @@ test("écran géant à 1280×720 : 10 lignes de classement sans débordement, lo
       const table = document
         .querySelector("main table")!
         .getBoundingClientRect();
-      const doc = document.documentElement;
+      // La racine de l'écran est fixe et `overflow-hidden` : le débordement se lit sur la zone <main>.
+      const zone = document.querySelector("main")!;
       return {
         tableBottom: table.bottom,
         tableRight: table.right,
         mainBottom: main.bottom,
         mainRight: main.right,
-        overflowX: doc.scrollWidth - window.innerWidth,
-        overflowY: doc.scrollHeight - window.innerHeight,
+        overflowX: zone.scrollWidth - zone.clientWidth,
+        overflowY: zone.scrollHeight - zone.clientHeight,
       };
     });
     expect(
