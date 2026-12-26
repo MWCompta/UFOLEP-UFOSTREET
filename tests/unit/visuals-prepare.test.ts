@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkVisualInput,
   fitWithin,
@@ -6,6 +6,8 @@ import {
   LOGO_MAX_WIDTH,
   POSTER_MAX_HEIGHT,
   POSTER_PDF_MAX_BYTES,
+  posterImageExtension,
+  preparePosterImage,
 } from "@/lib/visuals/prepare";
 import { visualPath } from "@/lib/visuals/paths";
 
@@ -71,5 +73,55 @@ describe("visualPath", () => {
     expect(visualPath("abc", "logo", 5)).toBe("abc/logo-5.png");
     expect(visualPath("abc", "poster-image", 5)).toBe("abc/affiche-5.webp");
     expect(visualPath("abc", "poster-pdf", 5)).toBe("abc/affiche-5.pdf");
+  });
+  it("affiche image en JPEG (repli) : extension jpg", () => {
+    expect(visualPath("abc", "poster-image", 5, "jpg")).toBe("abc/affiche-5.jpg");
+    expect(visualPath("abc", "poster-image", 5, "webp")).toBe("abc/affiche-5.webp");
+  });
+});
+
+describe("preparePosterImage sans encodage WebP (Safari)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Canvas simulé : comme Safari, toBlob rend un PNG quand on demande du WebP.
+  function stubCanvas(sizeFor: (type: string, width: number) => number) {
+    const calls: { type: string; width: number; height: number }[] = [];
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 2000, height: 4000, close: () => {} }));
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const canvas = {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage: () => {}, imageSmoothingQuality: "low" }),
+          toBlob: (cb: (b: Blob) => void, type: string) => {
+            const actual = type === "image/webp" ? "image/png" : type;
+            calls.push({ type: actual, width: canvas.width, height: canvas.height });
+            cb(new Blob([new Uint8Array(sizeFor(actual, canvas.width))], { type: actual }));
+          },
+        };
+        return canvas;
+      },
+    });
+    return calls;
+  }
+
+  it("repli en JPEG, enregistré en .jpg", async () => {
+    const calls = stubCanvas(() => 1000);
+    const blob = await preparePosterImage(new Blob(["x"], { type: "image/png" }));
+    expect(blob.type).toBe("image/jpeg");
+    expect(posterImageExtension(blob)).toBe("jpg");
+    expect(calls.at(-1)).toEqual({ type: "image/jpeg", width: 800, height: 1600 });
+  });
+
+  it("le JPEG est réduit par paliers de 0,8 jusqu'à 1 Mo", async () => {
+    const calls = stubCanvas((type, width) => (type === "image/jpeg" && width <= 640 ? 500_000 : 2_000_000));
+    const blob = await preparePosterImage(new Blob(["x"], { type: "image/png" }));
+    expect(blob.type).toBe("image/jpeg");
+    expect(blob.size).toBeLessThanOrEqual(IMAGE_MAX_BYTES);
+    expect(calls.map((c) => c.width)).toEqual([800, 800, 640]);
+  });
+
+  it("WebP pris en charge : extension webp", () => {
+    expect(posterImageExtension(new Blob([], { type: "image/webp" }))).toBe("webp");
   });
 });

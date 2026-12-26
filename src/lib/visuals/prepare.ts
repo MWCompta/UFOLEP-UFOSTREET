@@ -63,13 +63,17 @@ async function encodeImage(
   return canvasToBlob(canvas, type, quality);
 }
 
-/** Encode, puis réduit par paliers de 0,8 tant que le résultat dépasse 1 Mo. */
+/**
+ * Encode, puis réduit par paliers de 0,8 tant que le résultat dépasse 1 Mo. Si le navigateur ne sait
+ * pas produire `type` (toBlob rend alors un PNG, ex. WebP sur Safari), on bascule sur `fallbackType`.
+ */
 async function encodeUnderLimit(
   file: Blob,
   maxW: number | null,
   maxH: number | null,
   type: string,
   quality?: number,
+  fallbackType?: string,
 ): Promise<Blob> {
   let bitmap: ImageBitmap;
   try {
@@ -80,7 +84,12 @@ async function encodeUnderLimit(
   try {
     let { width, height } = fitWithin(bitmap.width, bitmap.height, maxW, maxH);
     for (let step = 0; step <= MAX_SHRINK_STEPS; step++) {
-      const blob = await encodeImage(bitmap, width, height, type, quality);
+      let blob = await encodeImage(bitmap, width, height, type, quality);
+      if (blob.type !== type && fallbackType) {
+        type = fallbackType;
+        fallbackType = undefined;
+        blob = await encodeImage(bitmap, width, height, type, quality);
+      }
       if (blob.size <= IMAGE_MAX_BYTES) return blob;
       ({ width, height } = fitWithin(width, height, Math.floor(width * SHRINK_STEP), null));
     }
@@ -95,7 +104,15 @@ export function prepareLogo(file: File): Promise<Blob> {
   return encodeUnderLimit(file, LOGO_MAX_WIDTH, null, "image/png");
 }
 
-/** Affiche : WebP qualité 0,85, ≤ 1 600 px de haut, ≤ 1 Mo. */
+/**
+ * Affiche : WebP qualité 0,85, ≤ 1 600 px de haut, ≤ 1 Mo. Navigateur sans encodage WebP → JPEG
+ * qualité 0,85 (voir `posterImageExtension` pour le chemin de stockage).
+ */
 export function preparePosterImage(file: File | Blob): Promise<Blob> {
-  return encodeUnderLimit(file, null, POSTER_MAX_HEIGHT, "image/webp", POSTER_WEBP_QUALITY);
+  return encodeUnderLimit(file, null, POSTER_MAX_HEIGHT, "image/webp", POSTER_WEBP_QUALITY, "image/jpeg");
+}
+
+/** Extension de stockage d'une affiche préparée : "webp", ou "jpg" pour le repli JPEG. */
+export function posterImageExtension(blob: Blob): "webp" | "jpg" {
+  return blob.type === "image/jpeg" ? "jpg" : "webp";
 }

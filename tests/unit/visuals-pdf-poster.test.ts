@@ -6,7 +6,7 @@ const pdfjs = vi.hoisted(() => ({
   GlobalWorkerOptions: { workerSrc: "" },
   getDocument: vi.fn(),
 }));
-vi.mock("pdfjs-dist", () => pdfjs);
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => pdfjs);
 vi.mock("@/lib/visuals/prepare", async (orig) => ({
   ...(await orig<typeof import("@/lib/visuals/prepare")>()),
   preparePosterImage: vi.fn(async () => new Blob(["webp"], { type: "image/webp" })),
@@ -39,7 +39,7 @@ describe("renderPdfFirstPage", () => {
   it("PDF protégé par mot de passe → PDF_UNREADABLE", async () => {
     const err = Object.assign(new Error("No password given"), { name: "PasswordException" });
     pdfjs.getDocument.mockReturnValue(loadingTask(Promise.reject(err)));
-    await expect(renderPdfFirstPage(pdfFile())).rejects.toThrow("PDF_UNREADABLE");
+    await expect(renderPdfFirstPage(pdfFile())).rejects.toMatchObject({ message: "PDF_UNREADABLE", cause: err });
   });
 
   it("PDF corrompu → PDF_UNREADABLE", async () => {
@@ -76,6 +76,6 @@ describe("renderPdfFirstPage", () => {
     const { canvas } = (render.mock.calls[0] as unknown as [{ canvas: { height: number } }])[0];
     expect(canvas.height).toBe(1600);
     expect(task.destroy).toHaveBeenCalled();
-    expect(pdfjs.GlobalWorkerOptions.workerSrc).toMatch(/pdf\.worker\.min\.mjs$/);
+    expect(pdfjs.GlobalWorkerOptions.workerSrc).toMatch(/legacy\/build\/pdf\.worker\.min\.mjs$/);
   });
 });

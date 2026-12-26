@@ -9,10 +9,11 @@ const RENDER_MAX_WIDTH = 4096;
  * les pages publiques. PDF protégé par mot de passe, corrompu ou illisible → Error("PDF_UNREADABLE").
  */
 export async function renderPdfFirstPage(file: File): Promise<Blob> {
-  const pdfjs = await import("pdfjs-dist");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    // Worker servi depuis le paquet (méthode documentée par pdfjs pour les bundlers).
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
+    // Worker servi depuis le paquet (méthode documentée par pdfjs pour les bundlers). Build « legacy »
+    // (avec polyfills) : la build moderne exige des API récentes absentes de Safari/iOS plus anciens.
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).href;
   }
 
   let png: Blob;
@@ -30,8 +31,8 @@ export async function renderPdfFirstPage(file: File): Promise<Blob> {
     png = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode"))), "image/png"),
     );
-  } catch {
-    throw new Error("PDF_UNREADABLE");
+  } catch (cause) {
+    throw new Error("PDF_UNREADABLE", { cause });
   } finally {
     void task.destroy();
   }
