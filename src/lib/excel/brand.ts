@@ -86,7 +86,8 @@ function addLogos(wb: ExcelJSType.Workbook, sheet: ExcelJSType.Worksheet, brand:
   const ids = added.get(wb) ?? new Map<ArrayBuffer, number>();
   added.set(wb, ids);
   let table = 0;
-  for (let i = 0; i < sheet.columnCount; i++) table += columnPx(sheet, i);
+  // `columns` et non `columnCount` : aucune cellule n'est encore écrite, seules les largeurs sont fixées.
+  for (let i = 0; i < (sheet.columns?.length ?? 0); i++) table += columnPx(sheet, i);
   const banner = Math.min(Math.max(table, BANNER_PX.min), BANNER_PX.max);
   // Hauteurs du bandeau du site (40 et 50 px) ; structure plus grande, dans un cadre de 200 × 60.
   const logos = [

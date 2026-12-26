@@ -54,6 +54,22 @@ describe("addBrandTitle", () => {
     expect(centre).toBeLessThan(right);
   });
 
+  it("feuille large sans cellule encore écrite : UFOLEP 54 au bord droit, structure au centre", () => {
+    // Largeur d'une colonne à l'écran : 7 px par caractère, plus 5.
+    for (const [widths, banner] of [[[20, 20, 20, 20, 20], 725], [Array<number>(25).fill(20), 960]] as const) {
+      const wb = new ExcelJS.Workbook();
+      const sheet = wb.addWorksheet("S");
+      widths.forEach((w, i) => (sheet.getColumn(i + 1).width = w));
+      addBrandTitle(wb, sheet, withStructure, "Titre");
+      const [, right, centre] = sheet.getImages().map(({ range }) => {
+        const x = range.tl.nativeCol * 145 + range.tl.nativeColOff / 9525;
+        return { x, width: (range as unknown as { ext: { width: number } }).ext.width };
+      });
+      expect(Math.abs(right.x - (banner - right.width))).toBeLessThanOrEqual(5);
+      expect(Math.abs(centre.x + centre.width / 2 - banner / 2)).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("un média par logo, partagé entre les feuilles", () => {
     const wb = new ExcelJS.Workbook();
     addBrandTitle(wb, wb.addWorksheet("A"), brand, "A");
