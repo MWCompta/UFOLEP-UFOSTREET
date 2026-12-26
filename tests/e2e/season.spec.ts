@@ -162,10 +162,10 @@ test("saison : qualifiant obligatoire, archivage manuel et en lot, doublons, exp
       await charge.getByLabel("Début", { exact: true }).fill(isoDay(0));
       await charge.getByLabel("Fin", { exact: true }).fill(isoDay(0));
       await charge.getByLabel("Lieu", { exact: true }).fill("Gymnase de Lunéville");
-      const question = charge.getByRole("group", {
+      const question = charge.getByRole("radiogroup", {
         name: "Ce tournoi désigne-t-il l'équipe (ou les équipes) envoyée(s) à la finale nationale ?",
       });
-      await expect(question).toContainText(
+      await expect(question).toHaveAccessibleDescription(
         "Non pour un tournoi intermédiaire qui qualifie seulement pour une finale départementale.",
       );
       await charge.getByRole("button", { name: "Créer le tournoi" }).click();

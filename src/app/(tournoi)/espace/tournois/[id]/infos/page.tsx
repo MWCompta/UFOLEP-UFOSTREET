@@ -35,10 +35,10 @@ export default async function InfosPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erreur?: string; ok?: string }>;
+  searchParams: Promise<{ erreur?: string; ok?: string; visuels?: string }>;
 }) {
   const { id } = await params;
-  const { erreur, ok } = await searchParams;
+  const { erreur, ok, visuels } = await searchParams;
   const { tournament: t } = await requireTournamentManager(id);
   // En cours : « Terminé » passe par le bouton avec avertissement ; « Archivé » par l'onglet Résultats.
   const running = t.status === "in_progress";
@@ -51,6 +51,15 @@ export default async function InfosPage({
   return (
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
+      {visuels === "echec" && !archived && (
+        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+          Le tournoi est créé, mais l&apos;envoi des visuels a échoué :{" "}
+          <a href="#visuels" className="font-semibold underline">
+            réessayez ici
+          </a>
+          .
+        </p>
+      )}
 
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-xl">Statut</h2>
@@ -127,7 +136,7 @@ export default async function InfosPage({
         </form>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section id="visuels" className="flex scroll-mt-4 flex-col gap-3">
         <h2 className="font-heading text-xl">
           Visuels <span className="font-body text-sm text-muted">facultatifs</span>
         </h2>

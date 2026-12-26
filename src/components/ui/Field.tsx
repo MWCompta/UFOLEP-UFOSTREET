@@ -33,8 +33,29 @@ const CHOICE =
   "peer-focus-visible:outline-2 peer-focus-visible:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-secondary " +
   "peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
-/** Choix « Oui / Non » en deux gros boutons radio ; les valeurs « oui » / « non » sont lues par les schémas de formulaire. */
-export function YesNo({ name, label, value, hint }: { name: string; label: string; value: boolean; hint?: string }) {
+/**
+ * Bouton radio invisible posé sur toute l'étiquette stylée qui le suit : c'est lui qui reçoit le clic
+ * et le focus (lecteurs d'écran, clavier, message de validation du navigateur).
+ */
+export const CHOICE_INPUT = "peer absolute inset-0 z-10 m-0 cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed";
+
+/**
+ * Choix « Oui / Non » en deux gros boutons radio ; les valeurs « oui » / « non » sont lues par les schémas de formulaire.
+ * `value` absent : aucune réponse pré-cochée (avec `required`, la réponse est exigée par le navigateur).
+ */
+export function YesNo({
+  name,
+  label,
+  value,
+  hint,
+  required = false,
+}: {
+  name: string;
+  label: string;
+  value?: boolean;
+  hint?: string;
+  required?: boolean;
+}) {
   const id = useId();
   const labelId = `${id}-label`;
   const hintId = `${id}-hint`;
@@ -46,7 +67,14 @@ export function YesNo({ name, label, value, hint }: { name: string; label: strin
       <div role="radiogroup" aria-labelledby={labelId} aria-describedby={hint ? hintId : undefined} className="flex gap-2.5">
         {(["oui", "non"] as const).map((v) => (
           <label key={v} className="relative">
-            <input type="radio" name={name} value={v} defaultChecked={value === (v === "oui")} className="peer sr-only" />
+            <input
+              type="radio"
+              name={name}
+              value={v}
+              required={required}
+              defaultChecked={value === undefined ? undefined : value === (v === "oui")}
+              className={CHOICE_INPUT}
+            />
             <span className={CHOICE}>{v === "oui" ? "Oui" : "Non"}</span>
           </label>
         ))}

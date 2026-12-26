@@ -14,19 +14,58 @@ const STRUCTURE = "Ligue E2E des visuels";
 const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 
 let tournamentId = "";
+let createdWithLogoId = "";
 
 test.afterAll(async () => {
-  if (tournamentId) {
-    // Fichiers du tournoi (best-effort), puis le tournoi lui-même.
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (url && key) {
-      const bucket = createClient(url, key, { auth: { persistSession: false } }).storage.from("tournament-assets");
-      const { data } = await bucket.list(tournamentId);
-      if (data?.length) await bucket.remove(data.map((f) => `${tournamentId}/${f.name}`));
+  // Fichiers des tournois (best-effort), puis les tournois eux-mêmes.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && key) {
+    const bucket = createClient(url, key, { auth: { persistSession: false } }).storage.from("tournament-assets");
+    for (const id of [tournamentId, createdWithLogoId].filter(Boolean)) {
+      const { data } = await bucket.list(id);
+      if (data?.length) await bucket.remove(data.map((f) => `${id}/${f.name}`));
     }
   }
   await deleteE2eTournaments();
+});
+
+test("création avec logo : arrivée sur Infos, logo dans le bandeau", async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, "charge54@test.local");
+  const structure = "Structure E2E création";
+
+  await page.goto("/espace/tournois/nouveau");
+  await page.getByLabel("Nom du tournoi").fill("E2E Création avec logo");
+  await page.getByRole("radio", { name: "Finale départementale" }).check();
+  await page.getByLabel("Début", { exact: true }).fill(isoDay(12));
+  await page.getByLabel("Fin", { exact: true }).fill(isoDay(12));
+  await page.getByLabel("Lieu", { exact: true }).fill("Parc de la médiathèque");
+
+  // Aperçu en direct de la carte.
+  const preview = page.getByRole("article", { name: "Aperçu de la carte du tournoi" });
+  await expect(preview).toContainText("E2E Création avec logo");
+  await expect(preview).toContainText("Parc de la médiathèque");
+
+  const logoZone = page.getByRole("group", { name: "Logo de la structure organisatrice" });
+  await logoZone.locator("input[type=file]").setInputFiles("tests/e2e/fixtures/logo.png");
+  await expect(logoZone.getByRole("status")).toHaveText("Fichier prêt : il sera envoyé à la création du tournoi.");
+  await expect(logoZone.getByRole("img", { name: "Structure organisatrice" })).toHaveAttribute("src", /^blob:/);
+  await page.getByLabel("Nom de la structure").fill(structure);
+  await page.getByRole("radio", { name: "Non", exact: true }).check();
+  await page.getByRole("button", { name: "Créer le tournoi" }).click();
+
+  await page.waitForURL(/\/espace\/tournois\/[0-9a-f-]{36}\/infos$/, { timeout: 30_000 });
+  createdWithLogoId = /tournois\/([0-9a-f-]{36})\//.exec(page.url())![1];
+  await forceTournamentSlug(createdWithLogoId, `${SLUG}-creation`);
+  await expect(page.getByText("l'envoi des visuels a échoué")).toHaveCount(0);
+  // Bandeau et aperçu de l'onglet : le logo enregistré, avec le nom de la structure en texte alternatif.
+  const logos = page.getByRole("img", { name: structure });
+  await expect(logos).toHaveCount(2);
+  for (const img of await logos.all()) {
+    await expect(img).toHaveAttribute("src", new RegExp(`/${createdWithLogoId}/logo-\\d+\\.png$`));
+  }
+  await expect(page.getByLabel("Type d'événement")).toHaveValue("final_departmental");
 });
 
 test("logo de structure et affiche : saisie, page publique, refus, retrait", async ({ page }) => {

@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import {
   savePoster,
   saveStructure,
   type VisualsResult,
 } from "@/app/(tournoi)/espace/tournois/[id]/visuals-actions";
 import { Button } from "@/components/ui/Button";
+import { DropZone, type DropZoneMessage as Message } from "@/components/visuals/DropZone";
 import { Field, TextInput } from "@/components/ui/Field";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { visualPath } from "@/lib/visuals/paths";
@@ -24,6 +25,12 @@ const PREPARE_ERRORS: Record<string, string> = {
 const UPLOAD_FAILED = "Envoi du fichier impossible, réessayez.";
 const SAVE_FAILED = "Enregistrement impossible, réessayez.";
 const PREPARE_FAILED = "Préparation du fichier impossible, réessayez.";
+
+/** Message français d'un échec de préparation (code d'erreur de `@/lib/visuals/prepare` ou du rendu PDF). */
+export function prepareErrorMessage(e: unknown): string {
+  const code = e instanceof Error ? e.message : "";
+  return Object.hasOwn(PREPARE_ERRORS, code) ? PREPARE_ERRORS[code] : PREPARE_FAILED;
+}
 
 export type PreparedUpload = { imagePath: string; pdfPath: string | null } | { error: string };
 
@@ -59,8 +66,7 @@ export async function prepareAndUpload(
       image = await renderPdfFirstPage(file);
     } else image = await preparePosterImage(file);
   } catch (e) {
-    const code = e instanceof Error ? e.message : "";
-    return { error: Object.hasOwn(PREPARE_ERRORS, code) ? PREPARE_ERRORS[code] : PREPARE_FAILED };
+    return { error: prepareErrorMessage(e) };
   }
 
   const now = Date.now();
@@ -91,110 +97,6 @@ export async function prepareAndUpload(
     }
   }
   return { imagePath, pdfPath };
-}
-
-type Message = { ok: boolean; text: string } | null;
-
-function DropZone({
-  label,
-  hint,
-  accept,
-  previewUrl,
-  previewAlt,
-  emptyText,
-  pending,
-  readOnly,
-  message,
-  onFile,
-  onRemove,
-  extra,
-}: {
-  label: string;
-  hint: string;
-  accept: string;
-  previewUrl: string | null;
-  previewAlt: string;
-  emptyText: string;
-  pending: boolean;
-  readOnly: boolean;
-  message: Message;
-  onFile: (file: File) => void;
-  onRemove: () => void;
-  extra?: ReactNode;
-}) {
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const canDrop = !readOnly && !pending;
-
-  const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file && canDrop) onFile(file);
-  };
-
-  return (
-    <div role="group" aria-labelledby={`${id}-label`} className="flex min-w-0 flex-col gap-2">
-      <span id={`${id}-label`} className="font-heading text-lg leading-tight tracking-wide">
-        {label}
-      </span>
-      <div
-        onDragOver={(e) => {
-          if (!canDrop) return;
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        className={`flex h-40 flex-col items-center justify-center gap-2 border-2 border-dashed border-primary p-3 text-center ${
-          dragging ? "bg-surface ring-4 ring-secondary" : "bg-paper"
-        }`}
-      >
-        {previewUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- fichier du bucket, dimensions inconnues
-          <img src={previewUrl} alt={previewAlt} className="max-h-full max-w-full object-contain" />
-        ) : readOnly ? (
-          <span className="text-sm text-muted">{emptyText}</span>
-        ) : (
-          <>
-            <span className="font-heading text-xl leading-none">Glissez le fichier ici</span>
-            <span className="text-sm text-muted">ou choisissez un fichier : {hint}</span>
-          </>
-        )}
-      </div>
-      {!readOnly && (
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={input}
-            type="file"
-            accept={accept}
-            aria-label={label}
-            className="sr-only"
-            tabIndex={-1}
-            disabled={pending}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) onFile(file);
-            }}
-          />
-          <Button type="button" variant="neutral" disabled={pending} onClick={() => input.current?.click()}>
-            {previewUrl ? "Remplacer" : "Choisir un fichier"}
-          </Button>
-          {previewUrl && (
-            <Button type="button" variant="danger" disabled={pending} onClick={onRemove}>
-              Retirer
-            </Button>
-          )}
-        </div>
-      )}
-      {extra}
-      <p role="status" aria-live="polite" className={`text-sm ${message && !message.ok ? "font-semibold text-accent" : ""}`}>
-        {message?.text ?? ""}
-      </p>
-    </div>
-  );
 }
 
 /**

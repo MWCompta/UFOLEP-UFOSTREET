@@ -13,6 +13,7 @@ import { duplicateFormSchema, tournamentFormSchema } from "@/lib/tournaments/for
 import { randomSlugSuffix } from "@/lib/tournaments/suffix";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isArchitect } from "@/lib/auth/session-model";
+import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { visualPath } from "@/lib/visuals/paths";
 import { saveStructure } from "@/app/(tournoi)/espace/tournois/[id]/visuals-actions";
 
@@ -30,10 +31,39 @@ function failureCode(error: NonNullable<DbError>): string {
   return error.code === "42501" ? "FORBIDDEN" : "inconnue";
 }
 
-export async function createTournament(formData: FormData) {
+export type CreateTournamentResult = { ok: true; id: string } | { ok: false; errors: string[] };
+
+/** Message français par champ du formulaire de création (première erreur de chaque champ). */
+const FIELD_ERRORS: Record<string, string> = {
+  committeeId: "Choisissez un comité.",
+  name: "Le nom du tournoi doit compter de 3 à 120 caractères.",
+  eventType: "Choisissez un type d'événement.",
+  startsOn: "Date de début invalide.",
+  endsOn: "Date de fin invalide.",
+  location: "Le lieu ne doit pas dépasser 200 caractères.",
+  description: "La description ne doit pas dépasser 2 000 caractères.",
+  nationalQualifier: "Répondez à la question « Finale nationale » : oui ou non.",
+};
+
+function formErrors(issues: readonly { code: string; path: readonly PropertyKey[]; message: string }[]): string[] {
+  const messages = issues.map((issue) => {
+    // Contrôle croisé (dates dans l'ordre) : son propre message, déjà en français.
+    if (issue.code === "custom") return issue.message;
+    const field = String(issue.path[0] ?? "");
+    return FIELD_ERRORS[field] ?? tournamentErrorMessage("INVALID_FORM");
+  });
+  return [...new Set(messages)];
+}
+
+const failed = (code: string): CreateTournamentResult => ({ ok: false, errors: [tournamentErrorMessage(code)] });
+
+/**
+ * Création d'un brouillon. Rend l'identifiant du tournoi (le formulaire envoie ensuite les visuels puis
+ * ouvre l'onglet Infos), ou les messages d'erreur à afficher dans le formulaire.
+ */
+export async function createTournament(formData: FormData): Promise<CreateTournamentResult> {
   const user = await getSessionUser();
   if (!user) redirect("/connexion");
-  const back = "/espace/tournois/nouveau";
 
   const parsed = tournamentFormSchema.safeParse({
     committeeId: str(formData, "committeeId"),
@@ -45,21 +75,21 @@ export async function createTournament(formData: FormData) {
     description: str(formData, "description"),
     nationalQualifier: str(formData, "nationalQualifier"),
   });
-  if (!parsed.success) redirect(`${back}?erreur=INVALID_FORM`);
+  if (!parsed.success) return { ok: false, errors: formErrors(parsed.error.issues) };
   const v = parsed.data;
 
   // Comité : celui choisi, ou l'unique comité du chargé. La RLS tranche en dernier ressort.
   const managed = managedCommitteeIds(user);
   const committeeId = v.committeeId ?? (!isArchitect(user) && managed.length === 1 ? managed[0] : null);
-  if (!committeeId) redirect(`${back}?erreur=INVALID_FORM`);
+  if (!committeeId) return { ok: false, errors: [FIELD_ERRORS.committeeId] };
 
   const supabase = await createServerSupabase();
   const [{ data: program }, { data: season }] = await Promise.all([
     supabase.from("programs").select("id").eq("slug", "ufostreet").maybeSingle(),
     supabase.from("seasons").select("id").eq("is_current", true).maybeSingle(),
   ]);
-  if (!program) redirect(`${back}?erreur=NO_PROGRAM`);
-  if (!season) redirect(`${back}?erreur=NO_CURRENT_SEASON`);
+  if (!program) return failed("NO_PROGRAM");
+  if (!season) return failed("NO_CURRENT_SEASON");
 
   let lastError: NonNullable<DbError> | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -84,13 +114,12 @@ export async function createTournament(formData: FormData) {
       .single();
     if (!error && data) {
       revalidatePath("/espace/tournois");
-      redirect(`/espace/tournois/${data.id}/infos`);
+      return { ok: true, id: data.id as string };
     }
     lastError = error;
     if (!isSlugConflict(error)) break;
   }
-  const code = lastError ? failureCode(lastError) : "inconnue";
-  redirect(`${back}?erreur=${encodeURIComponent(code)}`);
+  return failed(lastError ? failureCode(lastError) : "inconnue");
 }
 
 /**
