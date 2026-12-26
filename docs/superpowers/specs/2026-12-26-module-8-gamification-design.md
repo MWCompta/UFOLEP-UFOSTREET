@@ -1,6 +1,6 @@
 # Module 8 — Gamification (défis, trophées, badges publics, écran géant)
 
-- Statut : soumis au porteur pour validation (2026-12-26)
+- Statut : validé par le porteur (2026-12-26)
 - Spécification mère : `2026-11-30-plateforme-tournois-ufostreet-design.md` (§ 18)
 - S'appuie sur : badges de fidélité (module 6c), classement (module 4a), écran géant (module 4b), clôture (module 6a), statistiques et radar d'équipe (module 6b), identité graphique (module 7)
 
@@ -93,7 +93,7 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 - Atelier sans score (coopération, contrat, places) : pas de défi.
 
 ### 5.2 Remontada
-- Seulement dans un **groupe d'au moins 6 équipes** retenues non forfait.
+- Seulement dans un **groupe d'au moins 6 équipes** retenues non forfait ; ailleurs, le défi n'est pas proposé (absent de la carte) **[Choix du rédacteur]**.
 - Après chaque tour, classement du groupe calculé avec les seuls résultats des rencontres jusqu'à ce tour (les pauses de rupture comptent avec le tour qu'elles suivent), points de repos des tours ≤ ce tour inclus, mêmes critères de départage. Les équipes forfait sont retirées de ce classement **[Choix du rédacteur]**.
 - Acquise si l'équipe a été, à la fin d'un tour (après au moins une rencontre jouée par elle), dans les **2 dernières places**, puis, à la fin d'un tour ultérieur, dans le **premier tiers** (rang ≤ `ceil(n / 3)`, n = équipes retenues non forfait du groupe).
 - Une fois acquise, elle ne se perd plus, même si l'équipe redescend.
