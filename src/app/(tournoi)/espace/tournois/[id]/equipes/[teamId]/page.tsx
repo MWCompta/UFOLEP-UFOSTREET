@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
+import { TeamStatusTag } from "@/components/espace/TeamStatusTag";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
@@ -11,7 +12,7 @@ import { readPlayerBadges } from "@/lib/loyalty/badges";
 import { AFFILIATION_LABELS, AFFILIATIONS, type Affiliation } from "@/lib/registration/forms";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { NO_REFERENT_LABEL, TEAM_STATUS_LABELS, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
+import { NO_REFERENT_LABEL, teamWarnings, toCategoryRule, type TeamStatus } from "@/lib/tournaments/teams";
 import { saveBonusPoints, savePlayer, saveTeam, waiveEligibility } from "../actions";
 
 type PlayerRow = {
@@ -92,25 +93,36 @@ export default async function TeamPage({
 
   return (
     <>
-      <Link href={`/espace/tournois/${t.id}/equipes`} className="text-sm text-primary underline">
-        Retour aux équipes
+      <Link
+        href={`/espace/tournois/${t.id}/equipes`}
+        className="flex min-h-11 w-fit items-center gap-1 text-sm font-semibold underline print:hidden"
+      >
+        <span aria-hidden="true">←</span> Retour aux équipes
       </Link>
       <TournamentFlash erreur={erreur} ok={ok} />
 
-      <header className="flex flex-col gap-2">
-        <h2 className="font-heading text-2xl">
-          {team.number !== null ? `N° ${team.number} · ` : ""}
-          {team.name}
-        </h2>
-        <p className="text-sm text-muted">
-          {category?.label ?? "Catégorie inconnue"} · {TEAM_STATUS_LABELS[status]} · inscrite{" "}
-          {team.registered_via === "onsite" ? "sur place" : team.registered_via === "import" ? "par import" : team.registered_via === "free_agents" ? "depuis les joueur·ses seul·es" : "en ligne"}
-        </p>
-        <p className="text-sm">
-          Attestation d&apos;autorisation parentale (responsables légaux des mineur·es) :{" "}
-          {team.consent_attested_at ? `cochée le ${attestedAt.format(new Date(team.consent_attested_at))}` : "non enregistrée"}
-        </p>
-        <TeamStatusButtons tournamentId={t.id} teamId={team.id} teamName={team.name} status={status} from="fiche" />
+      <header className="panel flex">
+        <div aria-hidden="true" className="bg-wall flex w-20 shrink-0 flex-col items-center justify-center font-heading leading-none text-secondary print:border-r-2 print:border-primary print:bg-transparent print:bg-none print:text-text">
+          <span className="text-sm">N°</span> <span className="text-5xl">{team.number ?? "—"}</span>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-4xl leading-none break-words">
+              <span className="sr-only">{team.number !== null ? `N° ${team.number} · ` : ""}</span>
+              {team.name}
+            </h2>
+            <TeamStatusTag status={status} />
+          </div>
+          <p className="text-sm text-muted">
+            {category?.label ?? "Catégorie inconnue"} · inscrite{" "}
+            {team.registered_via === "onsite" ? "sur place" : team.registered_via === "import" ? "par import" : team.registered_via === "free_agents" ? "depuis les joueur·ses seul·es" : "en ligne"}
+          </p>
+          <p className="text-sm">
+            Attestation d&apos;autorisation parentale (responsables légaux des mineur·es) :{" "}
+            {team.consent_attested_at ? `cochée le ${attestedAt.format(new Date(team.consent_attested_at))}` : "non enregistrée"}
+          </p>
+          <TeamStatusButtons tournamentId={t.id} teamId={team.id} teamName={team.name} status={status} from="fiche" />
+        </div>
       </header>
 
       <section className="flex flex-col gap-3" aria-labelledby="equipe-h">

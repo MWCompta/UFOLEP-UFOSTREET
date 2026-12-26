@@ -21,13 +21,14 @@ const RESULTS_TAB = ["resultats", "Résultats"] as const;
 /** Onglet « Statistiques » : tout statut sauf brouillon. */
 const STATS_TAB = ["statistiques", "Statistiques"] as const;
 
+/** Onglets sur la bande noire du haut de page : actif en bloc jaune (`aria-current="page"`). */
 export function TournamentTabs({ tournamentId, status }: { tournamentId: string; status: TournamentStatus }) {
   const pathname = usePathname();
   const base = `/espace/tournois/${tournamentId}`;
   const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
   return (
-    <nav aria-label="Sections du tournoi" className="overflow-x-auto border-b border-muted">
-      <ul className="flex gap-1 whitespace-nowrap">
+    <nav aria-label="Sections du tournoi" className="overflow-x-auto border-t border-white/20">
+      <ul className="flex gap-0.5 whitespace-nowrap sm:flex-wrap">
         {tabs.map(([slug, label]) => {
           const href = `${base}/${slug}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -36,8 +37,8 @@ export function TournamentTabs({ tournamentId, status }: { tournamentId: string;
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-block px-3 py-2 text-sm ${
-                  active ? "border-b-2 border-primary font-semibold text-primary" : "text-text"
+                className={`flex min-h-11 items-center px-3.5 pt-2.5 pb-1.5 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-accent ${
+                  active ? "bg-secondary text-on-secondary" : "text-on-primary hover:bg-white/10"
                 }`}
               >
                 {label}
