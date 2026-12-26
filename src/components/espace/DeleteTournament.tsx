@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { deleteTournament } from "@/app/(tournoi)/espace/tournois/[id]/actions";
 import { Button } from "@/components/ui/Button";
@@ -7,6 +8,8 @@ import { Card } from "@/components/ui/Card";
 import { Field, TextInput } from "@/components/ui/Field";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { canDelete, type TournamentStatus } from "@/domain/tournament/status";
+
+const DELETE_FAILED = "La suppression a échoué : vérifiez votre connexion et réessayez.";
 
 /** « 2 équipes et 7 joueur·ses inscrits seront supprimés. » ; comptage illisible : sans chiffres. */
 function lossSentence(teams: number | null, players: number | null): string {
@@ -51,8 +54,14 @@ export function DeleteTournament({
     if (!matches || pending) return;
     setMessage(null);
     startTransition(async () => {
-      const r = await deleteTournament(tournamentId, typed);
-      if (r && !r.ok) setMessage(r.message);
+      try {
+        const r = await deleteTournament(tournamentId, typed);
+        if (r && !r.ok) setMessage(r.message);
+      } catch (e) {
+        // La redirection vers Mon espace (réussite) ou /connexion est menée par Next.
+        unstable_rethrow(e);
+        setMessage(DELETE_FAILED);
+      }
     });
   };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   savePoster,
@@ -100,6 +101,31 @@ export async function prepareAndUpload(
 }
 
 /**
+ * Envoie un fichier puis l'enregistre avec `save` ; efface ce qui a été envoyé si l'enregistrement
+ * échoue. Une redirection de Next (session expirée → /connexion) est relancée après le nettoyage.
+ */
+export async function uploadAndSave(
+  tournamentId: string,
+  kind: "logo" | "poster",
+  file: File,
+  save: (prepared: { imagePath: string; pdfPath: string | null }) => Promise<VisualsResult>,
+): Promise<VisualsResult> {
+  const prepared = await prepareAndUpload(tournamentId, kind, file);
+  if ("error" in prepared) return { ok: false, message: prepared.error };
+  const uploaded = [prepared.imagePath, ...(prepared.pdfPath ? [prepared.pdfPath] : [])];
+  let result: VisualsResult;
+  try {
+    result = await save(prepared);
+  } catch (e) {
+    await removeUploaded(uploaded);
+    unstable_rethrow(e);
+    return { ok: false, message: SAVE_FAILED };
+  }
+  if (!result.ok) await removeUploaded(uploaded);
+  return result;
+}
+
+/**
  * Logo et nom de la structure organisatrice, affiche du tournoi (onglet Infos). Les fichiers sont
  * préparés et envoyés depuis le navigateur, puis enregistrés par une action serveur ; en cas d'échec
  * le fichier envoyé est effacé. `readOnly` (tournoi archivé) : aperçus seuls.
@@ -142,31 +168,13 @@ export function VisualsEditor({
       try {
         const result = await work();
         setMessage(result.ok ? { ok: true, text: success } : { ok: false, text: result.message });
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e);
         setMessage({ ok: false, text: SAVE_FAILED });
       } finally {
         setBusy(null);
       }
     });
-  };
-
-  /** Envoie un fichier puis l'enregistre ; efface ce qui a été envoyé si l'enregistrement échoue. */
-  const upload = async (
-    kind: "logo" | "poster",
-    file: File,
-    save: (prepared: { imagePath: string; pdfPath: string | null }) => Promise<VisualsResult>,
-  ): Promise<VisualsResult> => {
-    const prepared = await prepareAndUpload(tournamentId, kind, file);
-    if ("error" in prepared) return { ok: false, message: prepared.error };
-    const uploaded = [prepared.imagePath, ...(prepared.pdfPath ? [prepared.pdfPath] : [])];
-    let result: VisualsResult;
-    try {
-      result = await save(prepared);
-    } catch {
-      result = { ok: false, message: SAVE_FAILED };
-    }
-    if (!result.ok) await removeUploaded(uploaded);
-    return result;
   };
 
   const trimmedName = name.trim() || null;
@@ -188,7 +196,7 @@ export function VisualsEditor({
             run(
               "logo",
               setLogoMessage,
-              () => upload("logo", file, (p) => saveStructure(tournamentId, { logoPath: p.imagePath, name: trimmedName })),
+              () => uploadAndSave(tournamentId, "logo", file, (p) => saveStructure(tournamentId, { logoPath: p.imagePath, name: trimmedName })),
               "Logo enregistré.",
             )
           }
@@ -210,7 +218,7 @@ export function VisualsEditor({
             run(
               "poster",
               setPosterMessage,
-              () => upload("poster", file, (p) => savePoster(tournamentId, p)),
+              () => uploadAndSave(tournamentId, "poster", file, (p) => savePoster(tournamentId, p)),
               "Affiche enregistrée.",
             )
           }

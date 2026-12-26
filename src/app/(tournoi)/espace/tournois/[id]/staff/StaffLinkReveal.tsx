@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition, type SyntheticEvent } from "react";
 import { revealStaffLink, type RevealedLink } from "./actions";
 import { StaffLinkView } from "./StaffLinkView";
@@ -24,7 +25,8 @@ export function StaffLinkReveal({ tournamentId, tokenId, label }: { tournamentId
       let next: RevealedLink;
       try {
         next = await revealStaffLink(tournamentId, tokenId);
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e);
         next = { error: "Réaffichage impossible pour le moment. Réessayez." };
       }
       if (current === requestId.current) setResult(next);

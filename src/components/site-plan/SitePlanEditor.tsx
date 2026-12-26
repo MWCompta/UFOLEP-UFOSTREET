@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition, type MouseEvent } from "react";
 import {
   placeWorkshop,
@@ -39,7 +40,8 @@ export function SitePlanEditor({
       try {
         const result = await action();
         setMessage(result.ok ? { ok: true, text: success } : { ok: false, text: result.message });
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e);
         setMessage({ ok: false, text: "Enregistrement impossible, réessayez." });
       }
     });

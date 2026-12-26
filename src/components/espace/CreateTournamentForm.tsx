@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { createTournament, type CreateTournamentResult } from "@/app/(site)/espace/tournois/actions";
 import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
@@ -76,6 +76,50 @@ function EventTypeChoice() {
 }
 
 /**
+ * Envoie et enregistre les visuels du tournoi créé ; false si l'un d'eux a échoué. Un fichier envoyé
+ * mais non enregistré est effacé ; une redirection de Next (session expirée) est relancée.
+ */
+export async function sendVisuals(
+  id: string,
+  { logo, poster, structureName }: { logo: File | null; poster: File | null; structureName: string },
+): Promise<boolean> {
+  const save = async (work: () => Promise<VisualsResult>, uploaded: string[] = []): Promise<boolean> => {
+    try {
+      const result = await work();
+      if (!result.ok) await removeUploaded(uploaded);
+      return result.ok;
+    } catch (e) {
+      await removeUploaded(uploaded);
+      unstable_rethrow(e);
+      return false;
+    }
+  };
+  let ok = true;
+  const trimmedName = structureName.trim() || null;
+  if (logo) {
+    const prepared = await prepareAndUpload(id, "logo", logo);
+    if ("error" in prepared) {
+      ok = false;
+      if (trimmedName) await save(() => saveStructure(id, { logoPath: null, name: trimmedName }));
+    } else if (!(await save(() => saveStructure(id, { logoPath: prepared.imagePath, name: trimmedName }), [prepared.imagePath]))) {
+      ok = false;
+    }
+  } else if (trimmedName) {
+    ok = await save(() => saveStructure(id, { logoPath: null, name: trimmedName }));
+  }
+  if (poster) {
+    const prepared = await prepareAndUpload(id, "poster", poster);
+    if ("error" in prepared) ok = false;
+    else if (
+      !(await save(() => savePoster(id, prepared), [prepared.imagePath, ...(prepared.pdfPath ? [prepared.pdfPath] : [])]))
+    ) {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+/**
  * Création d'un tournoi en 4 blocs (événement, dates et lieu, visuels, finale nationale) avec l'aperçu
  * de sa carte. Les visuels restent dans le navigateur jusqu'à la création, puis sont préparés, envoyés
  * et enregistrés ; s'ils échouent, le tournoi reste créé et l'onglet Infos le signale (`?visuels=echec`).
@@ -143,40 +187,6 @@ export function CreateTournamentForm({ committees }: { committees: CommitteeOpti
     }
   };
 
-  /** Envoie et enregistre les visuels du tournoi créé ; false si l'un d'eux a échoué. */
-  const sendVisuals = async (id: string): Promise<boolean> => {
-    const save = async (work: () => Promise<VisualsResult>): Promise<boolean> => {
-      try {
-        return (await work()).ok;
-      } catch {
-        return false;
-      }
-    };
-    let ok = true;
-    const trimmedName = structureName.trim() || null;
-    if (logo) {
-      const prepared = await prepareAndUpload(id, "logo", logo.file);
-      if ("error" in prepared) {
-        ok = false;
-        if (trimmedName) await save(() => saveStructure(id, { logoPath: null, name: trimmedName }));
-      } else if (!(await save(() => saveStructure(id, { logoPath: prepared.imagePath, name: trimmedName })))) {
-        ok = false;
-        await removeUploaded([prepared.imagePath]);
-      }
-    } else if (trimmedName) {
-      ok = await save(() => saveStructure(id, { logoPath: null, name: trimmedName }));
-    }
-    if (poster) {
-      const prepared = await prepareAndUpload(id, "poster", poster.file);
-      if ("error" in prepared) ok = false;
-      else if (!(await save(() => savePoster(id, prepared)))) {
-        ok = false;
-        await removeUploaded([prepared.imagePath, ...(prepared.pdfPath ? [prepared.pdfPath] : [])]);
-      }
-    }
-    return ok;
-  };
-
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -186,7 +196,8 @@ export function CreateTournamentForm({ committees }: { committees: CommitteeOpti
       let result: CreateTournamentResult;
       try {
         result = await createTournament(data);
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e);
         result = { ok: false, errors: [CREATE_FAILED] };
       }
       if (!result.ok) {
@@ -196,7 +207,9 @@ export function CreateTournamentForm({ committees }: { committees: CommitteeOpti
       }
       const hasVisuals = logo !== null || poster !== null || structureName.trim() !== "";
       if (hasVisuals) setStatus("Tournoi créé : envoi des visuels…");
-      const visualsOk = hasVisuals ? await sendVisuals(result.id) : true;
+      const visualsOk = hasVisuals
+        ? await sendVisuals(result.id, { logo: logo?.file ?? null, poster: poster?.file ?? null, structureName })
+        : true;
       router.push(`/espace/tournois/${result.id}/infos${visualsOk ? "" : "?visuels=echec"}`);
     });
   };
