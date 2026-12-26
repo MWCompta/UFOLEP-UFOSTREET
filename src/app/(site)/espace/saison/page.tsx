@@ -2,8 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SeasonDashboard } from "@/components/season/SeasonDashboard";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
+import { PageHero } from "@/components/ui/PageHero";
 import { getSessionUser } from "@/lib/auth/session";
 import { isArchitect } from "@/lib/auth/session-model";
 import { pickSeason, scopeCommitteeIds, sortCommittees, statsCommitteeIds } from "@/lib/season/access";
@@ -36,7 +38,11 @@ async function SeasonContent({ searchParams }: { searchParams: Promise<{ saison?
   ]);
   if (seasonsRes.error) console.error("seasons", seasonsRes.error.message);
   if (committeesRes.error) console.error("committees", committeesRes.error.message);
-  const seasons = (seasonsRes.data ?? []) as { id: string; label: string; is_current: boolean }[];
+  const seasons = (seasonsRes.data ?? []) as {
+    id: string;
+    label: string;
+    is_current: boolean;
+  }[];
   const committees = sortCommittees((committeesRes.data ?? []) as { id: string; code: string; name: string }[]);
 
   const season = pickSeason(seasons, sp.saison);
@@ -65,56 +71,61 @@ async function SeasonContent({ searchParams }: { searchParams: Promise<{ saison?
 
   return (
     <>
-      <Link href="/espace" className="text-sm text-primary underline">
-        Mon espace
-      </Link>
-      <h1 className="font-heading text-3xl">Saison</h1>
-      {!season || !scope ? (
-        <p role="alert" className="rounded border border-primary p-3">
-          {seasonsRes.error || committeesRes.error
-            ? "La saison ne peut pas être chargée pour le moment. Réessayez plus tard."
-            : "Aucune saison n'est définie."}
+      <PageHero eyebrow={season ? `Saison ${season.label}` : "Mon espace"} title="Saison">
+        <p>
+          {scope ? `Périmètre : ${scope.label}. ` : ""}Totaux, fidélisation et comparaison des tournois de la saison.
         </p>
-      ) : (
-        <>
-          <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-            <Field label="Saison">
-              <Select name="saison" defaultValue={season.id}>
-                {seasons.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {scopes.length > 1 && (
-              <Field label="Périmètre">
-                <Select name="perimetre" defaultValue={scope.value}>
-                  {scopes.map((s) => (
-                    <option key={s.value} value={s.value}>
+      </PageHero>
+      <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-7 px-4 pt-6 pb-14">
+        <Link href="/espace" className="self-start text-sm font-semibold underline">
+          <span aria-hidden="true">←</span> Mon espace
+        </Link>
+        {!season || !scope ? (
+          <p role="alert" className={NOTICE.alert}>
+            {seasonsRes.error || committeesRes.error
+              ? "La saison ne peut pas être chargée pour le moment. Réessayez plus tard."
+              : "Aucune saison n'est définie."}
+          </p>
+        ) : (
+          <>
+            <form className="panel flex flex-col gap-4 p-5 sm:flex-row sm:flex-wrap sm:items-end">
+              <Field label="Saison">
+                <Select name="saison" defaultValue={season.id}>
+                  {seasons.map((s) => (
+                    <option key={s.id} value={s.id}>
                       {s.label}
                     </option>
                   ))}
                 </Select>
               </Field>
-            )}
-            <Button variant="secondary" className="self-start sm:self-auto">
-              Afficher
-            </Button>
-          </form>
-          {scopes.length === 1 && <p className="text-sm">Périmètre : {scope.label}</p>}
-          <SeasonDashboard
-            key={`${season.id}:${scope.value}`}
-            seasonId={season.id}
-            committeeId={scope.value === NATIONAL ? null : scope.value}
-            seasonLabel={season.label}
-            scopeLabel={scope.label}
-            statsTournamentIds={statsTournamentIds}
-            decidePersonPair={decidePersonPair}
-            undoPersonPair={undoPersonPair}
-          />
-        </>
-      )}
+              {scopes.length > 1 && (
+                <Field label="Périmètre">
+                  <Select name="perimetre" defaultValue={scope.value}>
+                    {scopes.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              <Button variant="secondary" className="self-start sm:self-auto">
+                Afficher
+              </Button>
+            </form>
+            <SeasonDashboard
+              key={`${season.id}:${scope.value}`}
+              seasonId={season.id}
+              committeeId={scope.value === NATIONAL ? null : scope.value}
+              seasonLabel={season.label}
+              scopeLabel={scope.label}
+              statsTournamentIds={statsTournamentIds}
+              decidePersonPair={decidePersonPair}
+              undoPersonPair={undoPersonPair}
+            />
+          </>
+        )}
+      </div>
     </>
   );
 }
@@ -125,8 +136,8 @@ export default function SeasonPage({
   searchParams: Promise<{ saison?: string; perimetre?: string }>;
 }) {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-5xl min-w-0 flex-col gap-6 p-4 md:my-8 md:p-6">
-      <Suspense fallback={<p>Chargement…</p>}>
+    <main className="flex min-w-0 flex-1 flex-col">
+      <Suspense fallback={<p className="mx-auto w-full max-w-6xl px-4 py-8">Chargement…</p>}>
         <SeasonContent searchParams={searchParams} />
       </Suspense>
     </main>

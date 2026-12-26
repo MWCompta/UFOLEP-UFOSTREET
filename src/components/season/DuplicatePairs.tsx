@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { RefreshError } from "./RefreshError";
 import type { ActionFailure } from "@/lib/results/save";
 import {
@@ -112,30 +114,28 @@ export function DuplicatePairs({
     });
 
   return (
-    <section aria-labelledby="saison-doublons" className="flex min-w-0 flex-col gap-4">
-      <h2 id="saison-doublons" className="font-heading text-3xl">
-        Personnes en double possible
-      </h2>
+    <section aria-labelledby="saison-doublons" className="panel flex min-w-0 flex-col gap-5 p-5">
+      <SectionTitle id="saison-doublons">Personnes en double possible</SectionTitle>
       <p className="text-sm">
         Fiches proches (une ou deux lettres d&apos;écart, ou date de naissance presque identique) dans deux tournois
         différents. Les fiches ne sont jamais modifiées : la décision dit seulement si elles comptent pour une même
         personne.
       </p>
       {message && (
-        <p role={message.error ? "alert" : "status"} className="text-sm">
+        <p role={message.error ? "alert" : "status"} className={message.error ? NOTICE.alert : NOTICE.ok}>
           {message.text}
         </p>
       )}
       {state.kind === "loading" ? (
-        <p role="status" className="text-muted">
+        <p role="status" className="border-2 border-dashed border-primary bg-background px-4 py-3 text-sm">
           Chargement des personnes en double possible…
         </p>
       ) : state.kind === "error" ? (
-        <div role="alert" className="flex flex-col items-start gap-2 rounded border border-primary p-3">
+        <div role="alert" className="flex flex-col items-start gap-2 border-2 border-l-8 border-accent bg-background p-4">
           <p>{state.message}</p>
           <Button
             type="button"
-            variant="secondary"
+            variant="neutral"
             onClick={() => {
               setState({ kind: "loading" });
               setAttempt((n) => n + 1);
@@ -211,7 +211,7 @@ export function ReadyLists({
             {pairs.map((p) => (
               <li
                 key={`${p.a.playerId}|${p.b.playerId}`}
-                className="flex min-w-0 flex-col gap-3 rounded border border-muted bg-surface p-3"
+                className="flex min-w-0 flex-col gap-3 border-2 border-primary bg-paper p-4"
               >
                 <FichePair id={fichesId("pair", p)} a={p.a} b={p.b} />
                 <div className="flex flex-wrap gap-2">
@@ -225,7 +225,7 @@ export function ReadyLists({
                   </Button>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="neutral"
                     disabled={pending}
                     aria-describedby={fichesId("pair", p)}
                     onClick={() => onDecide(p, false)}
@@ -239,7 +239,7 @@ export function ReadyLists({
         </>
       )}
 
-      <h3 className="font-heading text-2xl">Décisions prises</h3>
+      <h3 className="font-heading text-2xl leading-none tracking-wide">Décisions prises</h3>
       {decisions.length === 0 ? (
         <p className="text-muted">Aucune décision prise.</p>
       ) : (
@@ -247,16 +247,16 @@ export function ReadyLists({
           {decisions.map((d) => (
             <li
               key={`${d.a.playerId}|${d.b.playerId}`}
-              className="flex min-w-0 flex-col gap-3 rounded border border-muted p-3"
+              className="flex min-w-0 flex-col gap-3 border-2 border-l-8 border-primary border-l-secondary bg-background p-4"
             >
-              <p className="text-sm font-semibold">
+              <p className="font-heading text-xl leading-none tracking-wide">
                 {d.same ? "Même personne" : "Personnes différentes"}
                 {d.decidedAt && ` · décidé le ${decidedAt.format(new Date(d.decidedAt))}`}
               </p>
               <FichePair id={fichesId("decision", d)} a={d.a} b={d.b} />
               <Button
                 type="button"
-                variant="secondary"
+                variant="neutral"
                 className="self-start"
                 disabled={pending}
                 aria-describedby={fichesId("decision", d)}
@@ -283,8 +283,8 @@ function FichePair({ id, a, b }: { id: string; a: Fiche; b: Fiche }) {
 
 function FicheCard({ fiche }: { fiche: Fiche }) {
   return (
-    <div className="flex min-w-0 flex-col text-sm">
-      <span className="font-semibold break-words">
+    <div className="flex min-w-0 flex-col border-2 border-primary bg-background p-3 text-sm">
+      <span className="font-heading text-xl leading-tight tracking-wide break-words">
         {fiche.firstName} {fiche.lastName}
       </span>
       <span>Né·e le {frDate(fiche.birthDate)}</span>
