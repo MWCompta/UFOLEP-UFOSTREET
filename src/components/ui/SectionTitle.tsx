@@ -11,14 +11,16 @@ export function SectionTitle({
   as: Tag = "h2",
   brush,
   className = "",
+  id,
 }: {
   children: ReactNode;
   as?: "h1" | "h2";
   brush?: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <Tag className={`font-heading leading-[0.95] font-normal ${SIZES[Tag]} ${className}`}>
+    <Tag id={id} className={`font-heading leading-[0.95] font-normal ${SIZES[Tag]} ${className}`}>
       {children}
       {brush != null && (
         <>

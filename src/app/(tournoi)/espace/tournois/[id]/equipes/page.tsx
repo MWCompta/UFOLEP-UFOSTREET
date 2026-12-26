@@ -169,7 +169,7 @@ export default async function TeamsPage({
             </li>
           ))}
         </ul>
-        <ul aria-label="Statut" className="flex flex-wrap gap-2 sm:border-l-2 sm:border-primary sm:pl-3">
+        <ul aria-label="Statut" className="flex flex-wrap gap-2">
           <li>
             <FilterChip href={filterHref(t.id, categoryFilter, "")} active={statusFilter === ""}>
               Tous

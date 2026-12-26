@@ -3,6 +3,9 @@ import { useId, type ComponentPropsWithRef, type ReactNode, type SelectHTMLAttri
 export const inputClass =
   "w-full min-h-11 border-2 border-primary bg-background px-3 py-2 text-base text-text focus:outline-2 focus:outline-primary focus:ring-4 focus:ring-secondary";
 
+/** Case à cocher ou bouton radio natif, agrandi et coloré aux couleurs du thème. */
+export const checkClass = "size-5 shrink-0 accent-primary";
+
 const labelClass = "font-heading text-lg leading-tight tracking-wide";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {

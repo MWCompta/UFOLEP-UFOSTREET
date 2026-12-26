@@ -79,9 +79,9 @@ export function FinishTournament({
       role="group"
       tabIndex={-1}
       aria-labelledby="terminer-titre"
-      className="flex min-w-0 flex-col gap-3 rounded border border-primary bg-surface p-3"
+      className="flex min-w-0 flex-col gap-3 border-2 border-l-8 border-primary border-l-accent bg-background p-4"
     >
-      <h3 id="terminer-titre" className="font-semibold">
+      <h3 id="terminer-titre" className="font-heading text-2xl leading-none">
         Terminer le tournoi ?
       </h3>
       {warnings === null ? (
@@ -98,7 +98,7 @@ export function FinishTournament({
         </ul>
       )}
       {message && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-sm font-semibold text-accent">
           {message}
         </p>
       )}
@@ -108,7 +108,7 @@ export function FinishTournament({
         </Button>
         <Button
           type="button"
-          variant="secondary"
+          variant="neutral"
           disabled={pending}
           onClick={() => {
             setMessage(null);

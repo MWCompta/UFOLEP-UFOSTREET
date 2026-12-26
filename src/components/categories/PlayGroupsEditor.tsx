@@ -2,6 +2,8 @@
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { checkClass } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { groupLabel, type PlayGroup } from "@/domain/schedule/groups";
 import { allGroups, composeGroups, type GroupAction, type GroupCategory } from "@/lib/tournaments/play-groups";
 import type { PlayGroupsResult } from "@/app/(tournoi)/espace/tournois/[id]/categories/actions";
@@ -75,9 +77,7 @@ export function PlayGroupsEditor({
   if (categories.length < 2) {
     return (
       <section aria-labelledby="groupes-titre" className="flex flex-col gap-2">
-        <h2 id="groupes-titre" className="font-heading text-xl">
-          Rencontres entre catégories
-        </h2>
+        <SectionTitle id="groupes-titre">Rencontres entre catégories</SectionTitle>
         <p className="text-sm text-muted">Il faut au moins deux catégories pour en regrouper.</p>
       </section>
     );
@@ -89,9 +89,7 @@ export function PlayGroupsEditor({
 
   return (
     <section aria-labelledby="groupes-titre" className="flex min-w-0 flex-col gap-3">
-      <h2 id="groupes-titre" className="font-heading text-xl">
-        Rencontres entre catégories
-      </h2>
+      <SectionTitle id="groupes-titre">Rencontres entre catégories</SectionTitle>
       <p className="text-sm">
         Les équipes des catégories d&apos;un même groupe se rencontrent au planning et partagent un classement. Par
         défaut, chaque catégorie joue seule.
@@ -102,9 +100,9 @@ export function PlayGroupsEditor({
           const name = groupLabel(g, categories);
           const merged = g.categoryIds.length > 1;
           return (
-            <li key={g.id} className="flex min-w-0 flex-col gap-2 rounded border border-muted p-3">
+            <li key={g.id} className="flex min-w-0 flex-col gap-2 border-2 border-primary bg-background p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold break-words">{name}</span>
+                <span className="font-heading text-2xl leading-none tracking-wide break-words">{name}</span>
                 {merged ? (
                   <Button
                     type="button"
@@ -123,9 +121,10 @@ export function PlayGroupsEditor({
                 <fieldset className="flex flex-col gap-1" disabled={pending}>
                   <legend className="text-sm">Ensemble pendant :</legend>
                   {FINALS_OPTIONS.map((o) => (
-                    <label key={String(o.merged)} className="flex items-center gap-2 text-sm">
+                    <label key={String(o.merged)} className="flex min-h-11 items-center gap-3 text-sm">
                       <input
                         type="radio"
+                        className={checkClass}
                         name={`fusion-${g.id}`}
                         checked={g.finalsMerged === o.merged}
                         onChange={() => apply({ kind: "finals", groupId: g.id, merged: o.merged })}
@@ -140,15 +139,15 @@ export function PlayGroupsEditor({
         })}
       </ul>
 
-      <fieldset className="flex flex-col gap-2 rounded border border-muted p-3" disabled={pending}>
-        <legend className="px-1 text-sm font-semibold">Catégories à regrouper</legend>
+      <fieldset className="flex flex-col gap-2 border-2 border-dashed border-primary p-3" disabled={pending}>
+        <legend className="px-1 font-heading text-lg leading-none tracking-wide">Catégories à regrouper</legend>
         {categories.map((c) => {
           const g = groupOfCategory(c.id);
           return (
-            <label key={c.id} className="flex items-start gap-2 text-sm">
+            <label key={c.id} className="flex min-h-11 items-center gap-3 text-sm">
               <input
                 type="checkbox"
-                className="mt-1"
+                className={checkClass}
                 checked={checked.includes(c.id)}
                 onChange={(e) => toggle(c.id, e.target.checked)}
               />
@@ -176,7 +175,7 @@ export function PlayGroupsEditor({
           ref={dialog}
           role="alertdialog"
           aria-labelledby="groupes-confirmation"
-          className="flex flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3">
+          className="flex flex-col gap-3 border-2 border-l-8 border-primary border-l-accent bg-background p-4">
           <p id="groupes-confirmation" className="text-sm font-semibold">
             Le planning enregistré sera supprimé : il faudra le régénérer.
           </p>
@@ -184,14 +183,14 @@ export function PlayGroupsEditor({
             <Button type="button" disabled={pending} onClick={() => save(confirming, true)}>
               Supprimer le planning et changer les groupes
             </Button>
-            <Button type="button" variant="secondary" disabled={pending} onClick={() => setConfirming(null)}>
+            <Button type="button" variant="neutral" disabled={pending} onClick={() => setConfirming(null)}>
               Annuler
             </Button>
           </div>
         </div>
       )}
 
-      <p role="status" aria-live="polite" className={`min-h-5 text-sm ${message?.error ? "font-semibold text-red-700" : ""}`}>
+      <p role="status" aria-live="polite" className={`min-h-5 text-sm ${message?.error ? "font-semibold text-accent" : ""}`}>
         {pending ? "Enregistrement…" : (message?.text ?? "")}
       </p>
     </section>

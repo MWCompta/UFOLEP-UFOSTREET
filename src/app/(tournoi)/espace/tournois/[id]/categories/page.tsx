@@ -1,6 +1,9 @@
 import { PlayGroupsEditor } from "@/components/categories/PlayGroupsEditor";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextInput } from "@/components/ui/Field";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { checkClass, Field, Select, TextInput } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { toPlayGroups } from "@/lib/schedule/load";
@@ -68,62 +71,81 @@ export default async function CategoriesPage({
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl">Catégories de la saison</h2>
-        <form action={syncTemplateCategories} className="flex flex-col gap-2">
-          <input type="hidden" name="id" value={id} />
-          {(templates ?? []).length === 0 && (
-            <p className="text-sm text-muted">Aucun modèle de catégorie pour la saison de ce tournoi.</p>
-          )}
-          {((templates ?? []) as Cat[]).map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="templateId" value={t.id} defaultChecked={isActive(t)} />
-              <span>
-                {t.label} <span className="text-muted">({years(t)} · {GENDER_LABELS[t.gender_rule]})</span>
-              </span>
-            </label>
-          ))}
-          <Button className="self-start">Enregistrer la sélection</Button>
-        </form>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl">Catégories du tournoi</h2>
-        {cats.length === 0 && <p className="text-sm text-muted">Aucune catégorie pour le moment.</p>}
-        <ul className="flex flex-col gap-2">
-          {cats.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-muted p-3">
-              <span>
-                <span className="font-semibold">{c.label}</span>{" "}
-                <span className="text-sm text-muted">
-                  {years(c)} · {GENDER_LABELS[c.gender_rule]}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card className="flex flex-col gap-4">
+          <SectionTitle>Catégories de la saison</SectionTitle>
+          <form action={syncTemplateCategories} className="flex flex-col gap-2">
+            <input type="hidden" name="id" value={id} />
+            {(templates ?? []).length === 0 && (
+              <p className="text-sm text-muted">Aucun modèle de catégorie pour la saison de ce tournoi.</p>
+            )}
+            {((templates ?? []) as Cat[]).map((t) => (
+              <label key={t.id} className="flex min-h-11 items-center gap-3 border-b-2 border-primary/10 text-sm">
+                <input type="checkbox" name="templateId" value={t.id} defaultChecked={isActive(t)} className={checkClass} />
+                <span>
+                  <span className="font-semibold">{t.label}</span>{" "}
+                  <span className="text-muted">({years(t)} · {GENDER_LABELS[t.gender_rule]})</span>
                 </span>
-              </span>
-              <form action={deleteCategory}>
-                <input type="hidden" name="id" value={id} />
-                <input type="hidden" name="categoryId" value={c.id} />
-                <Button variant="danger">Supprimer</Button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      </section>
+              </label>
+            ))}
+            <Button className="mt-2 self-start">Enregistrer la sélection</Button>
+          </form>
+        </Card>
 
-      <PlayGroupsEditor
-        tournamentId={id}
-        categories={cats.map((c) => ({ id: c.id, label: c.label }))}
-        groups={groups}
-        savePlayGroups={savePlayGroups}
-      />
+        {cats.length === 0 ? (
+          <EmptyState
+            title="Aucune catégorie pour l'instant"
+            text="Cochez les catégories de la saison puis enregistrez la sélection, ou ajoutez une catégorie libre plus bas."
+          />
+        ) : (
+          <Card className="flex flex-col gap-4">
+            <SectionTitle>Catégories du tournoi</SectionTitle>
+            <ul className="flex flex-col gap-3">
+              {cats.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-2 border-l-8 border-primary border-l-secondary bg-background px-3 py-2"
+                >
+                  <span>
+                    <span className="font-heading text-2xl leading-none tracking-wide">{c.label}</span>{" "}
+                    <span className="text-sm text-muted">
+                      {years(c)} · {GENDER_LABELS[c.gender_rule]}
+                    </span>
+                  </span>
+                  <form action={deleteCategory}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="categoryId" value={c.id} />
+                    <Button variant="danger">Supprimer</Button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
 
-      <details className="rounded border border-muted bg-surface p-4">
-        <summary className="cursor-pointer font-semibold text-primary">Ajouter une catégorie libre</summary>
-        <form action={addCustomCategory} className="mt-3 flex flex-col gap-3">
+      <Card>
+        <PlayGroupsEditor
+          tournamentId={id}
+          categories={cats.map((c) => ({ id: c.id, label: c.label }))}
+          groups={groups}
+          savePlayGroups={savePlayGroups}
+        />
+      </Card>
+
+      <details className="panel group p-5">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-heading text-2xl leading-none tracking-wide">
+          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-45 motion-reduce:transition-none">
+            +
+          </span>
+          Ajouter une catégorie libre
+        </summary>
+        <form action={addCustomCategory} className="mt-4 flex flex-col gap-4">
           <input type="hidden" name="id" value={id} />
           <Field label="Libellé">
             <TextInput name="label" required maxLength={80} />
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Né·e à partir de (année, facultatif)">
               <TextInput name="birthYearMin" type="number" min={1900} max={2100} />
             </Field>

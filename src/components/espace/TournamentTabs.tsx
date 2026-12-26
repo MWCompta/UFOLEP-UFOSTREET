@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { isClosed, type TournamentStatus } from "@/domain/tournament/status";
 
 const TABS = [
@@ -24,10 +25,15 @@ const STATS_TAB = ["statistiques", "Statistiques"] as const;
 /** Onglets sur la bande noire du haut de page : actif en bloc jaune (`aria-current="page"`). */
 export function TournamentTabs({ tournamentId, status }: { tournamentId: string; status: TournamentStatus }) {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  // Écran étroit (onglets sur une ligne qui défile) : l'onglet actif reste visible.
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [pathname]);
   const base = `/espace/tournois/${tournamentId}`;
   const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
   return (
-    <nav aria-label="Sections du tournoi" className="overflow-x-auto border-t border-white/20">
+    <nav ref={navRef} aria-label="Sections du tournoi" className="overflow-x-auto border-t border-white/20">
       <ul className="flex gap-0.5 whitespace-nowrap sm:flex-wrap">
         {tabs.map(([slug, label]) => {
           const href = `${base}/${slug}`;

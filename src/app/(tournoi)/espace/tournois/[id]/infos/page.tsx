@@ -1,11 +1,13 @@
 import { FinishTournament } from "@/components/closure/FinishTournament";
 import { Button } from "@/components/ui/Button";
-import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { Card } from "@/components/ui/Card";
+import { Field, Select, TextArea, TextInput, YesNo } from "@/components/ui/Field";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ArchivedNotice } from "@/components/espace/ArchivedBanner";
 import { DeleteTournament } from "@/components/espace/DeleteTournament";
-import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
+import { NATIONAL_QUALIFIER_HINT, NATIONAL_QUALIFIER_QUESTION } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import { VisualsEditor } from "@/components/visuals/VisualsEditor";
 import Link from "next/link";
 import { canDelete, manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
@@ -52,69 +54,73 @@ export default async function InfosPage({
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
       {visuels === "echec" && !archived && (
-        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="alert" className={NOTICE.alert}>
           Le tournoi est créé, mais l&apos;envoi des visuels a échoué :{" "}
-          <a href="#visuels" className="font-semibold underline">
+          <a href="#visuels" className="underline">
             réessayez ici
           </a>
           .
         </p>
       )}
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-heading text-xl">Statut</h2>
-        <p>
-          Statut actuel : <strong>{STATUS_LABELS[t.status]}</strong>
-        </p>
-        {running && <FinishTournament tournamentId={t.id} slug={t.slug} finishTournament={finishTournament} />}
-        {finished && (
-          <p className="text-sm">
-            Pour archiver le tournoi, ouvrez l&apos;onglet{" "}
-            <Link href={`/espace/tournois/${t.id}/resultats`} className="text-primary underline">
-              Résultats
-            </Link>
-            .
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="flex flex-col items-start gap-3">
+          <SectionTitle>Statut</SectionTitle>
+          <p>
+            Statut actuel : <strong className="font-heading text-2xl font-normal tracking-wide">{STATUS_LABELS[t.status]}</strong>
           </p>
-        )}
-        {nextStatuses.length === 0 ? (
-          !running && !finished && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
-        ) : (
-          <form action={changeTournamentStatus} className="flex flex-wrap gap-2">
-            <input type="hidden" name="id" value={t.id} />
-            {nextStatuses.map((s) => (
-              <Button key={s} name="status" value={s} variant="secondary">
-                Passer à « {STATUS_LABELS[s]} »
-              </Button>
-            ))}
-          </form>
-        )}
-      </section>
+          {running && <FinishTournament tournamentId={t.id} slug={t.slug} finishTournament={finishTournament} />}
+          {finished && (
+            <p className="text-sm">
+              Pour archiver le tournoi, ouvrez l&apos;onglet{" "}
+              <Link href={`/espace/tournois/${t.id}/resultats`} className="font-semibold underline">
+                Résultats
+              </Link>
+              .
+            </p>
+          )}
+          {nextStatuses.length === 0 ? (
+            !running && !finished && <p className="text-sm text-muted">Aucun changement de statut possible.</p>
+          ) : (
+            <form action={changeTournamentStatus} className="flex flex-wrap gap-3">
+              <input type="hidden" name="id" value={t.id} />
+              {nextStatuses.map((s) => (
+                <Button key={s} name="status" value={s} variant="secondary">
+                  Passer à « {STATUS_LABELS[s]} »
+                </Button>
+              ))}
+            </form>
+          )}
+        </Card>
 
-      <PublicLink tournamentId={t.id} slug={t.slug} />
-      {t.status === "draft" && (
-        <p className="text-sm text-muted">Ce lien ne sera visible du public qu&apos;après l&apos;ouverture des inscriptions.</p>
-      )}
+        <Card className="flex flex-col gap-3">
+          <PublicLink tournamentId={t.id} slug={t.slug} />
+          {t.status === "draft" && (
+            <p className="text-sm text-muted">Ce lien ne sera visible du public qu&apos;après l&apos;ouverture des inscriptions.</p>
+          )}
+        </Card>
+      </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl">Informations</h2>
+      <Card className="flex flex-col gap-4">
+        <SectionTitle>Informations</SectionTitle>
         {archived && <ArchivedNotice />}
         <form action={updateTournamentInfos} className="flex flex-col gap-4">
           <input type="hidden" name="id" value={t.id} />
           {/* Tournoi archivé : lecture seule (l'action refuse aussi, ARCHIVED). */}
           <fieldset disabled={archived} className="contents">
-            <Field label="Nom du tournoi">
-              <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
-            </Field>
-            <Field label="Type d'événement">
-              <Select name="eventType" defaultValue={t.event_type}>
-                {EVENT_TYPE_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
             <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nom du tournoi">
+                <TextInput name="name" required minLength={3} maxLength={120} defaultValue={t.name} />
+              </Field>
+              <Field label="Type d'événement">
+                <Select name="eventType" defaultValue={t.event_type}>
+                  {EVENT_TYPE_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <Field label="Début">
                 <TextInput type="date" name="startsOn" required defaultValue={t.starts_on} />
               </Field>
@@ -122,7 +128,13 @@ export default async function InfosPage({
                 <TextInput type="date" name="endsOn" required defaultValue={t.ends_on} />
               </Field>
             </div>
-            <NationalQualifierField value={t.settings.nationalQualifier} disabled={archived} />
+            <YesNo
+              name="nationalQualifier"
+              label={NATIONAL_QUALIFIER_QUESTION}
+              hint={NATIONAL_QUALIFIER_HINT}
+              value={t.settings.nationalQualifier}
+              required
+            />
             <Field label="Lieu">
               <TextInput name="location" maxLength={200} defaultValue={t.location} />
             </Field>
@@ -134,12 +146,12 @@ export default async function InfosPage({
             Enregistrer
           </Button>
         </form>
-      </section>
+      </Card>
 
-      <section id="visuels" className="flex scroll-mt-4 flex-col gap-3">
-        <h2 className="font-heading text-xl">
-          Visuels <span className="font-body text-sm text-muted">facultatifs</span>
-        </h2>
+      <section id="visuels" className="panel flex scroll-mt-4 flex-col gap-3 p-5">
+        <SectionTitle>
+          Visuels <span className="font-body text-sm text-muted normal-case">facultatifs</span>
+        </SectionTitle>
         <VisualsEditor
           tournamentId={t.id}
           structureName={t.structureName}
