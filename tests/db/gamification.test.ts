@@ -133,7 +133,8 @@ type Entry = { dayIndex: number; kind: "round" | "rupture"; round?: number; brea
 /** Planning publié (écrit directement) : déroulé et jours de l'instantané. */
 async function publish(
   tournamentId: string,
-  o: { publishedAt: string; timeline: Entry[]; days?: { dayIndex: number; categoryIds: string[] | null }[] },
+  // unknown[] : les tests de robustesse publient aussi des instantanés mal formés.
+  o: { publishedAt: string; timeline: unknown[]; days?: unknown[] },
 ) {
   const days = o.days ?? [{ dayIndex: 0, categoryIds: null }];
   await db.query(
@@ -256,6 +257,36 @@ describe("freeze_tournament_presence", () => {
     expect(await frozen(draft.id)).toBeNull();
   });
 
+  it("freeze : tournois terminés ou archivés et instantané null exclus ; un début illisible n'arrête pas les autres", async () => {
+    const T = Date.now() + 2 * H;
+    const published = { publishedAt: iso(T - 30 * H), timeline: [round(0, 1, T)] };
+    const finished = await tournament({ status: "finished", teams: [{ status: "present" }] });
+    await publish(finished.id, published);
+    // Planning publié avant l'archivage (un tournoi archivé n'est plus modifiable).
+    const archived = await tournament({ status: "finished", teams: [{ status: "present" }] });
+    await publish(archived.id, published);
+    await db.query("update tournaments set status = 'archived' where id = $1", [archived.id]);
+    const unpublished = await tournament({ status: "registration_closed", teams: [{ status: "confirmed" }] });
+    await db.query(
+      `insert into schedules (tournament_id, scenario, round_minutes, status, published_at, published_snapshot)
+       values ($1, 'single_day', 10, 'draft', $2, null)`,
+      [unpublished.id, iso(T - 30 * H)],
+    );
+    const broken = await tournament({ status: "registration_closed", teams: [{ status: "confirmed" }] });
+    await publish(broken.id, {
+      publishedAt: iso(T - 30 * H),
+      timeline: [{ dayIndex: 0, kind: "round", round: 1, start: "pas une date", end: "x" }],
+    });
+    const fine = await tournament({ status: "registration_closed", teams: [{ status: "confirmed" }] });
+    await publish(fine.id, published);
+    expect(await freeze()).toBeGreaterThanOrEqual(1);
+    expect(await frozen(finished.id)).toBeNull();
+    expect(await frozen(archived.id)).toBeNull();
+    expect(await frozen(unpublished.id)).toBeNull();
+    expect(await frozen(broken.id)).toBeNull();
+    expect(await frozen(fine.id)).toEqual([fine.teams[0]]);
+  });
+
   it("freeze : tâche planifiée toutes les heures", async () => {
     const [job] = await db.query<{ schedule: string; command: string }>(
       "select schedule, command from cron.job where jobname = 'freeze-tournament-presence'",
@@ -266,7 +297,7 @@ describe("freeze_tournament_presence", () => {
 
 describe("contrôle de présence et retard au lancement", () => {
   /** Tournoi en cours, planning publié, figé avec ses équipes confirmed/present. */
-  async function live(teams: TeamSpec[], o: { categories?: string[]; days?: (cat: Record<string, string>) => { dayIndex: number; categoryIds: string[] | null }[]; timeline?: Entry[]; frozen?: boolean } = {}) {
+  async function live(teams: TeamSpec[], o: { categories?: string[]; days?: (cat: Record<string, string>) => unknown[]; timeline?: Entry[]; frozen?: boolean } = {}) {
     const t = await tournament({ status: "in_progress", categories: o.categories, teams });
     const now = Date.now();
     await publish(t.id, {
@@ -333,6 +364,60 @@ describe("contrôle de présence et retard au lancement", () => {
     ]);
   });
 
+  it("check : équipe figée supprimée depuis → ok false ; jour aux catégories [] → aucune équipe ne compte", async () => {
+    const removed = await live([{ status: "present" }, { status: "present" }]);
+    await db.query("delete from teams where id = $1", [removed.teams[1]]);
+    await launch(removed.id, 0, 1);
+    expect(await checks(removed.id)).toEqual([{ day_index: 0, ok: false }]);
+
+    const none = await live([{ status: "present" }, { status: "confirmed" }], {
+      days: () => [{ dayIndex: 0, categoryIds: [] }],
+    });
+    await launch(none.id, 0, 1);
+    expect(await checks(none.id)).toEqual([{ day_index: 0, ok: true }]);
+  });
+
+  it("check : catégories du jour mal formées → lancement réussi ; non-tableau = toutes, identifiants non uuid ignorés", async () => {
+    // categoryIds n'est pas un tableau : toutes les catégories jouent (l'équipe confirmed compte).
+    const notArray = await live([{ status: "present" }, { status: "confirmed" }], {
+      days: () => [{ dayIndex: 0, categoryIds: "U13" }, "pas un jour"],
+    });
+    await launch(notArray.id, 0, 1);
+    expect(await checks(notArray.id)).toEqual([{ day_index: 0, ok: false }]);
+
+    // Identifiant non uuid ignoré, sans erreur de conversion : seule la catégorie U13 joue.
+    const junk = await live(
+      [
+        { status: "present", category: "U13" },
+        { status: "confirmed", category: "U11" },
+      ],
+      { categories: ["U13", "U11"], days: (cat) => [{ dayIndex: 0, categoryIds: ["pas-un-uuid", 12, cat.U13] }] },
+    );
+    await launch(junk.id, 0, 1);
+    expect(await checks(junk.id)).toEqual([{ day_index: 0, ok: true }]);
+  });
+
+  it("check : une erreur dans le déclencheur ne fait jamais échouer live_launch (aucun relevé)", async () => {
+    const t = await live([{ status: "present" }]);
+    // Erreur provoquée à l'écriture des deux relevés pour ce seul tournoi.
+    await db.query(`alter table presence_checks add constraint gtest_fail check (tournament_id <> '${t.id}')`);
+    await db.query(`alter table round_launch_delays add constraint gtest_fail check (tournament_id <> '${t.id}')`);
+    try {
+      await launch(t.id, 0, 1);
+    } finally {
+      await db.query("alter table presence_checks drop constraint gtest_fail");
+      await db.query("alter table round_launch_delays drop constraint gtest_fail");
+    }
+    const [state] = await db.query<{ status: string; launched: unknown[] }>(
+      "select status, launched from live_state where tournament_id = $1",
+      [t.id],
+    );
+    expect(state.status).toBe("running");
+    expect(state.launched).toHaveLength(1);
+    expect(await checks(t.id)).toEqual([]);
+    expect(await delays(t.id)).toEqual([]);
+  });
+
   it("check : sans figement → aucune ligne (le retard est relevé quand même)", async () => {
     const t = await live([{ status: "present" }], { frozen: false });
     await launch(t.id, 0, 1);
@@ -386,6 +471,24 @@ describe("store_tournament_trophies", () => {
     await invalid([{ teamId: t.teams[0], code: "meilleure_attaque", workshopId: otherWorkshop }]);
     // Rien n'a été remplacé.
     expect(await db.query("select code from team_trophies where tournament_id = $1", [t.id])).toEqual([{ code: "serie" }]);
+  });
+});
+
+describe("store_tournament_trophies (archivé)", () => {
+  it("store_tournament_trophies : tournoi archivé → TROPHY_ARCHIVED, trophées inchangés", async () => {
+    const t = await tournament({ status: "finished", season: await newSeason(), teams: [{ status: "present" }] });
+    await store(t.id, [{ teamId: t.teams[0], code: "serie", workshopId: null }], [{ code: "zero_forfait", state: "won" }]);
+    await db.query("update tournaments set status = 'archived' where id = $1", [t.id]);
+    const tx = await beginAsServiceRole();
+    try {
+      await expectRaise(tx.q("select public.store_tournament_trophies($1, '[]', '[]')", [t.id]), "TROPHY_ARCHIVED");
+    } finally {
+      await tx.rollback();
+    }
+    expect(await db.query("select code from team_trophies where tournament_id = $1", [t.id])).toEqual([{ code: "serie" }]);
+    expect(await db.query("select code from tournament_challenges where tournament_id = $1", [t.id])).toEqual([
+      { code: "zero_forfait" },
+    ]);
   });
 });
 
@@ -450,7 +553,7 @@ describe("public_gamification", () => {
   });
 
   it("public_gamification : trophies null tant que in_progress ; présent une fois finished", async () => {
-    const t = await tournament({ status: "in_progress", teams: [{ status: "present" }, { status: "present" }] });
+    const t = await tournament({ status: "in_progress", season: await newSeason(), teams: [{ status: "present" }, { status: "present" }] });
     await store(t.id, [{ teamId: t.teams[1], code: "remontada", workshopId: null }], [{ code: "zero_forfait", state: "won" }]);
     expect((await gamification(t.slug))?.trophies).toBeNull();
     await db.query("update tournaments set status = 'finished' where id = $1", [t.id]);

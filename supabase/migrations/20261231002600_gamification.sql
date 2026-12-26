@@ -175,47 +175,58 @@ alter table public.tournament_challenges enable row level security;
 -- Tournois ni brouillon, ni terminés, ni archivés, au planning publié, pas encore figés, dont le
 -- premier tour (T, plus petit début des entrées « round » du déroulé publié) est dans moins de
 -- 24 h et pas encore commencé, et dont le planning a été publié au moins 24 h avant T : fige les
--- équipes confirmed ou present. Renvoie le nombre de tournois figés.
+-- équipes confirmed ou present. Renvoie le nombre de tournois figés. Un instantané illisible
+-- (début invalide…) n'empêche pas le figement des autres tournois : il est sauté, avec un
+-- avertissement dans le journal.
 create function public.freeze_tournament_presence() returns int
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count int;
+  v_count int := 0;
+  v_candidate record;
+  v_first_start timestamptz;
 begin
-  with due as (
-    select t.id
+  for v_candidate in
+    select t.id, s.published_at, s.published_snapshot
     from public.tournaments t
     join public.schedules s on s.tournament_id = t.id
-    cross join lateral (
-      select min((e.value ->> 'start')::timestamptz) first_start
-      from jsonb_array_elements(
-        case when jsonb_typeof(s.published_snapshot -> 'timeline') = 'array'
-          then s.published_snapshot -> 'timeline' else '[]'::jsonb end
-      ) e
-      where e.value ->> 'kind' = 'round'
-    ) x
     where t.status not in ('draft', 'finished', 'archived')
       and s.published_snapshot is not null
-      and x.first_start is not null
-      and now() >= x.first_start - interval '24 hours'
-      and now() < x.first_start
-      and s.published_at <= x.first_start - interval '24 hours'
+      and s.published_at is not null
       and not exists (select 1 from public.presence_freezes z where z.tournament_id = t.id)
-  ),
-  frozen as (
-    insert into public.presence_freezes (tournament_id, team_ids)
-    select d.id, coalesce(
-      (select array_agg(tm.id order by tm.id) from public.teams tm
-        where tm.tournament_id = d.id and tm.status in ('confirmed', 'present')),
-      '{}'::uuid[]
-    )
-    from due d
-    on conflict (tournament_id) do nothing
-    returning 1
-  )
-  select count(*)::int into v_count from frozen;
+  loop
+    begin
+      select min((e.value ->> 'start')::timestamptz) into v_first_start
+      from jsonb_array_elements(
+        case when jsonb_typeof(v_candidate.published_snapshot -> 'timeline') = 'array'
+          then v_candidate.published_snapshot -> 'timeline' else '[]'::jsonb end
+      ) e
+      where jsonb_typeof(e.value) = 'object' and e.value ->> 'kind' = 'round';
+
+      if v_first_start is not null
+         and now() >= v_first_start - interval '24 hours'
+         and now() < v_first_start
+         and v_candidate.published_at <= v_first_start - interval '24 hours' then
+        insert into public.presence_freezes (tournament_id, team_ids)
+        values (
+          v_candidate.id,
+          coalesce(
+            (select array_agg(tm.id order by tm.id) from public.teams tm
+              where tm.tournament_id = v_candidate.id and tm.status in ('confirmed', 'present')),
+            '{}'::uuid[]
+          )
+        )
+        on conflict (tournament_id) do nothing;
+        if found then
+          v_count := v_count + 1;
+        end if;
+      end if;
+    exception when others then
+      raise warning 'freeze_tournament_presence: tournoi % sauté (%: %)', v_candidate.id, sqlstate, sqlerrm;
+    end;
+  end loop;
   return v_count;
 end;
 $$;
@@ -228,8 +239,11 @@ $$;
 -- - chaque tour nouvellement lancé (élément « round » ajouté à launched) enregistre le retard
 --   courant de son jour (0 sans ligne day_delays), sans écraser un relevé existant ;
 -- - si le tournoi est figé, chaque jour lancé sans contrôle reçoit le sien : ok = toutes les
---   équipes figées qui jouent ce jour-là (catégories du jour dans l'instantané publié, null =
---   toutes) sont au statut present. Une équipe figée supprimée depuis compte comme absente.
+--   équipes figées qui jouent ce jour-là (catégories du jour dans l'instantané publié ; null,
+--   absent ou autre chose qu'un tableau = toutes ; [] = aucune ; identifiants non uuid ignorés)
+--   sont au statut present. Une équipe figée supprimée depuis compte comme absente.
+-- Il ne fait jamais échouer le lancement : toute erreur (instantané illisible…) est rattrapée,
+-- signalée par un avertissement, et le relevé concerné est simplement absent.
 create function public._live_launch_gamification() returns trigger
 language plpgsql
 security definer
@@ -239,55 +253,68 @@ declare
   v_team_ids uuid[];
   v_snapshot jsonb;
 begin
-  insert into public.round_launch_delays (tournament_id, day_index, round, seconds)
-  select new.tournament_id, (e.value ->> 'dayIndex')::int, (e.value ->> 'round')::int,
-    coalesce((
-      select d.seconds from public.day_delays d
-      where d.tournament_id = new.tournament_id and d.day_index = (e.value ->> 'dayIndex')::int
-    ), 0)
-  from jsonb_array_elements(new.launched) e
-  where e.value ->> 'kind' = 'round'
-    and e.value ->> 'dayIndex' is not null
-    and e.value ->> 'round' is not null
-    and not coalesce(old.launched, '[]'::jsonb) @> jsonb_build_array(e.value)
-  on conflict do nothing;
-
-  select z.team_ids into v_team_ids from public.presence_freezes z where z.tournament_id = new.tournament_id;
-  if not found then
-    return null;
-  end if;
-  select s.published_snapshot into v_snapshot from public.schedules s where s.tournament_id = new.tournament_id;
-
-  insert into public.presence_checks (tournament_id, day_index, ok)
-  select new.tournament_id, l.day_index, not exists (
-    select 1
-    from unnest(v_team_ids) ft (id)
-    left join public.teams tm on tm.id = ft.id
-    where tm.id is null
-      or (
-        tm.status <> 'present'
-        and (c.category_ids is null or tm.category_id = any (c.category_ids))
-      )
-  )
-  from (
-    select distinct (e.value ->> 'dayIndex')::int day_index
+  begin
+    insert into public.round_launch_delays (tournament_id, day_index, round, seconds)
+    select new.tournament_id, (e.value ->> 'dayIndex')::int, (e.value ->> 'round')::int,
+      coalesce((
+        select d.seconds from public.day_delays d
+        where d.tournament_id = new.tournament_id and d.day_index = (e.value ->> 'dayIndex')::int
+      ), 0)
     from jsonb_array_elements(new.launched) e
-    where e.value ->> 'kind' = 'round' and e.value ->> 'dayIndex' is not null
-  ) l
-  left join lateral (
-    select array(select jsonb_array_elements_text(d.value -> 'categoryIds'))::uuid[] category_ids
-    from jsonb_array_elements(
-      case when jsonb_typeof(v_snapshot -> 'days') = 'array' then v_snapshot -> 'days' else '[]'::jsonb end
-    ) d
-    where d.value ->> 'dayIndex' = l.day_index::text
-      and jsonb_typeof(d.value -> 'categoryIds') = 'array'
-    limit 1
-  ) c on true
-  where not exists (
-    select 1 from public.presence_checks pc
-    where pc.tournament_id = new.tournament_id and pc.day_index = l.day_index
-  )
-  on conflict do nothing;
+    where e.value ->> 'kind' = 'round'
+      and e.value ->> 'dayIndex' is not null
+      and e.value ->> 'round' is not null
+      and not coalesce(old.launched, '[]'::jsonb) @> jsonb_build_array(e.value)
+    on conflict do nothing;
+  exception when others then
+    raise warning '_live_launch_gamification: retard non relevé, tournoi % (%: %)', new.tournament_id, sqlstate, sqlerrm;
+  end;
+
+  begin
+    select z.team_ids into v_team_ids from public.presence_freezes z where z.tournament_id = new.tournament_id;
+    if not found then
+      return null;
+    end if;
+    select s.published_snapshot into v_snapshot from public.schedules s where s.tournament_id = new.tournament_id;
+
+    insert into public.presence_checks (tournament_id, day_index, ok)
+    select new.tournament_id, l.day_index, not exists (
+      select 1
+      from unnest(v_team_ids) ft (id)
+      left join public.teams tm on tm.id = ft.id
+      where tm.id is null
+        or (
+          tm.status <> 'present'
+          and (c.category_ids is null or tm.category_id = any (c.category_ids))
+        )
+    )
+    from (
+      select distinct (e.value ->> 'dayIndex')::int day_index
+      from jsonb_array_elements(new.launched) e
+      where e.value ->> 'kind' = 'round' and e.value ->> 'dayIndex' is not null
+    ) l
+    left join lateral (
+      select array(
+        select x.id::uuid
+        from jsonb_array_elements_text(d.value -> 'categoryIds') x (id)
+        where x.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      ) category_ids
+      from jsonb_array_elements(
+        case when jsonb_typeof(v_snapshot -> 'days') = 'array' then v_snapshot -> 'days' else '[]'::jsonb end
+      ) d
+      where jsonb_typeof(d.value) = 'object'
+        and d.value ->> 'dayIndex' = l.day_index::text
+        and jsonb_typeof(d.value -> 'categoryIds') = 'array'
+      limit 1
+    ) c on true
+    where not exists (
+      select 1 from public.presence_checks pc
+      where pc.tournament_id = new.tournament_id and pc.day_index = l.day_index
+    )
+    on conflict do nothing;
+  exception when others then
+    raise warning '_live_launch_gamification: contrôle de présence non fait, tournoi % (%: %)', new.tournament_id, sqlstate, sqlerrm;
+  end;
 
   return null;
 end;
@@ -303,13 +330,15 @@ for each row execute function public._live_launch_gamification();
 -- ---------------------------------------------------------------------------
 
 -- Remplace les trophées du tournoi. p_teams : [{ teamId, code, workshopId | null }] ;
--- p_collective : [{ code, state }]. Équipe ou atelier d'un autre tournoi : TROPHY_TEAM_INVALID
--- (rien n'est remplacé).
+-- p_collective : [{ code, state }]. Équipe ou atelier d'un autre tournoi : TROPHY_TEAM_INVALID ;
+-- tournoi archivé : TROPHY_ARCHIVED (rien n'est remplacé).
 create function public.store_tournament_trophies(p_tournament_id uuid, p_teams jsonb, p_collective jsonb) returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_status text;
 begin
   if p_tournament_id is null
      or jsonb_typeof(p_teams) is distinct from 'array'
@@ -317,9 +346,13 @@ begin
     raise exception 'TROPHY_INVALID' using errcode = 'P0001';
   end if;
   -- Écritures successives du même tournoi sérialisées.
-  perform 1 from public.tournaments t where t.id = p_tournament_id for no key update;
+  select t.status into v_status from public.tournaments t where t.id = p_tournament_id for no key update;
   if not found then
     raise exception 'TROPHY_INVALID' using errcode = 'P0001';
+  end if;
+  -- Un tournoi archivé garde ses trophées tels qu'enregistrés (spec § 8).
+  if v_status = 'archived' then
+    raise exception 'TROPHY_ARCHIVED' using errcode = 'P0001';
   end if;
   if exists (
     select 1
