@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
 import { parseStaffHash } from "@/lib/tournaments/staff";
@@ -52,23 +53,23 @@ export function AccessForm() {
   if (!read) return <p className="text-sm text-muted">Chargement…</p>;
   if (!read.token) {
     return (
-      <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+      <p role="alert" className={NOTICE.alert}>
         Lien incomplet : scannez à nouveau le QR code.
       </p>
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="token" value={read.token} />
       <Field label="Votre prénom" hint="Il apparaît dans le journal des actions du tournoi.">
         <TextInput name="displayName" required maxLength={40} autoComplete="given-name" />
       </Field>
       {state.error && (
-        <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="alert" className={NOTICE.alert}>
           {state.error}
         </p>
       )}
-      <Button disabled={pending}>{pending ? "Connexion…" : "Accéder"}</Button>
+      <Button size="lg" className="w-full" disabled={pending}>{pending ? "Connexion…" : "Accéder"}</Button>
     </form>
   );
 }

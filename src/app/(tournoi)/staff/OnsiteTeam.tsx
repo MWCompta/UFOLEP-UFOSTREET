@@ -46,7 +46,7 @@ export function OnsiteTeam({
         submitAction={submit}
       />
       {added && <PlanningReminder planningHref={planningHref} />}
-      <Button type="button" variant="secondary" className="w-fit" onClick={() => setGeneration((g) => g + 1)}>
+      <Button type="button" variant="neutral" className="w-fit" onClick={() => setGeneration((g) => g + 1)}>
         Inscrire une autre équipe (formulaire vierge)
       </Button>
     </div>
@@ -56,10 +56,10 @@ export function OnsiteTeam({
 /** Rappel après une inscription sur place ou un forfait : la suite du planning doit être recalculée. */
 export function PlanningReminder({ planningHref }: { planningHref?: string }) {
   return (
-    <div role="status" className="flex min-w-0 flex-col gap-2 rounded border-2 border-amber-500 bg-surface p-3 text-sm">
+    <div role="status" className="flex min-w-0 flex-col gap-2 border-2 border-l-8 border-primary border-l-accent bg-secondary p-3 text-sm text-on-secondary">
       <p className="font-semibold break-words">Le planning doit être recalculé : prévenez le ou la chargé·e du tournoi</p>
       {planningHref && (
-        <Link href={planningHref} className="self-start font-semibold text-primary underline">
+        <Link href={planningHref} className="self-start font-semibold underline">
           Ouvrir la page Planning
         </Link>
       )}

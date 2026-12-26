@@ -46,9 +46,9 @@ export type FinalsPanelProps = {
   refresh: () => void;
 };
 
-const button = "min-h-11 rounded border px-3 font-semibold disabled:opacity-50";
-const primary = `${button} border-primary bg-primary text-on-primary`;
-const secondary = `${button} border-primary text-primary`;
+const button = "min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+const primary = `${button} bg-primary text-on-primary sticker-accent`;
+const secondary = `${button} bg-background text-text`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
@@ -118,7 +118,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
     const teamCategory = new Map((standings[c.groupId] ?? []).map((r) => [r.teamId, r.categoryId]));
 
     return (
-      <li key={c.id} className="flex flex-col gap-2 rounded border border-muted p-3">
+      <li key={c.id} className="flex flex-col gap-2 border-2 border-primary/40 p-3">
         <h3 className="font-heading text-xl">
           {words.title} · <span className="text-base text-muted">{blocker ? "non qualifiable" : "qualifiable"}</span>
         </h3>
@@ -179,7 +179,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
       return tag ? `${teamLabel(id)} (${tag.label})` : teamLabel(id);
     };
     return (
-      <li key={c.id} className="flex flex-col gap-3 rounded border border-muted p-3">
+      <li key={c.id} className="flex flex-col gap-3 border-2 border-primary/40 p-3">
         <h3 className="font-heading text-xl">
           {words.title} ·{" "}
           <span className="text-base text-muted">
@@ -240,10 +240,10 @@ export function FinalsPanel(props: FinalsPanelProps) {
     .filter((b) => b !== null);
 
   return (
-    <section aria-label="Phase finale" className="flex flex-col gap-3 rounded border-2 border-primary p-3">
-      <h2 className="font-heading text-2xl">Phase finale</h2>
+    <section aria-label="Phase finale" className="panel flex min-w-0 flex-col gap-3 p-4">
+      <h2 className="font-heading text-3xl leading-none">Phase finale</h2>
       {message && (
-        <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+        <p role={message.alert ? "alert" : "status"} className="border-2 border-primary p-2 text-sm">
           {message.text}
         </p>
       )}

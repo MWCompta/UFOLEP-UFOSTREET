@@ -45,18 +45,17 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
         : screen.mode === "finals"
           ? "phase finale"
           : "défilement automatique";
-  const base =
-    "min-h-11 rounded border border-primary px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50";
-  const button = `${base} text-primary`;
+  const base = "min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+  const button = `${base} bg-background text-text`;
 
   return (
-    <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+    <fieldset className="flex flex-col gap-2 border-2 border-primary/40 p-2">
       <legend className="px-1 text-sm font-semibold">Écran géant</legend>
       <p role="status" className="text-sm">
         Affiché : {current}
       </p>
       {message && (
-        <p role="alert" className="rounded border border-primary p-2 text-sm">
+        <p role="alert" className="border-2 border-primary p-2 text-sm">
           {message}
         </p>
       )}
@@ -72,7 +71,7 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
           <textarea
             rows={2}
             maxLength={MAX * 2}
-            className="rounded border border-muted bg-surface p-2 text-base"
+            className="border-2 border-primary/40 bg-paper p-2 text-base"
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-describedby={countId}
@@ -115,7 +114,12 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
           </button>
         </div>
       </form>
-      <a href={`/t/${slug}/ecran`} target="_blank" rel="noopener" className="text-sm text-primary underline">
+      <a
+        href={`/t/${slug}/ecran`}
+        target="_blank"
+        rel="noopener"
+        className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline"
+      >
         Ouvrir l&apos;écran géant
       </a>
     </fieldset>

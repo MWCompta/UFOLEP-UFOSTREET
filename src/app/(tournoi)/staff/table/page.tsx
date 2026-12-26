@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { z } from "zod";
 import { ScoreTable } from "@/components/results/ScoreTable";
 import { loadTablePage } from "@/lib/results/load";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { STAFF_ROLES } from "@/lib/tournaments/staff";
+import { NOTICE } from "@/components/espace/TournamentFlash";
+import { StaffBand, TournamentSwitch } from "../StaffBand";
 
 export const metadata: Metadata = {
   title: "Table de marque",
@@ -20,21 +21,28 @@ const accessSchema = z.object({
 
 const TABLE_ROLES: readonly string[] = ["scorekeeper", "full"];
 
-function Shell({ back, children }: { back: { href: string; label: string }; children: React.ReactNode }) {
+function Shell({
+  back,
+  band,
+  children,
+}: {
+  back: { href: string; label: string };
+  band?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-4 p-4 md:my-8 md:p-6">
-      <Link href={back.href} className="text-sm text-primary underline">
-        {back.label}
-      </Link>
-      <h1 className="font-heading text-3xl">Table de marque</h1>
-      {children}
+    <main className="flex flex-1 flex-col">
+      <StaffBand back={back} title="Table de marque">
+        {band}
+      </StaffBand>
+      <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-4 px-3 pt-5 pb-14 sm:px-4">{children}</div>
     </main>
   );
 }
 
 function Notice({ children, alert = false }: { children: React.ReactNode; alert?: boolean }) {
   return (
-    <p role={alert ? "alert" : "status"} className="rounded border border-muted bg-surface p-3 text-sm">
+    <p role={alert ? "alert" : "status"} className={alert ? NOTICE.alert : NOTICE.info}>
       {children}
     </p>
   );
@@ -89,29 +97,15 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
 
   const header = (
     <>
-      {tournaments.length > 1 && (
-        <nav aria-label="Tournois" className="flex flex-wrap gap-2 text-sm">
-          {tournaments.map(([id, name]) => (
-            <Link
-              key={id}
-              href={`/staff/table?t=${id}`}
-              aria-current={id === tournamentId ? "page" : undefined}
-              className={id === tournamentId ? "font-semibold underline" : "text-primary underline"}
-            >
-              {name}
-            </Link>
-          ))}
-        </nav>
-      )}
-      <p className="text-sm text-muted">{tournamentName}</p>
+      <p className="text-base font-semibold break-words text-secondary">{tournamentName}</p>
+      <TournamentSwitch tournaments={tournaments} current={tournamentId} href={(id) => `/staff/table?t=${id}`} />
     </>
   );
 
   const loaded = await loadTablePage(tournamentId);
   if (!loaded.ok)
     return (
-      <Shell back={back}>
-        {header}
+      <Shell back={back} band={header}>
         <Notice alert>
           {loaded.code === "RESULTS_CLOSED"
             ? "Le planning n'est pas encore publié : rien à suivre pour l'instant."
@@ -122,8 +116,7 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
   const page = loaded.page;
   if (page.status !== "in_progress" && page.status !== "finished")
     return (
-      <Shell back={back}>
-        {header}
+      <Shell back={back} band={header}>
         <Notice>
           {page.status === "archived"
             ? "Le tournoi est archivé."
@@ -133,8 +126,7 @@ export default async function TablePage({ searchParams }: { searchParams: Promis
     );
 
   return (
-    <Shell back={back}>
-      {header}
+    <Shell back={back} band={header}>
       <ScoreTable
         tournamentId={tournamentId}
         slug={page.slug}

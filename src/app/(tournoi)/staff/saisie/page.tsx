@@ -8,6 +8,8 @@ import { arrangeMatches, loadEntryPage, type EntryMatch } from "@/lib/results/lo
 import { createServerSupabase } from "@/lib/supabase/server";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { STAFF_ROLES } from "@/lib/tournaments/staff";
+import { NOTICE } from "@/components/espace/TournamentFlash";
+import { StaffBand, TournamentSwitch } from "../StaffBand";
 import { saveMatchResult } from "./actions";
 
 export const metadata: Metadata = {
@@ -28,21 +30,20 @@ const TABLE_ROLES = ["scorekeeper", "full"] as const;
 
 const hhmm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ band, children }: { band?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-xl flex-col gap-4 p-4 md:my-8 md:p-6">
-      <Link href="/staff" className="text-sm text-primary underline">
-        Accès staff
-      </Link>
-      <h1 className="font-heading text-3xl">Saisie des résultats</h1>
-      {children}
+    <main className="flex flex-1 flex-col">
+      <StaffBand back={{ href: "/staff", label: "Accès staff" }} title="Saisie des résultats">
+        {band}
+      </StaffBand>
+      <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-4 px-3 pt-5 pb-14 sm:px-4">{children}</div>
     </main>
   );
 }
 
 function Notice({ children, alert = false }: { children: React.ReactNode; alert?: boolean }) {
   return (
-    <p role={alert ? "alert" : "status"} className="rounded border border-muted bg-surface p-3 text-sm">
+    <p role={alert ? "alert" : "status"} className={alert ? NOTICE.alert : NOTICE.info}>
       {children}
     </p>
   );
@@ -80,27 +81,13 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
   const loaded = await loadEntryPage(tournamentId);
   const header = (
     <>
-      {tournaments.length > 1 && (
-        <nav aria-label="Tournois" className="flex flex-wrap gap-2 text-sm">
-          {tournaments.map(([id, name]) => (
-            <Link
-              key={id}
-              href={`/staff/saisie?t=${id}`}
-              aria-current={id === tournamentId ? "page" : undefined}
-              className={id === tournamentId ? "font-semibold underline" : "text-primary underline"}
-            >
-              {name}
-            </Link>
-          ))}
-        </nav>
-      )}
-      <p className="text-sm text-muted">{mine[0].tournament_name}</p>
+      <p className="text-base font-semibold break-words text-secondary">{mine[0].tournament_name}</p>
+      <TournamentSwitch tournaments={tournaments} current={tournamentId} href={(id) => `/staff/saisie?t=${id}`} />
     </>
   );
   if (!loaded.ok)
     return (
-      <Shell>
-        {header}
+      <Shell band={header}>
         <Notice alert>
           {loaded.code === "RESULTS_CLOSED"
             ? "Le planning n'est pas encore publié : rien à saisir pour l'instant."
@@ -112,8 +99,7 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
 
   if (page.status !== "in_progress")
     return (
-      <Shell>
-        {header}
+      <Shell band={header}>
         <Notice>
           {page.status === "finished" || page.status === "archived"
             ? "Le tournoi est terminé : les résultats ne se saisissent plus."
@@ -123,8 +109,7 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
     );
   if (!table && page.scoringBy === "table")
     return (
-      <Shell>
-        {header}
+      <Shell band={header}>
         <Notice>Pour ce tournoi, les résultats sont saisis par la table de marque seule.</Notice>
       </Shell>
     );
@@ -135,8 +120,7 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
   );
   if (workshops.length === 0)
     return (
-      <Shell>
-        {header}
+      <Shell band={header}>
         <Notice>Aucune rencontre à saisir sur vos ateliers.</Notice>
       </Shell>
     );
@@ -154,8 +138,8 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
     `${m.slotLabel}${m.start && m.end ? ` · ${hhmm.format(new Date(m.start))} – ${hhmm.format(new Date(m.end))}` : ""} · ${m.workshopLabel}`;
   const entry = (m: EntryMatch) =>
     closed.has(m.workshopId) ? (
-      <article key={m.matchId} aria-label={titleOf(m)} className="rounded border border-dashed border-muted p-3">
-        <h2 className="font-semibold line-through">{titleOf(m)}</h2>
+      <article key={m.matchId} aria-label={titleOf(m)} className="border-2 border-dashed border-primary bg-paper p-3">
+        <h2 className="font-heading text-xl leading-tight tracking-wide line-through">{titleOf(m)}</h2>
         <p className="text-sm">
           <strong>Atelier fermé</strong> : cette rencontre ne se saisit pas et ne compte pas au classement.
         </p>
@@ -184,8 +168,7 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
     );
 
   return (
-    <Shell>
-      {header}
+    <Shell band={header}>
       {page.slug && (
         <LiveStrip
           slug={page.slug}
@@ -207,8 +190,8 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
               key={id}
               href={`/staff/saisie?t=${tournamentId}&atelier=${id}`}
               aria-current={id === workshopId ? "page" : undefined}
-              className={`min-h-11 rounded border px-3 py-2 text-sm font-semibold ${
-                id === workshopId ? "border-primary bg-primary text-on-primary" : "border-primary text-primary"
+              className={`flex min-h-11 items-center border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                id === workshopId ? "bg-primary text-secondary" : "bg-background text-text"
               }`}
             >
               {label}
@@ -228,14 +211,14 @@ export default async function EntryPage({ searchParams }: { searchParams: Promis
           {current.length > 0 ? current.map(entry) : <Notice>Aucune rencontre en cours sur cet atelier.</Notice>}
         </section>
         {previous.length > 0 && (
-          <details className="rounded border border-muted px-3 py-1">
-            <summary className="cursor-pointer py-2 font-semibold">Tours précédents ({previous.length})</summary>
+          <details className="border-2 border-primary bg-background px-3 py-1">
+            <summary className="flex min-h-12 cursor-pointer items-center font-heading text-2xl leading-none tracking-wide">Tours précédents ({previous.length})</summary>
             <div className="mb-2 mt-1 flex flex-col gap-3">{previous.map(entry)}</div>
           </details>
         )}
         {upcoming.length > 0 && (
-          <details className="rounded border border-muted px-3 py-1">
-            <summary className="cursor-pointer py-2 font-semibold">À venir ({upcoming.length})</summary>
+          <details className="border-2 border-primary bg-background px-3 py-1">
+            <summary className="flex min-h-12 cursor-pointer items-center font-heading text-2xl leading-none tracking-wide">À venir ({upcoming.length})</summary>
             <div className="mb-2 mt-1 flex flex-col gap-3">{upcoming.map(entry)}</div>
           </details>
         )}

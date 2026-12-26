@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import type { CategoryOption } from "@/components/registration/TeamForm";
-import { Button } from "@/components/ui/Button";
-import { TextInput } from "@/components/ui/Field";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Field, TextInput } from "@/components/ui/Field";
+import { PageHero } from "@/components/ui/PageHero";
 import type { GenderRule } from "@/domain/tournament/eligibility";
 import { publishedScheduleSchema } from "@/lib/schedule/published";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -45,40 +46,55 @@ type StaffTeam = {
   player_count: number;
 };
 
+const SUMMARY =
+  "flex min-h-12 cursor-pointer items-center font-heading text-2xl leading-none tracking-wide";
+
 const time = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "short",
   timeStyle: "short",
   timeZone: "Europe/Paris",
 });
 
+/** Page du staff : haut noir « Accès staff », contenu en colonne étroite (téléphone au bord du terrain). */
+function StaffShell({
+  children,
+  width = "max-w-md",
+}: {
+  children: React.ReactNode;
+  width?: string;
+}) {
+  return (
+    <main className="flex flex-1 flex-col">
+      <PageHero eyebrow="Staff" title="Accès staff" />
+      <div
+        className={`mx-auto flex w-full ${width} min-w-0 flex-col gap-6 px-3 pt-6 pb-14 sm:px-4`}
+      >
+        {children}
+      </div>
+    </main>
+  );
+}
+
 function Expired() {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
-      <h1 className="font-heading text-3xl">Accès staff</h1>
-      <p
-        role="status"
-        className="rounded border border-muted bg-surface p-3 text-sm"
-      >
+    <StaffShell>
+      <p role="status" className={NOTICE.info}>
         Accès expiré ou révoqué.
       </p>
-      <Link href="/" className="text-primary underline">
+      <Link href="/" className={`${buttonClass("neutral")} self-start`}>
         Retour à l&apos;accueil
       </Link>
-    </main>
+    </StaffShell>
   );
 }
 
 function Failed() {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
-      <h1 className="font-heading text-3xl">Accès staff</h1>
-      <p
-        role="alert"
-        className="rounded border border-primary bg-surface p-3 text-sm"
-      >
+    <StaffShell>
+      <p role="alert" className={NOTICE.alert}>
         {tournamentErrorMessage("")}
       </p>
-    </main>
+    </StaffShell>
   );
 }
 
@@ -87,7 +103,7 @@ function ScoresLink({ tournamentId }: { tournamentId: string }) {
   return (
     <Link
       href={`/staff/saisie?t=${tournamentId}`}
-      className="flex min-h-12 items-center justify-center rounded bg-primary px-4 text-lg font-semibold text-on-primary"
+      className={`${buttonClass("primary", "lg")} w-full`}
     >
       Saisir les résultats
     </Link>
@@ -99,7 +115,7 @@ function TableLink({ tournamentId }: { tournamentId: string }) {
   return (
     <Link
       href={`/staff/table?t=${tournamentId}`}
-      className="flex min-h-12 items-center justify-center rounded border border-primary px-4 text-lg font-semibold text-primary"
+      className={`${buttonClass("secondary", "lg")} w-full`}
     >
       Table de marque
     </Link>
@@ -114,17 +130,17 @@ async function Planning({ tournamentId, open }: { tournamentId: string; open: bo
   });
   const parsed = data === null ? null : publishedScheduleSchema.safeParse(data);
   return (
-    <details open={open} className="rounded border border-muted bg-surface p-3">
-      <summary className="cursor-pointer font-semibold">
+    <details open={open} className="border-2 border-primary bg-background px-3 py-1">
+      <summary className={SUMMARY}>
         Planning{parsed?.success ? ` (version ${parsed.data.version})` : ""}
       </summary>
-      <div className="mt-3">
+      <div className="mt-1 mb-3">
         {error || (parsed && !parsed.success) ? (
-          <p role="alert" className="text-sm">
+          <p role="alert" className={NOTICE.alert}>
             Le planning n&apos;a pas pu être chargé. Rechargez la page.
           </p>
         ) : !parsed ? (
-          <p role="status" className="text-sm">
+          <p role="status" className={NOTICE.info}>
             Planning pas encore publié.
           </p>
         ) : (
@@ -204,19 +220,17 @@ async function Reception({
           role="search"
           className="flex flex-wrap items-end gap-2"
         >
-          <label className="flex flex-col gap-1 text-sm">
-            Rechercher une équipe (nom ou numéro)
-            <TextInput name="q" defaultValue={q} />
-          </label>
+          <div className="min-w-0 flex-1 basis-56">
+            <Field label="Rechercher une équipe (nom ou numéro)">
+              <TextInput name="q" defaultValue={q} />
+            </Field>
+          </div>
           <Button variant="secondary">Rechercher</Button>
         </form>
       )}
 
       {shown.length === 0 ? (
-        <p
-          role="status"
-          className="rounded border border-muted bg-surface p-3 text-sm"
-        >
+        <p role="status" className={NOTICE.info}>
           {teams.length === 0
             ? "Aucune équipe inscrite."
             : "Aucune équipe ne correspond."}
@@ -226,16 +240,16 @@ async function Reception({
           {shown.map((tm) => (
             <li
               key={tm.id}
-              className="flex flex-col gap-2 rounded border border-muted bg-surface p-3"
+              className="flex min-w-0 flex-col gap-3 border-2 border-primary bg-background p-3 sticker"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">
-                  <span className="font-mono">
+                <p className="flex min-w-0 items-baseline gap-2 font-heading text-2xl leading-none tracking-wide break-words">
+                  <span className="shrink-0 bg-primary px-1.5 pt-1 pb-0.5 text-secondary">
                     {tm.number !== null ? `N° ${tm.number}` : "N° —"}
                   </span>{" "}
-                  {tm.name}
+                  <span className="min-w-0 break-words">{tm.name}</span>
                 </p>
-                <span className="rounded border border-primary px-2 py-0.5 text-sm text-primary">
+                <span className="tag-tilt border-2 border-primary bg-secondary px-2 pt-1 pb-0.5 font-heading text-lg leading-none text-on-secondary">
                   {TEAM_STATUS_LABELS[tm.status] ?? tm.status}
                 </span>
               </div>
@@ -243,7 +257,7 @@ async function Reception({
                 {tm.category_label} · {tm.player_count} joueur·se
                 {tm.player_count > 1 ? "s" : ""}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-3">
                 {(tm.status === "pending" || tm.status === "confirmed") && (
                   <form action={checkInTeam}>
                     <input type="hidden" name="teamId" value={tm.id} />
@@ -267,15 +281,13 @@ async function Reception({
         </ul>
       )}
 
-      <details className="rounded border border-muted bg-surface p-3">
-        <summary className="cursor-pointer font-semibold">
-          Inscrire une équipe sur place
-        </summary>
-        <div className="mt-3">
+      <details className="border-2 border-primary bg-background px-3 py-1">
+        <summary className={SUMMARY}>Inscrire une équipe sur place</summary>
+        <div className="mt-1 mb-3">
           {!tournament ||
           !tournament.settingsValid ||
           categories.length === 0 ? (
-            <p role="status" className="text-sm">
+            <p role="status" className={NOTICE.info}>
               Les inscriptions sur place ne sont pas disponibles : réglages ou
               catégories manquants.
             </p>
@@ -352,17 +364,18 @@ export default async function StaffPage({
     return true;
   };
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-6 p-4 md:my-8 md:p-6">
-      <h1 className="font-heading text-3xl">Accès staff</h1>
+    <StaffShell width="max-w-3xl">
       <TournamentFlash erreur={erreur} ok={ok} />
       {accesses.map((a) => (
         <section
           key={`${a.tournament_id}-${a.staff_role}`}
-          className="flex flex-col gap-3"
+          className="panel flex min-w-0 flex-col gap-4 p-4 sm:p-5"
         >
-          <header>
-            <h2 className="font-heading text-xl">{a.tournament_name}</h2>
-            <p className="text-sm text-muted">
+          <header className="flex flex-col gap-1.5">
+            <h2 className="font-heading text-4xl leading-none font-normal break-words">
+              {a.tournament_name}
+            </h2>
+            <p className="text-sm">
               {a.display_name} · {STAFF_ROLE_LABELS[a.staff_role]}{" "}
               · accès jusqu&apos;au {time.format(new Date(a.expires_at))}
             </p>
@@ -385,8 +398,8 @@ export default async function StaffPage({
         </section>
       ))}
       <form action={staffSignOut}>
-        <Button variant="secondary">Se déconnecter</Button>
+        <Button variant="neutral">Se déconnecter</Button>
       </form>
-    </main>
+    </StaffShell>
   );
 }

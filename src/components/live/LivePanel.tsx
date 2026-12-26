@@ -209,14 +209,14 @@ export function LivePanel(props: LivePanelProps) {
     saveDelay(Math.max(-360, Math.min(360, currentMinutes + step)), todayDelay?.fromStart ?? refEntry.entry.start);
   };
 
-  const button = "min-h-11 rounded border px-3 font-semibold disabled:opacity-50";
-  const primary = `${button} border-primary bg-primary text-on-primary`;
-  const secondary = `${button} border-primary text-primary`;
+  const button = "min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+  const primary = `${button} bg-primary text-on-primary sticker-accent`;
+  const secondary = `${button} bg-background text-text`;
 
   return (
-    <section aria-label="Déroulé en direct" className="flex flex-col gap-3 rounded border-2 border-primary p-3">
+    <section aria-label="Déroulé en direct" className="panel flex min-w-0 flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-2xl">Déroulé en direct</h2>
+        <h2 className="font-heading text-3xl leading-none">Déroulé en direct</h2>
         <p className="text-sm font-semibold">
           {!live
             ? "Lecture du déroulé…"
@@ -228,7 +228,7 @@ export function LivePanel(props: LivePanelProps) {
       <LiveClock live={live} offsetMs={offsetMs} snapshot={snapshot} size="large" />
       {today !== null && <DelayBanner delays={delays} dayIndex={today} />}
       {message && (
-        <p role={message.alert ? "alert" : "status"} className="rounded border border-primary p-2 text-sm">
+        <p role={message.alert ? "alert" : "status"} className="border-2 border-primary p-2 text-sm">
           {message.text}
         </p>
       )}
@@ -242,7 +242,7 @@ export function LivePanel(props: LivePanelProps) {
               <label className="flex min-w-0 flex-col gap-1 text-sm">
                 Créneau à lancer
                 <select
-                  className="min-h-11 max-w-full rounded border border-muted bg-surface px-2 text-base"
+                  className="min-h-11 max-w-full border-2 border-primary/40 bg-paper px-2 text-base"
                   value={selectedKey}
                   onChange={(e) => setPicked(e.target.value)}
                 >
@@ -272,7 +272,7 @@ export function LivePanel(props: LivePanelProps) {
           )}
 
           {finalCandidates.length > 0 && (
-            <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+            <fieldset className="flex flex-col gap-2 border-2 border-primary/40 p-2">
               <legend className="px-1 text-sm font-semibold">Phase finale : périodes à lancer</legend>
               <ul className="flex flex-col gap-1">
                 {finalCandidates.map((c) => {
@@ -360,7 +360,7 @@ export function LivePanel(props: LivePanelProps) {
           </div>
 
           {today !== null && refEntry && (
-            <fieldset className="flex flex-col gap-2 rounded border border-muted p-2">
+            <fieldset className="flex flex-col gap-2 border-2 border-primary/40 p-2">
               <legend className="px-1 text-sm font-semibold">
                 Retard du jour : {currentMinutes > 0 ? "+" : ""}
                 {currentMinutes} min
@@ -393,7 +393,7 @@ export function LivePanel(props: LivePanelProps) {
                     min={-360}
                     max={360}
                     step={1}
-                    className="min-h-11 w-28 rounded border border-muted bg-surface px-2 text-base"
+                    className="min-h-11 w-28 border-2 border-primary/40 bg-paper px-2 text-base"
                     value={minutesInput ?? String(currentMinutes)}
                     onChange={(e) => setMinutesInput(e.target.value)}
                   />
@@ -401,7 +401,7 @@ export function LivePanel(props: LivePanelProps) {
                 <label className="flex min-w-0 flex-col gap-1 text-sm">
                   À partir de
                   <select
-                    className="min-h-11 max-w-full rounded border border-muted bg-surface px-2 text-base"
+                    className="min-h-11 max-w-full border-2 border-primary/40 bg-paper px-2 text-base"
                     value={entries.find((x) => Date.parse(x.entry.start) === Date.parse(fromStart))?.entry.start ?? ""}
                     onChange={(e) => setFromInput(e.target.value)}
                   >

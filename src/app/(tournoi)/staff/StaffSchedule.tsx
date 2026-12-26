@@ -39,8 +39,8 @@ export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
               type="button"
               aria-pressed={d.dayIndex === day?.dayIndex}
               onClick={() => setDayIndex(d.dayIndex)}
-              className={`rounded border border-primary px-3 py-2 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                d.dayIndex === day?.dayIndex ? "bg-primary text-on-primary" : "text-primary"
+              className={`min-h-11 border-2 border-primary px-3 pt-1.5 pb-1 font-heading text-lg leading-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                d.dayIndex === day?.dayIndex ? "bg-primary text-secondary" : "bg-background text-text"
               }`}
             >
               Jour {d.dayIndex} — {formatDay(d.date)}
@@ -68,7 +68,7 @@ export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
       ) : (
         <section aria-label={`Jour ${day.dayIndex} — ${formatDay(day.date)}`} className="flex flex-col gap-2">
           {days.length === 1 && (
-            <h4 className="font-semibold">
+            <h4 className="font-heading text-xl leading-none tracking-wide">
               Jour {day.dayIndex} — {formatDay(day.date)}
             </h4>
           )}
@@ -77,10 +77,10 @@ export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
             {day.entries.map((e, i) => (
               <li
                 key={i}
-                className={`rounded border p-2 text-sm ${e.kind === "round" ? "border-muted bg-background" : "border-dashed border-muted bg-surface"}`}
+                className={`border-2 p-2.5 text-sm ${e.kind === "round" ? "border-primary bg-background" : "border-dashed border-primary bg-paper"}`}
               >
                 <p className="font-semibold">
-                  <span className="font-mono">
+                  <span className="bg-primary px-1 font-mono text-secondary">
                     {hhmm(e.start)}
                     {e.start !== e.end ? `–${hhmm(e.end)}` : ""}
                   </span>{" "}
@@ -92,7 +92,7 @@ export function StaffSchedule({ schedule }: { schedule: PublishedSchedule }) {
                 {e.matches.length > 0 && (
                   <ul className="mt-1 flex flex-col gap-1">
                     {e.matches.map((m, k) => (
-                      <li key={k} className="border-t border-muted pt-1 first:border-t-0 first:pt-0">
+                      <li key={k} className="border-t-2 border-primary/15 pt-1 first:border-t-0 first:pt-0">
                         {!workshopId && (
                           <span className="block font-medium">
                             {m.workshopLabel}

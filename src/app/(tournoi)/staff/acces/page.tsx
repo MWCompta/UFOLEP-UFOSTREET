@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NOTICE } from "@/components/espace/TournamentFlash";
+import { buttonClass } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { PageHero } from "@/components/ui/PageHero";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { AccessForm } from "./AccessForm";
 
@@ -15,23 +19,25 @@ export default async function StaffAccessPage() {
   const blocked = Boolean(data.user && !data.user.is_anonymous);
 
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-4 p-4 md:my-8 md:p-6">
-      <h1 className="font-heading text-3xl">Accès staff</h1>
-      {blocked ? (
-        <>
-          <p role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
-            Déconnectez-vous d&apos;abord pour utiliser un accès staff.
-          </p>
-          <Link href="/espace" className="text-primary underline">
-            Retour à mon espace
-          </Link>
-        </>
-      ) : (
-        <>
-          <p className="text-sm text-muted">Indiquez votre prénom pour ouvrir l&apos;écran du staff.</p>
-          <AccessForm />
-        </>
-      )}
+    <main className="flex flex-1 flex-col">
+      <PageHero eyebrow="Staff" title="Accès staff" />
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-3 pt-6 pb-14 sm:px-4">
+        {blocked ? (
+          <>
+            <p role="alert" className={NOTICE.alert}>
+              Déconnectez-vous d&apos;abord pour utiliser un accès staff.
+            </p>
+            <Link href="/espace" className={`${buttonClass("neutral")} self-start`}>
+              Retour à mon espace
+            </Link>
+          </>
+        ) : (
+          <Card className="flex flex-col gap-4">
+            <p className="text-sm">Indiquez votre prénom pour ouvrir l&apos;écran du staff.</p>
+            <AccessForm />
+          </Card>
+        )}
+      </div>
     </main>
   );
 }

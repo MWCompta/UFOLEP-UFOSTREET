@@ -68,7 +68,7 @@ export function TieDraw(props: TieDrawProps) {
 
   return (
     <article
-      className="flex flex-col gap-2 rounded border border-muted p-3"
+      className="flex flex-col gap-2 border-2 border-primary/40 p-3"
       aria-label={`Égalité ${props.groupLabel}`}
     >
       <h4 className="font-semibold">
@@ -85,7 +85,7 @@ export function TieDraw(props: TieDrawProps) {
               if (dragged) move(order.indexOf(dragged), i);
               setDragged(null);
             }}
-            className="flex cursor-grab items-center gap-2 rounded border border-muted bg-surface px-2 py-1"
+            className="flex cursor-grab items-center gap-2 border-2 border-primary/40 bg-paper px-2 py-1"
           >
             <span aria-hidden="true">⠿</span>
             <span className="flex-1">
@@ -97,7 +97,7 @@ export function TieDraw(props: TieDrawProps) {
               onClick={() => move(i, i - 1)}
               disabled={i === 0 || pending}
               aria-label={`Monter ${label.get(id)}`}
-              className="min-h-11 min-w-11 rounded border border-primary text-primary disabled:opacity-40"
+              className="min-h-11 min-w-11 border-2 border-primary text-primary disabled:opacity-40"
             >
               ↑
             </button>
@@ -106,7 +106,7 @@ export function TieDraw(props: TieDrawProps) {
               onClick={() => move(i, i + 1)}
               disabled={i === order.length - 1 || pending}
               aria-label={`Descendre ${label.get(id)}`}
-              className="min-h-11 min-w-11 rounded border border-primary text-primary disabled:opacity-40"
+              className="min-h-11 min-w-11 border-2 border-primary text-primary disabled:opacity-40"
             >
               ↓
             </button>
@@ -118,7 +118,7 @@ export function TieDraw(props: TieDrawProps) {
           type="button"
           onClick={shuffle}
           disabled={pending}
-          className="min-h-11 rounded border border-primary px-3 text-primary disabled:opacity-50"
+          className="min-h-11 border-2 border-primary px-3 text-primary disabled:opacity-50"
         >
           Tirer au sort
         </button>
@@ -126,7 +126,7 @@ export function TieDraw(props: TieDrawProps) {
           type="button"
           onClick={save}
           disabled={pending}
-          className="min-h-11 flex-1 rounded bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
+          className="min-h-11 flex-1 bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
         >
           {pending ? "Enregistrement…" : "Enregistrer cet ordre"}
         </button>
@@ -165,7 +165,7 @@ export function ClearDraw(props: ClearDrawProps) {
     });
 
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded border border-muted px-2 py-1 text-sm">
+    <li className="flex flex-wrap items-center gap-2 border-2 border-primary/40 px-2 py-1 text-sm">
       <span className="min-w-40 flex-1">
         <span className="font-semibold">{props.groupLabel}</span> : {props.teamLabels.join(", ")}
       </span>
@@ -175,7 +175,7 @@ export function ClearDraw(props: ClearDrawProps) {
             type="button"
             onClick={clear}
             disabled={pending}
-            className="min-h-11 rounded bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
+            className="min-h-11 bg-primary px-3 font-semibold text-on-primary disabled:opacity-50"
           >
             {pending ? "Effacement…" : "Confirmer l'effacement"}
           </button>
@@ -183,7 +183,7 @@ export function ClearDraw(props: ClearDrawProps) {
             type="button"
             onClick={() => setConfirming(false)}
             disabled={pending}
-            className="min-h-11 rounded border border-primary px-3 text-primary"
+            className="min-h-11 border-2 border-primary px-3 text-primary"
           >
             Annuler
           </button>
@@ -192,7 +192,7 @@ export function ClearDraw(props: ClearDrawProps) {
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="min-h-11 rounded border border-primary px-3 text-primary"
+          className="min-h-11 border-2 border-primary px-3 text-primary"
         >
           Effacer le tirage
         </button>
