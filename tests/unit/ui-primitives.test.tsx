@@ -38,6 +38,18 @@ describe("boîte à outils urbaine : rendu statique", () => {
     expect(radios.find((r) => r.includes('value="oui"'))).not.toContain("checked");
   });
 
+  it("oui / non : les choix suivent l'état désactivé et le focus clavier des boutons radio", () => {
+    const html = renderToStaticMarkup(<YesNo name="q" label="Q" value={true} />);
+    const choices = html.match(/<input[^>]*type="radio"[^>]*\/><span class="([^"]+)"/g) ?? [];
+    expect(choices).toHaveLength(2);
+    for (const c of choices) {
+      expect(c).toContain("peer-disabled:opacity-50");
+      expect(c).toContain("peer-disabled:cursor-not-allowed");
+      expect(c).toContain("peer-focus-visible:outline-primary");
+      expect(c).toContain("peer-focus-visible:ring-secondary");
+    }
+  });
+
   it("boutons : danger rouge, principal jaune", () => {
     expect(renderToStaticMarkup(<Button variant="danger">Supprimer</Button>)).toContain("bg-accent");
     expect(buttonClass("primary", "lg")).toContain("bg-secondary");

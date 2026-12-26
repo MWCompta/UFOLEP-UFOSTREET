@@ -1,7 +1,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 export const inputClass =
-  "w-full min-h-11 border-2 border-primary bg-background px-3 py-2 text-base text-text focus:outline-none focus:ring-4 focus:ring-secondary";
+  "w-full min-h-11 border-2 border-primary bg-background px-3 py-2 text-base text-text focus:outline-2 focus:outline-primary focus:ring-4 focus:ring-secondary";
 
 const labelClass = "font-heading text-lg leading-tight tracking-wide";
 
@@ -29,7 +29,9 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 
 const CHOICE =
   "flex min-h-11 min-w-20 items-center justify-center border-2 border-primary bg-background px-5 pt-2 pb-1 font-heading text-xl leading-none tracking-wide text-text " +
-  "peer-checked:bg-primary peer-checked:text-secondary peer-focus-visible:ring-4 peer-focus-visible:ring-secondary";
+  "cursor-pointer peer-checked:bg-primary peer-checked:text-secondary " +
+  "peer-focus-visible:outline-2 peer-focus-visible:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-secondary " +
+  "peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
 
 /** Choix « Oui / Non » en deux gros boutons radio ; les valeurs « oui » / « non » sont lues par les schémas de formulaire. */
 export function YesNo({ name, label, value, hint }: { name: string; label: string; value: boolean; hint?: string }) {
