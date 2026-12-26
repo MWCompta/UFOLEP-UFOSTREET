@@ -407,6 +407,13 @@ test("chargé : suppression d'un tournoi avant son début", async ({ browser }) 
        values ($1, 'Test', 'Ana', '2014-05-12', 'rue des Tests', '54300', 'Lunéville', true, true)`,
       [team.rows[0].id],
     );
+    await db.query(
+      `insert into free_agents (tournament_id, category_id, last_name, first_name, birth_date, street, postal_code, city,
+         parental_consent, image_consent, contact_name, contact_email, idempotency_key)
+       values ($1, $2, 'Solo', 'Léa', '2014-03-02', 'rue des Tests', '54300', 'Lunéville', true, true,
+         'Léa Solo', 'lea@test.local', gen_random_uuid())`,
+      [id, cat.rows[0].id],
+    );
   } finally {
     await db.end();
   }
@@ -421,7 +428,7 @@ test("chargé : suppression d'un tournoi avant son début", async ({ browser }) 
   await page.goto(`/espace/tournois/${id}/infos`);
   await page.getByRole("button", { name: "Supprimer le tournoi" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("1 équipe et 1 joueur·se inscrits seront supprimés.");
+  await expect(dialog).toContainText("1 équipe, 1 joueur·se inscrit et 1 joueur·se seul·e seront supprimés.");
   await expect(dialog).toContainText("Les équipes ne sont pas prévenues automatiquement.");
   const field = dialog.getByLabel("Retapez le nom du tournoi");
   await expect(field).toBeFocused();

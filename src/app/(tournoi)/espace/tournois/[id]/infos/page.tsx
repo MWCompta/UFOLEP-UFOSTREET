@@ -18,19 +18,28 @@ import { visualPublicUrl } from "@/lib/visuals/paths";
 import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
 
-/** Équipes et joueur·ses qu'une suppression emporterait (null : comptage illisible). */
+/** Équipes, joueur·ses et joueur·ses seul·es disponibles qu'une suppression emporterait (null : comptage illisible). */
 async function registeredCounts(tournamentId: string) {
   const supabase = await createServerSupabase();
-  const [teams, players] = await Promise.all([
+  const [teams, players, solos] = await Promise.all([
     supabase.from("teams").select("id", { count: "exact", head: true }).eq("tournament_id", tournamentId),
     supabase
       .from("players")
       .select("id, teams!inner(tournament_id)", { count: "exact", head: true })
       .eq("teams.tournament_id", tournamentId),
+    supabase
+      .from("free_agents")
+      .select("id", { count: "exact", head: true })
+      .eq("tournament_id", tournamentId)
+      .eq("status", "available"),
   ]);
-  const error = teams.error ?? players.error;
+  const error = teams.error ?? players.error ?? solos.error;
   if (error) console.error("comptage des inscrits", tournamentId, error.message);
-  return { teamCount: teams.error ? null : teams.count, playerCount: players.error ? null : players.count };
+  return {
+    teamCount: teams.error ? null : teams.count,
+    playerCount: players.error ? null : players.count,
+    soloCount: solos.error ? null : solos.count,
+  };
 }
 
 export default async function InfosPage({

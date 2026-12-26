@@ -9,14 +9,10 @@ import { Field, TextInput } from "@/components/ui/Field";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { canDelete, type TournamentStatus } from "@/domain/tournament/status";
 import { NOTICE } from "@/components/ui/Notice";
+import { lossSentence } from "@/lib/tournaments/loss-sentence";
 
 const DELETE_FAILED = "La suppression a échoué : vérifiez votre connexion et réessayez.";
 
-/** « 2 équipes et 7 joueur·ses inscrits seront supprimés. » ; comptage illisible : sans chiffres. */
-function lossSentence(teams: number | null, players: number | null): string {
-  if (teams === null || players === null) return "Les équipes et joueur·ses inscrits seront supprimés.";
-  return `${teams} ${teams > 1 ? "équipes" : "équipe"} et ${players} ${players > 1 ? "joueur·ses" : "joueur·se"} inscrits seront supprimés.`;
-}
 
 /**
  * Zone sensible de l'onglet Infos : suppression d'un tournoi qui n'a pas commencé, confirmée en
@@ -28,12 +24,14 @@ export function DeleteTournament({
   status,
   teamCount,
   playerCount,
+  soloCount,
 }: {
   tournamentId: string;
   name: string;
   status: TournamentStatus;
   teamCount: number | null;
   playerCount: number | null;
+  soloCount: number | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -89,7 +87,7 @@ export function DeleteTournament({
             Supprimer « {name} » ?
           </h3>
           <p className="text-sm">
-            {lossSentence(teamCount, playerCount)} Les équipes ne sont pas prévenues automatiquement.
+            {lossSentence(teamCount, playerCount, soloCount)} Les équipes ne sont pas prévenues automatiquement.
           </p>
           <Field label="Retapez le nom du tournoi">
             <TextInput ref={field} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
