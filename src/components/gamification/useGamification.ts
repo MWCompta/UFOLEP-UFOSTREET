@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useLive } from "@/components/live/LiveProvider";
-import { useLiveResults } from "@/components/results/useLiveResults";
 import { computeGamification } from "@/domain/gamification/compute";
 import type { GamificationState } from "@/domain/gamification/types";
 import { startGamificationFeed, type GamificationFeedState } from "@/lib/gamification/feed";
 import { readGamification } from "@/lib/gamification/fetch";
-import { gamificationInput } from "@/lib/gamification/projection";
+import { gamificationInput, type LiveInput } from "@/lib/gamification/projection";
 import type { PublicGamification } from "@/lib/gamification/schemas";
+import type { PublicResults } from "@/lib/results/schemas";
 import { publishedScheduleSchema, type PublishedSchedule } from "@/lib/schedule/published";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
@@ -33,20 +32,21 @@ async function readSchedule(
 }
 
 /**
- * Défis et trophées d'un tournoi, calculés dans le navigateur : résultats en direct, déroulé du
- * `LiveProvider` de la page (facultatif), planning publié et `public_gamification` relus ensemble
- * toutes les 60 s (`startGamificationFeed`).
+ * Défis et trophées d'un tournoi, calculés dans le navigateur. Résultats et déroulé sont ceux que
+ * la page a déjà lus (le hook ne les relit pas) ; il relit ensemble le planning publié et
+ * `public_gamification` toutes les 60 s (`startGamificationFeed`).
  * `state` reste null tant que le planning, les résultats et la première lecture de la gamification
  * manquent. Le tournoi est clos quand la lecture publique renvoie ses trophées (elle ne le fait que
  * pour un tournoi terminé ou archivé) : la page n'a pas à le dire.
  */
-export function useGamification(slug: string): {
+export function useGamification(
+  slug: string,
+  { results, live }: { results: PublicResults | null; live: LiveInput | null },
+): {
   state: GamificationState | null;
   data: PublicGamification | null;
   workshops: { id: string; label: string }[];
 } {
-  const { results } = useLiveResults(slug);
-  const { live } = useLive();
   const [read, setRead] = useState<Read>(() => empty(slug));
 
   useEffect(() => {

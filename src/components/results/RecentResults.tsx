@@ -5,6 +5,7 @@ import { useLive } from "@/components/live/LiveProvider";
 import { recentResults, recentSlotKey as slotKey } from "@/lib/results/recent";
 import type { RecentResultsLabels } from "@/lib/results/recent-labels";
 import type { PublicResults } from "@/lib/results/schemas";
+import type { LiveResultsState } from "@/lib/results/live";
 import { useLiveResults } from "./useLiveResults";
 
 const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
@@ -30,13 +31,17 @@ export function RecentResults({
   focus,
   labels,
   limit = 5,
+  read,
 }: {
   slug: string;
   focus: { teamId: string } | { workshopId: string };
   labels: RecentResultsLabels;
   limit?: number;
+  /** Lecture déjà faite par la page ; sinon le composant lit lui-même. */
+  read?: LiveResultsState;
 }) {
-  const { results, stale, refreshedAt } = useLiveResults(slug);
+  const own = useLiveResults(read ? null : slug);
+  const { results, stale, refreshedAt } = read ?? own;
   const closedWorkshopIds = useLive().live?.closedWorkshopIds ?? [];
   const headingId = useId();
   const teams = new Map(labels.teams.map((t) => [t.teamId, t]));

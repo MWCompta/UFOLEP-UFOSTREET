@@ -33,6 +33,9 @@ export function gamificationSnapshot(snapshot: PublishedSchedule["snapshot"]): G
   };
 }
 
+/** Ce que les défis lisent du déroulé (`public_live`). */
+export type LiveInput = Pick<PublicLive, "launched" | "delays" | "closedWorkshopIds">;
+
 /** `gamification` null (illisible) : ni présence, ni ateliers à score, ni retards relevés. */
 export function gamificationInput({
   snapshot,
@@ -43,7 +46,7 @@ export function gamificationInput({
 }: {
   snapshot: PublishedSchedule["snapshot"];
   results: PublicResults;
-  live: PublicLive | null;
+  live: LiveInput | null;
   gamification: PublicGamification | null;
   closed: boolean;
 }): GamificationInput {

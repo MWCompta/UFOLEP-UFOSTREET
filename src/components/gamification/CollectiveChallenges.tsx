@@ -13,9 +13,10 @@ export function CollectiveChallenges({
   progress,
 }: {
   collective: GamificationState["collective"];
-  progress: GamificationState["progress"];
+  /** Absent : avancement inconnu, pas de barre. */
+  progress?: GamificationState["progress"];
 }) {
-  const waiting = progress.played > 0 ? "En cours" : "À venir";
+  const waiting = progress && progress.played > 0 ? "En cours" : "À venir";
   const badge = {
     pending: { text: waiting, className: "bg-[#FFFFFF] text-[#111111]" },
     won: { text: "Réussi", className: "bg-[#FFD400] text-[#111111]" },
@@ -23,7 +24,7 @@ export function CollectiveChallenges({
   };
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <ProgressBar played={progress.played} planned={progress.planned} />
+      {progress && <ProgressBar played={progress.played} planned={progress.planned} />}
       <ul className="flex min-w-0 flex-col gap-2">
         {COLLECTIVE_CHALLENGES.map(({ code, name, rule }) => {
           const state = collective.find((c) => c.code === code)?.state;

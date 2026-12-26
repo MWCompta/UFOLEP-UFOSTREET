@@ -24,7 +24,8 @@ export function startPolledFeed<S extends { stale: boolean }>(opts: {
   /** Nouvel état d'après la réponse, ou null si elle est inutilisable (erreur, forme illisible). */
   read: (res: { data: unknown; error: unknown }, timing: { startedAt: number; endedAt: number }, prev: S) => S | null;
   onState: (state: S) => void;
-  intervalMs: number;
+  /** null : une seule lecture, ni périodique ni au retour sur l'onglet. */
+  intervalMs: number | null;
   document: PolledDocument;
   subscribe?: (onSignal: () => void) => () => void;
 }): (() => void) & { refresh: () => void } {
@@ -58,11 +59,14 @@ export function startPolledFeed<S extends { stale: boolean }>(opts: {
   };
 
   void load(false);
-  const tick = setInterval(() => {
-    if (!doc.hidden) void load(true);
-  }, intervalMs);
+  const tick =
+    intervalMs === null
+      ? undefined
+      : setInterval(() => {
+          if (!doc.hidden) void load(true);
+        }, intervalMs);
   const onVisible = () => {
-    if (!doc.hidden) void load(false);
+    if (!doc.hidden && intervalMs !== null) void load(false);
   };
   doc.addEventListener("visibilitychange", onVisible);
   const unsubscribe = subscribe?.(onSignal);

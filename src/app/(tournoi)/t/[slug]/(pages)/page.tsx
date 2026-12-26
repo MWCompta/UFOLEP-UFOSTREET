@@ -5,7 +5,7 @@ import { cache } from "react";
 import { PublicResults } from "@/components/closure/PublicResults";
 import { TournamentChallenges } from "@/components/gamification/TournamentChallenges";
 import { LiveHeader } from "@/components/live/LiveHeader";
-import { LiveProvider } from "@/components/live/LiveProvider";
+import { LiveWhen } from "@/components/live/LiveProvider";
 import { TournamentHero } from "@/components/public/TournamentHero";
 import { TournamentNav } from "@/components/public/TournamentNav";
 import { PageViewPing } from "@/components/stats/PageViewPing";
@@ -86,10 +86,7 @@ export default async function PublicTournamentPage({ params }: Props) {
                 Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
               </p>
             ) : (
-              // Déroulé : ateliers fermés, pour l'avancement des défis du tournoi.
-              <LiveProvider slug={t.slug}>
-                <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
-              </LiveProvider>
+              <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
             )}
           </div>
         </div>
@@ -113,8 +110,8 @@ export default async function PublicTournamentPage({ params }: Props) {
           </section>
 
           {published && (
-            // Une seule lecture du déroulé : bandeau en direct et défis du tournoi.
-            <LiveProvider slug={t.slug}>
+            // Déroulé relu en direct seulement pendant le tournoi.
+            <LiveWhen active={t.status === "in_progress"} slug={t.slug}>
               <aside className="flex min-w-0 flex-col gap-5" aria-label="Suivre le tournoi">
                 {t.status === "in_progress" && (
                   <section aria-labelledby="en-direct" className="panel flex min-w-0 flex-col gap-3 p-5">
@@ -131,7 +128,7 @@ export default async function PublicTournamentPage({ params }: Props) {
                     </Link>
                   </section>
                 )}
-                <TournamentChallenges slug={t.slug} />
+                <TournamentChallenges slug={t.slug} inProgress={t.status === "in_progress"} />
                 <Link
                   href={`/t/${t.slug}/ecran`}
                   className="flex min-h-11 items-center self-start text-sm text-muted underline underline-offset-4"
@@ -139,7 +136,7 @@ export default async function PublicTournamentPage({ params }: Props) {
                   Écran géant
                 </Link>
               </aside>
-            </LiveProvider>
+            </LiveWhen>
           )}
         </div>
       )}

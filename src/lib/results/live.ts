@@ -24,7 +24,7 @@ export type LiveResultsDocument = PolledDocument;
 export function startLiveResults(opts: {
   fetch: () => PromiseLike<{ data: unknown; error: unknown }>;
   onState: (state: LiveResultsState) => void;
-  intervalMs: number;
+  intervalMs: number | null;
   document: LiveResultsDocument;
 }): (() => void) & { refresh: () => void } {
   return startPolledFeed<LiveResultsState>({

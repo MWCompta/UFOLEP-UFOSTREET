@@ -37,10 +37,10 @@ const hms = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "E
 export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: StandingsSnapshot }) {
   const { results, stale: resultsStale, refreshedAt } = useLiveResults(slug);
   const finals = useFinals(slug);
-  const gamification = useGamification(slug);
-  const decorate = (teamId: string) => <RowDecoration teamId={teamId} {...gamification} />;
   const feed = useLive();
   const { live, offsetMs } = feed;
+  const gamification = useGamification(slug, { results, live });
+  const decorate = (teamId: string) => <RowDecoration teamId={teamId} {...gamification} />;
   // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
   const liveRead = live !== null || feed.stale;
   const stale = resultsStale || feed.stale;

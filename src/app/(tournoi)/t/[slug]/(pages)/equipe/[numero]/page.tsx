@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { TeamGamification } from "@/components/gamification/TeamGamification";
+import { TeamLive } from "@/components/gamification/TeamLive";
 import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
-import { RecentResults } from "@/components/results/RecentResults";
 import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
@@ -76,10 +75,10 @@ export default async function PublicTeamPage({ params }: Props) {
         <p className="text-muted">{it.team.categoryLabel}</p>
         <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
         <LiveProvider slug={tournament.slug}>
-          <TeamGamification slug={tournament.slug} teamId={teamId} />
-          <LiveHeader data={liveHeaderData(schedule.snapshot)} />
-          <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
-          <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
+          <TeamLive slug={tournament.slug} teamId={teamId} labels={recentResultsLabels(schedule.snapshot)}>
+            <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+            <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
+          </TeamLive>
           <TeamItinerary steps={it.steps} />
         </LiveProvider>
         <TeamSheetPdf

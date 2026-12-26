@@ -1,5 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { useLive } from "@/components/live/LiveProvider";
+import type { PublicResults } from "@/lib/results/schemas";
 import { ChallengeCard } from "./ChallengeCard";
 import { TeamBadges } from "./TeamBadges";
 import { TrophyStrip } from "./TrophyStrip";
@@ -7,51 +10,46 @@ import { useGamification } from "./useGamification";
 
 /**
  * Badges, défis et trophées d'une équipe (spec module 8 § 7, § 8), sur sa page publique et sur sa fiche
- * côté chargé (mêmes lectures publiques, sous un `LiveProvider`). Pendant le tournoi : badges puis carte
- * de défis ; après la clôture : trophées enregistrés avec leur rareté, puis badges. Rien tant que les
- * lectures manquent.
+ * côté chargé. Pendant le tournoi : badges, `children`, puis carte de défis ; après la clôture :
+ * trophées enregistrés avec leur rareté, badges, puis `children`. Résultats déjà lus par l'appelant ;
+ * déroulé du `LiveProvider` de la page, s'il y en a un.
  */
 export function TeamGamification({
   slug,
   teamId,
+  results,
   heading: Heading = "h2",
+  children,
 }: {
   slug: string;
   teamId: string;
+  results: PublicResults | null;
   /** Niveau des titres, selon la page qui l'accueille. */
   heading?: "h2" | "h3";
+  children?: ReactNode;
 }) {
-  const { state, data, workshops } = useGamification(slug);
+  const { live } = useLive();
+  const { state, data, workshops } = useGamification(slug, { results, live });
   const previous = data?.badges.find((b) => b.teamId === teamId)?.previous ?? [];
-  const badges = <TeamBadges previous={previous} size="page" />;
-
-  if (data?.trophies) {
-    const trophies = data.trophies.teams.filter((t) => t.teamId === teamId);
-    if (trophies.length === 0 && previous.length === 0) return null;
-    return (
-      <div className="flex min-w-0 flex-col gap-3">
-        {trophies.length > 0 && (
-          <section className="flex min-w-0 flex-col gap-2">
-            <Heading className="font-heading text-2xl leading-none">Trophées</Heading>
-            <TrophyStrip teamTrophies={trophies} rarity={data.trophies.rarity} size="page" workshops={workshops} />
-          </section>
-        )}
-        {badges}
-      </div>
-    );
-  }
-
-  const challenges = state?.teams[teamId] ?? [];
-  if (challenges.length === 0 && previous.length === 0) return null;
+  const trophies = data?.trophies?.teams.filter((t) => t.teamId === teamId) ?? [];
+  // Tournoi clos : plus de carte de défis.
+  const challenges = data?.trophies ? [] : (state?.teams[teamId] ?? []);
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {badges}
+    <>
+      {data?.trophies && trophies.length > 0 && (
+        <section className="flex min-w-0 flex-col gap-2">
+          <Heading className="font-heading text-2xl leading-none">Trophées</Heading>
+          <TrophyStrip teamTrophies={trophies} rarity={data.trophies.rarity} size="page" workshops={workshops} />
+        </section>
+      )}
+      <TeamBadges previous={previous} size="page" />
+      {children}
       {challenges.length > 0 && (
         <section className="flex min-w-0 flex-col gap-2">
           <Heading className="font-heading text-2xl leading-none">Défis</Heading>
           <ChallengeCard challenges={challenges} workshops={workshops} />
         </section>
       )}
-    </div>
+    </>
   );
 }
