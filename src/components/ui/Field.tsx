@@ -30,11 +30,20 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={`${inputClass} ${props.className ?? ""}`} />;
 }
 
+/**
+ * Choix coché en contraste élevé (Windows) : les fonds et couleurs du thème y sont remplacés, le choix
+ * coché prend donc les couleurs système de sélection.
+ */
+export const CHOICE_FORCED_CHECKED =
+  "forced-colors:peer-checked:[forced-color-adjust:none] forced-colors:peer-checked:border-[Highlight] " +
+  "forced-colors:peer-checked:bg-[Highlight] forced-colors:peer-checked:text-[HighlightText]";
+
 const CHOICE =
   "flex min-h-11 min-w-20 items-center justify-center border-2 border-primary bg-background px-5 pt-2 pb-1 font-heading text-xl leading-none tracking-wide text-text " +
   "cursor-pointer peer-checked:bg-primary peer-checked:text-secondary " +
   "peer-focus-visible:outline-2 peer-focus-visible:outline-primary peer-focus-visible:ring-4 peer-focus-visible:ring-secondary " +
-  "peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
+  "peer-disabled:cursor-not-allowed peer-disabled:opacity-50 " +
+  CHOICE_FORCED_CHECKED;
 
 /**
  * Bouton radio invisible posé sur toute l'étiquette stylée qui le suit : c'est lui qui reçoit le clic

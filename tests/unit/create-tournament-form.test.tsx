@@ -29,6 +29,12 @@ describe("formulaire de création de tournoi", () => {
     }
   });
 
+  it("type d'événement : carte cochée visible en contraste élevé", () => {
+    const cards = html.match(/<input[^>]*name="eventType"[^>]*\/><span class="([^"]+)"/g) ?? [];
+    expect(cards).toHaveLength(4);
+    for (const c of cards) expect(c).toContain("forced-colors:peer-checked:bg-[Highlight]");
+  });
+
   it("question « Finale nationale » obligatoire, sans réponse cochée ; aperçu en direct", () => {
     const answers = html.match(/<input[^>]*name="nationalQualifier"[^>]*>/g) ?? [];
     expect(answers).toHaveLength(2);

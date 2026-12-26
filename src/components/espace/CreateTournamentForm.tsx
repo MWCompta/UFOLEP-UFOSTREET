@@ -9,7 +9,7 @@ import { savePoster, saveStructure, type VisualsResult } from "@/app/(tournoi)/e
 import { NATIONAL_QUALIFIER_HINT, NATIONAL_QUALIFIER_QUESTION } from "@/components/espace/NationalQualifierField";
 import { TournamentPreviewCard } from "@/components/espace/TournamentPreviewCard";
 import { Button } from "@/components/ui/Button";
-import { CHOICE_INPUT, Field, Select, TextArea, TextInput, YesNo } from "@/components/ui/Field";
+import { CHOICE_FORCED_CHECKED, CHOICE_INPUT, Field, Select, TextArea, TextInput, YesNo } from "@/components/ui/Field";
 import { DropZone, type DropZoneMessage } from "@/components/visuals/DropZone";
 import { prepareAndUpload, prepareErrorMessage, removeUploaded } from "@/components/visuals/VisualsEditor";
 import { checkVisualInput } from "@/lib/visuals/prepare";
@@ -54,7 +54,8 @@ function Block({ n, title, note, children }: { n: string; title: string; note?: 
 const CHOICE =
   "flex h-full min-h-14 cursor-pointer items-center justify-center border-2 border-primary bg-background px-2.5 pt-3 pb-2 text-center font-heading text-lg leading-none tracking-wide text-text " +
   "peer-checked:bg-secondary peer-checked:text-on-secondary peer-checked:shadow-[3px_3px_0_var(--color-primary)] " +
-  "peer-focus-visible:outline-4 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent";
+  "peer-focus-visible:outline-4 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent " +
+  CHOICE_FORCED_CHECKED;
 
 function EventTypeChoice() {
   const id = useId();

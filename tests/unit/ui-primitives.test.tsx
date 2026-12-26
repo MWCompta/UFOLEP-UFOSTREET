@@ -50,6 +50,17 @@ describe("boîte à outils urbaine : rendu statique", () => {
     }
   });
 
+  it("oui / non : choix coché visible en contraste élevé (couleurs système Highlight)", () => {
+    const html = renderToStaticMarkup(<YesNo name="q" label="Q" value={true} />);
+    const choices = html.match(/<input[^>]*type="radio"[^>]*\/><span class="([^"]+)"/g) ?? [];
+    expect(choices).toHaveLength(2);
+    for (const c of choices) {
+      expect(c).toContain("forced-colors:peer-checked:[forced-color-adjust:none]");
+      expect(c).toContain("forced-colors:peer-checked:bg-[Highlight]");
+      expect(c).toContain("forced-colors:peer-checked:text-[HighlightText]");
+    }
+  });
+
   it("boutons : danger rouge, principal jaune", () => {
     expect(renderToStaticMarkup(<Button variant="danger">Supprimer</Button>)).toContain("bg-accent");
     expect(buttonClass("primary", "lg")).toContain("bg-secondary");
