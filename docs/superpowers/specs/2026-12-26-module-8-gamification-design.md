@@ -1,6 +1,6 @@
 # Module 8 — Gamification (défis, trophées, badges publics, écran géant)
 
-- Statut : brouillon soumis au porteur (2026-12-26)
+- Statut : soumis au porteur pour validation (2026-12-26)
 - Spécification mère : `2026-11-30-plateforme-tournois-ufostreet-design.md` (§ 18)
 - S'appuie sur : badges de fidélité (module 6c), classement (module 4a), écran géant (module 4b), clôture (module 6a), statistiques et radar d'équipe (module 6b), identité graphique (module 7)
 
@@ -50,7 +50,7 @@ Trois rôles distincts, pour éviter les doublons :
 
 - **Rencontres comptées** : phases `rotation` et `rupture` (`ResultRow.phase`). Ne comptent pas : repos, 11 Story, bonus qualificatifs, phase finale, ateliers fermés (`closedWorkshopIds`).
 - **Rencontres avec forfait** : une rencontre où au moins une équipe est forfait est ignorée par tous les défis (une victoire par forfait adverse n'est pas méritée).
-- **Issue** : celle que le site calcule déjà et affiche en V/N/D au classement (`TeamPoints.outcome`, `computeMatchPoints`) : duel → victoire / nul / défaite (pas de nul si « égalité comptée comme victoire ») ; coopération et contrat → réussite = victoire, échec = défaite ; gagnant·e·s → gagnant = victoire, autres = sans issue ; classement par places → 1re place = victoire, autres = sans issue. **[À confirmer par le porteur — question en cours]** Les rencontres sans issue (`none`) sont **sautées** : elles n'interrompent ni ne prolongent une série. Conséquence : seules les rencontres en duel peuvent donner un nul (Équilibristes).
+- **Issue** : celle que le site calcule déjà et affiche en V/N/D au classement (`TeamPoints.outcome`, `computeMatchPoints`) : duel → victoire / nul / défaite (pas de nul si « égalité comptée comme victoire ») ; coopération et contrat → réussite = victoire, échec = défaite ; gagnant·e·s → gagnant = victoire, autres = sans issue ; classement par places → 1re place = victoire, autres = sans issue. **[Décidé par le porteur, 2026-12-26]** Les rencontres sans issue (`none`) sont **sautées** : elles n'interrompent ni ne prolongent une série. Conséquence : seules les rencontres en duel peuvent donner un nul (Équilibristes).
 - **Buts** : « buts marqués / encaissés » = `goalsFor` / `goalsAgainst` ; une rencontre où ils sont `null` (pas de score) est ignorée par les défis qui portent sur les buts.
 - **Ordre des rencontres d'une équipe** : ordre du planning publié (tour, puis pause de rupture), pas l'ordre de saisie.
 - **Référence de classement** : le **groupe de rencontre** (`groupId`), même quand il réunit deux catégories.
