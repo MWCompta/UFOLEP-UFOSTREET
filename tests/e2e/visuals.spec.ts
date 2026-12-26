@@ -121,6 +121,20 @@ test("logo de structure et affiche : saisie, page publique, refus, retrait", asy
     "src",
     new RegExp(`/${tournamentId}/logo-\\d+\\.png$`),
   );
+  // … et l'affiche en grand (ouvre l'image dans un nouvel onglet), avec le lien vers le PDF d'origine.
+  const poster = publicPage.getByRole("img", { name: "Affiche du tournoi E2E Visuels" });
+  await expect(poster).toBeVisible();
+  await expect(poster).toHaveAttribute("src", new RegExp(`/${tournamentId}/affiche-\\d+\\.(webp|jpg)$`));
+  await expect(publicPage.getByRole("link", { name: "Affiche du tournoi E2E Visuels" })).toHaveAttribute("target", "_blank");
+  await expect(publicPage.getByRole("link", { name: "Télécharger l'affiche (PDF)" })).toHaveAttribute(
+    "href",
+    new RegExp(`/${tournamentId}/affiche-\\d+\\.pdf$`),
+  );
+  // Aperçu de partage : l'affiche.
+  await expect(publicPage.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    new RegExp(`/${tournamentId}/affiche-\\d+\\.(webp|jpg)$`),
+  );
 
   // SVG refusé, rien n'est enregistré.
   await logoZone.locator("input[type=file]").setInputFiles({

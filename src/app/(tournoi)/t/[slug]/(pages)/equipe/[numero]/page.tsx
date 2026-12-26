@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TeamSheetPdf } from "@/components/pdf/PublicSheetPdf";
 import { LiveHeader } from "@/components/live/LiveHeader";
@@ -9,6 +8,8 @@ import { NextStation } from "@/components/public-schedule/NextStation";
 import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { TeamItinerary } from "@/components/public-schedule/TeamItinerary";
 import { PageViewPing } from "@/components/stats/PageViewPing";
+import { TournamentBar } from "@/components/public/TournamentBar";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { publicTeamPath, teamSubset } from "@/lib/pdf/common";
@@ -37,20 +38,17 @@ export default async function PublicTeamPage({ params }: Props) {
   const n = parseNumber(numero);
   if (n === null) notFound();
   const { tournament, schedule, plan } = await loadPublicSchedule(slug);
-  const back = (
-    <Link href={`/t/${tournament.slug}`} className="text-primary underline">
-      ← {tournament.name}
-    </Link>
-  );
   if (!schedule) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+      <main className="flex min-w-0 flex-1 flex-col">
         <PageViewPing slug={tournament.slug} />
-        {back}
-        <h1 className="text-4xl">Équipe n° {n}</h1>
-        <p role="status" className="rounded border border-muted bg-surface p-3">
-          Planning pas encore publié.
-        </p>
+        <TournamentBar slug={tournament.slug} current={null} />
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+          <SectionTitle as="h1">Équipe n° {n}</SectionTitle>
+          <p role="status" className="panel p-3">
+            Planning pas encore publié.
+          </p>
+        </div>
       </main>
     );
   }
@@ -61,33 +59,35 @@ export default async function PublicTeamPage({ params }: Props) {
   const base = appBaseUrl(process.env);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      {back}
-      <h1 className="text-4xl break-words">
-        Équipe n° {it.team.number} {it.team.name}
-      </h1>
-      <p className="text-muted">{it.team.categoryLabel}</p>
-      <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
-      <LiveProvider slug={tournament.slug}>
-        <LiveHeader data={liveHeaderData(schedule.snapshot)} />
-        <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
-        <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
-        <TeamItinerary steps={it.steps} />
-      </LiveProvider>
-      <TeamSheetPdf
-        snapshot={teamSubset(schedule.snapshot, n)}
-        version={schedule.version}
-        publishedAt={schedule.publishedAt}
-        tournament={{
-          name: tournament.name,
-          location: tournament.location,
-          dates: publicPeriod(tournament.startsOn, tournament.endsOn),
-        }}
-        url={base ? `${base}${path}` : null}
-        teamNumber={n}
-      />
-      <QrBlock path={path} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
+      <TournamentBar slug={tournament.slug} current={null} />
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-8">
+        <SectionTitle as="h1" className="break-words">
+          Équipe n° {it.team.number} {it.team.name}
+        </SectionTitle>
+        <p className="text-muted">{it.team.categoryLabel}</p>
+        <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
+        <LiveProvider slug={tournament.slug}>
+          <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+          <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
+          <RecentResults slug={tournament.slug} focus={{ teamId }} labels={recentResultsLabels(schedule.snapshot)} />
+          <TeamItinerary steps={it.steps} />
+        </LiveProvider>
+        <TeamSheetPdf
+          snapshot={teamSubset(schedule.snapshot, n)}
+          version={schedule.version}
+          publishedAt={schedule.publishedAt}
+          tournament={{
+            name: tournament.name,
+            location: tournament.location,
+            dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+          }}
+          url={base ? `${base}${path}` : null}
+          teamNumber={n}
+        />
+        <QrBlock path={path} label={`équipe n° ${n}`} fileName={`qr-equipe-${n}`} />
+      </div>
     </main>
   );
 }

@@ -1,19 +1,26 @@
 import Link from "next/link";
 import { HeroSlides } from "@/components/theme/HeroSlides";
+import { StructureImage } from "@/components/theme/StructureImage";
 import { Wordmark } from "@/components/theme/Wordmark";
-import { STATUS_LABELS } from "@/domain/tournament/status";
+import { SectionTitle } from "@/components/ui/SectionTitle";
+import { StatusTag } from "@/components/ui/StatusTag";
+import { BRAND } from "@/lib/brand/assets";
 import { isSignedIn } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadSiteTheme, programAssetUrl, programLogoUrl } from "@/lib/theme/program-theme";
 import { UPCOMING_STATUSES, dateBadge, parisToday, publicPeriod } from "@/lib/tournaments/upcoming";
+import { fallbackPhoto } from "@/lib/visuals/fallback-photo";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 
 type Upcoming = {
+  id: string;
   slug: string;
   name: string;
   starts_on: string;
   ends_on: string;
   location: string;
   status: (typeof UPCOMING_STATUSES)[number];
+  poster_image_path: string | null;
 };
 
 /** Tournois publiés à venir ou en cours (lecture soumise à la RLS ; brouillons exclus explicitement). */
@@ -23,7 +30,7 @@ async function loadUpcoming(): Promise<Upcoming[]> {
     const supabase = await createServerSupabase();
     const { data, error } = await supabase
       .from("tournaments")
-      .select("slug, name, starts_on, ends_on, location, status")
+      .select("id, slug, name, starts_on, ends_on, location, status, poster_image_path")
       .in("status", UPCOMING_STATUSES)
       .gte("ends_on", parisToday(new Date()))
       .order("starts_on", { ascending: true })
@@ -104,52 +111,27 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="tournois" aria-labelledby="tournois-titre" className="mx-auto flex w-full max-w-6xl scroll-mt-4 flex-col gap-4 px-4 py-10">
-        <div className="flex flex-col gap-2">
-          <h2 id="tournois-titre" className="text-4xl sm:text-5xl">
-            Tournois à venir
-          </h2>
-          <span className="street-rule" aria-hidden="true" />
-        </div>
+      <section id="tournois" aria-labelledby="tournois-titre" className="mx-auto flex w-full max-w-6xl scroll-mt-4 flex-col gap-5 px-4 py-10">
+        <SectionTitle id="tournois-titre" brush="à venir">
+          Tournois
+        </SectionTitle>
         {tournaments.length === 0 ? (
           <p className="panel p-4">Aucun tournoi annoncé pour le moment. Revenez bientôt !</p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {tournaments.map((t) => {
-              const badge = dateBadge(t.starts_on);
-              return (
-                <li key={t.slug}>
-                  <Link
-                    href={`/t/${t.slug}`}
-                    className="panel group flex h-full gap-4 border-t-4 border-secondary p-4 hover:-translate-y-0.5 hover:shadow-lg"
-                  >
-                    <span className="bg-street-dark flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded text-on-primary">
-                      <span className="font-heading text-3xl leading-none">{badge.day}</span>
-                      <span className="text-xs uppercase">{badge.month}</span>
-                    </span>
-                    <span className="flex min-w-0 flex-col gap-1">
-                      <span className="font-heading text-2xl leading-tight uppercase group-hover:underline">{t.name}</span>
-                      <span className="text-sm">{publicPeriod(t.starts_on, t.ends_on)}</span>
-                      {t.location && <span className="text-sm text-muted">{t.location}</span>}
-                      <span className="mt-1 self-start rounded bg-secondary px-2 py-0.5 text-xs font-semibold text-on-secondary">
-                        {STATUS_LABELS[t.status]}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {tournaments.map((t) => (
+              <li key={t.slug} className="min-w-0">
+                <TournamentTile tournament={t} photos={heroUrls} />
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
       <section id="comment-ca-marche" aria-labelledby="comment-titre" className="mx-auto scroll-mt-4 flex w-full max-w-6xl flex-col gap-4 px-4 pb-12">
-        <div className="flex flex-col gap-2">
-          <h2 id="comment-titre" className="text-4xl sm:text-5xl">
-            Comment ça marche
-          </h2>
-          <span className="street-rule" aria-hidden="true" />
-        </div>
+        <SectionTitle id="comment-titre" brush="marche">
+          Comment ça
+        </SectionTitle>
         <ol className="grid gap-4 sm:grid-cols-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="panel flex gap-4 p-4">
@@ -174,5 +156,51 @@ export default async function Home() {
         </p>
       </section>
     </main>
+  );
+}
+
+/**
+ * Carte d'un tournoi de l'accueil : vignette de l'affiche sur le mur ; sans affiche, une des photos
+ * d'accueil choisie de façon stable d'après le tournoi ; sans photo, le logo UFOSTREET sur le mur.
+ * Image introuvable : retirée, le mur et la date restent.
+ */
+function TournamentTile({ tournament: t, photos }: { tournament: Upcoming; photos: string[] }) {
+  const badge = dateBadge(t.starts_on);
+  const posterUrl = visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.poster_image_path);
+  const photoUrl = posterUrl ? null : fallbackPhoto(t.id, photos);
+  return (
+    <Link
+      href={`/t/${t.slug}`}
+      className="panel group flex h-full flex-col transition-transform duration-100 hover:-translate-y-0.5 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-accent motion-reduce:transition-none motion-reduce:hover:translate-none"
+    >
+      <span className="bg-wall relative flex h-44 items-end overflow-hidden px-4 py-3">
+        {posterUrl ? (
+          <StructureImage
+            key={posterUrl}
+            src={posterUrl}
+            alt={`Affiche du tournoi ${t.name}`}
+            className="absolute top-3 right-4 h-38 w-27 rotate-3 border-2 border-white object-cover"
+          />
+        ) : photoUrl ? (
+          <>
+            <StructureImage key={photoUrl} src={photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
+            <span aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-primary/90 via-primary/30 to-transparent" />
+          </>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={BRAND.ufostreet.white} alt="" className="absolute top-5 right-4 h-16 w-auto max-w-[45%] object-contain opacity-90" />
+        )}
+        <span className="relative flex flex-col font-heading leading-none">
+          <span className="text-5xl text-secondary">{badge.day}</span>
+          <span className="text-xl text-on-primary uppercase">{badge.month}</span>
+        </span>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-2 p-4">
+        <StatusTag status={t.status} className="self-start" />
+        <span className="font-heading text-3xl leading-none break-words group-hover:underline">{t.name}</span>
+        <span className="text-sm">{publicPeriod(t.starts_on, t.ends_on)}</span>
+        {t.location && <span className="text-sm text-muted">{t.location}</span>}
+      </span>
+    </Link>
   );
 }

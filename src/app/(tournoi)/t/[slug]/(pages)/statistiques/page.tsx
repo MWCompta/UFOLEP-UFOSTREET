@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { TournamentBar } from "@/components/public/TournamentBar";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PageViewPing } from "@/components/stats/PageViewPing";
 import { PublicStats } from "@/components/stats/PublicStats";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -46,19 +47,21 @@ export default async function PublicStatisticsPage({ params }: Props) {
   const t = await loadTournament(slug);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={t.slug} />
-      <Link href={`/t/${t.slug}`} className="text-primary underline">
-        ← {t.name}
-      </Link>
-      <h1 className="text-4xl break-words">Statistiques</h1>
-      {t.categories ? (
-        <PublicStats slug={t.slug} closed={t.closed} categories={t.categories} />
-      ) : (
-        <p role="alert" className="rounded border border-primary p-3">
-          Les statistiques ne peuvent pas être chargées pour le moment. Réessayez plus tard.
-        </p>
-      )}
+      <TournamentBar slug={t.slug} current="statistiques" />
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-8">
+        <SectionTitle as="h1">
+          <span className="brush">Statistiques</span>
+        </SectionTitle>
+        {t.categories ? (
+          <PublicStats slug={t.slug} closed={t.closed} categories={t.categories} />
+        ) : (
+          <p role="alert" className="border-2 border-primary p-3">
+            Les statistiques ne peuvent pas être chargées pour le moment. Réessayez plus tard.
+          </p>
+        )}
+      </div>
     </main>
   );
 }

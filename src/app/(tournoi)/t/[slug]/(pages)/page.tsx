@@ -1,15 +1,28 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { PublicResults } from "@/components/closure/PublicResults";
-import { FinalsLink } from "@/components/finals/FinalsLink";
+import { LiveHeader } from "@/components/live/LiveHeader";
+import { LiveProvider } from "@/components/live/LiveProvider";
+import { TournamentHero } from "@/components/public/TournamentHero";
+import { TournamentNav } from "@/components/public/TournamentNav";
 import { PageViewPing } from "@/components/stats/PageViewPing";
+import { SectionTitle } from "@/components/ui/SectionTitle";
+import { isClosed } from "@/domain/tournament/status";
+import { appBaseUrl } from "@/lib/app-url";
+import { BRAND } from "@/lib/brand/assets";
+import { liveHeaderData } from "@/lib/live/header-data";
+import { isRegistrationOpen } from "@/lib/registration/open";
+import { loadPublicSchedule } from "@/lib/schedule/public-load";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow, type TournamentRow } from "@/lib/tournaments/access";
-import { isRegistrationOpen } from "@/lib/registration/open";
-import { publicPeriod } from "@/lib/tournaments/upcoming";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 
-export default async function PublicTournamentPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+type Props = { params: Promise<{ slug: string }> };
+
+/** Tournoi publié (brouillon exclu), mémorisé par requête : `generateMetadata` et la page le partagent. */
+const loadTournament = cache(async function loadTournament(slug: string): Promise<TournamentRow> {
   const supabase = await createServerSupabase();
   const { data: row } = await supabase
     .from("tournaments")
@@ -18,152 +31,111 @@ export default async function PublicTournamentPage({ params }: { params: Promise
     .neq("status", "draft")
     .maybeSingle();
   if (!row) notFound();
-  const t = toTournamentRow(row as Record<string, unknown>);
-  if (t.status === "finished" || t.status === "archived") return <FinishedTournamentPage t={t} />;
+  return toTournamentRow(row as Record<string, unknown>);
+});
 
-  const [{ data: categories }, { count }, { data: published }] = await Promise.all([
-    supabase.from("tournament_categories").select("id, label").eq("tournament_id", t.id).order("sort_order"),
-    supabase.from("public_teams").select("id", { count: "exact", head: true }).eq("tournament_id", t.id),
-    supabase.rpc("public_schedule", { p_slug: t.slug }),
-  ]);
-  const open = isRegistrationOpen(t, new Date());
-  const dates = publicPeriod(t.starts_on, t.ends_on);
-  const teams = count ?? 0;
+const posterUrls = (t: TournamentRow) => ({
+  posterUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.posterImagePath),
+  posterPdfUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, t.posterPdfPath),
+});
 
-  return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
-      <PageViewPing slug={t.slug} />
-      <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
-        <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
-          UFO Street League
-        </p>
-        <h1 className={`${t.name.length <= 40 ? "text-grunge " : ""}text-5xl break-words sm:text-6xl`}>{t.name}</h1>
-        <p className="text-lg font-semibold">{dates}</p>
-        {t.location && <p>{t.location}</p>}
-      </header>
-
-      <div className="panel flex flex-col gap-6 p-5 sm:p-8">
-        {t.description && <p className="whitespace-pre-line">{t.description}</p>}
-
-        <section aria-labelledby="categories" className="flex flex-col gap-2">
-          <h2 id="categories" className="text-3xl">
-            Catégories
-          </h2>
-          {categories && categories.length > 0 ? (
-            <ul className="flex flex-wrap gap-2">
-              {categories.map((c) => (
-                <li key={c.id} className="rounded border border-text px-3 py-1 text-sm font-semibold">
-                  {c.label}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted">Les catégories seront précisées prochainement.</p>
-          )}
-        </section>
-
-        <p className="flex items-baseline gap-2">
-          <strong className="font-heading text-4xl leading-none">{teams}</strong>
-          <span>
-            équipe{teams > 1 ? "s" : ""} confirmée{teams > 1 ? "s" : ""}
-          </span>
-        </p>
-
-        {published != null && (
-          <nav aria-label="Suivre le tournoi" className="grid gap-3 sm:grid-cols-2">
-            <Link
-              href={`/t/${t.slug}/planning`}
-              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
-            >
-              Planning
-            </Link>
-            <Link
-              href={`/t/${t.slug}/classement`}
-              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface"
-            >
-              Classement
-            </Link>
-            <FinalsLink
-              slug={t.slug}
-              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface sm:col-span-2"
-            />
-            <Link
-              href={`/t/${t.slug}/statistiques`}
-              className="rounded border-2 border-text px-4 py-3 text-center font-heading text-2xl tracking-wide uppercase hover:bg-surface sm:col-span-2"
-            >
-              Statistiques
-            </Link>
-            <Link
-              href={`/t/${t.slug}/ecran`}
-              className="text-sm text-muted underline sm:col-span-2 sm:justify-self-end"
-            >
-              Écran géant
-            </Link>
-          </nav>
-        )}
-
-        {open ? (
-          <Link
-            href={`/t/${t.slug}/inscription`}
-            className="rounded bg-secondary px-4 py-3 text-center font-heading text-2xl tracking-wide text-on-secondary uppercase shadow hover:brightness-95"
-          >
-            S&apos;inscrire
-          </Link>
-        ) : (
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
-            Les inscriptions ne sont pas ouvertes pour ce tournoi.
-          </p>
-        )}
-      </div>
-    </main>
-  );
+/** Aperçu de partage : l'affiche, sinon le logo UFOSTREET (adresse absolue, depuis APP_URL). */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const t = await loadTournament(slug);
+  const { posterUrl } = posterUrls(t);
+  const base = appBaseUrl(process.env);
+  const image = posterUrl ?? (base ? `${base}${BRAND.ufostreet.black}` : null);
+  return image ? { openGraph: { images: [image] } } : {};
 }
 
-/**
- * Tournoi terminé ou archivé (spec module 6a § 5.1) : l'accueil devient la page de résultats. Le
- * serveur ne lit que le tournoi et ses catégories ; résultats lus et calculés dans le navigateur.
- */
-async function FinishedTournamentPage({ t }: { t: TournamentRow }) {
+export default async function PublicTournamentPage({ params }: Props) {
+  const { slug } = await params;
+  const t = await loadTournament(slug);
   const supabase = await createServerSupabase();
-  const { data: categories, error } = await supabase
-    .from("tournament_categories")
-    .select("id, label")
-    .eq("tournament_id", t.id)
-    .order("sort_order");
-  if (error) console.error("tournament_categories", error.message);
+  const [{ data: categories, error: categoriesError }, { count }, { schedule, plan }] = await Promise.all([
+    supabase.from("tournament_categories").select("id, label").eq("tournament_id", t.id).order("sort_order"),
+    supabase.from("public_teams").select("id", { count: "exact", head: true }).eq("tournament_id", t.id),
+    loadPublicSchedule(t.slug),
+  ]);
+  if (categoriesError) console.error("tournament_categories", categoriesError.message);
+  const closed = isClosed(t.status);
+  const published = schedule !== null;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-3 py-6 sm:px-4 md:py-10">
+    <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={t.slug} />
-      <header className="bg-street-dark flex flex-col gap-3 rounded-lg border-b-4 border-secondary p-5 text-on-primary sm:p-8">
-        <p className="self-start bg-secondary px-2 pt-0.5 font-heading text-lg tracking-widest text-on-secondary uppercase">
-          UFO Street League
-        </p>
-        <h1 className={`${t.name.length <= 40 ? "text-grunge " : ""}text-5xl break-words sm:text-6xl`}>{t.name}</h1>
-        <p className="text-lg font-semibold">{publicPeriod(t.starts_on, t.ends_on)}</p>
-        {t.location && <p>{t.location}</p>}
-        <p className="self-start rounded border border-on-primary px-2 py-0.5 font-heading text-lg tracking-wide uppercase">
-          Terminé
-        </p>
-      </header>
+      <TournamentHero
+        tournament={t}
+        {...posterUrls(t)}
+        teamCount={count ?? 0}
+        registrationOpen={!closed && isRegistrationOpen(t, new Date())}
+      />
+      {/* Tournoi terminé : Planning et Statistiques restent proposés (liens de la page de résultats). */}
+      <TournamentNav slug={t.slug} current="tournoi" published={published || closed} hasPlan={published && plan.imageUrl !== null} />
 
-      <div className="panel flex min-w-0 flex-col gap-6 p-5 sm:p-8">
-        {error ? (
-          <p role="alert" className="rounded border border-primary p-3">
-            Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
-          </p>
-        ) : (
-          <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
-        )}
-        <nav aria-label="Planning et statistiques" className="flex flex-wrap justify-end gap-4 text-sm">
-          <Link href={`/t/${t.slug}/statistiques`} className="text-muted underline">
-            Statistiques
-          </Link>
-          <Link href={`/t/${t.slug}/planning`} className="text-muted underline">
-            Planning
-          </Link>
-        </nav>
-      </div>
+      {closed ? (
+        // Tournoi terminé ou archivé (spec module 6a § 5.1) : l'accueil devient la page de résultats,
+        // lus et calculés dans le navigateur.
+        <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col px-4 py-8 md:py-11">
+          <div className="panel flex min-w-0 flex-col gap-6 p-5 sm:p-8">
+            {categoriesError ? (
+              <p role="alert" className="border-2 border-primary p-3">
+                Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.
+              </p>
+            ) : (
+              <PublicResults slug={t.slug} finalsFormat={t.finals.format} categories={categories ?? []} />
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="mx-auto grid w-full max-w-6xl min-w-0 gap-7 px-4 py-8 md:grid-cols-3 md:py-11">
+          <section aria-labelledby="categories" className="flex min-w-0 flex-col gap-4 md:col-span-2">
+            <SectionTitle id="categories" brush="catégories">
+              Les
+            </SectionTitle>
+            {categories && categories.length > 0 ? (
+              <ul className="flex flex-wrap gap-2">
+                {categories.map((c) => (
+                  <li key={c.id} className="border-2 border-primary bg-background px-3 pt-1.5 pb-1 font-heading text-lg leading-none">
+                    {c.label}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">Les catégories seront précisées prochainement.</p>
+            )}
+          </section>
+
+          {published && (
+            <aside className="flex min-w-0 flex-col gap-5" aria-label="Suivre le tournoi">
+              {t.status === "in_progress" && (
+                <section aria-labelledby="en-direct" className="panel flex min-w-0 flex-col gap-3 p-5">
+                  <h2
+                    id="en-direct"
+                    className="inline-flex items-center gap-2 self-start bg-accent px-2.5 pt-1 pb-0.5 font-heading text-lg leading-none font-normal text-white"
+                  >
+                    <span aria-hidden="true" className="size-2 rounded-full bg-white" />
+                    En direct
+                  </h2>
+                  <LiveProvider slug={t.slug}>
+                    <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+                  </LiveProvider>
+                  <Link href={`/t/${t.slug}/classement`} className="flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
+                    Classement en direct
+                  </Link>
+                </section>
+              )}
+              <Link
+                href={`/t/${t.slug}/ecran`}
+                className="flex min-h-11 items-center self-start text-sm text-muted underline underline-offset-4"
+              >
+                Écran géant
+              </Link>
+            </aside>
+          )}
+        </div>
+      )}
     </main>
   );
 }

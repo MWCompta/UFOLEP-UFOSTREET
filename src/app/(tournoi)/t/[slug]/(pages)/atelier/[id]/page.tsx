@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClosedNotice } from "@/components/live/ClosedWorkshop";
 import { LiveHeader } from "@/components/live/LiveHeader";
@@ -10,6 +9,8 @@ import { QrBlock } from "@/components/public-schedule/QrBlock";
 import { WorkshopSheet } from "@/components/public-schedule/WorkshopSheet";
 import { SitePlanView } from "@/components/site-plan/SitePlanView";
 import { PageViewPing } from "@/components/stats/PageViewPing";
+import { TournamentBar } from "@/components/public/TournamentBar";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { appBaseUrl } from "@/lib/app-url";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { publicWorkshopPath, workshopSubset } from "@/lib/pdf/common";
@@ -36,20 +37,17 @@ export default async function PublicWorkshopPage({ params }: Props) {
   const { slug, id } = await params;
   if (!UUID.test(id)) notFound();
   const { tournament, schedule, plan } = await loadPublicSchedule(slug);
-  const back = (
-    <Link href={`/t/${tournament.slug}`} className="text-primary underline">
-      ← {tournament.name}
-    </Link>
-  );
   if (!schedule) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+      <main className="flex min-w-0 flex-1 flex-col">
         <PageViewPing slug={tournament.slug} />
-        {back}
-        <h1 className="text-4xl">Atelier</h1>
-        <p role="status" className="rounded border border-muted bg-surface p-3">
-          Planning pas encore publié.
-        </p>
+        <TournamentBar slug={tournament.slug} current={null} />
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+          <SectionTitle as="h1">Atelier</SectionTitle>
+          <p role="status" className="panel p-3">
+            Planning pas encore publié.
+          </p>
+        </div>
       </main>
     );
   }
@@ -59,44 +57,46 @@ export default async function PublicWorkshopPage({ params }: Props) {
   const base = appBaseUrl(process.env);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      {back}
-      <LiveProvider slug={tournament.slug}>
-        <ClosedNotice workshopId={id} />
-        <h1 className="text-4xl break-words">{sheet.workshop.label}</h1>
-        {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
-        <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
-        <LiveHeader data={liveHeaderData(schedule.snapshot)} />
-        <WorkshopSheet workshopId={id} steps={sheet.steps} />
-        <RecentResults
-          slug={tournament.slug}
-          focus={{ workshopId: id }}
-          labels={recentResultsLabels(schedule.snapshot)}
+      <TournamentBar slug={tournament.slug} current={null} />
+      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-8">
+        <LiveProvider slug={tournament.slug}>
+          <ClosedNotice workshopId={id} />
+          <SectionTitle as="h1" className="break-words">
+            {sheet.workshop.label}
+          </SectionTitle>
+          {sheet.workshop.locationLabel && <p className="text-muted">{sheet.workshop.locationLabel}</p>}
+          <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
+          <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+          <WorkshopSheet workshopId={id} steps={sheet.steps} />
+          <RecentResults
+            slug={tournament.slug}
+            focus={{ workshopId: id }}
+            labels={recentResultsLabels(schedule.snapshot)}
+          />
+        </LiveProvider>
+        <WorkshopSheetPdf
+          snapshot={workshopSubset(schedule.snapshot, id)}
+          version={schedule.version}
+          publishedAt={schedule.publishedAt}
+          tournament={{
+            name: tournament.name,
+            location: tournament.location,
+            dates: publicPeriod(tournament.startsOn, tournament.endsOn),
+          }}
+          url={base ? `${base}${path}` : null}
+          workshopId={id}
+          label={sheet.workshop.label}
         />
-      </LiveProvider>
-      <WorkshopSheetPdf
-        snapshot={workshopSubset(schedule.snapshot, id)}
-        version={schedule.version}
-        publishedAt={schedule.publishedAt}
-        tournament={{
-          name: tournament.name,
-          location: tournament.location,
-          dates: publicPeriod(tournament.startsOn, tournament.endsOn),
-        }}
-        url={base ? `${base}${path}` : null}
-        workshopId={id}
-        label={sheet.workshop.label}
-      />
-      {plan.imageUrl && (
-        <section aria-labelledby="plan" className="flex flex-col gap-2">
-          <h2 id="plan" className="text-2xl">
-            Plan du site
-          </h2>
-          <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} highlightId={id} />
-        </section>
-      )}
-      <QrBlock path={path} label={`atelier ${sheet.workshop.label}`} fileName={`qr-atelier-${id}`} />
+        {plan.imageUrl && (
+          <section aria-labelledby="plan" className="flex flex-col gap-3">
+            <SectionTitle id="plan">Plan du site</SectionTitle>
+            <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} highlightId={id} />
+          </section>
+        )}
+        <QrBlock path={path} label={`atelier ${sheet.workshop.label}`} fileName={`qr-atelier-${id}`} />
+      </div>
     </main>
   );
 }

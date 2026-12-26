@@ -83,8 +83,8 @@ export function BracketView({ slug, snapshot }: { slug: string; snapshot: Standi
               tabIndex={current.id === c.id ? 0 : -1}
               onClick={() => setActive(c.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`min-h-11 rounded border border-primary px-4 py-2 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                current.id === c.id ? "bg-primary text-on-primary" : "text-primary"
+              className={`min-h-11 border-2 border-primary px-3.5 pt-2 pb-1 font-heading text-lg leading-none tracking-wide focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                current.id === c.id ? "bg-primary text-secondary" : "bg-background text-text"
               }`}
             >
               {c.label}

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { TournamentBar } from "@/components/public/TournamentBar";
 import { BracketView } from "@/components/finals/BracketView";
 import { LiveHeader } from "@/components/live/LiveHeader";
 import { LiveProvider } from "@/components/live/LiveProvider";
 import { PageViewPing } from "@/components/stats/PageViewPing";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { standingsSnapshot } from "@/lib/results/public-standings";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
@@ -25,22 +26,24 @@ export default async function PublicFinalsPage({ params }: Props) {
   const { tournament, schedule } = await loadPublicSchedule(slug);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-4 px-4 py-6">
+    <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      <Link href={`/t/${tournament.slug}`} className="text-primary underline">
-        ← {tournament.name}
-      </Link>
-      <h1 className="text-4xl break-words">Phase finale</h1>
-      {schedule ? (
-        <LiveProvider slug={tournament.slug}>
-          <LiveHeader data={liveHeaderData(schedule.snapshot)} />
-          <BracketView slug={tournament.slug} snapshot={standingsSnapshot(schedule.snapshot)} />
-        </LiveProvider>
-      ) : (
-        <p role="status" className="rounded border border-muted bg-surface p-3">
-          La phase finale n&apos;a pas encore commencé.
-        </p>
-      )}
+      <TournamentBar slug={tournament.slug} current="finale" />
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 px-4 py-8">
+        <SectionTitle as="h1">
+          Phase <span className="brush">finale</span>
+        </SectionTitle>
+        {schedule ? (
+          <LiveProvider slug={tournament.slug}>
+            <LiveHeader data={liveHeaderData(schedule.snapshot)} />
+            <BracketView slug={tournament.slug} snapshot={standingsSnapshot(schedule.snapshot)} />
+          </LiveProvider>
+        ) : (
+          <p role="status" className="panel p-3">
+            La phase finale n&apos;a pas encore commencé.
+          </p>
+        )}
+      </div>
     </main>
   );
 }

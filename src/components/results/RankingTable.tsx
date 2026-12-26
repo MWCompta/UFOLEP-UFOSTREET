@@ -41,63 +41,74 @@ export function RankingTable({
   empty: string;
 }) {
   if (rows.length === 0) return <p className="text-muted">{empty}</p>;
-  const th = "px-1.5 py-2 font-semibold whitespace-nowrap";
+  const th = "px-2 pt-2.5 pb-1.5 font-heading text-lg leading-none font-normal tracking-wide whitespace-nowrap";
   const num = `${th} text-right`;
-  const td = "px-1.5 py-2 tabular-nums whitespace-nowrap";
+  const td = "px-2 py-2 tabular-nums whitespace-nowrap";
   const showBonus = rows.some((r) => r.bonus > 0);
   const tdNum = `${td} text-right`;
+  const abbr = "no-underline";
+  // Première place (ex æquo compris) surlignée en jaune pâle, dès qu'elle a joué (pas avant le premier match).
+  const first = rows[0].place;
+  const leader = (r: RankingRow) => r.place === first && r.played > 0 && !r.forfeit;
   return (
-    <table className="w-full border-collapse text-sm sm:text-base">
-      <caption className="sr-only">{final ? "Classement final" : "Classement"} {caption}</caption>
-      <thead>
-        <tr className="border-b-2 border-text">
-          <th scope="col" className={`${th} text-left`}>
-            {final ? "Place" : <abbr title="Rang">#</abbr>}
-          </th>
-          <th scope="col" className={`${th} w-full text-left`}>
-            Équipe
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Points">Pts</abbr>
-          </th>
-          {showBonus && (
-            <th scope="col" className={num}>
-              <abbr title="Bonus qualificatif, compris dans les points">Bonus</abbr>
+    <div className="panel max-w-full overflow-x-auto">
+      <table className="w-full border-collapse text-sm sm:text-base">
+        <caption className="sr-only">
+          {final ? "Classement final" : "Classement"} {caption}
+        </caption>
+        <thead>
+          <tr className="bg-primary text-on-primary">
+            <th scope="col" className={`${th} text-left`}>
+              {final ? "Place" : <abbr title="Rang" className={abbr}>#</abbr>}
             </th>
-          )}
-          <th scope="col" className={num}>
-            <abbr title="Rencontres jouées">J</abbr>
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Victoires, nuls, défaites">V-N-D</abbr>
-          </th>
-          <th scope="col" className={num}>
-            <abbr title="Différence de buts">Diff</abbr>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={r.teamId ?? i} className={`border-b border-muted ${r.forfeit ? "text-muted" : ""}`}>
-            <td className={`${td} text-left font-heading text-lg`}>{r.place}</td>
-            <td className="px-1.5 py-2 break-words">
-              {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
-              {r.name}
-              {r.category && <CategoryBadge {...r.category} />}
-              {r.forfeit && (
-                <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
-              )}
-            </td>
-            <td className={`${tdNum} font-heading text-lg`}>{r.points}</td>
-            {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
-            <td className={tdNum}>{r.played}</td>
-            <td className={tdNum}>
-              {r.wins}-{r.draws}-{r.losses}
-            </td>
-            <td className={tdNum}>{signed(r.goalDiff)}</td>
+            <th scope="col" className={`${th} w-full text-left`}>
+              Équipe
+            </th>
+            <th scope="col" className={num}>
+              <abbr title="Points" className={abbr}>Pts</abbr>
+            </th>
+            {showBonus && (
+              <th scope="col" className={num}>
+                <abbr title="Bonus qualificatif, compris dans les points" className={abbr}>Bonus</abbr>
+              </th>
+            )}
+            <th scope="col" className={num}>
+              <abbr title="Rencontres jouées" className={abbr}>J</abbr>
+            </th>
+            <th scope="col" className={num}>
+              <abbr title="Victoires, nuls, défaites" className={abbr}>V-N-D</abbr>
+            </th>
+            <th scope="col" className={num}>
+              <abbr title="Différence de buts" className={abbr}>Diff</abbr>
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr
+              key={r.teamId ?? i}
+              className={`border-t-2 border-primary ${r.forfeit ? "text-muted" : ""} ${leader(r) ? "bg-secondary/25" : ""}`}
+            >
+              <td className={`${td} text-left font-heading text-2xl leading-none`}>{r.place}</td>
+              <td className="px-2 py-2 font-semibold break-words">
+                {r.number !== null && <span>n° {r.number} </span>}
+                {r.name}
+                {r.category && <CategoryBadge {...r.category} />}
+                {r.forfeit && (
+                  <span className="ml-2 rounded border border-muted px-1.5 text-xs font-semibold uppercase">forfait</span>
+                )}
+              </td>
+              <td className={`${tdNum} font-heading text-xl leading-none`}>{r.points}</td>
+              {showBonus && <td className={tdNum}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
+              <td className={tdNum}>{r.played}</td>
+              <td className={tdNum}>
+                {r.wins}-{r.draws}-{r.losses}
+              </td>
+              <td className={tdNum}>{signed(r.goalDiff)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
