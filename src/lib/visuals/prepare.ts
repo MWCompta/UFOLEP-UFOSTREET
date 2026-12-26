@@ -59,6 +59,11 @@ async function encodeImage(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("CANVAS_UNAVAILABLE");
   ctx.imageSmoothingQuality = "high";
+  if (type === "image/jpeg") {
+    // Le JPEG n'a pas de transparence : sans fond, les zones transparentes deviendraient noires.
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.drawImage(source, 0, 0, width, height);
   return canvasToBlob(canvas, type, quality);
 }

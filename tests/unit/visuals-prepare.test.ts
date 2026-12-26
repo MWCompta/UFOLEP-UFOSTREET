@@ -84,7 +84,7 @@ describe("preparePosterImage sans encodage WebP (Safari)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   // Canvas simulé : comme Safari, toBlob rend un PNG quand on demande du WebP.
-  function stubCanvas(sizeFor: (type: string, width: number) => number) {
+  function stubCanvas(sizeFor: (type: string, width: number) => number, ops: string[] = []) {
     const calls: { type: string; width: number; height: number }[] = [];
     vi.stubGlobal("createImageBitmap", async () => ({ width: 2000, height: 4000, close: () => {} }));
     vi.stubGlobal("document", {
@@ -92,7 +92,14 @@ describe("preparePosterImage sans encodage WebP (Safari)", () => {
         const canvas = {
           width: 0,
           height: 0,
-          getContext: () => ({ drawImage: () => {}, imageSmoothingQuality: "low" }),
+          getContext: () => ({
+            imageSmoothingQuality: "low",
+            set fillStyle(v: string) {
+              ops.push(`fillStyle ${v}`);
+            },
+            fillRect: (x: number, y: number, w: number, h: number) => ops.push(`fillRect ${x},${y},${w},${h}`),
+            drawImage: () => ops.push("drawImage"),
+          }),
           toBlob: (cb: (b: Blob) => void, type: string) => {
             const actual = type === "image/webp" ? "image/png" : type;
             calls.push({ type: actual, width: canvas.width, height: canvas.height });
@@ -119,6 +126,14 @@ describe("preparePosterImage sans encodage WebP (Safari)", () => {
     expect(blob.type).toBe("image/jpeg");
     expect(blob.size).toBeLessThanOrEqual(IMAGE_MAX_BYTES);
     expect(calls.map((c) => c.width)).toEqual([800, 800, 640]);
+  });
+
+  it("JPEG : fond blanc peint avant l'image (transparence sinon noire), WebP sans fond", async () => {
+    const ops: string[] = [];
+    stubCanvas(() => 1000, ops);
+    await preparePosterImage(new Blob(["x"], { type: "image/png" }));
+    // 1er encodage en WebP (sans fond), puis repli JPEG : fond blanc pleine taille puis image.
+    expect(ops).toEqual(["drawImage", "fillStyle #ffffff", "fillRect 0,0,800,1600", "drawImage"]);
   });
 
   it("WebP pris en charge : extension webp", () => {

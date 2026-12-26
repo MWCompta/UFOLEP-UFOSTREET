@@ -5,9 +5,11 @@ import { ArchivedNotice } from "@/components/espace/ArchivedBanner";
 import { NationalQualifierField } from "@/components/espace/NationalQualifierField";
 import { PublicLink } from "@/components/espace/PublicLink";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { VisualsEditor } from "@/components/visuals/VisualsEditor";
 import Link from "next/link";
 import { manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { visualPublicUrl } from "@/lib/visuals/paths";
 import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
 
@@ -26,6 +28,7 @@ export default async function InfosPage({
   const finished = t.status === "finished";
   const archived = t.status === "archived";
   const nextStatuses = manualStatusTargets(t.status);
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
   return (
     <>
@@ -104,6 +107,21 @@ export default async function InfosPage({
             Enregistrer
           </Button>
         </form>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-heading text-xl">
+          Visuels <span className="font-body text-sm text-muted">facultatifs</span>
+        </h2>
+        <VisualsEditor
+          tournamentId={t.id}
+          structureName={t.structureName}
+          logoPath={t.structureLogoPath}
+          logoUrl={visualPublicUrl(base, t.structureLogoPath)}
+          posterUrl={visualPublicUrl(base, t.posterImagePath)}
+          posterPdfUrl={visualPublicUrl(base, t.posterPdfPath)}
+          readOnly={archived}
+        />
       </section>
     </>
   );

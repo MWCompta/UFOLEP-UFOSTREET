@@ -93,6 +93,8 @@ const MESSAGES: Record<string, string> = {
   // Logo de structure, affiche (module 7)
   TOURNAMENT_ARCHIVED: "Ce tournoi est archivé : son logo et son affiche ne peuvent plus être modifiés.",
   INVALID_PATH: "Le fichier envoyé n'appartient pas à ce tournoi.",
+  LOGO_COPY_FAILED:
+    "Tournoi dupliqué, mais le logo de la structure n'a pas pu être recopié : ajoutez-le ci-dessous, rubrique Visuels.",
   // Résultats, table de marque
   RESULTS_CLOSED:
     "La saisie des résultats est fermée : le tournoi n'est pas en cours, ou le planning a été modifié sans être republié.",

@@ -13,6 +13,8 @@ import { duplicateFormSchema, tournamentFormSchema } from "@/lib/tournaments/for
 import { randomSlugSuffix } from "@/lib/tournaments/suffix";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isArchitect } from "@/lib/auth/session-model";
+import { visualPath } from "@/lib/visuals/paths";
+import { saveStructure } from "@/app/(tournoi)/espace/tournois/[id]/visuals-actions";
 
 const str = (formData: FormData, name: string) => String(formData.get(name) ?? "");
 
@@ -91,6 +93,40 @@ export async function createTournament(formData: FormData) {
   redirect(`${back}?erreur=${encodeURIComponent(code)}`);
 }
 
+/**
+ * Duplication : le logo de structure de la source est recopié (copie du fichier dans le dossier du
+ * nouveau tournoi, supprimer l'un n'efface pas l'autre). false si la copie ou l'enregistrement échoue :
+ * le tournoi reste dupliqué, sans logo. Le nom de structure est déjà recopié par la base.
+ */
+async function copyStructureLogo(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  sourceId: string,
+  newId: string,
+): Promise<boolean> {
+  const { data: source } = await supabase
+    .from("tournaments")
+    .select("structure_logo_path, structure_name")
+    .eq("id", sourceId)
+    .maybeSingle();
+  const from = (source as { structure_logo_path: string | null } | null)?.structure_logo_path;
+  if (!from) return true;
+  const to = visualPath(newId, "logo", Date.now());
+  const bucket = supabase.storage.from("tournament-assets");
+  const { error } = await bucket.copy(from, to);
+  if (error) {
+    console.error("Copie du logo de structure impossible", from, error);
+    return false;
+  }
+  const name = (source as { structure_name: string | null }).structure_name;
+  const saved = await saveStructure(newId, { logoPath: to, name });
+  if (!saved.ok) {
+    const { error: removeError } = await bucket.remove([to]);
+    if (removeError) console.error("Impossible de supprimer le logo copié", to, removeError);
+    return false;
+  }
+  return true;
+}
+
 export async function duplicateTournament(formData: FormData) {
   const user = await getSessionUser();
   if (!user) redirect("/connexion");
@@ -116,8 +152,9 @@ export async function duplicateTournament(formData: FormData) {
       p_slug: tournamentSlug(v.name, v.startsOn, randomSlugSuffix()),
     });
     if (!error && typeof data === "string") {
+      const logoCopied = await copyStructureLogo(supabase, sourceId.data, data);
       revalidatePath("/espace/tournois");
-      redirect(`/espace/tournois/${data}/infos`);
+      redirect(`/espace/tournois/${data}/infos${logoCopied ? "" : "?erreur=LOGO_COPY_FAILED"}`);
     }
     lastError = error;
     if (!isSlugConflict(error)) break;
