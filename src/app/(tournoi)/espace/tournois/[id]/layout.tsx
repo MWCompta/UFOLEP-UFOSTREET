@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ArchivedBanner } from "@/components/espace/ArchivedBanner";
+import { PrepSteps } from "@/components/espace/PrepSteps";
 import { TournamentTabs } from "@/components/espace/TournamentTabs";
 import { SiteChrome } from "@/components/theme/SiteChrome";
 import { STATUS_LABELS } from "@/domain/tournament/status";
 import { isSignedIn } from "@/lib/auth/session";
 import { loadTournamentBrand } from "@/lib/brand/tournament-brand";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { loadPreparation } from "@/lib/tournaments/preparation";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 async function TournamentShell({
@@ -19,24 +21,7 @@ async function TournamentShell({
   const { id } = await params;
   const { tournament } = await requireTournamentManager(id);
   const supabase = await createServerSupabase();
-  const [categories, workshops, publishedSchedule] = await Promise.all([
-    supabase.from("tournament_categories").select("id", { count: "exact", head: true }).eq("tournament_id", id),
-    supabase.from("workshops").select("id", { count: "exact", head: true }).eq("tournament_id", id),
-    // Planning en ligne : instantané publié présent (sans le charger).
-    supabase
-      .from("schedules")
-      .select("tournament_id", { count: "exact", head: true })
-      .eq("tournament_id", id)
-      .not("published_snapshot", "is", null),
-  ]);
-
-  const checklist = [
-    { label: "Au moins une catégorie", done: (categories.count ?? 0) >= 1, href: "categories" },
-    { label: "Au moins un atelier", done: (workshops.count ?? 0) >= 1, href: "ateliers" },
-    { label: "Format de phase finale choisi", done: tournament.finalsValid && tournament.settings.configured.format, href: "format" },
-    { label: "Inscriptions paramétrées", done: tournament.settingsValid && tournament.settings.configured.registration, href: "inscriptions" },
-    { label: "Planning publié", done: (publishedSchedule.count ?? 0) >= 1, href: "planning" },
-  ];
+  const steps = await loadPreparation(supabase, tournament);
 
   return (
     <main className="panel mx-auto print:m-0 print:w-full print:max-w-none print:border-0 print:p-0 print:shadow-none my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-4 p-4 md:my-8 md:p-6">
@@ -55,22 +40,7 @@ async function TournamentShell({
       {tournament.status === "archived" && <ArchivedBanner />}
       <section aria-label="Liste de contrôle" className="print:hidden rounded border border-muted bg-surface p-3">
         <h2 className="mb-2 text-sm font-semibold">Préparation du tournoi</h2>
-        <ul className="flex flex-col gap-1 text-sm">
-          {checklist.map((c) => (
-            <li key={c.href} className="flex items-center gap-2">
-              <span aria-hidden="true">{c.done ? "✓" : "○"}</span>
-              {c.done ? (
-                <span>
-                  {c.label} <span className="sr-only">(fait)</span>
-                </span>
-              ) : (
-                <Link href={`/espace/tournois/${id}/${c.href}`} className="text-primary underline">
-                  {c.label} <span className="text-muted">(à faire)</span>
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
+        <PrepSteps tournamentId={id} steps={steps} />
       </section>
       <div className="flex flex-col gap-6">{children}</div>
     </main>

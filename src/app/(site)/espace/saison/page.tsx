@@ -5,21 +5,13 @@ import { SeasonDashboard } from "@/components/season/SeasonDashboard";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { getSessionUser } from "@/lib/auth/session";
-import { isArchitect, type SessionUser } from "@/lib/auth/session-model";
-import { statsCommitteeIds } from "@/lib/season/access";
+import { isArchitect } from "@/lib/auth/session-model";
+import { pickSeason, scopeCommitteeIds, sortCommittees, statsCommitteeIds } from "@/lib/season/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { decidePersonPair, undoPersonPair } from "./actions";
 
 /** Valeur du périmètre « National » (architecte seulement). */
 const NATIONAL = "national";
-
-/** Comités où l'utilisateur est responsable de comité ou chargé·e de tournoi. */
-function scopeCommitteeIds(user: SessionUser): string[] {
-  const ids = user.roles
-    .filter((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null)
-    .map((r) => r.committeeId as string);
-  return [...new Set(ids)];
-}
 
 /**
  * Page « Saison » (spec module 6c § 6.3, § 6.4) : architecte (vue nationale ou un comité) ou
@@ -45,11 +37,9 @@ async function SeasonContent({ searchParams }: { searchParams: Promise<{ saison?
   if (seasonsRes.error) console.error("seasons", seasonsRes.error.message);
   if (committeesRes.error) console.error("committees", committeesRes.error.message);
   const seasons = (seasonsRes.data ?? []) as { id: string; label: string; is_current: boolean }[];
-  const committees = ((committeesRes.data ?? []) as { id: string; code: string; name: string }[]).sort((a, b) =>
-    a.code.localeCompare(b.code, "fr", { numeric: true }),
-  );
+  const committees = sortCommittees((committeesRes.data ?? []) as { id: string; code: string; name: string }[]);
 
-  const season = seasons.find((s) => s.id === sp.saison) ?? seasons.find((s) => s.is_current) ?? seasons[0];
+  const season = pickSeason(seasons, sp.saison);
   const scopes = [
     ...(architect ? [{ value: NATIONAL, label: "National" }] : []),
     ...committees.map((c) => ({ value: c.id, label: `${c.code} – ${c.name}` })),

@@ -1,32 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/Button";
-import { Field, TextInput } from "@/components/ui/Field";
+import { TournamentCard } from "@/components/espace/TournamentCard";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
-import { Cell, Table } from "@/components/ui/Table";
-import { STATUS_LABELS, type TournamentStatus } from "@/domain/tournament/status";
+import { buttonClass } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 import { getSessionUser } from "@/lib/auth/session";
 import { isArchitect } from "@/lib/auth/session-model";
+import { loadManagedTournaments, loadProgress } from "@/lib/espace/dashboard";
 import { managedCommitteeIds } from "@/lib/tournaments/access";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { duplicateTournament } from "./actions";
-
-type Row = {
-  id: string;
-  name: string;
-  starts_on: string;
-  ends_on: string;
-  location: string;
-  status: TournamentStatus;
-  teams: { count: number }[] | null;
-};
-
-const dateFr = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "UTC" });
-
-function period(t: Row) {
-  return t.starts_on === t.ends_on ? dateFr(t.starts_on) : `${dateFr(t.starts_on)} – ${dateFr(t.ends_on)}`;
-}
+import { visualPublicUrl } from "@/lib/visuals/paths";
 
 async function ListContent({
   searchParams,
@@ -35,71 +20,52 @@ async function ListContent({
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/connexion");
-  const architect = isArchitect(user);
-  const committeeIds = managedCommitteeIds(user);
-  if (!architect && committeeIds.length === 0) redirect("/espace");
+  if (!isArchitect(user) && managedCommitteeIds(user).length === 0) redirect("/espace");
   const { erreur, ok } = await searchParams;
 
-  // La RLS laisse lire les tournois publiés : on restreint explicitement aux comités gérés.
   const supabase = await createServerSupabase();
-  let query = supabase
-    .from("tournaments")
-    // Relation nommée : story_results relie aussi tournaments et teams (embarquement ambigu sinon).
-    .select("id, name, starts_on, ends_on, location, status, teams!teams_tournament_id_fkey(count)")
-    .order("starts_on", { ascending: false });
-  if (!architect) query = query.in("committee_id", committeeIds);
-  const { data, error } = await query;
-  // Une erreur de lecture ne doit jamais s'afficher comme « Aucun tournoi ».
-  if (error) throw new Error(`Lecture des tournois impossible : ${error.code ?? ""} ${error.message}`);
-  const tournaments = (data ?? []) as unknown as Row[];
+  const managed = await loadManagedTournaments(supabase, user);
+  const progress = await loadProgress(
+    supabase,
+    managed.map((m) => m.tournament),
+  );
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-3xl">Mes tournois</h1>
-        <Link href="/espace/tournois/nouveau" className="rounded bg-secondary px-3 py-2 text-sm font-semibold text-on-secondary">
-          Créer un tournoi
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <SectionTitle as="h1" brush="tournois">
+          Mes
+        </SectionTitle>
+        <Link href="/espace/tournois/nouveau" className={buttonClass("primary")}>
+          <span aria-hidden="true">+</span> Créer un tournoi
         </Link>
       </header>
       <TournamentFlash erreur={erreur} ok={ok} />
-      {tournaments.length === 0 ? (
-        <p className="text-muted">Aucun tournoi pour le moment.</p>
+      {managed.length === 0 ? (
+        <EmptyState
+          title="Aucun tournoi pour le moment"
+          text="Créez votre premier tournoi pour commencer."
+          action={
+            <Link href="/espace/tournois/nouveau" className={buttonClass("primary")}>
+              Créer un tournoi
+            </Link>
+          }
+        />
       ) : (
-        <Table headers={["Tournoi", "Dates", "Lieu", "Statut", "Équipes", ""]}>
-          {tournaments.map((t) => (
-            <tr key={t.id}>
-              <Cell>
-                <Link href={`/espace/tournois/${t.id}/infos`} className="font-semibold text-primary underline">
-                  {t.name}
-                </Link>
-              </Cell>
-              <Cell>{period(t)}</Cell>
-              <Cell>{t.location || "—"}</Cell>
-              <Cell>{STATUS_LABELS[t.status] ?? t.status}</Cell>
-              <Cell>{t.teams?.[0]?.count ?? 0}</Cell>
-              <Cell>
-                <details>
-                  <summary className="cursor-pointer text-primary underline">Dupliquer</summary>
-                  <form action={duplicateTournament} className="mt-2 flex min-w-56 flex-col gap-2">
-                    <input type="hidden" name="sourceId" value={t.id} />
-                    <Field label="Nouveau nom">
-                      <TextInput name="name" required minLength={3} maxLength={120} defaultValue={`${t.name} (copie)`} />
-                    </Field>
-                    <Field label="Début">
-                      <TextInput type="date" name="startsOn" required />
-                    </Field>
-                    <Field label="Fin">
-                      <TextInput type="date" name="endsOn" required />
-                    </Field>
-                    <Button className="self-start">Dupliquer</Button>
-                  </form>
-                </details>
-              </Cell>
-            </tr>
+        <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+          {managed.map((m) => (
+            <TournamentCard
+              key={m.tournament.id}
+              tournament={m.tournament}
+              teams={m.teams}
+              progress={progress.get(m.tournament.id)}
+              posterUrl={visualPublicUrl(base, m.tournament.posterImagePath)}
+            />
           ))}
-        </Table>
+        </div>
       )}
-      <Link href="/espace" className="text-sm text-primary underline">
+      <Link href="/espace" className="self-start text-sm font-semibold underline">
         Retour à mon espace
       </Link>
     </>
@@ -112,7 +78,7 @@ export default function TournoisPage({
   searchParams: Promise<{ erreur?: string; ok?: string }>;
 }) {
   return (
-    <main className="panel mx-auto my-4 flex w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-6 p-4 md:my-8 md:p-6">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pt-8 pb-14">
       <Suspense fallback={<p>Chargement…</p>}>
         <ListContent searchParams={searchParams} />
       </Suspense>
