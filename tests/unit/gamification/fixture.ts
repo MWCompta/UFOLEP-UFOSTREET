@@ -1,4 +1,5 @@
 import type { GamificationInput, GamificationResult, GamificationSlot } from "@/domain/gamification/types";
+import type { DayDelay } from "@/domain/live/shift";
 import { UFOSTREET_DEFAULT_RULES, type ScoringRule } from "@/domain/scoring/rules";
 
 export type SlotKey = `r${number}` | `b${number}`;
@@ -17,6 +18,12 @@ export type FixtureSpec = {
   closed?: boolean;
   closedWorkshops?: string[];
   status?: Record<string, "confirmed" | "present" | "forfeit">;
+  /** Jour de chaque créneau (0 par défaut). */
+  dayOf?: Partial<Record<SlotKey, number>>;
+  /** Créneaux dont le départ a été donné. */
+  launched?: SlotKey[];
+  delays?: DayDelay[];
+  presence?: GamificationInput["presence"];
 };
 
 const versus = UFOSTREET_DEFAULT_RULES.versus as Extract<ScoringRule, { type: "versus" }>;
@@ -34,16 +41,17 @@ function parseSlot(key: SlotKey) {
   };
 }
 
-/** Entrée de gamification d'un tournoi d'un seul jour, un créneau toutes les dix minutes. */
+/** Entrée de gamification d'un tournoi (un jour sauf `dayOf`), un créneau toutes les dix minutes. */
 export function buildInput(spec: FixtureSpec): GamificationInput {
   const groupOf = new Map(spec.teams.map((t) => [t.id, t.group ?? "g1"]));
   const groups = [...new Set(groupOf.values())];
   const categories = groups.map((g) => ({ id: `c-${g}`, groupId: g }));
-  const start = (i: number) => new Date(Date.UTC(2027, 5, 5, 8, i * 10)).toISOString();
+  const dayOf = (key: SlotKey | undefined) => (key && spec.dayOf?.[key]) ?? 0;
+  const start = (i: number) => new Date(Date.UTC(2027, 5, 5 + dayOf(spec.slots[i]), 8, i * 10)).toISOString();
 
   const slots: GamificationSlot[] = spec.slots.map((key, i) => {
     const { round, breakIndex } = parseSlot(key);
-    return { dayIndex: 0, kind: round === null ? "break" : "round", round, breakIndex, start: start(i) };
+    return { dayIndex: dayOf(key), kind: round === null ? "break" : "round", round, breakIndex, start: start(i) };
   });
   const matches = spec.matches.map((m) => ({
     ...parseSlot(m.slot),
@@ -69,14 +77,14 @@ export function buildInput(spec: FixtureSpec): GamificationInput {
   });
 
   const teams = spec.teams.map((t) => ({ teamId: t.id, categoryId: `c-${groupOf.get(t.id)}` }));
-  const days = [{ dayIndex: 0, categoryIds: null }];
+  const days = [...new Set([0, ...slots.map((s) => s.dayIndex)])].map((dayIndex) => ({ dayIndex, categoryIds: null }));
   const workshops = [...new Set(spec.matches.map((m) => m.workshop))];
 
   return {
     snapshot: { slots, matches, teams, categories, days, workshops: workshops.map((id) => ({ id, label: id })) },
     standings: {
       days,
-      rounds: slots.flatMap((s, i) => (s.round === null ? [] : [{ round: s.round, dayIndex: 0, start: s.start, end: start(i + 1) }])),
+      rounds: slots.flatMap((s, i) => (s.round === null ? [] : [{ round: s.round, dayIndex: s.dayIndex, start: s.start, end: start(i + 1) }])),
       matches: matches.map((m) => ({
         phase: m.phase,
         round: m.round,
@@ -96,8 +104,15 @@ export function buildInput(spec: FixtureSpec): GamificationInput {
       tieBreakers: ["points"],
       bonus: {},
     },
-    live: { launched: [], delays: [], closedWorkshopIds: spec.closedWorkshops ?? [] },
-    presence: null,
+    live: {
+      launched: (spec.launched ?? []).map((key) => {
+        const { round, breakIndex } = parseSlot(key);
+        return { dayIndex: dayOf(key), kind: round === null ? ("break" as const) : ("round" as const), round, breakIndex };
+      }),
+      delays: spec.delays ?? [],
+      closedWorkshopIds: spec.closedWorkshops ?? [],
+    },
+    presence: spec.presence ?? null,
     scoredWorkshopIds: workshops,
     closed: spec.closed ?? false,
   };
