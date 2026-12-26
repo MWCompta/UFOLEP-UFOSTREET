@@ -23,6 +23,7 @@ export type FixtureSpec = {
   /** Créneaux dont le départ a été donné. */
   launched?: SlotKey[];
   delays?: DayDelay[];
+  launchDelays?: GamificationInput["launchDelays"];
   presence?: GamificationInput["presence"];
 };
 
@@ -112,6 +113,7 @@ export function buildInput(spec: FixtureSpec): GamificationInput {
       delays: spec.delays ?? [],
       closedWorkshopIds: spec.closedWorkshops ?? [],
     },
+    launchDelays: spec.launchDelays === undefined ? [] : spec.launchDelays,
     presence: spec.presence ?? null,
     scoredWorkshopIds: workshops,
     closed: spec.closed ?? false,

@@ -52,20 +52,23 @@ function lastRounds(input: GamificationInput): GamificationSlot[] {
   return [...byDay.values()];
 }
 
-/** Retard cumulé au lancement du dernier tour de chaque jour ; une avance ne compense rien. */
-function dansLesTemps(input: GamificationInput): ChallengeState {
-  const { live, closed } = input;
+/**
+ * Retard du jour au lancement de son dernier tour : le relevé pris à ce moment,
+ * sinon (données antérieures au relevé) le retard du jour applicable à l'horaire prévu.
+ */
+function launchDelay(input: GamificationInput, slot: GamificationSlot): number {
+  const recorded = input.launchDelays?.find((d) => d.dayIndex === slot.dayIndex && d.round === slot.round);
+  return recorded ? recorded.seconds : delaySeconds(slot.start, slot.dayIndex, input.live?.delays ?? []);
+}
+
+/** Somme des retards au lancement du dernier tour de chaque jour ; une avance ne compense rien. */
+function dansLesTemps(input: GamificationInput): CollectiveState {
   const rounds = lastRounds(input);
-  const final = rounds.at(-1);
-  if (!live || !final) return closed ? "failed" : "pending";
-  const launched = live.launched.some(
-    (l) => l.kind === "round" && l.dayIndex === final.dayIndex && l.round === final.round,
-  );
-  if (!launched && !closed) return "pending";
-  const total = rounds.reduce(
-    (sum, s) => sum + Math.max(0, delaySeconds(s.start, s.dayIndex, live.delays)),
-    0,
-  );
+  const launched = (slot: GamificationSlot) =>
+    input.live?.launched.some((l) => l.kind === "round" && l.dayIndex === slot.dayIndex && l.round === slot.round);
+  // Un tour jamais lancé n'a pas été chronométré : clos, le défi n'était pas mesurable.
+  if (rounds.length === 0 || !rounds.every(launched)) return input.closed ? "not_offered" : "pending";
+  const total = rounds.reduce((sum, s) => sum + Math.max(0, launchDelay(input, s)), 0);
   return total <= MAX_DELAY_SECONDS ? "won" : "failed";
 }
 

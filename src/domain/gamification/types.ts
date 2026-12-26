@@ -82,6 +82,11 @@ export type GamificationInput = {
     delays: DayDelay[];
     closedWorkshopIds: string[];
   } | null;
+  /**
+   * Retard du jour relevé au lancement de chaque tour (`round_launch_delays`) ;
+   * `day_delays`, écrasé par les lancements suivants, ne le garde pas. `null` : illisible.
+   */
+  launchDelays: { dayIndex: number; round: number; seconds: number }[] | null;
   presence: { freeze: { teamIds: string[] } | null; checks: { dayIndex: number; ok: boolean }[] } | null;
   /** Ateliers à score (règle `versus`), lus par `public_gamification`. */
   scoredWorkshopIds: string[];

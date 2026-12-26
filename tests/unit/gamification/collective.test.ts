@@ -124,10 +124,32 @@ describe("dans_les_temps", () => {
     expect(state(twoDays([600, 400]), "dans_les_temps")).toBe("failed");
   });
 
-  it("dernier tour du dernier jour pas lancé → pending ; évalué à la clôture", () => {
+  it("dernier tour du dernier jour pas lancé → pending ; clos → not_offered (jamais mesuré)", () => {
     expect(state(twoDays([600, 400], ["r1"]), "dans_les_temps")).toBe("pending");
-    expect(state(twoDays([600, 400], ["r1"], true), "dans_les_temps")).toBe("failed");
-    expect(state(twoDays([0, 0], [], true), "dans_les_temps")).toBe("won");
+    expect(state(twoDays([600, 400], ["r1"], true), "dans_les_temps")).toBe("not_offered");
+    expect(state(twoDays([0, 0], [], true), "dans_les_temps")).toBe("not_offered");
+    expect(state(twoDays([0, 0], ["r2"], true), "dans_les_temps")).toBe("not_offered");
+  });
+
+  it("retard relevé au lancement : un day_delays écrasé ensuite ne l'efface pas", () => {
+    const input = buildInput(duel({ launched: ["r2"], launchDelays: [{ dayIndex: 0, round: 2, seconds: 1200 }] }));
+    expect(state(input, "dans_les_temps")).toBe("failed");
+  });
+
+  it("relevés de 600 s et −300 s sur deux jours → won, quel que soit day_delays", () => {
+    const input = twoDays([2000, 2000]);
+    input.launchDelays = [
+      { dayIndex: 0, round: 1, seconds: 600 },
+      { dayIndex: 1, round: 2, seconds: -300 },
+    ];
+    expect(state(input, "dans_les_temps")).toBe("won");
+  });
+
+  it("sans relevé (launchDelays vide ou null) → retard du jour applicable à l'horaire prévu", () => {
+    for (const launchDelays of [[], null]) {
+      expect(state({ ...twoDays([600, 400]), launchDelays }, "dans_les_temps")).toBe("failed");
+      expect(state({ ...twoDays([600, 300]), launchDelays }, "dans_les_temps")).toBe("won");
+    }
   });
 
   it("un retard saisi après le début du dernier tour ne compte pas", () => {
@@ -140,9 +162,9 @@ describe("dans_les_temps", () => {
     expect(state(input, "dans_les_temps")).toBe("won");
   });
 
-  it("sans état du direct → pending, failed une fois clos", () => {
+  it("sans état du direct → pending, not_offered une fois clos", () => {
     expect(state({ ...twoDays([0, 0]), live: null }, "dans_les_temps")).toBe("pending");
-    expect(state({ ...twoDays([0, 0], [], true), live: null }, "dans_les_temps")).toBe("failed");
+    expect(state({ ...twoDays([0, 0], [], true), live: null }, "dans_les_temps")).toBe("not_offered");
   });
 });
 
