@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { importTeams } from "@/app/espace/tournois/[id]/equipes/import/actions";
+import { importTeams } from "@/app/(tournoi)/espace/tournois/[id]/equipes/import/actions";
 import { loadExcelJs } from "@/lib/registration/load-exceljs";
 import { Button } from "@/components/ui/Button";
 import { parseTemplateRows, TEMPLATE_SHEET, type ParseResult } from "@/lib/registration/excel-template";

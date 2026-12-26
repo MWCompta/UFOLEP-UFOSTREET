@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
-import { THEME_FONTS, type ThemeTokens } from "@/domain/theme/tokens";
+import { CONTACT_FIELD_MAX, THEME_FONTS, type ThemeContact, type ThemeTokens } from "@/domain/theme/tokens";
 import { LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/admin/logo";
 import { ThemePreview } from "./ThemePreview";
 
@@ -19,6 +19,13 @@ const COLOR_FIELDS: { key: keyof ThemeTokens["colors"]; label: string }[] = [
   { key: "surface", label: "Surfaces" },
   { key: "text", label: "Texte" },
   { key: "muted", label: "Texte discret" },
+];
+
+const CONTACT_FIELDS: { key: keyof ThemeContact; label: string; hint?: string }[] = [
+  { key: "name", label: "Nom affiché", hint: "Par exemple : UFOLEP Meurthe-et-Moselle." },
+  { key: "phone", label: "Téléphone" },
+  { key: "instagram", label: "Instagram", hint: "Nom du compte (@ufolep54) ou adresse complète." },
+  { key: "facebook", label: "Facebook", hint: "Nom de la page (Ufolep54) ou adresse complète." },
 ];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -48,6 +55,7 @@ export function ThemeEditor({
     fonts,
     logoPath: initial.logoPath,
     heroImages: initial.heroImages,
+    contact: initial.contact,
   };
 
   return (
@@ -103,6 +111,22 @@ export function ThemeEditor({
                 ))}
               </Select>
             </Field>
+          </fieldset>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 font-heading text-xl">Contact du bas de page</legend>
+            <p className="text-sm text-muted sm:col-span-2">
+              Champs facultatifs ; la colonne « Contact » du bas de page n&apos;apparaît que si l&apos;un d&apos;eux est rempli.
+            </p>
+            {CONTACT_FIELDS.map(({ key, label, hint }) => (
+              <Field key={key} label={label} hint={hint}>
+                <TextInput
+                  name={`contact.${key}`}
+                  defaultValue={initial.contact?.[key] ?? ""}
+                  maxLength={CONTACT_FIELD_MAX}
+                  type={key === "phone" ? "tel" : "text"}
+                />
+              </Field>
+            ))}
           </fieldset>
           {state.errors.length > 0 && (
             <ul role="alert" className="list-disc rounded border border-primary bg-surface p-3 pl-7 text-sm">

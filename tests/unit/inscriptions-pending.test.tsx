@@ -12,7 +12,7 @@ vi.mock("@/lib/loyalty/badges", async (orig) => ({
   ...(await orig<typeof import("@/lib/loyalty/badges")>()),
   readPlayerBadges: async () => new Map(),
 }));
-vi.mock("@/app/espace/tournois/[id]/inscriptions/actions", () => ({ saveRegistration: vi.fn() }));
+vi.mock("@/app/(tournoi)/espace/tournois/[id]/inscriptions/actions", () => ({ saveRegistration: vi.fn() }));
 vi.mock("@/lib/tournaments/access", () => ({
   requireTournamentManager: async () => ({
     tournament: { id, slug: "t", status: "registration_open", settings: defaultSettings("rdv") },
@@ -32,7 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { default: InscriptionsPage } = await import("@/app/espace/tournois/[id]/inscriptions/page");
+const { default: InscriptionsPage } = await import("@/app/(tournoi)/espace/tournois/[id]/inscriptions/page");
 
 const render = async () =>
   renderToStaticMarkup(await InscriptionsPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) }));

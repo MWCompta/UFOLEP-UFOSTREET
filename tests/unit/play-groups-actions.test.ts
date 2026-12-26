@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supa
 vi.mock("@/lib/auth/session", () => ({ getSessionUser }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager }));
 
-const { savePlayGroups } = await import("@/app/espace/tournois/[id]/categories/actions");
+const { savePlayGroups } = await import("@/app/(tournoi)/espace/tournois/[id]/categories/actions");
 
 const T = "00000000-0000-4000-8000-000000000001";
 const MIXTE = "00000000-0000-4000-8000-000000000011";

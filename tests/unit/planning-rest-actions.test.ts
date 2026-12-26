@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supa
 vi.mock("@/lib/auth/session", () => ({ getSessionUser }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager }));
 
-const { saveScheduleRest } = await import("@/app/espace/tournois/[id]/planning/actions");
+const { saveScheduleRest } = await import("@/app/(tournoi)/espace/tournois/[id]/planning/actions");
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const CAT = "00000000-0000-4000-8000-0000000000c1";

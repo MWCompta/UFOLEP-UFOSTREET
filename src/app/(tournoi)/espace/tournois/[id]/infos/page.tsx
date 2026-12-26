@@ -8,7 +8,7 @@ import { TournamentFlash } from "@/components/espace/TournamentFlash";
 import Link from "next/link";
 import { manualStatusTargets, STATUS_LABELS } from "@/domain/tournament/status";
 import { requireTournamentManager } from "@/lib/tournaments/access";
-import { EVENT_TYPE_OPTIONS } from "../../event-types";
+import { EVENT_TYPE_OPTIONS } from "@/app/(site)/espace/tournois/event-types";
 import { changeTournamentStatus, finishTournament, updateTournamentInfos } from "../actions";
 
 export default async function InfosPage({

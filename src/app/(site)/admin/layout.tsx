@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { signOut } from "@/app/connexion/actions";
+import { signOut } from "@/app/(site)/connexion/actions";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 

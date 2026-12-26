@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { finishTournament } = await import("@/app/espace/tournois/[id]/actions");
+const { finishTournament } = await import("@/app/(tournoi)/espace/tournois/[id]/actions");
 
 const unit = (label: string, complete: boolean, gaps: Partial<UnitGaps> = {}): ClosureUnit => ({
   id: label,

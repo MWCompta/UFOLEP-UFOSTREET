@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager: vi.fn(async () => ({})) }));
 
-import { revealStaffLink } from "@/app/espace/tournois/[id]/staff/actions";
+import { revealStaffLink } from "@/app/(tournoi)/espace/tournois/[id]/staff/actions";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 
 describe("revealStaffLink", () => {

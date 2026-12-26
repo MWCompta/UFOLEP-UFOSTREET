@@ -7,7 +7,7 @@ import {
   saveSchedule,
   saveScheduleRest,
   unpublishSchedule,
-} from "@/app/espace/tournois/[id]/planning/actions";
+} from "@/app/(tournoi)/espace/tournois/[id]/planning/actions";
 import { Button } from "@/components/ui/Button";
 import { detectConflicts } from "@/domain/schedule/conflicts";
 import { applyEdit, createHistory, redo, undo, type History } from "@/domain/schedule/edits";

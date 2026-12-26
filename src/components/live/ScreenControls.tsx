@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
-import { setScreen } from "@/app/staff/table/live-actions";
+import { setScreen } from "@/app/(tournoi)/staff/table/live-actions";
 import type { PublicLive } from "@/lib/live/schemas";
 
 const MAX = 280;

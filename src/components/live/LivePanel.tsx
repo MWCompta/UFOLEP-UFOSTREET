@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { launchFinalPeriods } from "@/app/staff/table/finals-actions";
-import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/staff/table/live-actions";
+import { launchFinalPeriods } from "@/app/(tournoi)/staff/table/finals-actions";
+import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/(tournoi)/staff/table/live-actions";
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
 import type { PublicFinals } from "@/lib/finals/schemas";

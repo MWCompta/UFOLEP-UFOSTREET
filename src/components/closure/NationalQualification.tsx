@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { cancelQualification, confirmQualification } from "@/app/espace/tournois/[id]/resultats/actions";
+import { cancelQualification, confirmQualification } from "@/app/(tournoi)/espace/tournois/[id]/resultats/actions";
 import { ExportAction, PERSONAL_DATA_WARNING } from "@/components/closure/ExportButtons";
 import { Button } from "@/components/ui/Button";
 import type { FinalsFormat } from "@/domain/tournament/finals";

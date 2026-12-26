@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setWorkshopClosed } from "@/app/staff/table/live-actions";
+import { setWorkshopClosed } from "@/app/(tournoi)/staff/table/live-actions";
 
 export type WorkshopClosureProps = {
   tournamentId: string;

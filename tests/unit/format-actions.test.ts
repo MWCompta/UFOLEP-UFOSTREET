@@ -41,7 +41,7 @@ vi.mock("@/lib/tournaments/access", () => ({
 }));
 
 const T = "00000000-0000-4000-8000-000000000001";
-const { saveFormat } = await import("@/app/espace/tournois/[id]/format/actions");
+const { saveFormat } = await import("@/app/(tournoi)/espace/tournois/[id]/format/actions");
 
 function form(): FormData {
   const f = new FormData();

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { TeamForm, type CategoryOption } from "@/components/registration/TeamForm";
-import type { SubmitResult } from "@/app/t/[slug]/inscription/actions";
+import type { SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
 import type { RegistrationRules } from "@/lib/registration/forms";
 
 /**

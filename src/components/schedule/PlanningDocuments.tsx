@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { loadDocumentsData, type DocumentsData } from "@/app/espace/tournois/[id]/planning/actions";
+import { loadDocumentsData, type DocumentsData } from "@/app/(tournoi)/espace/tournois/[id]/planning/actions";
 import { PdfButton } from "@/components/pdf/PdfButton";
 import type { PlayGroup } from "@/domain/schedule/groups";
 import { buildSnapshot } from "@/domain/schedule/snapshot";

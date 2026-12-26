@@ -143,7 +143,7 @@ export default async function Home() {
         )}
       </section>
 
-      <section aria-labelledby="comment-titre" className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pb-12">
+      <section id="comment-ca-marche" aria-labelledby="comment-titre" className="mx-auto scroll-mt-4 flex w-full max-w-6xl flex-col gap-4 px-4 pb-12">
         <div className="flex flex-col gap-2">
           <h2 id="comment-titre" className="text-4xl sm:text-5xl">
             Comment ça marche

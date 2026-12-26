@@ -7,7 +7,7 @@ import {
   unplaceWorkshop,
   uploadSitePlan,
   type PlanResult,
-} from "@/app/espace/tournois/[id]/plan/actions";
+} from "@/app/(tournoi)/espace/tournois/[id]/plan/actions";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { SitePlanView } from "./SitePlanView";

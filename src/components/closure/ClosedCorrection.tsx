@@ -5,7 +5,7 @@ import {
   correctClosedFinalForfeit,
   correctClosedFinalPeriod,
   correctClosedMatch,
-} from "@/app/espace/tournois/[id]/resultats/actions";
+} from "@/app/(tournoi)/espace/tournois/[id]/resultats/actions";
 import { FinalMatchEntry, type FinalCorrection } from "@/components/finals/FinalMatchEntry";
 import { MatchEntry, type MatchEntryProps } from "@/components/results/MatchEntry";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";

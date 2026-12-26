@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { getSessionUser } from "@/lib/auth/session";
 import { isArchitect } from "@/lib/auth/session-model";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { signOut } from "@/app/connexion/actions";
+import { signOut } from "@/app/(site)/connexion/actions";
 
 async function AccessRequestState({ userId }: { userId: string }) {
   const supabase = await createServerSupabase();

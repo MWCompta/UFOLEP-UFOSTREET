@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createTeamsFromFreeAgents } from "@/app/espace/tournois/[id]/equipes/libres/actions";
+import { createTeamsFromFreeAgents } from "@/app/(tournoi)/espace/tournois/[id]/equipes/libres/actions";
 import { Button } from "@/components/ui/Button";
 import { Select, TextInput } from "@/components/ui/Field";
 import { proposeTeams } from "@/domain/tournament/team-proposal";

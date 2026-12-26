@@ -2,7 +2,10 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ArchivedBanner } from "@/components/espace/ArchivedBanner";
 import { TournamentTabs } from "@/components/espace/TournamentTabs";
+import { SiteChrome } from "@/components/theme/SiteChrome";
 import { STATUS_LABELS } from "@/domain/tournament/status";
+import { isSignedIn } from "@/lib/auth/session";
+import { loadTournamentBrand } from "@/lib/brand/tournament-brand";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -74,16 +77,25 @@ async function TournamentShell({
   );
 }
 
-export default function TournamentLayout({
+/**
+ * Habillage avec le logo de la structure, hors de l'attente du tableau de bord (bandeau stable).
+ * Tournoi illisible ou non géré : pas de logo ; `TournamentShell` répond alors 404.
+ */
+export default async function TournamentLayout({
   params,
   children,
 }: {
   params: Promise<{ id: string }>;
   children: ReactNode;
 }) {
+  const { id } = await params;
+  const supabase = await createServerSupabase();
+  const [{ structure }, signedIn] = await Promise.all([loadTournamentBrand(supabase, id), isSignedIn()]);
   return (
-    <Suspense fallback={<p className="p-6">Chargement…</p>}>
-      <TournamentShell params={params}>{children}</TournamentShell>
-    </Suspense>
+    <SiteChrome structure={structure} signedIn={signedIn}>
+      <Suspense fallback={<p className="p-6">Chargement…</p>}>
+        <TournamentShell params={params}>{children}</TournamentShell>
+      </Suspense>
+    </SiteChrome>
   );
 }

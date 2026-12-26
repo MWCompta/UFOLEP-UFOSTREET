@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import type { SubmitResult } from "@/app/t/[slug]/inscription/actions";
+import type { SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { settleForfeitDuels } from "@/lib/results/save";
 import { registrationFormErrorCode, registrationFormSchema, toRpcPayload } from "@/lib/registration/forms";

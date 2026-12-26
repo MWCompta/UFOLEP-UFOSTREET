@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { cancelQualification, qualifyCategory } from "@/app/staff/table/finals-actions";
+import { cancelQualification, qualifyCategory } from "@/app/(tournoi)/staff/table/finals-actions";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";

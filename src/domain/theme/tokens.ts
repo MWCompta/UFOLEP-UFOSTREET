@@ -18,7 +18,15 @@ export type ThemeTokens = {
   logoPath: string | null;
   /** Photos du bandeau d'accueil (chemins dans le bucket `program-assets`), dans l'ordre d'affichage. */
   heroImages: string[];
+  /** Contact affiché dans le bas de page (colonne masquée s'il est vide). */
+  contact?: ThemeContact;
 };
+
+/** Contact du bas de page, saisi par l'architecte ; chaque champ est facultatif. */
+export type ThemeContact = { name?: string; phone?: string; instagram?: string; facebook?: string };
+
+/** Longueur maximale d'un champ du contact. */
+export const CONTACT_FIELD_MAX = 120;
 
 /** Nombre maximal de photos d'accueil par dispositif. */
 export const HERO_IMAGES_MAX = 6;
@@ -44,6 +52,12 @@ const heroImages = z
   // Ancien thème enregistré avant les photos d'accueil : liste vide.
   .default([]);
 
+const contactField = z.string().max(CONTACT_FIELD_MAX, `${CONTACT_FIELD_MAX} caractères au maximum`).optional();
+
+const contact = z
+  .object({ name: contactField, phone: contactField, instagram: contactField, facebook: contactField })
+  .optional();
+
 export const themeTokensSchema = z.object({
   colors: z.object({
     primary: hexColor,
@@ -59,6 +73,7 @@ export const themeTokensSchema = z.object({
   fonts: z.object({ heading: fontName, body: fontName }),
   logoPath: assetPath.nullable(),
   heroImages,
+  contact,
 });
 
 // Garde-fou de compilation : le type écrit à la main doit rester identique au schéma.

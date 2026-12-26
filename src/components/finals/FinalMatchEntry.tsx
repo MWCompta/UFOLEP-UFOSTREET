@@ -8,7 +8,7 @@ import {
   reopenFinal,
   savePeriod,
   setMatchPeriods,
-} from "@/app/staff/table/finals-actions";
+} from "@/app/(tournoi)/staff/table/finals-actions";
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";

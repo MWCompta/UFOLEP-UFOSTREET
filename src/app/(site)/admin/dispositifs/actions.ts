@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ThemeFormState } from "@/components/admin/ThemeEditor";
-import { HERO_IMAGES_MAX, validateTheme } from "@/domain/theme/tokens";
+import { HERO_IMAGES_MAX, type ThemeContact, validateTheme } from "@/domain/theme/tokens";
 import { moveHeroImage as moveInList, withoutHeroImage } from "@/lib/admin/hero-images";
 import { hasImageSignature, logoExtension } from "@/lib/admin/logo";
 import { requireArchitect } from "@/lib/auth/session";
@@ -22,7 +22,16 @@ const COLOR_KEYS = [
   "muted",
 ] as const;
 
+const CONTACT_KEYS = ["name", "phone", "instagram", "facebook"] as const;
+
 const str = (formData: FormData, name: string) => String(formData.get(name) ?? "");
+
+/** Contact du bas de page lu du formulaire : champs vides omis, contact absent s'ils le sont tous. */
+function contactFrom(formData: FormData): ThemeContact | undefined {
+  const entries = CONTACT_KEYS.map((k) => [k, str(formData, `contact.${k}`).trim()] as const).filter(([, v]) => v);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 const idSchema = z.string().uuid();
 
 export async function saveTheme(_prev: ThemeFormState, formData: FormData): Promise<ThemeFormState> {
@@ -41,6 +50,7 @@ export async function saveTheme(_prev: ThemeFormState, formData: FormData): Prom
     fonts: { heading: str(formData, "font.heading"), body: str(formData, "font.body") },
     logoPath: current.logoPath ?? null,
     heroImages: current.heroImages,
+    contact: contactFrom(formData),
   });
   if (!result.ok) return { errors: result.errors, saved: false };
 

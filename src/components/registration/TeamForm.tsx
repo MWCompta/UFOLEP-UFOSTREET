@@ -11,7 +11,7 @@ import {
   type GenderRule,
 } from "@/domain/tournament/eligibility";
 import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
-import { submitRegistration, type SubmitResult } from "@/app/t/[slug]/inscription/actions";
+import { submitRegistration, type SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
 
 export type CategoryOption = {
   id: string;

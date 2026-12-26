@@ -1,4 +1,4 @@
-import { setTeamStatus } from "@/app/espace/tournois/[id]/equipes/actions";
+import { setTeamStatus } from "@/app/(tournoi)/espace/tournois/[id]/equipes/actions";
 import { Button } from "@/components/ui/Button";
 import { STATUS_ACTIONS, TEAM_STATUS_LABELS, type TeamStatus } from "@/lib/tournaments/teams";
 

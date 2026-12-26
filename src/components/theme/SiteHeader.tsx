@@ -1,24 +1,21 @@
 import Link from "next/link";
-import { Wordmark } from "./Wordmark";
+import { BRAND } from "@/lib/brand/assets";
 
-/** En-tête commun à tout le site : logo du dispositif, lettrage UFOSTREET et navigation. */
-export function SiteHeader({ logoUrl, signedIn }: { logoUrl: string | null; signedIn: boolean }) {
-  const linkClass =
-    "rounded px-2 py-1 font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-secondary";
-  const ctaClass =
-    "rounded bg-secondary px-3 py-1.5 font-semibold text-on-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary";
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary";
+
+/** En-tête commun : logo UFOSTREET League (vers l'accueil) et navigation en lettrage Bebas. */
+export function SiteHeader({ signedIn }: { signedIn: boolean }) {
+  const linkClass = `px-1 py-2 underline-offset-4 hover:text-secondary hover:underline ${focus}`;
+  const ctaClass = `inline-flex min-h-11 items-center bg-secondary px-4 pt-1 text-on-secondary shadow-[3px_3px_0_var(--color-accent)] ${focus}`;
   return (
-    <header className="bg-street-dark print:hidden border-b-4 border-secondary text-on-primary">
+    <header className="bg-wall border-t-4 border-secondary text-on-primary print:hidden">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-        <Link href="/" className="flex items-center gap-3" aria-label="UFO Street League, accueil">
-          {logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" className="h-10 w-auto" />
-          )}
-          <Wordmark />
+        <Link href="/" className={`shrink-0 ${focus}`} aria-label="UFOSTREET League, accueil">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={BRAND.league.white} alt="" className="h-8 w-auto md:h-10" />
         </Link>
         <nav aria-label="Navigation principale">
-          <ul className="flex flex-wrap items-center gap-1 text-sm sm:gap-3">
+          <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 font-heading text-xl tracking-wide sm:gap-x-6">
             <li>
               <Link href="/" className={linkClass}>
                 Accueil

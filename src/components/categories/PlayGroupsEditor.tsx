@@ -4,7 +4,7 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import { Button } from "@/components/ui/Button";
 import { groupLabel, type PlayGroup } from "@/domain/schedule/groups";
 import { allGroups, composeGroups, type GroupAction, type GroupCategory } from "@/lib/tournaments/play-groups";
-import type { PlayGroupsResult } from "@/app/espace/tournois/[id]/categories/actions";
+import type { PlayGroupsResult } from "@/app/(tournoi)/espace/tournois/[id]/categories/actions";
 
 const FINALS_OPTIONS = [
   { merged: false, label: "Première phase seulement" },

@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import { ProgramTheme } from "@/components/theme/ProgramTheme";
-import { SiteFooter } from "@/components/theme/SiteFooter";
-import { SiteHeader } from "@/components/theme/SiteHeader";
-import { isSignedIn } from "@/lib/auth/session";
-import { loadSiteTheme, programLogoUrl } from "@/lib/theme/program-theme";
+import { loadSiteTheme } from "@/lib/theme/program-theme";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
@@ -35,15 +32,11 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, signedIn] = await Promise.all([loadSiteTheme(), isSignedIn()]);
-  const logoUrl = programLogoUrl(theme.logoPath);
+  const theme = await loadSiteTheme();
+  // Bandeau, en-tête et bas de page : mises en page des groupes (site) et (tournoi), et page introuvable.
   return (
     <html lang="fr" className="antialiased">
-      <ProgramTheme theme={theme}>
-        <SiteHeader logoUrl={logoUrl} signedIn={signedIn} />
-        <div className="flex flex-1 flex-col">{children}</div>
-        <SiteFooter />
-      </ProgramTheme>
+      <ProgramTheme theme={theme}>{children}</ProgramTheme>
     </html>
   );
 }

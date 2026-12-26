@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { declareDayForfeit, saveMatchResult } from "@/app/staff/saisie/actions";
-import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/staff/table/actions";
+import { declareDayForfeit, saveMatchResult } from "@/app/(tournoi)/staff/saisie/actions";
+import { createFreeMatch, saveStoryResult, setTieDraw } from "@/app/(tournoi)/staff/table/actions";
 import { FinalsPanel } from "@/components/finals/FinalsPanel";
 import { useFinalsFeed } from "@/components/finals/useFinals";
 import { LivePanel } from "@/components/live/LivePanel";

@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { updateTournamentInfos } = await import("@/app/espace/tournois/[id]/actions");
+const { updateTournamentInfos } = await import("@/app/(tournoi)/espace/tournois/[id]/actions");
 
 const id = "00000000-0000-4000-8000-000000000001";
 const back = `/espace/tournois/${id}/infos`;

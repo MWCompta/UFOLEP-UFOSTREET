@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supa
 vi.mock("@/lib/auth/session", () => ({ getSessionUser }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager }));
 
-const { publishSchedule, saveSchedule, unpublishSchedule } = await import("@/app/espace/tournois/[id]/planning/actions");
+const { publishSchedule, saveSchedule, unpublishSchedule } = await import("@/app/(tournoi)/espace/tournois/[id]/planning/actions");
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const EXPIRED = "Votre session a expiré : reconnectez-vous dans un autre onglet puis réessayez.";
