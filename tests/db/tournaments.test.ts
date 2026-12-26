@@ -273,15 +273,15 @@ describe("comité figé et suppression", () => {
     );
   });
 
-  it("suppression seulement en brouillon", async () => {
+  it("suppression seulement avant le début", async () => {
     const draft = await seedTournament();
-    const open = await seedTournament("registration_open");
+    const started = await seedTournament("in_progress");
     expect(
       await asUser(f.manager54, (q) => q("delete from tournaments where id = $1 returning id", [draft])),
     ).toHaveLength(1);
     await expectRaise(
-      asUser(f.manager54, (q) => q("delete from tournaments where id = $1", [open])),
-      "TOURNAMENT_NOT_DRAFT",
+      asUser(f.manager54, (q) => q("delete from tournaments where id = $1", [started])),
+      "TOURNAMENT_STARTED",
     );
   });
 });

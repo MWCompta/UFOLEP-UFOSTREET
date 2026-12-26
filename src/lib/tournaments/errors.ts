@@ -6,7 +6,7 @@ const MESSAGES: Record<string, string> = {
   FORBIDDEN: "Action non autorisée.",
   INVALID_STATUS_TRANSITION: "Ce changement de statut n'est pas possible.",
   INVALID_STATUS: "Statut invalide.",
-  TOURNAMENT_NOT_DRAFT: "Seul un tournoi en brouillon peut être supprimé.",
+  TOURNAMENT_STARTED: "Ce tournoi a commencé : il ne peut plus être supprimé. Vous pouvez l'archiver.",
   INVALID_TOURNAMENT: "Tournoi invalide : vérifiez le nom et les dates.",
   INVALID_SLUG: "Adresse du tournoi invalide.",
   SLUG_TAKEN: "Cette adresse de tournoi est déjà utilisée, réessayez.",
@@ -90,6 +90,9 @@ const MESSAGES: Record<string, string> = {
     "Une catégorie de ce groupe est qualifiée pour la phase finale : l'option de fusion ne peut plus changer.",
   PLAN_POSITION_INVALID: "La position sur le plan est invalide : placez l'atelier à l'intérieur de l'image.",
   SITE_PLAN_PATH_INVALID: "Le fichier du plan du site n'appartient pas à ce tournoi.",
+  // Logo de structure, affiche (module 7)
+  TOURNAMENT_ARCHIVED: "Ce tournoi est archivé : son logo et son affiche ne peuvent plus être modifiés.",
+  INVALID_PATH: "Le fichier envoyé n'appartient pas à ce tournoi.",
   // Résultats, table de marque
   RESULTS_CLOSED:
     "La saisie des résultats est fermée : le tournoi n'est pas en cours, ou le planning a été modifié sans être republié.",
