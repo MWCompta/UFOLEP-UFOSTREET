@@ -1,5 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { NOTICE } from "@/components/espace/TournamentFlash";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
+import { PageHero } from "@/components/ui/PageHero";
 import { accessRequestErrorMessage, GENERIC_ERROR } from "@/lib/access-requests/errors";
 import { getSessionUser } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -19,11 +24,6 @@ const STATUTS: Record<string, string> = {
   rejected: "refusée",
 };
 
-const inputClass =
-  "w-full rounded border border-muted bg-surface px-3 py-2 text-text focus:outline-2 focus:outline-primary";
-const buttonClass = "w-full rounded bg-primary px-4 py-2 font-semibold text-on-primary";
-const boxClass = "rounded border border-primary bg-surface p-3 text-sm";
-
 function Alert({ erreur }: { erreur?: string }) {
   if (!erreur) return null;
   const message = Object.hasOwn(ERREURS_INSCRIPTION, erreur)
@@ -32,7 +32,7 @@ function Alert({ erreur }: { erreur?: string }) {
       ? GENERIC_ERROR
       : accessRequestErrorMessage(erreur);
   return (
-    <p role="alert" className={boxClass}>
+    <p role="alert" className={NOTICE.alert}>
       {message}
     </p>
   );
@@ -40,42 +40,32 @@ function Alert({ erreur }: { erreur?: string }) {
 
 function SignUpForm() {
   return (
-    <form action={signUpForAccess} className="flex flex-col gap-3">
-      <p className="text-sm text-muted">
-        Créez votre compte pour demander l&apos;accès en tant que chargé·e de tournoi.
-      </p>
-      <label className="flex flex-col gap-1 text-sm">
-        Prénom
-        <input name="firstName" required autoComplete="given-name" maxLength={100} className={inputClass} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Nom
-        <input name="lastName" required autoComplete="family-name" maxLength={100} className={inputClass} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Adresse e-mail
-        <input name="email" type="email" required autoComplete="email" className={inputClass} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Mot de passe (8 caractères minimum)
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={8}
-          autoComplete="new-password"
-          className={inputClass}
-        />
-      </label>
-      <button type="submit" className={buttonClass}>
-        Créer mon compte
-      </button>
-      <p className="text-sm">
-        Déjà un compte ? <Link href="/connexion" className="text-primary underline">
-          Se connecter
-        </Link>
-      </p>
-    </form>
+    <Card>
+      <form action={signUpForAccess} className="flex flex-col gap-4">
+        <p className="text-sm">Créez votre compte pour demander l&apos;accès en tant que chargé·e de tournoi.</p>
+        <Field label="Prénom">
+          <TextInput name="firstName" required autoComplete="given-name" maxLength={100} />
+        </Field>
+        <Field label="Nom">
+          <TextInput name="lastName" required autoComplete="family-name" maxLength={100} />
+        </Field>
+        <Field label="Adresse e-mail">
+          <TextInput name="email" type="email" required autoComplete="email" />
+        </Field>
+        <Field label="Mot de passe (8 caractères minimum)">
+          <TextInput name="password" type="password" required minLength={8} autoComplete="new-password" />
+        </Field>
+        <Button size="lg" className="w-full">
+          Créer mon compte
+        </Button>
+        <p className="text-sm">
+          Déjà un compte ?{" "}
+          <Link href="/connexion" className="font-semibold underline">
+            Se connecter
+          </Link>
+        </p>
+      </form>
+    </Card>
   );
 }
 
@@ -86,7 +76,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
   if (!user) {
     if (inscription === "envoyee") {
       return (
-        <p role="status" className={boxClass}>
+        <p role="status" className={NOTICE.ok}>
           Vérifiez votre boîte mail pour confirmer votre adresse.
         </p>
       );
@@ -101,7 +91,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
 
   if (demande === "envoyee") {
     return (
-      <p role="status" className={boxClass}>
+      <p role="status" className={NOTICE.ok}>
         Votre demande a bien été envoyée. Vous recevrez une réponse par e-mail.
       </p>
     );
@@ -117,9 +107,7 @@ async function Content({ searchParams }: { searchParams: Params }) {
       .order("created_at", { ascending: false })
       .limit(1),
   ]);
-  const sorted = [...(committees ?? [])].sort((a, b) =>
-    a.code.localeCompare(b.code, "fr", { numeric: true }),
-  );
+  const sorted = [...(committees ?? [])].sort((a, b) => a.code.localeCompare(b.code, "fr", { numeric: true }));
   const last = requests?.[0];
   const lastCommittee = (last?.committees as unknown as { name: string } | null)?.name;
 
@@ -127,38 +115,36 @@ async function Content({ searchParams }: { searchParams: Params }) {
     <>
       <Alert erreur={erreur} />
       {last && (
-        <p role="status" className={boxClass}>
-          Votre dernière demande{lastCommittee ? ` (${lastCommittee})` : ""} est{" "}
-          {STATUTS[last.status] ?? last.status}.
+        <p role="status" className={NOTICE.info}>
+          Votre dernière demande{lastCommittee ? ` (${lastCommittee})` : ""} est {STATUTS[last.status] ?? last.status}.
         </p>
       )}
       {last?.status !== "pending" && (
-        <form action={submitAccessRequest} className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            Comité
-            <select name="committeeId" required defaultValue="" className={inputClass}>
-              <option value="" disabled>
-                Choisir un comité
-              </option>
-              {sorted.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} – {c.name}
+        <Card>
+          <form action={submitAccessRequest} className="flex flex-col gap-4">
+            <Field label="Comité">
+              <Select name="committeeId" required defaultValue="">
+                <option value="" disabled>
+                  Choisir un comité
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Fonction
-            <input name="functionTitle" required maxLength={120} className={inputClass} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Message (facultatif)
-            <textarea name="message" rows={4} maxLength={2000} className={inputClass} />
-          </label>
-          <button type="submit" className={buttonClass}>
-            Envoyer la demande
-          </button>
-        </form>
+                {sorted.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} – {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Fonction">
+              <TextInput name="functionTitle" required maxLength={120} />
+            </Field>
+            <Field label="Message (facultatif)">
+              <TextArea name="message" rows={4} maxLength={2000} />
+            </Field>
+            <Button size="lg" className="w-full">
+              Envoyer la demande
+            </Button>
+          </form>
+        </Card>
       )}
     </>
   );
@@ -166,11 +152,15 @@ async function Content({ searchParams }: { searchParams: Params }) {
 
 export default function DemandeAccesPage({ searchParams }: { searchParams: Params }) {
   return (
-    <main className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-md flex-col gap-6 p-6 sm:my-12">
-      <h1 className="font-heading text-3xl">Demande d&apos;accès</h1>
-      <Suspense>
-        <Content searchParams={searchParams} />
-      </Suspense>
+    <main className="flex flex-1 flex-col">
+      <PageHero eyebrow="Espace organisateur" title="Demande d'accès">
+        <p>Vous organisez des tournois UFOSTREET ? Demandez votre accès de chargé·e de tournoi à votre comité.</p>
+      </PageHero>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 pt-8 pb-14">
+        <Suspense>
+          <Content searchParams={searchParams} />
+        </Suspense>
+      </div>
     </main>
   );
 }
