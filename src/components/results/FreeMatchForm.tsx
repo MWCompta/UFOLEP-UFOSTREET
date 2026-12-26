@@ -38,7 +38,9 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    // Pas de close() au démontage : en développement, le double montage de StrictMode ferait arriver
+    // l’événement « close » après la réouverture et fermerait le dialogue (le nœud retiré du DOM
+    // quitte de lui-même la couche supérieure).
   }, []);
 
   const toggle = (id: string, on: boolean) =>
