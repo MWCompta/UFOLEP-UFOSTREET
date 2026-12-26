@@ -58,27 +58,31 @@ export function ScreenStandings({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr
-              key={r.teamId}
-              className={`border-b-2 border-primary/15 ${r.forfeit ? "text-muted" : r.rank === 1 ? "bg-secondary text-on-secondary" : ""}`}
-            >
-              <td className={`${td} font-heading`}>{r.rank}</td>
-              <td className="max-w-0 truncate px-4 py-1.5">
-                {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
-                {r.name}
-                {r.category && <CategoryBadge {...r.category} className="text-2xl align-middle" />}
-                {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
-              </td>
-              <td className={`${td} text-right font-heading`}>{r.points}</td>
-              {showBonus && <td className={`${td} text-right`}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
-              <td className={`${td} text-right`}>{r.played}</td>
-              <td className={`${td} text-right`}>
-                {r.wins}-{r.draws}-{r.losses}
-              </td>
-              <td className={`${td} text-right`}>{signed(r.goalDiff)}</td>
-            </tr>
-          ))}
+          {rows.map((r) => {
+            // Fond posé sur chaque cellule et filets opaques : la ligne du 1er reste jaune d’un bloc (cellule du nom tronquée comprise).
+            const hl = !r.forfeit && r.rank === 1 ? "bg-secondary" : "";
+            return (
+              <tr
+                key={r.teamId}
+                className={`border-b-2 ${hl ? "border-secondary" : "border-[color-mix(in_srgb,var(--color-primary)_15%,var(--color-paper))]"} ${r.forfeit ? "text-muted" : r.rank === 1 ? "text-on-secondary" : ""}`}
+              >
+                <td className={`${td} ${hl} font-heading`}>{r.rank}</td>
+                <td className={`max-w-0 truncate px-4 py-1.5 ${hl}`}>
+                  {r.number !== null && <span className="font-semibold">n° {r.number} </span>}
+                  {r.name}
+                  {r.category && <CategoryBadge {...r.category} className="text-2xl align-middle" />}
+                  {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
+                </td>
+                <td className={`${td} ${hl} text-right font-heading`}>{r.points}</td>
+                {showBonus && <td className={`${td} ${hl} text-right`}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}
+                <td className={`${td} ${hl} text-right`}>{r.played}</td>
+                <td className={`${td} ${hl} text-right`}>
+                  {r.wins}-{r.draws}-{r.losses}
+                </td>
+                <td className={`${td} ${hl} text-right`}>{signed(r.goalDiff)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </section>
