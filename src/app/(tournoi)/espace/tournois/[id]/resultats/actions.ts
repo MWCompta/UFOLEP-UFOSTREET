@@ -95,6 +95,8 @@ export async function correctClosedMatch(input: SaveInput): Promise<SaveResult> 
   const supabase = await createServerSupabase();
   const result = await correctClosedResult(supabase, { ...input, reason: reason.value });
   if (result.ok) {
+    // `tournament` est bien celui de la rencontre corrigée : `correctClosedResult` refuse (FORBIDDEN)
+    // une rencontre absente des résultats de `input.tournamentId`, contrôlé ci-dessus.
     const trophies = await storeTrophies(tournament.id, tournament.slug);
     if (!trophies.ok) console.error("Trophées non recalculés après correction", tournament.id, trophies.code);
   }

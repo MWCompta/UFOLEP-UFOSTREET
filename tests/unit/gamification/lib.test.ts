@@ -216,6 +216,36 @@ describe("storeTrophies", () => {
     const collective = args.p_collective as { code: string; state: string }[];
     expect(collective).toHaveLength(5);
     expect(collective.map((c) => c.state)).not.toContain("pending");
+    // Acquis seulement si le calcul est fait tournoi clos (sinon « pending », écrit « failed »).
+    expect(collective).toContainEqual({ code: "zero_forfait", state: "won" });
+  });
+
+  it("résultats saisis : les défis d'équipe acquis sont écrits", async () => {
+    const won = (matchId: string, phase: "rotation" | "rupture", round: number | null, breakIndex: number | null) => ({
+      matchId,
+      phase,
+      round,
+      breakIndex,
+      workshopId: "w1",
+      groupId: "g1",
+      updatedAt: "2027-06-05T13:00:00Z",
+      teams: [
+        { teamId: "A", score: 2, points: 4, outcome: "win", goalsFor: 2, goalsAgainst: 0, forfeit: false, card: null },
+        { teamId: "B", score: 0, points: 1, outcome: "loss", goalsFor: 0, goalsAgainst: 2, forfeit: false, card: null },
+      ],
+    });
+    replies.public_results = {
+      data: {
+        ...results,
+        results: [won("m1", "rotation", 1, null), won("m2", "rupture", null, 1), won("m3", "rotation", 2, null)],
+      },
+      error: null,
+    };
+    await expect(storeTrophies("T", "slug")).resolves.toEqual({ ok: true });
+    const teams = stored()[1].p_teams as { teamId: string; code: string; workshopId: string | null }[];
+    expect(teams).toContainEqual({ teamId: "A", code: "serie", workshopId: null });
+    expect(teams).toContainEqual({ teamId: "A", code: "meilleure_attaque", workshopId: "w1" });
+    expect(teams.filter((t) => t.teamId === "B")).toEqual([]);
   });
 
   it("aucun planning publié : trophées vides", async () => {
