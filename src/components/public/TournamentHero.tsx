@@ -51,7 +51,8 @@ export function TournamentHero({
                 {t.location}
               </span>
             )}
-            {closed && <StatusTag status={t.status} />}
+            {/* Sur le mur noir : bord blanc, sinon « Terminé » (noir sur noir) disparaît. */}
+            {closed && <StatusTag status={t.status} className="border-on-primary!" />}
           </div>
           {t.description && <p className="max-w-[620px] text-lg leading-relaxed whitespace-pre-line text-on-primary/85">{t.description}</p>}
           <div className="mt-1.5 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">

@@ -8,14 +8,19 @@ const notFound = vi.fn(() => {
 vi.mock("next/navigation", () => ({ notFound }));
 
 let rpcResults: Record<string, unknown>;
+let rpcErrors: Record<string, { message: string }> = {};
 const getPublicUrl = vi.fn((path: string) => ({ data: { publicUrl: `https://files.test/${path}` } }));
 const supabase = {
-  rpc: vi.fn(async (name: string) => ({ data: rpcResults[name] ?? null, error: null })),
+  rpc: vi.fn(async (name: string) =>
+    rpcErrors[name] ? { data: null, error: rpcErrors[name] } : { data: rpcResults[name] ?? null, error: null },
+  ),
   storage: { from: () => ({ getPublicUrl }) },
 };
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
 
-const { loadPublicSchedule } = await import("@/lib/schedule/public-load");
+const { loadPublicNav, loadPublicSchedule } = await import("@/lib/schedule/public-load");
+const { TournamentBar } = await import("@/components/public/TournamentBar");
+const { renderToStaticMarkup } = await import("react-dom/server");
 
 /** Lieu et dates fournis par public_site_plan (en-tête des PDF de page). */
 const HEAD = { location: "Gymnase de Lunéville", startsOn: "2026-12-19", endsOn: "2026-12-20" };
@@ -33,6 +38,7 @@ const snapshot = {
 describe("loadPublicSchedule", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    rpcErrors = {};
     rpcResults = { public_site_plan: { ...HEAD, name: "Tournoi", imagePath: null, markers: [] } };
   });
 
@@ -96,5 +102,51 @@ describe("loadPublicSchedule", () => {
     rpcResults.public_site_plan = { ...HEAD, name: "T", imagePath: null, markers: [] };
     expect((await loadPublicSchedule("t")).plan.imageUrl).toBeNull();
     expect(getPublicUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadPublicNav (page du tournoi, inscription, haut des sous-pages) : jamais de 404", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rpcErrors = {};
+    rpcResults = { public_site_plan: { ...HEAD, name: "Tournoi", imagePath: "abc/plan.png", markers: [] } };
+  });
+
+  it("RPC en erreur : pas d'exception, ni planning ni plan", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcErrors = { public_site_plan: { message: "boom" }, public_schedule: { message: "boom" } };
+    const r = await loadPublicNav("t");
+    expect(r).toEqual({ schedule: null, planImageUrl: null });
+    expect(notFound).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("plan de forme invalide : pas de 404, plan absent, planning gardé", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcResults = { public_site_plan: { imagePath: 3 }, public_schedule: { version: 1, publishedAt: "2026-12-01T10:00:00Z", snapshot } };
+    const r = await loadPublicNav("t");
+    expect(r.planImageUrl).toBeNull();
+    expect(r.schedule?.version).toBe(1);
+    expect(notFound).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("planning publié et plan : les deux", async () => {
+    rpcResults.public_schedule = { version: 1, publishedAt: "2026-12-01T10:00:00Z", snapshot };
+    const r = await loadPublicNav("t");
+    expect(r.schedule?.version).toBe(1);
+    expect(r.planImageUrl).toBe("https://files.test/abc/plan.png");
+  });
+
+  it("TournamentBar, RPC en erreur : nom fourni par la page, rubriques sans Planning ni Plan du site", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpcErrors = { public_site_plan: { message: "boom" }, public_schedule: { message: "boom" } };
+    const html = renderToStaticMarkup(await TournamentBar({ slug: "t", name: "Mon tournoi", current: null }));
+    expect(html).toContain("Mon tournoi");
+    expect(html).toContain("Le tournoi");
+    expect(html).not.toContain("Planning");
+    expect(html).not.toContain("Plan du site");
+    expect(notFound).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });

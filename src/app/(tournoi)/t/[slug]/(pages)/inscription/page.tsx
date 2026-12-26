@@ -37,7 +37,7 @@ export default async function RegistrationPage({
   if (!isRegistrationOpen(t, new Date())) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
-        <TournamentBar slug={t.slug} current={null} />
+        <TournamentBar slug={t.slug} name={t.name} current={null} />
         <div className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-10 md:p-6">
           <PageViewPing slug={t.slug} />
           {back}
@@ -66,7 +66,7 @@ export default async function RegistrationPage({
   if (categories.length === 0) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
-        <TournamentBar slug={t.slug} current={null} />
+        <TournamentBar slug={t.slug} name={t.name} current={null} />
         <div className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-10 md:p-6">
           <PageViewPing slug={t.slug} />
           {back}
@@ -86,7 +86,7 @@ export default async function RegistrationPage({
       "sticker flex min-h-32 flex-col justify-center gap-1 border-2 border-primary bg-background p-5 text-left hover:bg-secondary/25 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-accent";
     return (
       <main className="flex min-w-0 flex-1 flex-col">
-        <TournamentBar slug={t.slug} current={null} />
+        <TournamentBar slug={t.slug} name={t.name} current={null} />
         <div className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-10 md:p-6">
           <PageViewPing slug={t.slug} />
           {back}
@@ -115,7 +115,7 @@ export default async function RegistrationPage({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col">
-      <TournamentBar slug={t.slug} current={null} />
+      <TournamentBar slug={t.slug} name={t.name} current={null} />
       <div className="panel mx-auto my-6 flex w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-4 p-4 md:my-10 md:p-6">
         <PageViewPing slug={t.slug} />
         {back}

@@ -41,7 +41,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
         <PageViewPing slug={tournament.slug} />
-        <TournamentBar slug={tournament.slug} current={null} />
+        <TournamentBar slug={tournament.slug} name={tournament.name} current={null} />
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
           <SectionTitle as="h1">Atelier</SectionTitle>
           <p role="status" className="panel p-3">
@@ -59,7 +59,7 @@ export default async function PublicWorkshopPage({ params }: Props) {
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      <TournamentBar slug={tournament.slug} current={null} />
+      <TournamentBar slug={tournament.slug} name={tournament.name} current={null} />
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-8">
         <LiveProvider slug={tournament.slug}>
           <ClosedNotice workshopId={id} />

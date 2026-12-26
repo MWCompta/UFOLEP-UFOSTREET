@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/brand/assets";
-import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { loadPublicNav } from "@/lib/schedule/public-load";
 import { TournamentNav, type TournamentSection } from "./TournamentNav";
 
 /**
  * Haut des sous-pages publiques d'un tournoi : bande noire (logo UFOSTREET, retour au tournoi) et
- * rubriques sur la bande jaune. Lecture partagée avec la page (`loadPublicSchedule`, mémorisée par requête).
+ * rubriques sur la bande jaune. Nom fourni par la page ; planning et plan lus sans jamais répondre 404
+ * (`loadPublicNav`, lecture partagée avec la page) : en cas d'erreur, rubriques réduites.
  */
-export async function TournamentBar({ slug, current }: { slug: string; current: TournamentSection | null }) {
-  const { tournament, schedule, plan } = await loadPublicSchedule(slug);
+export async function TournamentBar({ slug, name, current }: { slug: string; name: string; current: TournamentSection | null }) {
+  const { schedule, planImageUrl } = await loadPublicNav(slug);
   return (
     <>
       <div className="bg-wall text-on-primary print:hidden">
@@ -16,15 +17,15 @@ export async function TournamentBar({ slug, current }: { slug: string; current: 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={BRAND.ufostreet.white} alt="UFOSTREET" className="h-9 w-auto" />
           <Link
-            href={`/t/${tournament.slug}`}
+            href={`/t/${slug}`}
             className="flex min-h-11 min-w-0 items-center font-heading text-2xl leading-none break-words text-secondary hover:underline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <span aria-hidden="true">←&nbsp;</span>
-            {tournament.name}
+            {name}
           </Link>
         </div>
       </div>
-      <TournamentNav slug={tournament.slug} current={current} published={schedule !== null} hasPlan={plan.imageUrl !== null} />
+      <TournamentNav slug={slug} current={current} published={schedule !== null} hasPlan={planImageUrl !== null} />
     </>
   );
 }

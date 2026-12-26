@@ -49,7 +49,7 @@ export default async function PublicStatisticsPage({ params }: Props) {
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={t.slug} />
-      <TournamentBar slug={t.slug} current="statistiques" />
+      <TournamentBar slug={t.slug} name={t.name} current="statistiques" />
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-8">
         <SectionTitle as="h1">
           <span className="brush">Statistiques</span>

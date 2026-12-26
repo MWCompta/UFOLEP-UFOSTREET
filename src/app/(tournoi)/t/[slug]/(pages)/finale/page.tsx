@@ -28,7 +28,7 @@ export default async function PublicFinalsPage({ params }: Props) {
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      <TournamentBar slug={tournament.slug} current="finale" />
+      <TournamentBar slug={tournament.slug} name={tournament.name} current="finale" />
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 px-4 py-8">
         <SectionTitle as="h1">
           Phase <span className="brush">finale</span>

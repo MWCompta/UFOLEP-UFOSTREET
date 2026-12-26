@@ -14,7 +14,7 @@ import { appBaseUrl } from "@/lib/app-url";
 import { BRAND } from "@/lib/brand/assets";
 import { liveHeaderData } from "@/lib/live/header-data";
 import { isRegistrationOpen } from "@/lib/registration/open";
-import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { loadPublicNav } from "@/lib/schedule/public-load";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow, type TournamentRow } from "@/lib/tournaments/access";
 import { visualPublicUrl } from "@/lib/visuals/paths";
@@ -53,10 +53,10 @@ export default async function PublicTournamentPage({ params }: Props) {
   const { slug } = await params;
   const t = await loadTournament(slug);
   const supabase = await createServerSupabase();
-  const [{ data: categories, error: categoriesError }, { count }, { schedule, plan }] = await Promise.all([
+  const [{ data: categories, error: categoriesError }, { count }, { schedule, planImageUrl }] = await Promise.all([
     supabase.from("tournament_categories").select("id, label").eq("tournament_id", t.id).order("sort_order"),
     supabase.from("public_teams").select("id", { count: "exact", head: true }).eq("tournament_id", t.id),
-    loadPublicSchedule(t.slug),
+    loadPublicNav(t.slug),
   ]);
   if (categoriesError) console.error("tournament_categories", categoriesError.message);
   const closed = isClosed(t.status);
@@ -72,13 +72,14 @@ export default async function PublicTournamentPage({ params }: Props) {
         registrationOpen={!closed && isRegistrationOpen(t, new Date())}
       />
       {/* Tournoi terminé : Planning et Statistiques restent proposés (liens de la page de résultats). */}
-      <TournamentNav slug={t.slug} current="tournoi" published={published || closed} hasPlan={published && plan.imageUrl !== null} />
+      <TournamentNav slug={t.slug} current="tournoi" published={published || closed} hasPlan={published && planImageUrl !== null} />
 
       {closed ? (
         // Tournoi terminé ou archivé (spec module 6a § 5.1) : l'accueil devient la page de résultats,
         // lus et calculés dans le navigateur.
+        // Pas de cadre autour : les tableaux de classement portent déjà le leur.
         <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col px-4 py-8 md:py-11">
-          <div className="panel flex min-w-0 flex-col gap-6 p-5 sm:p-8">
+          <div className="flex min-w-0 flex-col gap-6">
             {categoriesError ? (
               <p role="alert" className="border-2 border-primary p-3">
                 Les résultats ne peuvent pas être chargés pour le moment. Réessayez plus tard.

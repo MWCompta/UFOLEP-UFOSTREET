@@ -28,7 +28,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
     return (
       <main className="flex min-w-0 flex-1 flex-col">
         <PageViewPing slug={tournament.slug} />
-        <TournamentBar slug={tournament.slug} current="planning" />
+        <TournamentBar slug={tournament.slug} name={tournament.name} current="planning" />
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
           <SectionTitle as="h1">Planning</SectionTitle>
           <p role="status" className="panel p-3">
@@ -51,7 +51,7 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <PageViewPing slug={tournament.slug} />
-      <TournamentBar slug={tournament.slug} current="planning" />
+      <TournamentBar slug={tournament.slug} name={tournament.name} current="planning" />
       <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4 px-4 py-8">
         <SectionTitle as="h1" className="break-words">
           <span className="brush">Planning</span> : {tournament.name}
@@ -86,8 +86,10 @@ export default async function PublicPlanningPage({ params, searchParams }: Props
         </LiveProvider>
 
         {plan.imageUrl && (
-          <section aria-labelledby="plan" className="flex max-w-2xl scroll-mt-4 flex-col gap-3">
-            <SectionTitle id="plan">Plan du site</SectionTitle>
+          <section aria-labelledby="plan" className="flex max-w-2xl flex-col gap-3">
+            <SectionTitle id="plan" className="scroll-mt-4">
+              Plan du site
+            </SectionTitle>
             <SitePlanView imageUrl={plan.imageUrl} markers={plan.markers} />
           </section>
         )}
