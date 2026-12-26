@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useLive } from "./LiveProvider";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 /** Vrai si l'atelier est fermé d'après la dernière lecture du déroulé. */
 export function useWorkshopClosed(workshopId: string | null | undefined): boolean {
@@ -25,7 +26,7 @@ export function ClosedWorkshop({ workshopId, children }: { workshopId: string | 
 export function ClosedNotice({ workshopId }: { workshopId: string }) {
   if (!useWorkshopClosed(workshopId)) return null;
   return (
-    <div role="status" className="rounded border-2 border-primary bg-surface p-3">
+    <div role="status" className={NOTICE.info}>
       <p className="font-heading text-2xl">Atelier fermé</p>
       <p>Les rencontres de cet atelier ne sont pas jouées et ne comptent pas au classement.</p>
     </div>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import { TeamStatusTag } from "@/components/espace/TeamStatusTag";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
@@ -119,14 +119,14 @@ export default async function TeamsPage({
     <>
       <TournamentFlash erreur={erreur} ok={ok} />
       {imported !== null && (
-        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Import terminé : {imported} équipe{imported > 1 ? "s" : ""} créée{imported > 1 ? "s" : ""}.
           {skipped.length > 0 && ` Déjà importées, ignorées : ${skipped.join(", ")}${moreSkipped > 0 ? ` … et ${moreSkipped} autre${moreSkipped > 1 ? "s" : ""}` : ""}.`}
         </p>
       )}
 
       {created !== null && (
-        <p role="status" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Composition validée : {created} équipe{created > 1 ? "s" : ""} créée{created > 1 ? "s" : ""} à partir des joueur·ses
           seul·es.
         </p>

@@ -320,9 +320,11 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 12. **Inscription individuelle** : la page d'inscription demande d'abord « Inscrire une équipe complète » ou « M'inscrire seul·e et jouer avec d'autres ». Le formulaire individuel reprend les champs d'un·e joueur·se (+ contact d'un responsable légal pour un·e mineur·e, attestation). **Composition des équipes [Décidé : B]** : l'outil propose automatiquement des équipes à partir des joueur·ses seul·es d'une même catégorie (taille = minimum du tournoi, reste réparti), le chargé ajuste puis valide ; les équipes créées sont confirmées et nommées « Équipe libre 1, 2… » (renommables).
 13. Principe général : complet pour l'expert, simple pour le débutant — pré-remplir au maximum, guider par couleurs et aides (comme l'encart « Avant d'ouvrir les inscriptions »).
 
-## 17. Module 7 — Identité graphique (réservé, à traiter après le module 6c)
+## 17. Module 7 — Identité graphique (fait)
 
-Demandé par le porteur le 2026-12-24 : un module à part, consacré à l'esthétique et au graphisme, pour que tout le site « transpire » les logos et les couleurs de l'UFOLEP et d'UFOSTREET.
+**Fait** (2026-12-26). Spécification : `2026-12-25-module-7-identite-graphique-design.md` (même dossier) ; maquettes de référence : `module-7-maquettes/`. Bandeau de logos UFOLEP / UFOLEP 54 / structure sur toutes les pages, boîte à outils « urbaine », pages refaites, bas de page, PDF et Excel aux couleurs, badges de fidélité animés, logo de structure, affiche et suppression de tournoi.
+
+Demande d'origine du porteur (2026-12-24) : un module à part, consacré à l'esthétique et au graphisme, pour que tout le site « transpire » les logos et les couleurs de l'UFOLEP et d'UFOSTREET.
 - Périmètre : tous les documents (PDF, exports, bilans) et toutes les pages, publiques comme architecte et chargé de tournoi.
 - Jugé « gros morceau » par le porteur : conception (brainstorming, spécification, plan) à mener séparément, une fois le module 6c terminé.
 - Points de départ connus : charte reçue le 2026-12-02 (§14), retour n° 1 du 2026-12-03 (§16), thème par dispositif (§5), logos téléversés par l'architecte.

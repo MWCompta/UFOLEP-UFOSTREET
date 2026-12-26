@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { TeamProposal } from "@/components/espace/TeamProposal";
-import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { NOTICE, TournamentFlash } from "@/components/espace/TournamentFlash";
 import { Button } from "@/components/ui/Button";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
@@ -70,7 +70,7 @@ export default async function FreeAgentsPage({
       </p>
 
       {agents.length === 0 ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Aucune inscription individuelle pour le moment.
         </p>
       ) : (
@@ -85,7 +85,7 @@ export default async function FreeAgentsPage({
               </h3>
               <ul className="flex flex-col gap-2">
                 {rows.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-muted bg-surface p-3">
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-2 border-primary bg-background p-3">
                     <p className="text-sm">
                       <span className="font-semibold">
                         {a.first_name} {a.last_name}
@@ -133,7 +133,7 @@ export default async function FreeAgentsPage({
             existingNames={existingNames}
           />
         ) : (
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          <p role="status" className={NOTICE.info}>
             La composition d&apos;équipes n&apos;est pas possible pour un tournoi en brouillon, terminé ou archivé.
           </p>
         ))}

@@ -18,6 +18,7 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { BarChart } from "./BarChart";
 import { RadarChart } from "./RadarChart";
 import { RankLineChart } from "./RankLineChart";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 type State = { kind: "loading" } | PublicStatsResult;
 
@@ -121,7 +122,7 @@ export function PublicStatsUnavailable({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {reason === "no_schedule" ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3">
+        <p role="status" className={NOTICE.info}>
           Aucun résultat publié pour ce tournoi.
         </p>
       ) : (

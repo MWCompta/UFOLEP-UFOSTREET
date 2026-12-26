@@ -90,7 +90,7 @@ export function RecentResults({
                     )}
                     {focusTeam && <span className="font-semibold text-text">{workshops.get(r.workshopId)}</span>}
                     {verdict && (
-                      <span className="ml-auto rounded bg-surface px-1.5 font-semibold text-text">{verdict}</span>
+                      <span className="ml-auto rounded bg-secondary px-1.5 font-semibold text-on-secondary">{verdict}</span>
                     )}
                   </p>
                   <ul className="flex flex-col">

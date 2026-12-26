@@ -16,6 +16,7 @@ import {
   type PublicResultsView,
 } from "@/lib/closure/public-view";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 const qualifiedSchema = z.array(z.object({ categoryId: z.string(), teamName: z.string() }));
 
@@ -78,7 +79,7 @@ export function PublicResults({
   }
   if (state.kind === "error") {
     return state.reason === "no_schedule" ? (
-      <p role="status" className="rounded border border-muted bg-surface p-3">
+      <p role="status" className={NOTICE.info}>
         Aucun résultat publié pour ce tournoi.
       </p>
     ) : (

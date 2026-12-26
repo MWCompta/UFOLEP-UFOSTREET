@@ -4,6 +4,7 @@ import type { GenderRule } from "@/domain/tournament/eligibility";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
 import { addTeamManually } from "../actions";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 export default async function NewTeamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -34,7 +35,7 @@ export default async function NewTeamPage({ params }: { params: Promise<{ id: st
         Possible tant que le tournoi accepte des inscriptions ou est en cours.
       </p>
       {categories.length === 0 || !t.settingsValid ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Définissez d&apos;abord les catégories et les réglages d&apos;inscription du tournoi.
         </p>
       ) : (

@@ -12,6 +12,7 @@ import {
 } from "@/domain/tournament/eligibility";
 import { AFFILIATION_LABELS, AFFILIATIONS, isMinorOn, type Affiliation, type RegistrationRules } from "@/lib/registration/forms";
 import { submitRegistration, type SubmitResult } from "@/app/(tournoi)/t/[slug]/(pages)/inscription/actions";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 export type CategoryOption = {
   id: string;
@@ -164,7 +165,7 @@ export function TeamForm({
 
   if (done) {
     return (
-      <section className="flex flex-col gap-3 rounded border border-primary bg-surface p-4">
+      <section className="flex flex-col gap-3 border-2 border-primary bg-background p-4">
         <h2 ref={doneRef} tabIndex={-1} className="font-heading text-2xl">
           Inscription enregistrée
         </h2>
@@ -256,7 +257,7 @@ export function TeamForm({
           const warnings = eligibilityWarnings(p, category);
           const minor = p.birthDate.length === 10 && isMinorOn(p.birthDate, startsOn);
           return (
-            <fieldset key={p.key} className="flex flex-col gap-3 rounded border border-muted bg-surface p-3">
+            <fieldset key={p.key} className="flex flex-col gap-3 border-2 border-primary bg-background p-3">
               <legend className="px-1 font-semibold">Joueur·se {index + 1}</legend>
               <Field label="Nom">
                 <TextInput
@@ -409,7 +410,7 @@ export function TeamForm({
       )}
 
       {error && (
-        <p ref={errorRef} tabIndex={-1} role="alert" className="rounded border border-primary bg-surface p-3 text-sm">
+        <p ref={errorRef} tabIndex={-1} role="alert" className={NOTICE.alert}>
           {error}
         </p>
       )}

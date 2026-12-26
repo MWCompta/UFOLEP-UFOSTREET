@@ -8,6 +8,7 @@ import { isRegistrationOpen } from "@/lib/registration/open";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { TOURNAMENT_COLUMNS, toTournamentRow } from "@/lib/tournaments/access";
 import type { GenderRule } from "@/domain/tournament/eligibility";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 export default async function RegistrationPage({
   params,
@@ -42,7 +43,7 @@ export default async function RegistrationPage({
           <PageViewPing slug={t.slug} />
           {back}
           <h1 className="font-heading text-4xl leading-none font-normal sm:text-5xl">{t.name}</h1>
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          <p role="status" className={NOTICE.info}>
             Les inscriptions ne sont pas ouvertes pour ce tournoi.
           </p>
         </div>
@@ -72,7 +73,7 @@ export default async function RegistrationPage({
           {back}
           <h1 className="font-heading text-4xl leading-none font-normal sm:text-5xl">S&apos;inscrire</h1>
           <p className="text-muted">{t.name}</p>
-          <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+          <p role="status" className={NOTICE.info}>
             Les catégories ne sont pas encore définies : les inscriptions ne peuvent pas être enregistrées.
           </p>
         </div>

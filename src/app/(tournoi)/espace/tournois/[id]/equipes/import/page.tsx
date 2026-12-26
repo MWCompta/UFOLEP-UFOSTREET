@@ -5,6 +5,7 @@ import { publicPeriod } from "@/lib/tournaments/upcoming";
 import { visualPublicUrl } from "@/lib/visuals/paths";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireTournamentManager } from "@/lib/tournaments/access";
+import { NOTICE } from "@/components/espace/TournamentFlash";
 
 export default async function ImportTeamsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,11 +48,11 @@ export default async function ImportTeamsPage({ params }: { params: Promise<{ id
         </div>
       )}
       {categories.length === 0 || !t.settingsValid ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           Définissez d&apos;abord les catégories et les réglages d&apos;inscription du tournoi.
         </p>
       ) : !open ? (
-        <p role="status" className="rounded border border-muted bg-surface p-3 text-sm">
+        <p role="status" className={NOTICE.info}>
           L&apos;import n&apos;est pas possible pour un tournoi en brouillon, terminé ou archivé.
         </p>
       ) : (

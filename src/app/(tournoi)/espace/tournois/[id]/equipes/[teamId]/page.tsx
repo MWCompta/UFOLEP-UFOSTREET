@@ -196,7 +196,7 @@ export default async function TeamPage({
               const p = players.find((x) => x.id === w.playerId);
               if (!p) return null;
               return (
-                <li key={w.playerId} className="flex flex-col gap-2 rounded border border-text bg-surface p-3">
+                <li key={w.playerId} className="flex flex-col gap-2 border-2 border-primary bg-background p-3">
                   <p className="font-semibold">
                     <span aria-hidden="true">⚠ </span>
                     {p.first_name} {p.last_name}
@@ -232,7 +232,7 @@ export default async function TeamPage({
           <form
             key={p.id}
             action={savePlayer}
-            className="flex flex-col gap-3 rounded border border-muted bg-surface p-3"
+            className="flex flex-col gap-3 border-2 border-primary bg-background p-3"
             aria-label={`Fiche du/de la joueur·se ${index + 1}`}
           >
             <input type="hidden" name="id" value={t.id} />
