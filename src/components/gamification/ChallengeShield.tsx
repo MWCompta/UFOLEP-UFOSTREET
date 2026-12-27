@@ -9,7 +9,7 @@ const GREY_FILL = "#D4D4D4";
 const GREY_LINE = "#737373";
 
 /** Emblème de chaque défi (texte en Bebas, sans police d'icônes). */
-const EMBLEMS: Record<TeamChallengeCode, string> = {
+export const EMBLEMS: Record<TeamChallengeCode, string> = {
   serie: "3V",
   invaincus: "0D",
   equilibristes: "=",
@@ -25,7 +25,7 @@ const EMBLEMS: Record<TeamChallengeCode, string> = {
 
 const STATE_LABELS: Record<ChallengeState, string> = { pending: "à réussir", won: "acquis", failed: "raté" };
 
-const SHIELD = "M50 3 L93 16 V50 C93 74 76 89 50 97 C24 89 7 74 7 50 V16 Z";
+export const SHIELD = "M50 3 L93 16 V50 C93 74 76 89 50 97 C24 89 7 74 7 50 V16 Z";
 
 /**
  * Écusson d'un défi d'équipe (spec module 8 § 7) : forme distincte du rond des badges ; silhouette

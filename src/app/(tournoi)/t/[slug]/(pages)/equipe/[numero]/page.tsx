@@ -75,7 +75,18 @@ export default async function PublicTeamPage({ params }: Props) {
         <p className="text-muted">{it.team.categoryLabel}</p>
         <p className="text-sm text-muted">{versionLabel(schedule.version, schedule.publishedAt)}</p>
         <LiveProvider slug={tournament.slug}>
-          <TeamLive slug={tournament.slug} teamId={teamId} labels={recentResultsLabels(schedule.snapshot)}>
+          <TeamLive
+            slug={tournament.slug}
+            teamId={teamId}
+            labels={recentResultsLabels(schedule.snapshot)}
+            card={{
+              name: it.team.name,
+              number: it.team.number,
+              category: it.team.categoryLabel,
+              tournament: tournament.name,
+              structureLogoUrl: structure?.url ?? null,
+            }}
+          >
             <LiveHeader data={liveHeaderData(schedule.snapshot)} />
             <NextStation steps={it.steps} plan={{ imageUrl: plan.imageUrl, markers: plan.markers }} />
           </TeamLive>

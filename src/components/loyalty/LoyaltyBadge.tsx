@@ -45,7 +45,7 @@ const mainOrbit = (count: number, dur: number, starR: number, fills: string[]): 
 });
 
 /** Orbites par palier (tableau § 6.6) : 10 a une seconde orbite croisée, en sens inverse. */
-const ORBITS: Record<LoyaltyTier, Orbit[]> = {
+export const ORBITS: Record<LoyaltyTier, Orbit[]> = {
   1: [],
   2: [],
   3: [mainOrbit(1, 6, 6, [RED])],
@@ -59,7 +59,7 @@ const ORBITS: Record<LoyaltyTier, Orbit[]> = {
 };
 
 /** Étoile à 5 branches centrée en (cx, cy), en chemin SVG. */
-function starPath(cx: number, cy: number, r: number): string {
+export function starPath(cx: number, cy: number, r: number): string {
   const pts: string[] = [];
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -83,9 +83,9 @@ function burstPoints(n: number, ro: number, ri: number, rot = 0): string {
 const ellipsePath = (rx: number, ry: number) =>
   `M ${50 - rx} 50 A ${rx} ${ry} 0 1 0 ${50 + rx} 50 A ${rx} ${ry} 0 1 0 ${50 - rx} 50`;
 
-const BURST12 = burstPoints(12, 49, 37);
-const BURST16 = burstPoints(16, 42, 33, Math.PI / 16);
-const RAYS24 = burstPoints(24, 49, 30);
+export const BURST12 = burstPoints(12, 49, 37);
+export const BURST16 = burstPoints(16, 42, 33, Math.PI / 16);
+export const RAYS24 = burstPoints(24, 49, 30);
 
 /** Une moitié (arrière ou avant) des orbites : chaque orbite découpée par le demi-plan voulu. */
 function OrbitHalf({

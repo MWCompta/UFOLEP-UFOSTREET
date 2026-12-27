@@ -5,6 +5,7 @@ import { useLive } from "@/components/live/LiveProvider";
 import type { PublicResults } from "@/lib/results/schemas";
 import { ChallengeCard } from "./ChallengeCard";
 import { TeamBadges } from "./TeamBadges";
+import { TeamCardDownload, type TeamCardInfo } from "./TeamCardDownload";
 import { TrophyStrip } from "./TrophyStrip";
 import { useGamification } from "./useGamification";
 
@@ -19,6 +20,7 @@ export function TeamGamification({
   teamId,
   results,
   heading: Heading = "h2",
+  card,
   children,
 }: {
   slug: string;
@@ -26,6 +28,8 @@ export function TeamGamification({
   results: PublicResults | null;
   /** Niveau des titres, selon la page qui l'accueille. */
   heading?: "h2" | "h3";
+  /** Carte d'équipe à télécharger (page publique seulement). */
+  card?: TeamCardInfo;
   children?: ReactNode;
 }) {
   const { live } = useLive();
@@ -49,6 +53,18 @@ export function TeamGamification({
           <Heading className="font-heading text-2xl leading-none">Défis</Heading>
           <ChallengeCard challenges={challenges} workshops={workshops} />
         </section>
+      )}
+      {/* Pas de carte tant que ni les défis ni les trophées ne sont lus : elle serait incomplète. */}
+      {card && (
+        <TeamCardDownload
+          slug={slug}
+          teamId={teamId}
+          card={card}
+          state={state}
+          data={data}
+          workshops={workshops}
+          disabled={!state && !data?.trophies}
+        />
       )}
     </>
   );
