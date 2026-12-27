@@ -30,27 +30,35 @@ function roundCutoff(input: GamificationInput, round: number): number {
   return next < 0 ? input.snapshot.slots.length : next;
 }
 
-/**
- * Classement du groupe à la fin du tour, équipes forfait retirées. Les pauses de
- * rupture comptent avec le tour qu'elles suivent. `rank` est la place partagée
- * en cas d'égalité, recalculée sans les forfaits.
- */
-function rankingAfterRound(input: GamificationInput, groupId: string, round: number) {
+/** Classements de tous les groupes à la fin du tour ; les pauses de rupture comptent avec le tour qu'elles suivent. */
+function standingsAtRoundEnd(input: GamificationInput, round: number) {
   const cutoff = roundCutoff(input, round);
   const results = countedResults(input).filter((r) =>
     r.phase === "rotation" ? r.round !== null && r.round <= round : slotIndex(input.snapshot, r) < cutoff,
   );
   const end = input.standings.rounds.find((r) => r.round === round)?.end;
-  const rows = (
-    computeStandings({
-      ...input.results,
-      snapshot: input.standings,
-      results,
-      story: [],
-      restPoints: REST_POINTS,
-      now: new Date(end ?? 0),
-    })[groupId] ?? []
-  ).filter((row) => !row.forfeit);
+  return computeStandings({
+    ...input.results,
+    snapshot: input.standings,
+    results,
+    story: [],
+    restPoints: REST_POINTS,
+    now: new Date(end ?? 0),
+  });
+}
+
+/**
+ * Classement du groupe à la fin du tour, équipes forfait retirées. `rank` est
+ * la place partagée en cas d'égalité, recalculée sans les forfaits. `all` :
+ * classements du tour déjà calculés (un seul calcul pour tous les groupes).
+ */
+function rankingAfterRound(
+  input: GamificationInput,
+  groupId: string,
+  round: number,
+  all: ReturnType<typeof computeStandings> = standingsAtRoundEnd(input, round),
+) {
+  const rows = (all[groupId] ?? []).filter((row) => !row.forfeit);
   return rows.map((row) => ({
     teamId: row.teamId,
     points: row.points,
@@ -93,6 +101,11 @@ function finalRounds(input: GamificationInput, groupId: string): number[] {
 /** `null` : défi non proposé (groupe de moins de 6 équipes retenues non forfait). */
 export function remontada(input: GamificationInput): Record<string, ChallengeState | null> {
   const states: Record<string, ChallengeState | null> = {};
+  const byRound = new Map<number, ReturnType<typeof computeStandings>>();
+  const standingsOf = (round: number) => {
+    if (!byRound.has(round)) byRound.set(round, standingsAtRoundEnd(input, round));
+    return byRound.get(round)!;
+  };
   for (const groupId of groupsOf(input)) {
     const retained = retainedTeams(input, groupId);
     const size = retained.filter(notForfeit(input)).length;
@@ -102,7 +115,7 @@ export function remontada(input: GamificationInput): Record<string, ChallengeSta
     }
     const rankings = finalRounds(input, groupId).map((round) => ({
       cutoff: roundCutoff(input, round),
-      rows: rankingAfterRound(input, groupId, round),
+      rows: rankingAfterRound(input, groupId, round, standingsOf(round)),
     }));
     // Tant que le groupe joue, un classement de tour peut encore changer : rien n'est raté.
     const groupDone = input.closed || plannedOfGroup(input, groupId).every(resultMatcher(input));
