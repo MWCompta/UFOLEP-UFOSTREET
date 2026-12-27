@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePublicRefreshMs } from "@/components/live/RefreshInterval";
 import { SIGNAL_DEBOUNCE_MS } from "@/lib/live/feed";
 import { subscribeLiveSignal } from "@/lib/live/signal";
 import { startLiveResults, type LiveResultsState } from "@/lib/results/live";
@@ -8,7 +9,7 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 /**
  * Résultats publics en direct (`public_results`), lus par le navigateur avec le
- * client anonyme : au montage, toutes les 10 s quand l'onglet est visible et au
+ * client anonyme : au montage, à l'intervalle réglé par l'architecte (10 s par défaut) quand l'onglet est visible et au
  * retour sur l'onglet. Les dernières données valides restent affichées en cas
  * d'échec (`stale`). Aucun calcul côté serveur.
  * Avec `signalOf` (identifiant du tournoi, écran géant) : relecture aussi à chaque
@@ -20,9 +21,11 @@ const EMPTY: LiveResultsState = { results: null, stale: false, refreshedAt: null
 
 export function useLiveResults(
   slug: string | null,
-  intervalMs: number | null = 10_000,
+  interval?: number | null,
   signalOf: string | null = null,
 ): LiveResultsState {
+  const publicMs = usePublicRefreshMs();
+  const intervalMs = interval === undefined ? publicMs : interval;
   // État lié au tournoi lu : un autre slug repart de zéro (pas de données d'un autre tournoi).
   const [state, setState] = useState<LiveResultsState & { slug: string | null }>({ ...EMPTY, slug });
   const feed = useRef<{ refresh: () => void } | null>(null);

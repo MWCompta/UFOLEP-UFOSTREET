@@ -58,9 +58,9 @@ Les règles du jeu (barème, classement, rotation, défis) sont écrites **une s
 
 1. L'animateur·rice saisit un score sur son téléphone.
 2. Le site vérifie son droit, le délai de correction et les cartes coachs, calcule les points selon le barème de l'atelier, puis les enregistre dans la base, qui revérifie à son tour. Deux saisies simultanées ne s'écrasent jamais.
-3. Les téléphones du public relisent les résultats **directement dans la base toutes les 10 secondes** (seulement quand la page est visible) et recalculent le classement.
-4. L'écran géant et la table reçoivent le signal temps réel et se mettent à jour en moins de quelques secondes ; une relecture toutes les 10 secondes sert de secours.
+3. Les téléphones du public relisent les résultats **directement dans la base à intervalle régulier** (10 secondes par défaut, réglable par l'architecte dans Paramètres ; seulement quand la page est visible) et recalculent le classement.
+4. L'écran géant et la table reçoivent le signal temps réel et se mettent à jour en moins de quelques secondes ; une relecture régulière sert de secours (même réglage pour l'écran géant ; 10 secondes pour la table).
 
 Ce choix tient la charge d'une centaine de téléphones par tournoi sur les offres gratuites, sans ouvrir de connexion permanente par spectateur.
 
-> **À retenir** Le site tourne sur Cloudflare Workers, les données et les comptes sont chez Supabase dans l'Union européenne, les e-mails partent par Resend et le code vit sur GitHub. Pour rester gratuit, le serveur fait le minimum : le planning, le classement, les PDF et les Excel sont calculés dans le navigateur, et le public lit les résultats directement dans la base, toutes les 10 secondes.
+> **À retenir** Le site tourne sur Cloudflare Workers, les données et les comptes sont chez Supabase dans l'Union européenne, les e-mails partent par Resend et le code vit sur GitHub. Pour rester gratuit, le serveur fait le minimum : le planning, le classement, les PDF et les Excel sont calculés dans le navigateur, et le public lit les résultats directement dans la base, toutes les 10 secondes par défaut.

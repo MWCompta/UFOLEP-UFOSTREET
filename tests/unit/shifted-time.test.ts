@@ -55,4 +55,14 @@ describe("shiftedRangeLabel", () => {
       planned: null,
     });
   });
+  it("n'affiche que l'heure de début d'un bloc sans durée (11 Story en parallèle)", () => {
+    expect(shiftedRangeLabel("2027-03-08T18:40:00+01:00", "2027-03-08T18:40:00+01:00", 0, [])).toEqual({
+      shown: "18:40",
+      planned: null,
+    });
+    expect(shiftedRangeLabel("2027-03-08T10:00:00+01:00", "2027-03-08T10:00:00+01:00", 0, [delay])).toEqual({
+      shown: "10:12",
+      planned: "10:00",
+    });
+  });
 });

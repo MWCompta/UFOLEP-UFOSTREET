@@ -30,7 +30,7 @@ export function shiftedLabel(
   return { shown, planned: shown === planned ? null : planned };
 }
 
-/** Plage « HH:MM-HH:MM » d'un créneau, décalée selon son début prévu. */
+/** Plage « HH:MM-HH:MM » d'un créneau, décalée selon son début prévu ; l'heure seule pour un bloc sans durée. */
 export function shiftedRangeLabel(
   start: string,
   end: string,
@@ -38,6 +38,8 @@ export function shiftedRangeLabel(
   delays: DayDelay[],
 ): { shown: string; planned: string | null } {
   const s = shiftedLabel(start, dayIndex, delays);
+  // Bloc sans durée (en parallèle, ex. 11 Story) : l'heure seule, comme les fiches PDF.
+  if (hhmm(start) === hhmm(end)) return s;
   const e = shiftedLabel(end, dayIndex, delays, start);
   const shown = `${s.shown}-${e.shown}`;
   const planned = `${hhmm(start)}-${hhmm(end)}`;

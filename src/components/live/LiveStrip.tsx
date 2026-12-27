@@ -3,6 +3,7 @@
 import type { ClockTimeline } from "@/lib/live/display";
 import { DelayBanner } from "./DelayBanner";
 import { LiveClock } from "./LiveClock";
+import { usePublicRefreshMs } from "./RefreshInterval";
 import { useLiveFeed } from "./useLiveFeed";
 
 const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
@@ -19,7 +20,8 @@ export function LiveStrip({
   slug: string;
   snapshot: { timeline: ClockTimeline; days: { dayIndex: number; date: string }[] };
 }) {
-  const { live, offsetMs } = useLiveFeed(slug, { intervalMs: 10_000, realtime: false });
+  const intervalMs = usePublicRefreshMs();
+  const { live, offsetMs } = useLiveFeed(slug, { intervalMs, realtime: false });
   if (!live) return null;
   const today = snapshot.days.find((d) => d.date === parisDate.format(new Date(live.serverNow)))?.dayIndex;
   return (

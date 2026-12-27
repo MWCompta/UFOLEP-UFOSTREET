@@ -44,7 +44,7 @@ Après un essai réel, le porteur a demandé : l'ambiance UFOSTREET dès la pag
 
 - **Saisie d'un score chiffré** en duel ; le site en déduit victoire, nul ou défaite.
 - **Les points sont calculés une seule fois**, par le même code que le classement, au moment de l'enregistrement ; le classement est recalculé par chaque téléphone. Calculer en double dans la base aurait doublé les risques d'erreur.
-- **Le public relit les résultats toutes les 10 secondes**, sans connexion permanente : l'offre gratuite limite le nombre de connexions temps réel. Seuls l'écran géant et la table reçoivent un signal instantané, qui ne contient aucune donnée.
+- **Le public relit les résultats à intervalle régulier** (10 secondes par défaut, réglable), sans connexion permanente : l'offre gratuite limite le nombre de connexions temps réel. Seuls l'écran géant et la table reçoivent un signal instantané, qui ne contient aucune donnée.
 - **La table de marque est maîtresse du chronomètre** : il ne démarre jamais seul.
 - **Un retard décale les horaires à l'affichage**, sans republier le planning : les documents imprimés restent valables.
 - **Un atelier fermé neutralise ses rencontres**, qui recomptent s'il rouvre.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NOTICE } from "@/components/ui/Notice";
+import { RefreshIntervalProvider } from "@/components/live/RefreshInterval";
 import { PresenterScreen } from "@/components/screen/PresenterScreen";
 import { PageHero } from "@/components/ui/PageHero";
 import { PageViewPing } from "@/components/stats/PageViewPing";
@@ -8,6 +9,7 @@ import { LogoBand } from "@/components/theme/LogoBand";
 import { loadTournamentBrandBySlug } from "@/lib/brand/tournament-brand";
 import { screenData } from "@/lib/live/screen-views";
 import { loadPublicSchedule } from "@/lib/schedule/public-load";
+import { loadPublicRefreshMs } from "@/lib/settings/public-refresh";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -26,9 +28,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PresenterScreenPage({ params }: Props) {
   const { slug } = await params;
   const supabase = await createServerSupabase();
-  const [{ tournament, schedule }, { structure }] = await Promise.all([
+  const [{ tournament, schedule }, { structure }, refreshMs] = await Promise.all([
     loadPublicSchedule(slug),
     loadTournamentBrandBySlug(supabase, slug),
+    loadPublicRefreshMs(supabase),
   ]);
   if (!schedule)
     return (
@@ -54,11 +57,13 @@ export default async function PresenterScreenPage({ params }: Props) {
   return (
     <>
       <PageViewPing slug={tournament.slug} />
-      <PresenterScreen
-        slug={tournament.slug}
-        data={screenData(tournament.name, schedule.snapshot)}
-        structure={structure}
-      />
+      <RefreshIntervalProvider ms={refreshMs}>
+        <PresenterScreen
+          slug={tournament.slug}
+          data={screenData(tournament.name, schedule.snapshot)}
+          structure={structure}
+        />
+      </RefreshIntervalProvider>
     </>
   );
 }
