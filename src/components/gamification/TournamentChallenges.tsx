@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { useLive } from "@/components/live/LiveProvider";
+import { usePublicRefreshMs } from "@/components/live/RefreshInterval";
 import { useLiveResults } from "@/components/results/useLiveResults";
 import type { GamificationState } from "@/domain/gamification/types";
 import type { PublicGamification } from "@/lib/gamification/schemas";
@@ -37,7 +38,8 @@ export function CollectiveSection({
  * direct (sous un `LiveProvider`) ; avant : une seule lecture des résultats.
  */
 export function TournamentChallenges({ slug, inProgress }: { slug: string; inProgress: boolean }) {
-  const { results } = useLiveResults(slug, inProgress ? 10_000 : null);
+  const refreshMs = usePublicRefreshMs();
+  const { results } = useLiveResults(slug, inProgress ? refreshMs : null);
   const { live } = useLive();
   const { state, data } = useGamification(slug, { results, live });
   return <CollectiveSection state={state} data={data} />;

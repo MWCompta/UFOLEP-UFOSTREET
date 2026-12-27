@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LiveClock } from "@/components/live/LiveClock";
+import { usePublicRefreshMs } from "@/components/live/RefreshInterval";
 import { useLiveFeed } from "@/components/live/useLiveFeed";
 import { useFinals } from "@/components/finals/useFinals";
 import { useLiveResults } from "@/components/results/useLiveResults";
@@ -68,11 +69,12 @@ export function PresenterScreen({
   /** Logo de la structure organisatrice, au centre du bandeau compact. */
   structure?: StructureLogo | null;
 }) {
-  const feed = useLiveFeed(slug, { intervalMs: 10_000, realtime: true });
+  const refreshMs = usePublicRefreshMs();
+  const feed = useLiveFeed(slug, { intervalMs: refreshMs, realtime: true });
   const { live, offsetMs } = feed;
-  const res = useLiveResults(slug, 10_000, live?.tournamentId ?? null);
+  const res = useLiveResults(slug, refreshMs, live?.tournamentId ?? null);
   const { results, refreshedAt } = res;
-  const finals = useFinals(slug, { signalOf: live?.tournamentId ?? null, intervalMs: 10_000 });
+  const finals = useFinals(slug, { signalOf: live?.tournamentId ?? null, intervalMs: refreshMs });
   const sound = useStationSound();
   // Résultats et déroulé déjà lus par l'écran : le hook ne relit que planning et gamification.
   const gamification = useGamification(slug, { results, live });

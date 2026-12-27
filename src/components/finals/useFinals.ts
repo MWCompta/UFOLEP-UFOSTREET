@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePublicRefreshMs } from "@/components/live/RefreshInterval";
 import { startFinalsFeed } from "@/lib/finals/live";
 import type { PublicFinals } from "@/lib/finals/schemas";
 import { subscribeLiveSignal } from "@/lib/live/signal";
@@ -16,7 +17,8 @@ export function useFinalsFeed(
   slug: string,
   opts: FeedOptions = {},
 ): { finals: PublicFinals | null; loaded: boolean; refresh: () => void } {
-  const { signalOf = null, intervalMs = 10_000 } = opts;
+  const publicMs = usePublicRefreshMs();
+  const { signalOf = null, intervalMs = publicMs } = opts;
   // État lié au tournoi lu : un autre slug repart de zéro (pas de données d'un autre tournoi).
   const [state, setState] = useState<{ slug: string; finals: PublicFinals | null; loaded: boolean }>({
     slug,

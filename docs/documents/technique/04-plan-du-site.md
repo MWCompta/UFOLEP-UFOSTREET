@@ -88,7 +88,7 @@ Toutes ces pages sont réservées à **la personne qui gère le tournoi** : cha
 | `/admin/dispositifs/[fiche]` | Dispositifs | Couleurs, logo et photos d'accueil d'un dispositif. |
 | `/admin/catalogue` | Catalogue | Catalogue officiel des activités, par famille : création et modification, barème et durée par défaut. |
 | `/admin/archivage` | Archivage suspendu | Tournois terminés depuis plus de 30 jours en attente de qualification nationale ; « Archiver tous ces tournois ». |
-| `/admin/parametres` | Paramètres | Activation des responsables de comité ; fréquence de rafraîchissement des pages publiques (enregistrée mais pas encore lue : les pages se rafraîchissent toutes les 10 secondes). |
+| `/admin/parametres` | Paramètres | Activation des responsables de comité ; fréquence de rafraîchissement des pages publiques et de l'écran géant (3 à 120 secondes, 10 par défaut). |
 | `/admin/documents` | Documents | Télécharger ce document technique et la présentation pour les partenaires, avec leur date de version. |
 
 Le menu de l'administration mène aussi à l'aide ; le titre « Administration » ramène à l'espace des tournois. Le didacticiel « Administration » se lance à la première visite.

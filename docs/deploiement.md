@@ -9,7 +9,7 @@ Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https:/
 ## 1. Créer le projet Supabase (base de données et connexion)
 
 1. Créez un compte gratuit sur <https://supabase.com> puis cliquez sur « New project ».
-2. Choisissez une région en Europe : **Frankfurt (eu-central-1)** ou **Paris (eu-west-3)**. Ne choisissez jamais une région hors UE (données personnelles de mineur·es).
+2. Choisissez une région de l'Union européenne, par exemple **Ireland (eu-west-1)** (région du projet en production), **Frankfurt (eu-central-1)** ou **Paris (eu-west-3)**. Ne choisissez jamais une région hors UE (données personnelles de mineur·es).
 3. Notez le mot de passe de base de données choisi (gestionnaire de mots de passe).
 4. Attendez la fin de la création (2 à 3 minutes).
 5. Menu **Authentication > Sign In / Providers** : activez **Allow anonymous sign-ins**.
