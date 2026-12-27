@@ -339,6 +339,14 @@ Axes d'amélioration notés, pas faits (spec module 8 § 2) :
 - **Radar individuel / fiche de joueur·se** (§14) : il faudrait que chaque responsable de terrain identifie les joueur·ses ; le terrain n'y est pas prêt.
 - **Pronostics du public** : podium de chaque groupe, pronostiqué avant le tournoi.
 
+## 19. Module 9 — Documents, didacticiel et aide (fait)
+
+**Fait** (2026-12-27). Spécification : `2026-12-27-module-9-documents-didacticiel-aide-design.md` (même dossier). Document technique (PDF) et présentation pour les financeurs et partenaires (PowerPoint), fabriqués à l'avance et téléchargeables depuis la page « Documents » de l'administration ; didacticiel en trois parcours (découverte, administration, premier tournoi), mémorisé par compte et rejouable ; page « Aide » des chargé·es de tournoi, classée selon les onglets du tournoi, avec recherche.
+
+Demande d'origine du porteur (2026-12-27) : un document téléchargeable depuis l'espace architecte qui répertorie tout ce qui constitue le site, lisible par n'importe qui ; une présentation pour d'éventuels financeurs et partenaires ; un didacticiel rapide avec un bouton pour le passer ; une aide pour les chargé·es de tournoi.
+
+**À chaque module qui change le site**, régénérer les documents (`pnpm documents:captures`, puis `pnpm documents:technique` et `pnpm documents:presentation`) et déposer les fichiers produits.
+
 ## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
 
 | Équipes | Défis en rotation (total min.) | Classique | Sport‑Citoyenneté | Cultures urbaines | Freestyle imposé | Rupture | 11 Story |

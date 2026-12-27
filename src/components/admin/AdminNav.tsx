@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/admin/catalogue", label: "Catalogue" },
   { href: "/admin/archivage", label: "Archivage suspendu" },
   { href: "/admin/parametres", label: "Paramètres" },
+  { href: "/admin/documents", label: "Documents", tour: "admin-documents" },
   { href: "/espace/aide", label: "Aide", tour: "aide" },
 ] as const;
 
