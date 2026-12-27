@@ -36,3 +36,12 @@ Plus : retrouver dans le code les défauts mineurs laissés de côté aux module
 - Toute vérification qui touche Supabase se fait sur la base locale.
 - Un constat non vérifié est marqué comme « à confirmer », jamais affirmé.
 - Pas de jargon dans le rapport ; les références techniques (fichier, ligne) en annexe de chaque constat.
+
+## 6. Arbitrages du porteur (27/12/2026)
+
+Le détail des constats (rapport d'audit) est remis au porteur hors du dépôt public ; seuls les identifiants figurent ici.
+
+- **Hébergement** : on reste sur les offres gratuites ; la plateforme rejoindra ensuite ufolep.org ou ligue54.org, ce qui fera évoluer l'hébergement. Les sauvegardes vont dans un espace privé de Supabase (à revoir au changement de site).
+- **Corrigés dans ce module** : A-01 à A-08, A-15, A-16, A-17, A-20, A-21, A-23, A-24, A-25. Pour A-05, les prénoms des éducateur·rices restent affichés là où ils le sont. Pour A-07, la promesse « supprimées 12 mois après le tournoi » est retirée : les données sont conservées pour l'instant. Les réglages de production se font avec l'accord du porteur au moment de les appliquer.
+- **Non retenus (décision du porteur)** : A-10 (l'inscription seule reste telle quelle, pour garder le tournoi accessible), A-11 (la position du domicile est conservée, elle sert à établir les TIPO ; le document technique le dit), A-12 (exports nominatifs assumés, sauf contre-indication RGPD ultérieure).
+- **Plus tard** : A-09, A-13, A-14 (selon le test de charge), A-18, A-19, A-22, A-26, A-27, A-28, et une passe groupée sur les constats mineurs.
