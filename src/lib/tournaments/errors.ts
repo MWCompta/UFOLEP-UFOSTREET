@@ -152,7 +152,8 @@ const MESSAGES: Record<string, string> = {
   NOT_NATIONAL_QUALIFIER: "Ce tournoi n'est pas qualifiant pour la finale nationale.",
   QUALIFICATIONS_EXIST: "Annulez d'abord les qualifications confirmées.",
   // Trophées (module 8)
-  TROPHIES_FAILED: "Les trophées n'ont pas pu être enregistrés : le tournoi n'est pas terminé. Réessayez.",
+  TROPHIES_FAILED:
+    "Tournoi terminé, mais les trophées n'ont pas pu être enregistrés. Utilisez « Recalculer les trophées » ci-dessous.",
   TROPHIES_RECOMPUTE_FAILED: "Les trophées n'ont pas pu être enregistrés. Réessayez.",
   // Archivage (module 6c)
   ARCHIVED: "Ce tournoi est archivé : il ne peut plus être modifié.",

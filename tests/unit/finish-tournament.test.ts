@@ -106,15 +106,12 @@ describe("finishTournament", () => {
     expect(storeTrophies.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]);
   });
 
-  it("trophées non enregistrés : TROPHIES_FAILED, statut inchangé", async () => {
+  it("trophées non enregistrés : tournoi terminé quand même, résultats avec TROPHIES_FAILED", async () => {
     storeTrophies.mockResolvedValueOnce({ ok: false, code: "READ_ERROR" });
-    await expect(finishTournament(id)).resolves.toEqual({
-      ok: false,
-      code: "TROPHIES_FAILED",
-      message: "Les trophées n'ont pas pu être enregistrés : le tournoi n'est pas terminé. Réessayez.",
-    });
-    expect(update).not.toHaveBeenCalled();
-    expect(redirect).not.toHaveBeenCalled();
+    await expect(finishTournament(id)).rejects.toThrow(
+      `REDIRECT /espace/tournois/${id}/resultats?erreur=TROPHIES_FAILED`,
+    );
+    expect(update).toHaveBeenCalledWith({ status: "finished" });
   });
 
   it("aucune ligne modifiée : FORBIDDEN", async () => {
