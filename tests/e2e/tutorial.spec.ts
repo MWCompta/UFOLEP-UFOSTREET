@@ -49,6 +49,9 @@ async function session(browser: Browser, email: string, opts: Parameters<Browser
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const counter = (page: Page) => dialog(page).getByText(/^\d+ \/ \d+$/);
+// La bulle est rendue par le serveur, donc visible avant d'être active : elle ne prend le focus
+// qu'une fois hydratée. Avant cela, un clic ou Échap seraient perdus.
+const ready = (page: Page) => expect(dialog(page)).toBeFocused();
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
@@ -85,6 +88,7 @@ test("chargée : découverte à la première visite, puis premier tournoi, rejou
     await expect(dialog(page)).toBeVisible();
     await expect(counter(page)).toHaveText(/^1 \/ \d+$/);
     await expect(dialog(page).getByRole("heading", { name: "Bienvenue dans votre espace" })).toBeVisible();
+    await ready(page);
     await dialog(page).getByRole("button", { name: "Suivant" }).click();
     await dialog(page).getByRole("button", { name: "Suivant" }).click();
     await expect(counter(page)).toHaveText(/^3 \/ \d+$/);
@@ -98,6 +102,7 @@ test("chargée : découverte à la première visite, puis premier tournoi, rejou
     // 2. Premier tournoi à la première ouverture d'un tournoi ; Échap = Passer.
     await page.goto(`/espace/tournois/${tournamentId}/infos`);
     await expect(dialog(page).getByRole("heading", { name: "Préparez dans l'ordre" })).toBeVisible();
+    await ready(page);
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
     await expect.poll(() => seenRows(CHARGE)).toEqual(["decouverte", "premier_tournoi"]);
@@ -140,6 +145,7 @@ test("architecte : parcours administration à l'arrivée sur /admin/demandes", a
   try {
     await expect(page).toHaveURL(/\/admin\/demandes/);
     await expect(dialog(page).getByRole("heading", { name: "Le menu d'administration" })).toBeVisible();
+    await ready(page);
     await expect(counter(page)).toHaveText(/^1 \/ \d+$/);
     await dialog(page).getByRole("button", { name: "Passer" }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -155,6 +161,7 @@ test("320 px : bulle en bas de l'écran, sans défilement horizontal, boutons at
   try {
     await page.goto("/espace?visite=decouverte");
     await expect(dialog(page)).toBeVisible();
+    await ready(page);
     for (let step = 0; step < 2; step++) {
       const box = (await dialog(page).boundingBox())!;
       expect(Math.round(box.y + box.height)).toBe(640);
