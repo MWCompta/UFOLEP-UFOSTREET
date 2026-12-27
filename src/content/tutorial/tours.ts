@@ -1,10 +1,19 @@
+import { isArchitect, type SessionUser } from "@/lib/auth/session-model";
 import type { TourId } from "@/lib/tutorial/types";
+
+/**
+ * Capacité nécessaire pour qu'une étape ait un sens (le bloc pointé n'existe pas sans elle) :
+ * `manage_tournaments` : « Créer un tournoi », « Mes tournois », « À faire maintenant » ;
+ * `season_access` : « Tableau de saison ».
+ */
+export type TourRequirement = "manage_tournaments" | "season_access";
 
 /**
  * Une étape du didacticiel. `target` : valeur d'un attribut `data-tour="…"` posé sur la page,
  * `null` : bulle centrée sans pointer. Cible absente ou masquée : bulle centrée aussi.
+ * `requires` : étape retirée pour qui n'a pas cette capacité (voir `stepsFor`).
  */
-export type TourStep = { target: string | null; title: string; body: string };
+export type TourStep = { target: string | null; title: string; body: string; requires?: TourRequirement };
 
 /**
  * Étapes des trois parcours (spec module 9 § 6). Chaque parcours ne pointe que des éléments de sa page :
@@ -16,25 +25,29 @@ export const TOURS: Record<TourId, TourStep[]> = {
     {
       target: null,
       title: "Bienvenue dans votre espace",
-      body: "Votre tableau de bord réunit vos tournois, ce qui reste à faire et les chiffres de la saison. Ce tour dure une minute ; « Passer » le ferme à tout moment.",
+      body: "Votre tableau de bord réunit l'essentiel de votre activité. Ce tour dure une minute ; « Passer » le ferme à tout moment.",
     },
     {
       target: "a-faire",
+      requires: "manage_tournaments",
       title: "À faire maintenant",
       body: "L'urgent en un coup d'œil : inscriptions à valider, planning à publier, qualification nationale à confirmer. Chaque ligne ouvre l'onglet concerné.",
     },
     {
       target: "mes-tournois",
+      requires: "manage_tournaments",
       title: "Mes tournois",
       body: "Une carte par tournoi, avec son avancement. « À venir », « Terminés » et « Archivés » filtrent la liste ; « Gérer mes tournois » les affiche tous.",
     },
     {
       target: "creer-tournoi",
+      requires: "manage_tournaments",
       title: "Créer un tournoi",
       body: "Un nom, des dates, un lieu : le tournoi naît en « Brouillon », invisible du public. Vous le préparez ensuite onglet par onglet.",
     },
     {
       target: "saison",
+      requires: "season_access",
       title: "Votre saison",
       body: "Tournois, équipes, part de filles, de jeunes des QPV et de fidèles : vos chiffres de la saison. « Tableau de saison » ouvre le détail complet.",
     },
@@ -99,3 +112,19 @@ export const TOURS: Record<TourId, TourStep[]> = {
     },
   ],
 };
+
+/**
+ * Mêmes conditions que le tableau de bord (`src/app/(site)/espace/page.tsx`) pour afficher les blocs :
+ * `isTournamentManager` et `seasonAccess`.
+ */
+const CAPABILITIES: Record<TourRequirement, (user: SessionUser) => boolean> = {
+  manage_tournaments: (user) => isArchitect(user) || user.roles.some((r) => r.role === "tournament_manager"),
+  season_access: (user) =>
+    isArchitect(user) ||
+    user.roles.some((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null),
+};
+
+/** Étapes du parcours pour cette personne : celles d'une capacité qu'elle n'a pas sont retirées. */
+export function stepsFor(tour: TourId, user: SessionUser): TourStep[] {
+  return TOURS[tour].filter((step) => !step.requires || CAPABILITIES[step.requires](user));
+}

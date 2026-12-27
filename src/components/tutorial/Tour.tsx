@@ -50,11 +50,12 @@ export function Tour({
   const step = steps[index];
   const last = index === steps.length - 1;
 
-  // Focus rendu à l'élément actif d'avant l'ouverture, à la fermeture.
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => previous?.focus();
-  }, []);
+  // Élément actif d'avant l'ouverture, lu au premier rendu (avant que la bulle prenne le focus),
+  // et rendu à la fermeture.
+  const [previous] = useState(() =>
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  useEffect(() => () => previous?.focus(), [previous]);
 
   const measure = useCallback(() => {
     const bubble = bubbleRef.current;

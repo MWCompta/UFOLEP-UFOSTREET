@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TOURS } from "@/content/tutorial/tours";
+import { stepsFor, TOURS } from "@/content/tutorial/tours";
+import type { AppRole, SessionUser } from "@/lib/auth/session-model";
 import { TOUR_IDS } from "@/lib/tutorial/types";
 
 describe("TOURS", () => {
@@ -38,4 +39,31 @@ describe("TOURS", () => {
     expect(TOURS.premier_tournoi[0].body).toContain(
       "Infos → Catégories → Ateliers → Format → Inscriptions → Équipes → Planning → Plan du site → Staff",
     ));
+});
+
+const user = (...roles: [AppRole, string | null][]): SessionUser => ({
+  id: "u",
+  email: "u@example.org",
+  firstName: null,
+  lastName: null,
+  roles: roles.map(([role, committeeId]) => ({ role, committeeId, tournamentId: null })),
+});
+const targets = (steps: { target: string | null }[]) => steps.map((s) => s.target);
+
+describe("stepsFor", () => {
+  it("chargé·e de tournoi rattaché·e à un comité : toutes les étapes", () =>
+    expect(stepsFor("decouverte", user(["tournament_manager", "c1"]))).toEqual(TOURS.decouverte));
+
+  it("architecte : toutes les étapes de chaque parcours", () => {
+    for (const id of TOUR_IDS) expect(stepsFor(id, user(["architect", null]))).toEqual(TOURS[id]);
+  });
+
+  it("responsable de comité seulement : ni « À faire », ni « Mes tournois », ni « Créer un tournoi »", () =>
+    expect(targets(stepsFor("decouverte", user(["committee_manager", "c1"])))).toEqual([null, "saison", "aide"]));
+
+  it("chargé·e de tournoi sans comité : pas de « Tableau de saison » (bouton absent)", () =>
+    expect(targets(stepsFor("decouverte", user(["tournament_manager", null])))).not.toContain("saison"));
+
+  it("premier tournoi : aucune étape retirée pour un·e chargé·e", () =>
+    expect(stepsFor("premier_tournoi", user(["tournament_manager", "c1"]))).toEqual(TOURS.premier_tournoi));
 });
