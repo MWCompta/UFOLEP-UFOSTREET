@@ -10,7 +10,7 @@ import { PageHero } from "@/components/ui/PageHero";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { StatTile } from "@/components/ui/StatTile";
 import { getSessionUser } from "@/lib/auth/session";
-import { isArchitect } from "@/lib/auth/session-model";
+import { hasManagerRole, isArchitect } from "@/lib/auth/session-model";
 import {
   buildTodos,
   DASHBOARD_VIEWS,
@@ -142,6 +142,11 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
             {seasonAccess && (
               <Link href="/espace/saison" className={buttonClass("neutral")}>
                 Tableau de saison
+              </Link>
+            )}
+            {hasManagerRole(user) && (
+              <Link href="/espace/aide" className={buttonClass("neutral")}>
+                Aide
               </Link>
             )}
             <form action={signOut}>

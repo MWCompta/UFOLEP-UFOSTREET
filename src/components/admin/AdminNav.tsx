@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/admin/catalogue", label: "Catalogue" },
   { href: "/admin/archivage", label: "Archivage suspendu" },
   { href: "/admin/parametres", label: "Paramètres" },
+  { href: "/espace/aide", label: "Aide" },
 ] as const;
 
 /** Liens du menu d'administration (colonne noire) ; la rubrique ouverte est en jaune. */
