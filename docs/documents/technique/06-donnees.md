@@ -20,7 +20,7 @@ L'appartenance à un **quartier prioritaire (QPV)** ou à une **commune France R
 
 ## Où elles sont stockées
 
-Toutes les données sont dans une seule base de données, chez le service **Supabase**, dont le projet doit être créé dans une région de l'**Union européenne** (Francfort ou Paris) : c'est une règle du guide de mise en ligne, qui interdit toute région hors UE. Les fichiers déposés (affiches, logos de structure, plans du site, photos d'accueil du dispositif) sont dans l'espace de fichiers du même service.
+Toutes les données sont dans une seule base de données, chez le service **Supabase**, hébergée dans l'**Union européenne** (en Irlande) ; le guide de mise en ligne interdit toute région hors UE. Les fichiers déposés (affiches, logos de structure, plans du site, photos d'accueil du dispositif) sont dans l'espace de fichiers du même service.
 
 Le site lui-même (chapitre 7) ne garde rien : il lit et écrit dans la base à chaque demande. Les fichiers produits pour l'utilisateur (PDF, Excel, carte d'équipe) sont fabriqués **dans son navigateur** et ne sont pas conservés en ligne.
 

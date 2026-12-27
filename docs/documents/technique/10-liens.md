@@ -31,7 +31,7 @@ Les documents du dépôt se retrouvent à partir de sa page d'accueil sur GitHub
 | Service | Adresse | Rôle |
 |---|---|---|
 | Cloudflare | https://dash.cloudflare.com | Hébergement du site, secrets du site. |
-| Supabase | https://supabase.com | Base de données, comptes, fichiers, temps réel ; projet dans l'Union européenne. |
+| Supabase | https://supabase.com | Base de données, comptes, fichiers, temps réel ; projet hébergé dans l'Union européenne (Irlande). |
 | Resend | https://resend.com | Envoi des e-mails. |
 | GitHub | https://github.com | Code source, vérifications automatiques, déploiement. |
 | Géoplateforme | https://data.geopf.fr | Service public d'adresses de l'État, appelé par le navigateur pendant la saisie d'une adresse et lors d'un import Excel. |
