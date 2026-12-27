@@ -50,7 +50,7 @@ Le site est présenté pour ce qu'il est : **un outil national, au-delà d'un é
 
 **Forme**
 - Format A4 portrait, aux couleurs du site : noir #111111, blanc, jaune #FFD400, rouge #E4002B ; titres en Bebas Neue, texte en Inter.
-- **Page de garde** aux couleurs (fond noir texturé du site, logo UFOSTREET, titre, date de version), **sommaire** paginé, **page de fin** (logos, « Fais vivre le ballon », date de version).
+- **Page de garde** aux couleurs (fond noir texturé du site, logo UFOSTREET, titre, date de version), **sommaire** paginé, **page de fin** (logos, « Fais vivre le ballon », contact **valentin.daux@ligue54.org**, date de version).
 - **Logos UFOLEP et UFOLEP 54** sur la page de garde, la page de fin et en pied de chaque page (petit format).
 - Visuel « juste un minimum » : bandeaux de titre de chapitre, encadrés « À retenir », quelques schémas simples (boîtes et flèches) et tableaux.
 - Numéros de page ; date de version sur chaque page.
@@ -96,7 +96,7 @@ Le site est présenté pour ce qu'il est : **un outil national, au-delà d'un é
 9. Le public suit tout en direct sur téléphone : planning, classement, résultats.
 10. Des données protégées : RGPD, archivage automatique, aucun nom affiché publiquement.
 11. Déployable dans chaque département sans développement (un comité, ses couleurs, son dispositif).
-12. Montrer notre force et notre organisation ; conclusion et contact.
+12. Montrer notre force et notre organisation ; conclusion et contact : logos UFOLEP et UFOLEP 54 et l'adresse **valentin.daux@ligue54.org** (fournie par le porteur, 2026-12-27).
 
 **Production** : script du projet (bibliothèque de génération PowerPoint), fichier déposé dans le site, régénéré comme le document technique.
 
