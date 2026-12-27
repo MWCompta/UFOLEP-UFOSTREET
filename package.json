@@ -15,7 +15,10 @@
     "load:priority-areas": "tsx scripts/load-priority-areas.ts",
     "test:unit": "vitest run tests/unit",
     "test:db": "bash scripts/db-test.sh && vitest run tests/db --no-file-parallelism",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "documents:technique": "tsx scripts/documents/build-technique.ts",
+    "documents:captures": "playwright test -c playwright.documents.config.ts --trace off",
+    "documents:presentation": "tsx scripts/documents/build-presentation.ts"
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.0",
@@ -50,6 +53,9 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "marked": "^18.4.4",
+    "pagedjs": "0.5.0",
+    "pptxgenjs": "^4.0.1",
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

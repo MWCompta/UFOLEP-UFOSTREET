@@ -39,6 +39,11 @@ export function isArchitect(user: SessionUser): boolean {
   return user.roles.some((r) => r.role === "architect");
 }
 
+/** Rôle de gestion (architecte, responsable de comité, chargé·e de tournoi) : ouvre l'aide et le didacticiel ; pas le staff seul. */
+export function hasManagerRole(user: SessionUser): boolean {
+  return user.roles.some((r) => r.role === "architect" || r.role === "committee_manager" || r.role === "tournament_manager");
+}
+
 export function homePathFor(user: SessionUser): string {
   return isArchitect(user) ? "/admin/demandes" : "/espace";
 }

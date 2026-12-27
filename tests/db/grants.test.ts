@@ -58,6 +58,7 @@ describe("droits de table explicites", () => {
       "programs",
       "tournament_categories",
       "tournaments",
+      "tutorial_views",
     ]);
     // workshops : insert / update colonne par colonne (voir plus bas).
   });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { signOut } from "@/app/(site)/connexion/actions";
 import { AdminNavLinks } from "@/components/admin/AdminNav";
+import { TourLauncher } from "@/components/tutorial/TourLauncher";
 import { requireArchitect } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -23,6 +24,7 @@ async function AdminShell({ children }: { children: ReactNode }) {
           </span>
           <Link
             href="/espace"
+            data-tour="espace-tournois"
             className="font-heading text-4xl leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Administration
@@ -32,11 +34,11 @@ async function AdminShell({ children }: { children: ReactNode }) {
           <summary className="flex min-h-11 cursor-pointer items-center border-2 border-on-primary px-3 pt-2 pb-1 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Menu{pending > 0 ? ` (${pending} en attente)` : ""}
           </summary>
-          <nav aria-label="Administration" className="mt-3">
+          <nav aria-label="Administration" data-tour="admin-menu" className="mt-3">
             <AdminNavLinks pending={pending} />
           </nav>
         </details>
-        <nav aria-label="Administration" className="hidden md:block">
+        <nav aria-label="Administration" data-tour="admin-menu" className="hidden md:block">
           <AdminNavLinks pending={pending} />
         </nav>
         <form action={signOut} className="border-t-2 border-on-primary/30 pt-3">
@@ -49,6 +51,7 @@ async function AdminShell({ children }: { children: ReactNode }) {
         </form>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col gap-6">{children}</main>
+      <TourLauncher tour="administration" />
     </div>
   );
 }
