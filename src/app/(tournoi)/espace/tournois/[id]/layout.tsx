@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { ArchivedBanner } from "@/components/espace/ArchivedBanner";
 import { PrepSteps } from "@/components/espace/PrepSteps";
 import { TournamentTabs } from "@/components/espace/TournamentTabs";
+import { TourLauncher } from "@/components/tutorial/TourLauncher";
 import { SiteChrome } from "@/components/theme/SiteChrome";
 import { StructureImage } from "@/components/theme/StructureImage";
 import { buttonClass } from "@/components/ui/Button";
@@ -63,7 +64,9 @@ async function TournamentShell({
               <div className="flex flex-wrap items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={BRAND.ufostreet.white} alt="UFOSTREET" className="h-8 w-auto sm:h-10" />
-                <StatusTag status={tournament.status} />
+                <span data-tour="statut">
+                  <StatusTag status={tournament.status} />
+                </span>
               </div>
               <h1 className="font-heading text-5xl leading-[0.9] font-normal break-words sm:text-6xl">{tournament.name}</h1>
               <p className="text-sm text-on-primary/80">{summary.join(" · ")}</p>
@@ -72,7 +75,7 @@ async function TournamentShell({
               <Link href={`/t/${tournament.slug}`} className={`${buttonClass("secondary")} border-white! shadow-none!`}>
                 Page publique
               </Link>
-              <Link href={`/staff/table?t=${tournament.id}`} className={`${buttonClass("primary")} shadow-[4px_4px_0_var(--color-accent)]!`}>
+              <Link href={`/staff/table?t=${tournament.id}`} data-tour="table-de-marque" className={`${buttonClass("primary")} shadow-[4px_4px_0_var(--color-accent)]!`}>
                 Table de marque
               </Link>
             </div>
@@ -93,6 +96,7 @@ async function TournamentShell({
         </section>
         <div className="flex flex-col gap-6">{children}</div>
       </div>
+      <TourLauncher tour="premier_tournoi" />
     </main>
   );
 }

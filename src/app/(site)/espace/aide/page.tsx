@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { HelpBrowser } from "@/components/aide/HelpBrowser";
+import { ReplayTours } from "@/components/tutorial/ReplayTours";
 import { PageHero } from "@/components/ui/PageHero";
 import { HELP_SECTIONS } from "@/content/aide/sections";
 import { getSessionUser } from "@/lib/auth/session";
@@ -27,8 +28,9 @@ async function HelpContent() {
       </PageHero>
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-9 px-4 pt-8 pb-14">
         <HelpBrowser sections={HELP_SECTIONS} />
-        {/* Boutons « Revoir… » du didacticiel (module 9, tâche 4). */}
-        <div id="revoir-visites" />
+        <div id="revoir-visites">
+          <ReplayTours user={user} />
+        </div>
       </div>
     </>
   );

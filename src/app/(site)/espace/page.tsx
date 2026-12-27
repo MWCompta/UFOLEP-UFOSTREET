@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { TodoList } from "@/components/espace/TodoList";
 import { TournamentCard } from "@/components/espace/TournamentCard";
+import { TourLauncher } from "@/components/tutorial/TourLauncher";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -94,7 +95,7 @@ function SeasonBars({ season }: { season: SeasonSummary }) {
   );
 }
 
-type SearchParams = Promise<{ supprime?: string; vue?: string }>;
+type SearchParams = Promise<{ supprime?: string; vue?: string; visite?: string }>;
 
 async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
   const user = await getSessionUser();
@@ -105,7 +106,7 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
   const seasonAccess =
     architect ||
     user.roles.some((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null);
-  const { supprime, vue } = await searchParams;
+  const { supprime, vue, visite } = await searchParams;
   const view = parseView(vue);
   const firstName = user.firstName?.trim() || user.email;
 
@@ -135,17 +136,17 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
         actions={
           <>
             {isTournamentManager && (
-              <Link href="/espace/tournois/nouveau" className={buttonClass("primary")}>
+              <Link href="/espace/tournois/nouveau" data-tour="creer-tournoi" className={buttonClass("primary")}>
                 <span aria-hidden="true">+</span> Créer un tournoi
               </Link>
             )}
             {seasonAccess && (
-              <Link href="/espace/saison" className={buttonClass("neutral")}>
+              <Link href="/espace/saison" data-tour="saison" className={buttonClass("neutral")}>
                 Tableau de saison
               </Link>
             )}
             {hasManagerRole(user) && (
-              <Link href="/espace/aide" className={buttonClass("neutral")}>
+              <Link href="/espace/aide" data-tour="aide" className={buttonClass("neutral")}>
                 Aide
               </Link>
             )}
@@ -190,7 +191,7 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
         )}
 
         {isTournamentManager && (
-          <section className="flex flex-col gap-6">
+          <section data-tour="mes-tournois" className="flex flex-col gap-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <SectionTitle brush="tournois">Mes</SectionTitle>
               {managed.length > 0 && (
@@ -246,7 +247,11 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
 
         {(isTournamentManager || season) && (
           <div className="grid gap-7 md:grid-cols-2">
-            {isTournamentManager && managed.length > 0 && <TodoList items={todos} />}
+            {isTournamentManager && managed.length > 0 && (
+              <div data-tour="a-faire">
+                <TodoList items={todos} />
+              </div>
+            )}
             {season && <SeasonBars season={season} />}
           </div>
         )}
@@ -267,6 +272,7 @@ async function EspaceContent({ searchParams }: { searchParams: SearchParams }) {
           </Card>
         )}
       </div>
+      <TourLauncher tour="decouverte" replay={visite === "decouverte"} />
     </>
   );
 }

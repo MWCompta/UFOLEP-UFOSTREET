@@ -22,6 +22,9 @@ const RESULTS_TAB = ["resultats", "Résultats"] as const;
 /** Onglet « Statistiques » : tout statut sauf brouillon. */
 const STATS_TAB = ["statistiques", "Statistiques"] as const;
 
+/** Onglets visés par le parcours « premier tournoi » du didacticiel (attribut `data-tour`). */
+const TOUR_TARGETS: Record<string, string> = { planning: "onglet-planning", staff: "onglet-staff" };
+
 /** Segments d'adresse de tous les onglets (sections de la page Aide de même id). */
 export const TAB_SLUGS: readonly string[] = [RESULTS_TAB, ...TABS, STATS_TAB].map(([slug]) => slug);
 
@@ -44,7 +47,7 @@ export function TournamentTabs({ tournamentId, status }: { tournamentId: string;
   const tabs = [...(isClosed(status) ? [RESULTS_TAB] : []), ...TABS, ...(status !== "draft" ? [STATS_TAB] : [])];
   const activeSlug = tabs.find(([slug]) => pathname === `${base}/${slug}` || pathname.startsWith(`${base}/${slug}/`))?.[0];
   return (
-    <nav ref={navRef} aria-label="Sections du tournoi" className="overflow-x-auto border-t border-white/20">
+    <nav ref={navRef} aria-label="Sections du tournoi" data-tour="onglets" className="overflow-x-auto border-t border-white/20">
       <ul className="flex gap-0.5 whitespace-nowrap sm:flex-wrap">
         {tabs.map(([slug, label]) => {
           const href = `${base}/${slug}`;
@@ -54,6 +57,7 @@ export function TournamentTabs({ tournamentId, status }: { tournamentId: string;
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
+                data-tour={TOUR_TARGETS[slug]}
                 className={`flex min-h-11 items-center px-3.5 pt-2.5 pb-1.5 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-accent ${
                   active ? "bg-secondary text-on-secondary" : "text-on-primary hover:bg-white/10"
                 }`}

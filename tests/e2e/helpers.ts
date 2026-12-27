@@ -10,7 +10,14 @@ export function serviceClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function login(page: Page, email: string) {
+/**
+ * Connexion par le formulaire. Sauf `tours: true` (tutorial.spec.ts), pose d'abord le cookie
+ * `ufostreet-visite=off` : aucun parcours du didacticiel ne se lance et ne masque la page.
+ */
+export async function login(page: Page, email: string, { tours = false }: { tours?: boolean } = {}) {
+  if (!tours) {
+    await page.context().addCookies([{ name: "ufostreet-visite", value: "off", url: "http://localhost:3000" }]);
+  }
   await page.goto("/connexion");
   await page.getByLabel("Adresse e-mail").first().fill(email);
   await page.getByLabel("Mot de passe").fill(E2E_PASSWORD);

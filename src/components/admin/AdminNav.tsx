@@ -11,10 +11,13 @@ const LINKS = [
   { href: "/admin/catalogue", label: "Catalogue" },
   { href: "/admin/archivage", label: "Archivage suspendu" },
   { href: "/admin/parametres", label: "Paramètres" },
-  { href: "/espace/aide", label: "Aide" },
+  { href: "/espace/aide", label: "Aide", tour: "aide" },
 ] as const;
 
-/** Liens du menu d'administration (colonne noire) ; la rubrique ouverte est en jaune. */
+/**
+ * Liens du menu d'administration (colonne noire) ; la rubrique ouverte est en jaune. `tour` :
+ * attribut `data-tour` visé par le parcours « administration » du didacticiel.
+ */
 export function AdminNavLinks({ pending }: { pending: number }) {
   const pathname = usePathname();
   return (
@@ -26,6 +29,7 @@ export function AdminNavLinks({ pending }: { pending: number }) {
             <Link
               href={l.href}
               aria-current={active ? "page" : undefined}
+              data-tour={"tour" in l ? l.tour : undefined}
               className={`flex min-h-11 items-center justify-between gap-2 border-2 px-3 pt-2 pb-1 font-heading text-xl leading-none tracking-wide focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 active
                   ? "border-primary bg-secondary text-on-secondary sticker"
