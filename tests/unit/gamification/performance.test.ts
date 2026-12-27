@@ -40,17 +40,19 @@ function bestTime(run: () => void): number {
   return best;
 }
 
-// Bornes larges (machine lente, CI) mais bien en dessous du coût quadratique
-// d'avant l'index : ~23 ms pour 60 × 12 clos, ~310 ms pour 200 × 10 en cours.
+// Bornes fixées loin des deux côtés : le calcul linéaire mesure ~19 ms (240 × 12 clos) et ~15 ms
+// (200 × 10 en cours) sur un poste de développement, environ trois fois plus sur la CI ; le coût
+// quadratique d'avant l'index mesurait ~200 ms et ~260 ms sur le même poste. Sur 60 × 12 l'écart
+// était trop faible pour une borne fiable (15,2 ms sur la CI pour une borne de 15 ms).
 describe("computeGamification sur un gros tournoi", () => {
-  it("60 équipes × 12 tours, tournoi clos", () => {
-    const input = bigTournament(60, 12, 12, true);
-    expect(bestTime(() => computeGamification(input))).toBeLessThan(15);
+  it("240 équipes × 12 tours, tournoi clos", () => {
+    const input = bigTournament(240, 12, 12, true);
+    expect(bestTime(() => computeGamification(input))).toBeLessThan(150);
   });
 
   it("200 équipes × 10 tours, tournoi en cours", () => {
     const input = bigTournament(200, 10, 8, false);
-    expect(bestTime(() => computeGamification(input))).toBeLessThan(60);
+    expect(bestTime(() => computeGamification(input))).toBeLessThan(150);
   });
 });
 
