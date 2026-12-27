@@ -16,7 +16,8 @@
     "test:unit": "vitest run tests/unit",
     "test:db": "bash scripts/db-test.sh && vitest run tests/db --no-file-parallelism",
     "test:e2e": "playwright test",
-    "documents:technique": "tsx scripts/documents/build-technique.ts"
+    "documents:technique": "tsx scripts/documents/build-technique.ts",
+    "documents:captures": "playwright test -c playwright.documents.config.ts --trace off"
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.0",
