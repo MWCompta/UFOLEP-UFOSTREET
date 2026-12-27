@@ -35,6 +35,7 @@ export type PublicFinalTable = {
   /** Places de la phase finale terminée ; sinon rangs du classement préliminaire. */
   final: boolean;
   rows: {
+    teamId: string;
     place: string;
     name: string;
     number: number | null;
@@ -113,6 +114,7 @@ export function publicResultsView(
       incomplete: !u.complete,
       final: isFinal,
       rows: u.finalRows.map((r) => ({
+        teamId: r.teamId,
         place:
           isFinal && r.finalPlace !== undefined ? placeLabel(r.finalPlace, r.tied ?? false) : String(r.rank),
         name: r.name,

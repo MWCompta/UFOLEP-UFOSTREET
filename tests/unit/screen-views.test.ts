@@ -45,8 +45,14 @@ describe("screenViews", () => {
       { kind: "standings", groupId: "A", page: 2, pages: 2 },
       { kind: "standings", groupId: "B", page: 1, pages: 1 },
       { kind: "recent" },
+      { kind: "challenges" },
       { kind: "next" },
     ]);
+  });
+
+  it("défis du tournoi juste avant le prochain évènement", () => {
+    const views = screenViews({ groups: [{ id: "A", label: "x" }], standings: { A: rows(3) }, rowsPerPage: 10 });
+    expect(views.slice(-3)).toEqual([{ kind: "recent" }, { kind: "challenges" }, { kind: "next" }]);
   });
 
   it("groupe vide (ou absent du classement) ignoré", () => {
@@ -62,6 +68,7 @@ describe("screenViews", () => {
     expect(views).toEqual([
       { kind: "standings", groupId: "B", page: 1, pages: 1 },
       { kind: "recent" },
+      { kind: "challenges" },
       { kind: "next" },
     ]);
   });
@@ -82,9 +89,10 @@ describe("screenViews", () => {
     ]);
   });
 
-  it("classement pas encore lu : derniers résultats et prochain évènement seulement", () => {
+  it("classement pas encore lu : derniers résultats, défis du tournoi et prochain évènement seulement", () => {
     expect(screenViews({ groups: [{ id: "A", label: "x" }], standings: {}, rowsPerPage: 10 })).toEqual([
       { kind: "recent" },
+      { kind: "challenges" },
       { kind: "next" },
     ]);
   });

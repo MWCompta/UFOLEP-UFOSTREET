@@ -8,7 +8,7 @@ import { plusSeconds } from "@/domain/ranking/deadlines";
 export type DayDelay = { dayIndex: number; seconds: number; fromStart: string };
 
 /** Secondes de retard du jour qui s'appliquent à un instant prévu. */
-function delaySeconds(iso: string, dayIndex: number, delays: DayDelay[]): number {
+export function delaySeconds(iso: string, dayIndex: number, delays: DayDelay[]): number {
   const t = Date.parse(iso);
   let seconds = 0;
   for (const d of delays) if (d.dayIndex === dayIndex && t >= Date.parse(d.fromStart)) seconds += d.seconds;

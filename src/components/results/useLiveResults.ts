@@ -13,14 +13,21 @@ import { createBrowserSupabase } from "@/lib/supabase/browser";
  * d'échec (`stale`). Aucun calcul côté serveur.
  * Avec `signalOf` (identifiant du tournoi, écran géant) : relecture aussi à chaque
  * signal temps réel du tournoi (canal partagé avec le déroulé, anti-rebond 1 s).
+ * `slug` null : aucune lecture (la page les fait déjà, ou n'en a pas besoin) ;
+ * `intervalMs` null : une seule lecture.
  */
 const EMPTY: LiveResultsState = { results: null, stale: false, refreshedAt: null };
 
-export function useLiveResults(slug: string, intervalMs = 10_000, signalOf: string | null = null): LiveResultsState {
+export function useLiveResults(
+  slug: string | null,
+  intervalMs: number | null = 10_000,
+  signalOf: string | null = null,
+): LiveResultsState {
   // État lié au tournoi lu : un autre slug repart de zéro (pas de données d'un autre tournoi).
-  const [state, setState] = useState<LiveResultsState & { slug: string }>({ ...EMPTY, slug });
+  const [state, setState] = useState<LiveResultsState & { slug: string | null }>({ ...EMPTY, slug });
   const feed = useRef<{ refresh: () => void } | null>(null);
   useEffect(() => {
+    if (slug === null) return;
     const supabase = createBrowserSupabase();
     const stop = startLiveResults({
       fetch: () => supabase.rpc("public_results", { p_slug: slug }),

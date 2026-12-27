@@ -32,7 +32,7 @@ export function parsed<T>(name: string, res: Reply, schema: Schema<T>): { data: 
 }
 
 /** Comme `parsed`, où null (non publié) est une réponse valide. */
-function parsedOrNull<T>(name: string, res: Reply, schema: Schema<T>): { data: T | null } | null {
+export function parsedOrNull<T>(name: string, res: Reply, schema: Schema<T>): { data: T | null } | null {
   return !res.error && res.data == null ? { data: null } : parsed(name, res, schema);
 }
 

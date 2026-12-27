@@ -329,10 +329,15 @@ Demande d'origine du porteur (2026-12-24) : un module à part, consacré à l'es
 - Jugé « gros morceau » par le porteur : conception (brainstorming, spécification, plan) à mener séparément, une fois le module 6c terminé.
 - Points de départ connus : charte reçue le 2026-12-02 (§14), retour n° 1 du 2026-12-03 (§16), thème par dispositif (§5), logos téléversés par l'architecte.
 
-## 18. Module 8 — Gamification (réservé, à traiter après le module 7)
+## 18. Module 8 — Gamification (fait)
 
-Demandé par le porteur le 2026-12-25 : un module à part consacré à la gamification. Conception (brainstorming, spécification, plan) à mener séparément, une fois le module 7 terminé.
-- Points de départ connus : badges de fidélité (module 6c), radar joueur·se « esprit jeu vidéo » reporté (§14).
+**Fait** (2026-12-27). Spécification : `2026-12-26-module-8-gamification-design.md` (même dossier). Défis d'équipe et collectifs calculés depuis les données déjà saisies, trophées enregistrés à la clôture avec leur rareté, badges de fidélité publics par équipe (sans nom), carte d'équipe PNG, barre d'avancement, vue « Défis du tournoi » et animations sur l'écran géant.
+
+Demande d'origine du porteur (2026-12-25) : un module à part consacré à la gamification.
+
+Axes d'amélioration notés, pas faits (spec module 8 § 2) :
+- **Radar individuel / fiche de joueur·se** (§14) : il faudrait que chaque responsable de terrain identifie les joueur·ses ; le terrain n'y est pas prêt.
+- **Pronostics du public** : podium de chaque groupe, pronostiqué avant le tournoi.
 
 ## Annexe A — Répartition des défis en rotation (livret, phase préliminaire)
 

@@ -623,7 +623,8 @@ test("phase finale : qualification, annulation, périodes au chrono, classement 
           .nth(i + 1)
           .getByRole("cell")
           .nth(1),
-      ).toHaveText(expected[i]);
+        // Nom de l'équipe, suivi éventuellement du nombre de défis réussis (module 8, « ⬢ n »).
+      ).toHaveText(new RegExp(`^${expected[i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(⬢ \\d+)?$`));
     }
 
     // 10. Écran géant : podium final.

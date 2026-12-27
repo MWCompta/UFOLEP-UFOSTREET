@@ -102,6 +102,19 @@ describe("startLiveResults (useLiveResults)", () => {
     t.stop();
   });
 
+  it("sans intervalle : une seule lecture, ni périodique ni au retour sur l'onglet", async () => {
+    const { doc, listeners } = fakeDocument();
+    const fetch = vi.fn(async () => ({ data: payload(3), error: null }));
+    const stop = startLiveResults({ fetch, onState: () => {}, intervalMs: null, document: doc });
+    await vi.advanceTimersByTimeAsync(60_000);
+    doc.setHidden(true);
+    doc.setHidden(false);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    stop();
+    expect(listeners.size).toBe(0);
+  });
+
   it("erreur réseau : données précédentes gardées, indicateur levé, puis rétabli", async () => {
     const t = setup([
       { data: payload(4), error: null },

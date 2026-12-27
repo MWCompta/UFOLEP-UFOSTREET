@@ -37,8 +37,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabase: async () => supabase }));
-const requireTournamentManager = vi.fn(async (tournamentId: string) => ({ user: {}, tournament: { id: tournamentId } }));
+const requireTournamentManager = vi.fn(async (tournamentId: string) => ({ user: {}, tournament: { id: tournamentId, slug: "rdv" } }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager }));
+const storeTrophies = vi.fn(async (): Promise<{ ok: true } | { ok: false; code: string }> => ({ ok: true }));
+vi.mock("@/lib/gamification/store", () => ({ storeTrophies }));
 
 const { correctClosedMatch, correctClosedFinalPeriod, correctClosedFinalForfeit } = await import(
   "@/app/(tournoi)/espace/tournois/[id]/resultats/actions"
@@ -99,6 +101,7 @@ const input = (entries: EntryInput[], reason?: string) => ({ tournamentId: T, ma
 beforeEach(() => {
   supabase.rpc.mockClear();
   requireTournamentManager.mockClear();
+  storeTrophies.mockClear();
   for (const k of Object.keys(handlers)) delete handlers[k];
   for (const k of Object.keys(tables)) delete tables[k];
 });
@@ -153,6 +156,27 @@ describe("correctClosedMatch", () => {
     expect(r).toMatchObject({ ok: false, code: "CATEGORY_QUALIFIED" });
     const teams = calls("correct_closed_match_result")[0].p_teams as { card: string | null }[];
     expect(teams.map((t) => t.card)).toEqual([null, null]);
+  });
+});
+
+describe("trophées après correction", () => {
+  const entries = [{ teamId: A, score: 1 }, { teamId: B, score: 0 }];
+
+  it("correction réussie : trophées recalculés ; leur échec n'annule pas la correction", async () => {
+    setup(null);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    storeTrophies.mockResolvedValueOnce({ ok: false, code: "READ_ERROR" });
+    expect(await correctClosedMatch(input(entries, "Feuille"))).toEqual({ ok: true, version: 2 });
+    expect(storeTrophies).toHaveBeenCalledWith(T, "rdv");
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("correction refusée : trophées inchangés", async () => {
+    setup(null);
+    handlers.correct_closed_match_result = () => p0001("CATEGORY_QUALIFIED");
+    await correctClosedMatch(input(entries, "Feuille"));
+    expect(storeTrophies).not.toHaveBeenCalled();
   });
 });
 

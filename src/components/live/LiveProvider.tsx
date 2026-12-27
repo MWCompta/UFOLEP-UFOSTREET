@@ -18,6 +18,11 @@ export function LiveProvider({ slug, children }: { slug: string; children: React
   return <LiveContext value={{ live, offsetMs, stale, refreshedAt }}>{children}</LiveContext>;
 }
 
+/** `LiveProvider` seulement si `active` ; sinon le contenu seul, sans relecture du déroulé. */
+export function LiveWhen({ active, slug, children }: { active: boolean; slug: string; children: ReactNode }) {
+  return active ? <LiveProvider slug={slug}>{children}</LiveProvider> : children;
+}
+
 /** Dernière lecture du déroulé (vide hors `LiveProvider` ou avant la première lecture). */
 export function useLive(): LiveFeedState {
   return useContext(LiveContext);

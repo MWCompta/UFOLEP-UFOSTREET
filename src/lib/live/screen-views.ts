@@ -26,12 +26,13 @@ export const RECENT_LIMIT = 10;
 export type ScreenView =
   | { kind: "standings"; groupId: string; page: number; pages: number }
   | { kind: "recent" }
+  | { kind: "challenges" }
   | { kind: "next" };
 
 /**
  * Vues du défilement : une par page du classement de chaque groupe de rencontre (`standingsGroups` :
  * la catégorie pour un groupe seul ; groupe sans équipe classée ignoré), puis derniers résultats,
- * puis prochain évènement.
+ * défis du tournoi (module 8 § 10), puis prochain évènement.
  */
 export function screenViews(input: {
   groups: { id: string; label: string }[];
@@ -44,7 +45,7 @@ export function screenViews(input: {
     const pages = Math.ceil(count / input.rowsPerPage);
     for (let page = 1; page <= pages; page++) views.push({ kind: "standings", groupId: g.id, page, pages });
   }
-  views.push({ kind: "recent" }, { kind: "next" });
+  views.push({ kind: "recent" }, { kind: "challenges" }, { kind: "next" });
   return views;
 }
 

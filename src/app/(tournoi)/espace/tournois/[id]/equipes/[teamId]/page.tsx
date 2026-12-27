@@ -4,6 +4,7 @@ import { z } from "zod";
 import { TeamStatusButtons } from "@/components/espace/TeamStatusButtons";
 import { TeamStatusTag } from "@/components/espace/TeamStatusTag";
 import { TournamentFlash } from "@/components/espace/TournamentFlash";
+import { StaffTeamGamification } from "@/components/gamification/StaffTeamGamification";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
 import { PlayerLoyaltyBadges } from "@/components/loyalty/LoyaltyBadge";
@@ -124,6 +125,9 @@ export default async function TeamPage({
           <TeamStatusButtons tournamentId={t.id} teamId={team.id} teamName={team.name} status={status} from="fiche" />
         </div>
       </header>
+
+      {/* Mêmes badges, défis et trophées que la page publique de l'équipe (rien pour un brouillon). */}
+      {t.status !== "draft" && <StaffTeamGamification slug={t.slug} teamId={team.id} status={t.status} />}
 
       <section className="flex flex-col gap-3" aria-labelledby="equipe-h">
         <h3 id="equipe-h" className="font-heading text-xl">

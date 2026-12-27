@@ -5,13 +5,15 @@ type Reply = { data: unknown; error: { code?: string; message?: string } | null 
 let reply: Reply;
 let status: string;
 const update = vi.fn();
-const manager = vi.fn(async (id: string) => ({ tournament: { id, status } }));
+const manager = vi.fn(async (id: string) => ({ tournament: { id, slug: "rdv", status } }));
 const redirect = vi.fn((url: string) => {
   throw new Error(`REDIRECT ${url}`);
 });
 const revalidatePath = vi.fn();
+const storeTrophies = vi.fn(async (): Promise<{ ok: true } | { ok: false; code: string }> => ({ ok: true }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/gamification/store", () => ({ storeTrophies }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/lib/tournaments/access", () => ({ requireTournamentManager: manager }));
@@ -21,7 +23,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { finishTournament } = await import("@/app/(tournoi)/espace/tournois/[id]/actions");
+const { finishTournament, recomputeTrophies } = await import("@/app/(tournoi)/espace/tournois/[id]/actions");
 
 const unit = (label: string, complete: boolean, gaps: Partial<UnitGaps> = {}): ClosureUnit => ({
   id: label,
@@ -94,7 +96,22 @@ describe("finishTournament", () => {
     status = "registration_open";
     await expect(finishTournament(id)).resolves.toMatchObject({ ok: false, code: "INVALID_STATUS_TRANSITION" });
     expect(update).not.toHaveBeenCalled();
+    expect(storeTrophies).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("enregistre les trophées avant de terminer", async () => {
+    await expect(finishTournament(id)).rejects.toThrow("REDIRECT");
+    expect(storeTrophies).toHaveBeenCalledWith(id, "rdv");
+    expect(storeTrophies.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]);
+  });
+
+  it("trophées non enregistrés : tournoi terminé quand même, résultats avec TROPHIES_FAILED", async () => {
+    storeTrophies.mockResolvedValueOnce({ ok: false, code: "READ_ERROR" });
+    await expect(finishTournament(id)).rejects.toThrow(
+      `REDIRECT /espace/tournois/${id}/resultats?erreur=TROPHIES_FAILED`,
+    );
+    expect(update).toHaveBeenCalledWith({ status: "finished" });
   });
 
   it("aucune ligne modifiée : FORBIDDEN", async () => {
@@ -106,5 +123,38 @@ describe("finishTournament", () => {
   it("erreur de la base : code rendu", async () => {
     reply = { data: null, error: { code: "42501", message: "permission denied" } };
     await expect(finishTournament(id)).resolves.toMatchObject({ ok: false, code: "FORBIDDEN" });
+  });
+});
+
+describe("recomputeTrophies", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    status = "finished";
+  });
+
+  it("tournoi terminé : droits contrôlés puis trophées réenregistrés", async () => {
+    await expect(recomputeTrophies(id)).resolves.toEqual({ ok: true });
+    expect(manager).toHaveBeenCalledWith(id);
+    expect(storeTrophies).toHaveBeenCalledWith(id, "rdv");
+  });
+
+  it.each([
+    ["in_progress", "INVALID_STATUS"],
+    ["archived", "ARCHIVED"],
+  ])("tournoi %s : refusé (%s)", async (current, code) => {
+    status = current;
+    await expect(recomputeTrophies(id)).resolves.toMatchObject({ ok: false, code });
+    expect(storeTrophies).not.toHaveBeenCalled();
+  });
+
+  it("écriture en échec : message propre au recalcul", async () => {
+    storeTrophies.mockResolvedValueOnce({ ok: false, code: "inconnue" });
+    await expect(recomputeTrophies(id)).resolves.toEqual({
+      ok: false,
+      code: "TROPHIES_RECOMPUTE_FAILED",
+      message: "Les trophées n'ont pas pu être enregistrés. Réessayez.",
+    });
   });
 });

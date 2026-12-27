@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useFinals } from "@/components/finals/useFinals";
+import { RowDecoration } from "@/components/gamification/RowDecoration";
+import { useGamification } from "@/components/gamification/useGamification";
 import { useLive } from "@/components/live/LiveProvider";
 import {
   computeStandings,
@@ -37,6 +39,8 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
   const finals = useFinals(slug);
   const feed = useLive();
   const { live, offsetMs } = feed;
+  const gamification = useGamification(slug, { results, live });
+  const decorate = (teamId: string) => <RowDecoration teamId={teamId} {...gamification} />;
   // Déroulé illisible : le classement s'affiche quand même, sans retard ni fermeture.
   const liveRead = live !== null || feed.stale;
   const stale = resultsStale || feed.stale;
@@ -155,6 +159,7 @@ export function LiveStandings({ slug, snapshot }: { slug: string; snapshot: Stan
                 filter={filter}
                 categories={categories}
                 finals={finals}
+                decorate={decorate}
                 tieBreakers={results?.tieBreakers ?? []}
               />
             ) : (
@@ -218,6 +223,7 @@ function GroupStandings({
   categories,
   finals,
   tieBreakers,
+  decorate,
 }: {
   slug: string;
   group: StandingsGroup;
@@ -226,6 +232,7 @@ function GroupStandings({
   categories: StandingsSnapshot["categories"];
   finals: FinalsRead;
   tieBreakers: TieBreaker[];
+  decorate: (teamId: string) => ReactNode;
 }) {
   const view = groupStandingsView({ group, rows, filter, categories, finals, tieBreakers });
   return (
@@ -250,6 +257,7 @@ function GroupStandings({
         }))}
         caption={view.label}
         final={view.final}
+        decorate={decorate}
         empty={
           group.categoryIds.length > 1 && !filter
             ? "Aucune équipe classée dans ce groupe."

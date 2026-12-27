@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { storeTrophies } from "@/lib/gamification/store";
 import {
   correctClosedResult,
   failure,
@@ -83,13 +84,23 @@ const reasonOf = (reason: unknown): { ok: true; value: string } | ActionFailure 
   return { ok: true, value };
 };
 
-/** Rencontre préliminaire : scores ou forfaits ; cartes coachs reprises telles qu'enregistrées. */
+/**
+ * Rencontre préliminaire : scores ou forfaits ; cartes coachs reprises telles qu'enregistrées. Les
+ * trophées sont recalculés ensuite (spec module 8 § 8) ; leur échec n'annule pas la correction.
+ */
 export async function correctClosedMatch(input: SaveInput): Promise<SaveResult> {
-  await requireTournamentManager(input?.tournamentId);
+  const { tournament } = await requireTournamentManager(input?.tournamentId);
   const reason = reasonOf(input?.reason);
   if (!reason.ok) return reason;
   const supabase = await createServerSupabase();
-  return correctClosedResult(supabase, { ...input, reason: reason.value });
+  const result = await correctClosedResult(supabase, { ...input, reason: reason.value });
+  if (result.ok) {
+    // `tournament` est bien celui de la rencontre corrigée : `correctClosedResult` refuse (FORBIDDEN)
+    // une rencontre absente des résultats de `input.tournamentId`, contrôlé ci-dessus.
+    const trophies = await storeTrophies(tournament.id, tournament.slug);
+    if (!trophies.ok) console.error("Trophées non recalculés après correction", tournament.id, trophies.code);
+  }
+  return result;
 }
 
 /** Période d'une rencontre de phase finale terminée (vainqueur recalculé par la base). */

@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { RowDecoration } from "@/components/gamification/RowDecoration";
+import { CollectiveSection } from "@/components/gamification/TournamentChallenges";
+import { useGamification } from "@/components/gamification/useGamification";
 import { RankingTable } from "@/components/results/RankingTable";
 import { Button } from "@/components/ui/Button";
 import type { FinalsFormat } from "@/domain/tournament/finals";
-import { fetchClosure } from "@/lib/closure/fetch";
+import { readClosureInput } from "@/lib/closure/fetch";
 import {
   publicResultsView,
   type PublicCategory,
@@ -15,6 +18,7 @@ import {
   type PublicPodium,
   type PublicResultsView,
 } from "@/lib/closure/public-view";
+import { buildClosure, type ClosureInput } from "@/lib/closure/results";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { NOTICE } from "@/components/ui/Notice";
 
@@ -23,12 +27,18 @@ const qualifiedSchema = z.array(z.object({ categoryId: z.string(), teamName: z.s
 type State =
   | { kind: "loading" }
   | { kind: "error"; reason: "no_schedule" | "read_error" }
-  | { kind: "ready"; view: PublicResultsView };
+  | {
+      kind: "ready";
+      view: PublicResultsView;
+      /** Lectures de la clôture, réemployées pour l'avancement des défis. */
+      input: ClosureInput;
+    };
 
 /**
  * Résultats publics d'un tournoi terminé (spec module 6a § 5.1) : lus et calculés dans le navigateur
  * (limite CPU des Workers) ; podiums, onglets « Classement final » / « Tous les scores », qualifiées
- * confirmées. Aucune donnée de joueur·se.
+ * confirmées. Aucune donnée de joueur·se. Trophées, badges et défis du tournoi (module 8), lus une fois
+ * ici, à partir des résultats déjà lus pour la clôture (aucune relecture périodique d'un tournoi terminé).
  */
 export function PublicResults({
   slug,
@@ -42,6 +52,10 @@ export function PublicResults({
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const input = state.kind === "ready" ? state.input : null;
+  // Déroulé réduit à ce que la clôture a lu : les états des défis sont ceux enregistrés.
+  const live = useMemo(() => (input?.live ? { launched: [], ...input.live } : null), [input]);
+  const gamification = useGamification(slug, { results: input?.results ?? null, live });
 
   useEffect(() => {
     let live = true;
@@ -50,7 +64,7 @@ export function PublicResults({
       try {
         const supabase = createBrowserSupabase();
         const [fetched, qualRes] = await Promise.all([
-          fetchClosure(supabase, slug, finalsFormat, { closed: true }),
+          readClosureInput(supabase, slug, finalsFormat, { closed: true }),
           supabase.rpc("public_national_qualifications", { p_slug: slug }),
         ]);
         const qualified = qualifiedSchema.safeParse(qualRes.data);
@@ -58,7 +72,10 @@ export function PublicResults({
         else if (qualRes.error || !qualified.success) {
           console.error("public_national_qualifications", qualRes.error?.message ?? "forme invalide");
           next = { kind: "error", reason: "read_error" };
-        } else next = { kind: "ready", view: publicResultsView(fetched.closure, qualified.data, categories) };
+        } else {
+          const view = publicResultsView(buildClosure(fetched.input), qualified.data, categories);
+          next = { kind: "ready", view, input: fetched.input };
+        }
       } catch (error) {
         console.error("PublicResults", error);
         next = { kind: "error", reason: "read_error" };
@@ -128,7 +145,9 @@ export function PublicResults({
         </section>
       )}
 
-      <ResultsTabs view={view} />
+      <ResultsTabs view={view} decorate={(teamId) => <RowDecoration teamId={teamId} {...gamification} />} />
+
+      <CollectiveSection state={gamification.state} data={gamification.data} />
     </div>
   );
 }
@@ -175,7 +194,13 @@ const TABS = [
   { id: "scores", label: "Tous les scores" },
 ] as const;
 
-function ResultsTabs({ view }: { view: PublicResultsView }) {
+function ResultsTabs({
+  view,
+  decorate,
+}: {
+  view: PublicResultsView;
+  decorate: (teamId: string) => ReactNode;
+}) {
   const [active, setActive] = useState<(typeof TABS)[number]["id"]>("final");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const base = useId();
@@ -220,7 +245,7 @@ function ResultsTabs({ view }: { view: PublicResultsView }) {
         className="flex min-w-0 flex-col gap-6"
       >
         {active === "final" ? (
-          view.tabs.final.map((t) => <FinalTable key={t.unitId} table={t} />)
+          view.tabs.final.map((t) => <FinalTable key={t.unitId} table={t} decorate={decorate} />)
         ) : view.tabs.scores.length === 0 ? (
           <p className="text-muted">Aucune rencontre jouée.</p>
         ) : (
@@ -240,12 +265,18 @@ function ResultsTabs({ view }: { view: PublicResultsView }) {
   );
 }
 
-function FinalTable({ table }: { table: PublicFinalTable }) {
+function FinalTable({ table, decorate }: { table: PublicFinalTable; decorate: (teamId: string) => ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h3 className="text-2xl break-words">{table.label}</h3>
       {table.incomplete && <Incomplete />}
-      <RankingTable rows={table.rows} caption={table.label} final={table.final} empty="Aucune équipe classée." />
+      <RankingTable
+        rows={table.rows}
+        caption={table.label}
+        final={table.final}
+        empty="Aucune équipe classée."
+        decorate={decorate}
+      />
     </div>
   );
 }
