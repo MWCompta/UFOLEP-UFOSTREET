@@ -313,8 +313,28 @@ function radar(ctx: CanvasRenderingContext2D, axes: RadarAxis[], cx: number, cy:
   ctx.restore();
 }
 
+/**
+ * Lignes d'un nom de trophée, jamais coupé par « … » (l'atelier d'une Meilleure attaque doit se lire) :
+ * 3 lignes au plus en 22 px, puis police réduite pour les très longs.
+ */
+export function trophyLabel(label: string): { lines: string[]; size: number } {
+  let chars = 18;
+  let lines = wrapLabel(label, chars, 3);
+  while (chars < label.length && lines.some((line) => line.endsWith("…"))) lines = wrapLabel(label, ++chars, 3);
+  return { lines, size: Math.floor((22 * 18) / chars) };
+}
+
+/**
+ * Cases de trophées de la carte, en 3 colonnes : 4 rangées (12) ; 3 rangées (9) avec la rareté, plus
+ * haute de deux lignes, ou quand les défis en cours occupent le bas.
+ */
+export function trophyGrid(data: Pick<TeamCardData, "trophies" | "challenges">): { max: number; pitch: number } {
+  if (data.trophies.some((t) => t.rarity)) return { max: 9, pitch: 170 };
+  return { max: data.challenges.length > 0 ? 9 : 12, pitch: 132 };
+}
+
 /** Au plus `max` éléments ; s'il en reste, le dernier emplacement est laissé à « +n ». */
-function fit<T>(items: T[], max: number): { shown: T[]; more: number } {
+export function fit<T>(items: T[], max: number): { shown: T[]; more: number } {
   const shown = items.length > max ? items.slice(0, max - 1) : items;
   return { shown, more: items.length - shown.length };
 }
@@ -347,19 +367,24 @@ export function drawTeamCard(ctx: CanvasRenderingContext2D, data: TeamCardData, 
 
   radar(ctx, data.radar, 285, 575, 120);
 
-  // Trophées : 3 colonnes ; 3 rangées, 4 quand la place des défis en cours est libre.
+  // Trophées : 3 colonnes (voir `trophyGrid`) ; rareté sur deux lignes, sans compression.
   text(ctx, "Trophées", 570, 420, 44, YELLOW);
   if (data.trophies.length === 0) text(ctx, "Aucun pour le moment", 570, 468, 28, GREY);
-  const trophies = fit(data.trophies, data.challenges.length > 0 ? 9 : 12);
-  const cell = (i: number) => ({ x: 570 + (i % 3) * 160, y: 436 + Math.floor(i / 3) * 128 });
+  const grid = trophyGrid(data);
+  const trophies = fit(data.trophies, grid.max);
+  const cell = (i: number) => ({ x: 570 + (i % 3) * 160, y: 436 + Math.floor(i / 3) * grid.pitch });
   trophies.shown.forEach((t, i) => {
     const { x, y } = cell(i);
-    shield(ctx, t.code, "won", x + 47, y, 60);
-    const label = wrapLabel(t.label, 18);
-    label.forEach((line, j) => text(ctx, line, x + 77, y + 80 + j * 22, 22, WHITE, { align: "center", max: 152 }));
-    if (t.rarity) {
-      text(ctx, t.rarity, x + 77, y + 80 + label.length * 22, 17, GREY, { align: "center", max: 152 });
-    }
+    shield(ctx, t.code, "won", x + 50, y, 54);
+    const label = trophyLabel(t.label);
+    const rarity = t.rarity ? wrapLabel(t.rarity, 17) : [];
+    [...label.lines, ...rarity].forEach((line, j) => {
+      const named = j < label.lines.length;
+      text(ctx, line, x + 77, y + 74 + j * 22, named ? label.size : 22, named ? WHITE : GREY, {
+        align: "center",
+        max: 152,
+      });
+    });
   });
   if (trophies.more > 0) {
     const { x, y } = cell(trophies.shown.length);

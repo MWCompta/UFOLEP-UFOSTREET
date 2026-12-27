@@ -54,7 +54,7 @@ export function TeamGamification({
           <ChallengeCard challenges={challenges} workshops={workshops} />
         </section>
       )}
-      {/* Pas de carte tant que ni les défis ni les trophées ne sont lus : elle serait incomplète. */}
+      {/* Lecture en erreur, ou ni défis ni trophées : pas de carte, l'image enregistrée serait incomplète. */}
       {card && (
         <TeamCardDownload
           slug={slug}
@@ -63,7 +63,7 @@ export function TeamGamification({
           state={state}
           data={data}
           workshops={workshops}
-          disabled={!state && !data?.trophies}
+          disabled={!data || (!state && !data.trophies)}
         />
       )}
     </>

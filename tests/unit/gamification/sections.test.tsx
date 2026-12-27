@@ -39,6 +39,23 @@ describe("TeamGamification, tournoi clos", () => {
   });
 });
 
+describe("TeamGamification, carte d'équipe", () => {
+  const card = { name: "A", number: 1, category: "c", tournament: "t", structureLogoUrl: null };
+  const button = (data: PublicGamification | null) => {
+    hook.value = { state, data, workshops: [] };
+    const html = renderToStaticMarkup(<TeamGamification slug="s" teamId="a" results={null} card={card} />);
+    return html.match(/<button[^>]*>/)![0];
+  };
+
+  it("lecture en erreur : téléchargement désactivé, même avec des défis calculés", () => {
+    expect(button(null)).toContain('disabled=""');
+  });
+
+  it("lecture réussie : actif", () => {
+    expect(button({ ...closed([]), trophies: null })).not.toContain('disabled=""');
+  });
+});
+
 describe("CollectiveSection", () => {
   const render = (s: GamificationState | null, d: PublicGamification | null) =>
     renderToStaticMarkup(<CollectiveSection state={s} data={d} />);
