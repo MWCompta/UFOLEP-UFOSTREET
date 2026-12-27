@@ -7,6 +7,8 @@ Dans les adresses, deux mots sont à remplacer :
 - **nom-du-tournoi** : le nom court du tournoi, fabriqué à sa création à partir de son nom, de sa date de début et de quelques caractères tirés au hasard (par exemple « tournoi-de-nancy-2027-05-15-ab12 ») ; c'est l'adresse publique que l'on partage et que portent les QR codes ;
 - **[n°]** ou **[fiche]** : le numéro d'une équipe, ou l'identifiant interne d'un atelier, d'une équipe, d'un tournoi ou d'un dispositif, ajouté automatiquement par le site quand on clique.
 
+Quelques adresses ne montrent pas de page : les liens reçus par e-mail (`/auth/…`) connectent la personne puis la renvoient vers la bonne page ; `/espace/tournois/[fiche]/qr` télécharge le QR code de la page publique d'un tournoi.
+
 Si une personne ouvre une page à laquelle elle n'a pas droit, elle est renvoyée vers la connexion ou vers son espace, ou voit « page introuvable » : le site ne révèle jamais l'existence d'un tournoi qu'elle ne gère pas.
 
 ## Pages publiques, sans compte
@@ -72,8 +74,8 @@ Toutes ces pages sont réservées à **la personne qui gère le tournoi** : cha
 |---|---|---|
 | `/staff/acces` | Personne qui ouvre un lien staff | Saisir son prénom pour activer l'accès (une personne connectée doit d'abord se déconnecter). |
 | `/staff` | Staff | Mes accès, planning publié en lecture, accueil (pointage des présences, forfaits, inscriptions sur place) selon le rôle, liens vers la saisie et la table. |
-| `/staff/saisie` | Staff « saisie des scores », « table de marque » ou « complet » | Saisie des résultats : la rencontre du tour en cours en tête, les tours précédents accessibles. |
-| `/staff/table` | Staff « table de marque » ou « complet », chargé·e, architecte | Table de marque : toutes les rencontres, corrections avec motif, chronomètre, retard, ateliers fermés, 11 Story, tirages au sort, écran géant, phase finale. |
+| `/staff/saisie` | Rôles « saisie », « table » ou « complet » | Saisie des résultats : la rencontre du tour en cours en tête, les tours précédents accessibles. |
+| `/staff/table` | Rôles « table » ou « complet », chargé·e, architecte | Table de marque : toutes les rencontres, corrections avec motif, chronomètre, retard, ateliers fermés, 11 Story, tirages au sort, écran géant, phase finale. |
 
 ## Administration (architecte seulement)
 
@@ -81,18 +83,14 @@ Toutes ces pages sont réservées à **la personne qui gère le tournoi** : cha
 |---|---|---|
 | `/admin/demandes` | Demandes | Demandes d'accès en attente, à accepter ou refuser ; page d'arrivée de l'architecte après sa connexion. |
 | `/admin/utilisateurs` | Utilisateurs | Rechercher une personne, lui attribuer ou retirer un rôle (chargé·e de tournoi d'un comité, architecte). |
-| `/admin/comites` | Comités | Liste des comités ; création et modification (code, nom, département). |
+| `/admin/comites` | Comités | Liste des comités, création et modification (code, nom, département). |
 | `/admin/dispositifs` | Dispositifs | Liste des dispositifs (UFOSTREET d'abord). |
-| `/admin/dispositifs/[fiche]` | Dispositifs | Thème d'un dispositif (couleurs, logo) et photos de la page d'accueil. |
+| `/admin/dispositifs/[fiche]` | Dispositifs | Couleurs, logo et photos d'accueil d'un dispositif. |
 | `/admin/catalogue` | Catalogue | Catalogue officiel des activités, par famille : création et modification, barème et durée par défaut. |
-| `/admin/archivage` | Archivage suspendu | Tournois terminés depuis plus de 30 jours dont l'archivage attend la qualification nationale ; filtres et « Archiver tous ces tournois ». |
-| `/admin/parametres` | Paramètres | Réglages généraux : fréquence de rafraîchissement des pages publiques (valeur enregistrée, pas encore lue par les pages, qui se rafraîchissent toutes les 10 secondes), activation des responsables de comité. |
+| `/admin/archivage` | Archivage suspendu | Tournois terminés depuis plus de 30 jours en attente de qualification nationale ; « Archiver tous ces tournois ». |
+| `/admin/parametres` | Paramètres | Activation des responsables de comité ; fréquence de rafraîchissement des pages publiques (enregistrée mais pas encore lue : les pages se rafraîchissent toutes les 10 secondes). |
 | `/admin/documents` | Documents | Télécharger ce document technique et la présentation pour les partenaires, avec leur date de version. |
 
-Le menu de l'administration donne aussi accès à l'aide ; le titre « Administration » ramène à l'espace des tournois. À la première visite de l'administration, le didacticiel « Administration » se lance.
+Le menu de l'administration mène aussi à l'aide ; le titre « Administration » ramène à l'espace des tournois. Le didacticiel « Administration » se lance à la première visite.
 
-## Adresses sans page
-
-Quelques adresses ne montrent pas de page mais rendent un service : les liens de confirmation d'adresse e-mail et de connexion reçus par e-mail (`/auth/…`), qui connectent la personne puis la renvoient vers la bonne page ; et le téléchargement du QR code de la page publique d'un tournoi (`/espace/tournois/[fiche]/qr`), réservé à la personne qui gère le tournoi.
-
-> **À retenir** Le site a cinq espaces : le public (pages `/t/…`, sans compte), l'espace des organisateur·rices (`/espace`), les onglets d'un tournoi (réservés à qui le gère), le staff (`/staff`, par lien) et l'administration (`/admin`, architecte seulement). Les pages publiques d'un tournoi n'existent qu'une fois le tournoi sorti du brouillon ; la plupart attendent en plus la publication du planning.
+> **À retenir** Cinq espaces : le public (`/t/…`, sans compte), « Mon espace » (`/espace`), les onglets d'un tournoi (réservés à qui le gère), le staff (`/staff`, par lien) et l'administration (`/admin`, architecte seulement). Les pages publiques d'un tournoi apparaissent quand il quitte le brouillon, la plupart à la publication du planning.

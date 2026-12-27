@@ -14,6 +14,8 @@
 </script>
 <script src="{{PAGED}}"></script>
 <script>
+  // Repose sur le fonctionnement interne de Paged.js 0.5 (attribut data-id) : la version de pagedjs
+  // est figée à 0.5.0, sans « ^ », dans package.json. À revérifier si on la change.
   // Un titre repoussé en haut de la page suivante perd son id (Paged.js le range dans data-id) :
   // le sommaire (target-counter) ne le retrouve plus et affiche 0. On lui rend son id, une seule fois.
   class RestoreHeadingIds extends Paged.Handler {

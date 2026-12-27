@@ -82,7 +82,7 @@ Un rapport de qualité s'affiche après chaque génération (adversaires rencont
 
 Le classement est établi **par catégorie** (ou par groupe de catégories), recalculé à chaque résultat. Le total d'une équipe additionne : ses points de rotation et de ruptures, ses points de repos, son 11 Story et ses bonus. Le classement montre le rang, le numéro et le nom de l'équipe, ses points, ses rencontres jouées, ses victoires, nuls et défaites, sa différence de buts.
 
-En cas d'égalité de points, le·la chargé·e choisit l'ordre des **critères de départage** parmi : différence de buts ou de points, buts ou points marqués, nombre de victoires, confrontation directe, points des défis classiques, tirage au sort. Par défaut : points, puis différence, puis marqués, puis **tirage au sort**. Le tirage est fait et enregistré par la table de marque ; tant qu'il n'est pas fait, les équipes restent à égalité au même rang.
+En cas d'égalité de points, le·la chargé·e choisit l'ordre des **critères de départage** parmi : différence de buts ou de points, buts ou points marqués, nombre de victoires, confrontation directe, points des défis classiques, tirage au sort. Par défaut : différence, puis marqués, puis **tirage au sort**. Le tirage est fait et enregistré par la table de marque ; tant qu'il n'est pas fait, les équipes restent à égalité au même rang.
 
 ## La phase finale
 
@@ -149,14 +149,14 @@ Ces éléments ajoutent du jeu **sans rien changer à la réalité du tournoi**�
 | Personne sur le banc | Chaque équipe gagne au moins une rencontre. |
 | Zéro forfait | Aucun forfait sur le tournoi. |
 | Dans les temps | 15 minutes de retard au plus sur l'ensemble du tournoi. |
-| Tous présents | Les équipes inscrites 24 heures avant le début sont toutes là au lancement du premier tour de chaque jour. |
+| Tous présents | La liste des équipes confirmées ou présentes est figée 24 heures avant le premier tour ; elle n'a pas changé depuis, et chacune de ces équipes est pointée présente au lancement du premier tour de chaque jour. Défi proposé seulement si le planning a été publié au moins 24 heures avant le premier tour. |
 | Suspense | Dans un groupe d'au moins 3 équipes, l'écart entre la 1re et la 2e avant le dernier tour ne dépasse pas les points d'une victoire. |
 
 Sur l'écran géant, une barre d'avancement montre la part des rencontres jouées, et une courte **animation** salue les réussites rares, jamais plus d'une toutes les 3 minutes et jamais pendant une annonce, le podium ou une alerte.
 
 **Trophées** — à la clôture, les défis réussis sont enregistrés comme trophées, avec leur **rareté** : « 8 % des équipes du tournoi », ou, dès que 3 tournois du même comité et de la même saison sont clos, « 8 % des équipes de la saison ». Un tournoi archivé garde ses trophées.
 
-**Badges de fidélité** — chaque joueur·se reçoit un badge selon le nombre d'UFOSTREET déjà faits (paliers 1, 2, 3, 4, 5, 7 et 10 ou plus), en reconnaissant une personne par son nom, son prénom et sa date de naissance d'un tournoi à l'autre. Le·la chargé·e voit ces badges à côté du nom de chaque joueur·se, ainsi qu'un badge « Autre département » pour un·e jeune déjà venu·e ailleurs. En public, chaque équipe affiche les badges de ses joueur·ses **sans aucun nom**, et jamais le badge « Autre département ».
+**Badges de fidélité** — dès son deuxième UFOSTREET, un·e joueur·se reçoit un badge selon le nombre d'UFOSTREET déjà faits (paliers 1, 2, 3, 4, 5, 7 et 10 ou plus ; aucun badge pour une première participation), en reconnaissant une personne par son nom, son prénom et sa date de naissance d'un tournoi à l'autre. Le·la chargé·e voit ces badges à côté du nom de chaque joueur·se, ainsi qu'un badge « Autre département » pour un·e jeune déjà venu·e ailleurs. En public, chaque équipe affiche les badges de ses joueur·ses **sans aucun nom**, et jamais le badge « Autre département ».
 
 **Carte d'équipe** — une image carrée à partager, téléchargeable depuis la page publique de l'équipe : nom et numéro, catégorie, rang, radar, trophées, badges et logos, sans aucun nom de joueur·se.
 

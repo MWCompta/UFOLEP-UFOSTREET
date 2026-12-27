@@ -103,14 +103,20 @@ a { color: inherit; }
 .chapter-band { background: var(--jaune); color: var(--noir); padding: 5mm 6mm 4mm; margin: 0 0 8mm; border-left: 3mm solid var(--rouge); }
 .chapter-num { font-family: "Bebas Neue", sans-serif; font-size: 13pt; letter-spacing: 0.08em; display: block; }
 .chapter-band h1 { font-size: 32pt; margin: 0; }
-.chapter h2 { font-size: 20pt; margin: 8mm 0 2mm; border-bottom: 0.6mm solid var(--noir); padding-bottom: 1mm; break-after: avoid; }
-.chapter h3 { font-size: 15pt; margin: 6mm 0 2mm; break-after: avoid; }
+.chapter h2 { font-size: 20pt; margin: 8mm 0 2mm; border-bottom: 0.6mm solid var(--noir); padding-bottom: 1mm; }
+/* Titre gardé avec ce qui le suit par « break-before » sur l'élément suivant : « break-after: avoid » sur le titre
+   fait boucler Paged.js 0.5 sans fin quand le titre tombe en bas de page (version figée à 0.5.0 dans package.json). */
+.chapter h2 + *, .chapter h3 + * { break-before: avoid; }
+.chapter h3 { font-size: 15pt; margin: 6mm 0 2mm; }
 .chapter p, .chapter li { orphans: 2; widows: 2; }
 .chapter code { font-family: monospace; font-size: 9pt; background: #f2f2f2; padding: 0 1mm; }
 
 /* Encadré « À retenir ». */
 .a-retenir { margin: 6mm 0; padding: 4mm 5mm; background: #fff8cc; border-left: 2mm solid var(--jaune); break-inside: avoid; }
 .a-retenir p { margin: 0; }
+/* Les deux corrections ci-dessous (encadré repoussé, en-tête de tableau recopié) reposent sur le
+   fonctionnement interne de Paged.js 0.5 (data-split-to, data-split-from) : version figée à 0.5.0,
+   sans « ^ », dans package.json. À revérifier si on la change. */
 /* Encadré repoussé à la page suivante : Paged.js laisse sur la page d'avant un morceau vide (bande jaune) ; on le masque. */
 .a-retenir[data-split-to]:not(:has(strong)) { display: none; }
 .a-retenir strong:first-child { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 14pt; color: var(--rouge); display: block; margin-bottom: 1mm; }
@@ -121,7 +127,8 @@ blockquote { margin: 5mm 0; padding-left: 4mm; border-left: 1mm solid #cccccc; }
 .chapter table { width: 100%; border-collapse: collapse; margin: 5mm 0; font-size: 9.5pt; break-inside: auto; }
 .chapter thead { display: table-header-group; }
 .chapter tr { break-inside: avoid; }
-/* Suite d'un tableau coupé : Paged.js recopie l'en-tête mais le rend invisible ; on le rend lisible. */
+/* Suite d'un tableau coupé : Paged.js recopie l'en-tête mais le rend invisible ; on le rend lisible.
+   Interne à Paged.js 0.5 (data-split-from) : version figée à 0.5.0 dans package.json. */
 .chapter table[data-split-from] thead,
 .chapter table[data-split-from] thead tr { visibility: visible !important; opacity: 1 !important; line-height: 1.5 !important; }
 .chapter table[data-split-from] thead th { visibility: visible !important; opacity: 1 !important; line-height: 1.5 !important; padding: 2mm !important; }
@@ -129,6 +136,17 @@ blockquote { margin: 5mm 0; padding-left: 4mm; border-left: 1mm solid #cccccc; }
 .chapter td { border-bottom: 0.3mm solid #dddddd; padding: 2mm; vertical-align: top; }
 .chapter td:first-child { font-weight: 700; }
 .chapter td code, .chapter p code { white-space: nowrap; }
+
+/* Glossaire : colonnes fixes (la largeur automatique s'emballe sur un tableau coupé en plusieurs pages). */
+.glossaire table { table-layout: fixed; }
+.glossaire th:first-child, .glossaire td:first-child { width: 30%; }
+
+/* Réglages (chapitre 8) : noms longs en police fixe, colonnes fixées pour laisser de la place au rôle. */
+.reglages table { table-layout: fixed; }
+.reglages th:nth-child(1) { width: 35%; }
+.reglages th:nth-child(2) { width: 33%; }
+.reglages th:nth-child(3) { width: 20%; }
+.reglages th:nth-child(4) { width: 12%; }
 
 /* Schéma en étapes (boîtes et flèches) : une ligne de boîtes, flèche rouge entre deux. */
 .schema { display: flex; align-items: stretch; gap: 1.5mm; margin: 6mm 0; break-inside: avoid; }

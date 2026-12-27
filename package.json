@@ -52,7 +52,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "marked": "^18.4.4",
-    "pagedjs": "^0.5.0",
+    "pagedjs": "0.5.0",
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

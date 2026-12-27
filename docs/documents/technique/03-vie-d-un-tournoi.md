@@ -24,9 +24,9 @@ Un tournoi suit toujours le même chemin, de sa création à son archivage. À c
 | Statut | Ce que voit le public | On peut passer à |
 |---|---|---|
 | Brouillon | Rien : le tournoi est invisible. | Inscriptions ouvertes, ou directement En cours |
-| Inscriptions ouvertes | La page du tournoi et le formulaire d'inscription (si l'inscription en ligne est prévue et que la date de clôture n'est pas passée). | Inscriptions closes, ou En cours |
-| Inscriptions closes | La page du tournoi ; le formulaire est fermé. | Inscriptions ouvertes (réouverture), ou En cours |
-| En cours | Tout le direct : planning, équipes, classement, phase finale, écran géant. | Terminé, par le bouton « Terminer le tournoi » |
+| Inscriptions ouvertes | La page du tournoi, ses statistiques et le formulaire d'inscription (si l'inscription en ligne est prévue et que la date de clôture n'est pas passée). Dès que le planning est publié : planning, pages d'équipe et d'atelier, classement. | Inscriptions closes, ou En cours |
+| Inscriptions closes | La même chose, formulaire fermé. | Inscriptions ouvertes (réouverture), ou En cours |
+| En cours | Tout le direct : planning, équipes, classement, phase finale, écran géant (le planning est forcément publié : il faut un planning publié pour démarrer). | Terminé, par le bouton « Terminer le tournoi » |
 | Terminé | La page des résultats, permanente. | Archivé |
 | Archivé | La page des résultats, toujours visible. | Plus rien : c'est définitif. |
 
@@ -40,10 +40,11 @@ Le tournoi est créé en **Brouillon**, avec toutes les valeurs du règlement UF
 
 ## 2. Le paramétrer, onglet par onglet
 
-L'espace d'un tournoi est organisé en onglets, à remplir **dans l'ordre** : une barre de préparation indique ce qui est fait et la prochaine étape.
+L'espace d'un tournoi est organisé en onglets, à remplir **dans l'ordre** : une barre de préparation indique ce qui est fait et la prochaine étape. Deux onglets n'apparaissent qu'à leur heure : « Statistiques », en dernier, dès que le tournoi n'est plus en brouillon ; « Résultats », **en premier**, une fois le tournoi terminé.
 
 | Onglet | Ce qu'on y fait |
 |---|---|
+| Résultats | Après la clôture : exports, qualification nationale, correction, trophées, archivage. |
 | Infos | Nom, type d'événement, dates, lieu, description, statut, visuels, finale nationale, suppression. |
 | Catégories | Choix des catégories officielles de la saison (11-14 ans et 15-17 ans, mixtes ou féminines) ou de catégories libres ; regroupement de catégories qui jouent ensemble. |
 | Ateliers | Choix des activités dans le catalogue (ou création d'activités propres au comité), terrain, éducateur·rices, durée, barème, présence dans la rotation. Une répartition des familles suggérée par le livret est affichée à titre indicatif. |
@@ -54,7 +55,6 @@ L'espace d'un tournoi est organisé en onglets, à remplir **dans l'ordre** : u
 | Plan du site | Image du lieu et position de chaque atelier. |
 | Staff | Liens d'accès du staff, avec leur rôle, leurs ateliers et leur validité. |
 | Statistiques | Chiffres du tournoi (dès qu'il n'est plus en brouillon). |
-| Résultats | Après la clôture : exports, qualification nationale, correction, trophées, archivage. |
 
 ## 3. Ouvrir les inscriptions
 
