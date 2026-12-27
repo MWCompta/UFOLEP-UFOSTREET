@@ -117,7 +117,7 @@ export const SLIDES: Slide[] = [
       "Elle mesure aussi la place des filles dans chaque tournoi. " +
       "Et elle reconnaît les jeunes qui reviennent d'un tournoi à l'autre, ce qui permet de mesurer la fidélité, pas seulement la fréquentation. " +
       "Ces indicateurs sont exactement ceux que nos financeurs nous demandent, et ils sont désormais produits automatiquement. " +
-      "Ils restent réservés aux organisateur·rices : rien de tout cela n'est affiché en public.",
+      "L'appartenance d'un jeune à un quartier prioritaire ou à une commune rurale, comme son adresse, n'est jamais affichée en public : elle reste réservée aux organisateur·rices.",
   },
   {
     title: "Des jeunes plus engagés",
