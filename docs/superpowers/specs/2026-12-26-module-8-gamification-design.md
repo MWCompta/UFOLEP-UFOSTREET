@@ -104,9 +104,11 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 |---|---|---|---|
 | `personne_banc` | Personne sur le banc | chaque équipe retenue non forfait a au moins une victoire | réussi dès la dernière équipe ; raté à la fin des rencontres comptées |
 | `zero_forfait` | Zéro forfait | aucune équipe forfait et aucune rencontre avec forfait | révélé à la fin des rencontres comptées |
-| `dans_les_temps` | Dans les temps | retard cumulé ≤ 15 min : somme, sur tous les jours, du retard du jour enregistré au lancement du dernier tour du jour (`day_delays`, module 4b), chaque jour compté au moins 0 (une avance ne compense pas un retard) **[Choix du rédacteur]** | au lancement du dernier tour du dernier jour |
+| `dans_les_temps` | Dans les temps | retard cumulé ≤ 15 min : somme, sur tous les jours, du retard du jour relevé au lancement du dernier tour du jour (`round_launch_delays`, § 11), chaque jour compté au moins 0 (une avance ne compense pas un retard) **[Choix du rédacteur]** | au lancement du dernier tour du dernier jour |
 | `tous_presents` | Tous présents | voir § 6.1 | au lancement |
 | `suspense` | Suspense | dans au moins un groupe d'au moins 3 équipes, avant son dernier tour, l'écart de points entre 1er et 2e est ≤ aux points d'une victoire (`versus.win` du barème par défaut) | après le dernier tour du groupe |
+
+**Dans les temps, précisions** : sans relevé (tour lancé avant sa mise en place, lecture en erreur), le retard du jour de `day_delays` applicable à l'horaire prévu le remplace. Tant que le dernier tour d'un jour, même antérieur, n'a pas été lancé, le défi reste en attente ; à la clôture, il est alors « non proposé » (retard jamais mesuré).
 
 ### 6.1 Tous présents
 - **24 h avant le début** (heure de début du premier tour du planning publié), la liste des équipes retenues est figée automatiquement (tâche planifiée horaire).
@@ -120,7 +122,7 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 
 ## 7. Carte de défis (pendant le tournoi)
 
-- **Page publique de l'équipe** et **fiche équipe du chargé** : grille de tous les défis d'équipe, en silhouette grise avec leur règle courte ; un défi acquis prend sa couleur (écusson, forme distincte du cercle des badges), un défi raté s'estompe davantage. Meilleure attaque : une ligne par atelier de l'équipe.
+- **Page publique de l'équipe** et **fiche équipe du chargé** : grille de tous les défis d'équipe, en silhouette grise avec leur règle courte ; un défi acquis prend sa couleur (écusson, forme distincte du cercle des badges), un défi raté s'estompe davantage. Meilleure attaque : une ligne par atelier de l'équipe. Sur la page publique de l'équipe, la carte se place sous la prochaine station (l'information du jour d'abord, sur téléphone).
 - **Page publique du tournoi** : défis collectifs avec leur état (à venir, en cours, réussi, raté) et barre d'avancement.
 - **Avant le tournoi** : tout en silhouette, pour que les équipes sachent ce qu'elles peuvent viser.
 - Dans les listes (classement), pendant le tournoi : les badges (§ 4) et, à droite, le nombre de défis acquis en petit écusson chiffré (« ⬢ 3 ») — pas la liste complète.
@@ -137,6 +139,7 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 ## 9. Carte d'équipe « jeu vidéo »
 
 - Image téléchargeable (PNG) depuis la page publique de l'équipe : nom et numéro, catégorie, rang final dans le groupe, radar d'équipe (module 6b), trophées obtenus (et défis en cours si le tournoi n'est pas clos), badges, logos UFOLEP / UFOLEP 54 / structure (module 7), « Fais vivre le ballon ».
+- Tournoi clos : au plus 9 emplacements de trophées ; au-delà, 8 trophées puis « +n ».
 - Format carré adapté aux réseaux sociaux. Générée dans le navigateur (pas de traitement d'image côté serveur, contrainte Workers du module 7).
 - Aucun nom de joueur·se.
 
@@ -158,6 +161,7 @@ Un défi d'équipe est **acquis** dès que sa condition est remplie (même s'il 
 
 - **Figement 24 h** : table du figement (tournoi, liste des équipes, date) remplie par une tâche planifiée horaire (`pg_cron`, déjà utilisé par l'archivage).
 - **Trophées** : table des trophées d'équipe (tournoi, équipe, code, atelier éventuel) et table des défis collectifs (tournoi, code, état), écrites par le serveur à la clôture ; lecture publique (anon) pour les tournois non brouillon.
+- **Retard au lancement** : table `round_launch_delays` (tournoi, jour, tour, secondes), remplie au premier lancement de chaque tour par un déclencheur différé sur `live_state.launched`, lue par `public_gamification` (`launchDelays`).
 - **Badges publics** : lecture publique des paliers par équipe, sans aucune donnée personnelle.
 - Tout le reste est calculé à l'affichage à partir des lectures publiques existantes (résultats, planning publié, statuts, retards).
 

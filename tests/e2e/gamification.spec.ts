@@ -353,8 +353,8 @@ test("défis, badges et trophées : avant, pendant et après le tournoi", async 
     expect(file.byteLength).toBeGreaterThan(1000);
     expect(file.subarray(1, 4).toString()).toBe("PNG");
 
-    // Page de résultats et écran géant : toujours sans nom ni « autre département ».
-    for (const path of ["", "/ecran"]) {
+    // Page du tournoi, classement et écran géant : toujours sans nom ni « autre département ».
+    for (const path of ["", "/classement", "/ecran"]) {
       await visitor.goto(`/t/${slug}${path}`);
       await expect(visitor.getByRole("row").filter({ hasText: TEAM }).first()).toBeVisible({ timeout: 30_000 });
       await expectPrivate(visitor);
