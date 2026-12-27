@@ -1,0 +1,122 @@
+/* Document technique UFOSTREET — mise en page imprimée (Paged.js).
+   {{BASE}} et {{VERSION}} sont remplacés par le script de fabrication. */
+
+@font-face { font-family: "Bebas Neue"; src: url("{{BASE}}public/fonts/pdf/BebasNeue-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url("{{BASE}}public/fonts/pdf/Inter-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url("{{BASE}}public/fonts/pdf/Inter-Bold.ttf"); font-weight: 700; }
+
+:root {
+  --noir: #111111;
+  --blanc: #ffffff;
+  --jaune: #ffd400;
+  --rouge: #e4002b;
+  --gris: #5a5a5a;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 20mm 18mm 24mm 18mm;
+
+  @bottom-left {
+    content: "";
+    width: 48mm;
+    background-image: url("{{BASE}}public/brand/ufolep-couleur.png"), url("{{BASE}}public/brand/ufolep54-couleur.png");
+    background-repeat: no-repeat, no-repeat;
+    background-size: auto 6mm, auto 6mm;
+    background-position: left center, 26mm center;
+  }
+  @bottom-center {
+    content: "Document technique — version {{VERSION}}";
+    font-family: "Inter", sans-serif;
+    font-size: 8pt;
+    color: var(--gris);
+  }
+  @bottom-right {
+    content: "page " counter(page) " / " counter(pages);
+    font-family: "Inter", sans-serif;
+    font-size: 8pt;
+    color: var(--noir);
+  }
+}
+
+@page cover {
+  margin: 0;
+  @bottom-left { content: none; background-image: none; }
+  @bottom-center { content: none; }
+  @bottom-right { content: none; }
+}
+
+@page fin {
+  margin: 0;
+  @bottom-left { content: none; background-image: none; }
+  @bottom-center { content: none; }
+  @bottom-right { content: none; }
+}
+
+html { font-family: "Inter", sans-serif; font-size: 10.5pt; line-height: 1.5; color: var(--noir); }
+body { margin: 0; }
+h1, h2, h3 { font-family: "Bebas Neue", sans-serif; font-weight: 400; letter-spacing: 0.02em; line-height: 1.1; }
+a { color: inherit; }
+
+/* Page de garde et page de fin : fond noir texturé, pleine page. */
+.cover, .end {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  background: var(--noir) url("{{BASE}}public/brand/texture-mur.png");
+  background-size: 120mm;
+  color: var(--blanc);
+}
+.cover { page: cover; padding: 40mm 22mm 24mm; display: flex; flex-direction: column; }
+.cover-logo { width: 110mm; height: 65.5mm; }
+.cover-band { width: 60mm; height: 4mm; background: var(--jaune); margin: 14mm 0 8mm; }
+.cover-title { font-size: 54pt; margin: 0; color: var(--jaune); }
+.cover-subtitle { font-size: 15pt; margin: 4mm 0 0; max-width: 150mm; }
+.cover-version { margin: 8mm 0 0; font-size: 11pt; color: var(--blanc); border-left: 2mm solid var(--rouge); padding-left: 3mm; }
+.cover-partners, .end > .end-partners { margin-top: auto; display: flex; gap: 12mm; align-items: center; }
+.cover-partners img:first-child, .end-partners img:first-child { height: 16mm; }
+.cover-partners img:last-child, .end-partners img:last-child { height: 14mm; }
+
+.end { page: fin; padding: 60mm 22mm 24mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.end > span { display: block; }
+.end-logo { width: 90mm; height: 53.5mm; }
+.end-motto { font-family: "Bebas Neue", sans-serif; font-size: 40pt; color: var(--jaune); margin: 14mm 0 6mm; }
+.end-contact { font-size: 13pt; margin: 0; }
+.end-contact a { color: var(--blanc); text-decoration: none; border-bottom: 0.6mm solid var(--rouge); }
+.end-version { font-size: 10pt; margin: 6mm 0 0; color: #cccccc; }
+
+/* Sommaire paginé. */
+.toc { break-before: page; }
+.toc-title { font-size: 34pt; margin: 0 0 4mm; border-bottom: 2mm solid var(--jaune); padding-bottom: 2mm; }
+.toc-intro { color: var(--gris); margin: 0 0 8mm; }
+.toc-list { list-style: none; margin: 0; padding: 0; }
+.toc-list li { margin: 0; }
+.toc-list a { display: flex; align-items: baseline; text-decoration: none; padding: 1.2mm 0; }
+.toc-list a::after { content: target-counter(attr(href), page); min-width: 8mm; text-align: right; }
+.toc-list .dots { flex: 1; border-bottom: 0.3mm dotted var(--gris); margin: 0 2mm; transform: translateY(-1mm); }
+.toc-h1 > a { font-weight: 700; font-size: 11.5pt; margin-top: 3mm; }
+.toc-h1 .num { color: var(--rouge); margin-right: 3mm; min-width: 7mm; }
+.toc-h2 > a { padding-left: 10mm; font-size: 10pt; color: #333333; }
+
+/* Chapitres : bandeau de titre jaune. */
+.chapter { break-before: page; }
+.chapter-band { background: var(--jaune); color: var(--noir); padding: 5mm 6mm 4mm; margin: 0 0 8mm; border-left: 3mm solid var(--rouge); }
+.chapter-num { font-family: "Bebas Neue", sans-serif; font-size: 13pt; letter-spacing: 0.08em; display: block; }
+.chapter-band h1 { font-size: 32pt; margin: 0; }
+.chapter h2 { font-size: 20pt; margin: 8mm 0 2mm; border-bottom: 0.6mm solid var(--noir); padding-bottom: 1mm; break-after: avoid; }
+.chapter h3 { font-size: 15pt; margin: 6mm 0 2mm; break-after: avoid; }
+.chapter p, .chapter li { orphans: 2; widows: 2; }
+.chapter code { font-family: monospace; font-size: 9pt; background: #f2f2f2; padding: 0 1mm; }
+
+/* Encadré « À retenir ». */
+.a-retenir { margin: 6mm 0; padding: 4mm 5mm; background: #fff8cc; border-left: 2mm solid var(--jaune); break-inside: avoid; }
+.a-retenir p { margin: 0; }
+.a-retenir strong:first-child { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 14pt; color: var(--rouge); display: block; margin-bottom: 1mm; }
+blockquote { margin: 5mm 0; padding-left: 4mm; border-left: 1mm solid #cccccc; }
+
+/* Tableaux et schémas. */
+.chapter table { width: 100%; border-collapse: collapse; margin: 5mm 0; font-size: 9.5pt; break-inside: avoid; }
+.chapter th { background: var(--noir); color: var(--blanc); text-align: left; padding: 2mm; font-weight: 700; }
+.chapter td { border-bottom: 0.3mm solid #dddddd; padding: 2mm; vertical-align: top; }
+.chapter svg, .chapter figure { max-width: 100%; break-inside: avoid; }
+.chapter img { max-width: 100%; }

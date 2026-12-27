@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>UFOSTREET League — Document technique</title>
+<style>
+{{CSS}}
+</style>
+<script>
+  window.PagedConfig = {
+    auto: true,
+    after: function () { window.__pagedDone = true; },
+  };
+</script>
+<script src="{{PAGED}}"></script>
+</head>
+<body>
+
+<section class="cover">
+  <img class="cover-logo" src="{{BASE}}public/brand/ufostreet-blanc.png" alt="UFOSTREET">
+  <div class="cover-band"></div>
+  <h1 class="cover-title">Document technique</h1>
+  <p class="cover-subtitle">UFOSTREET League — la plateforme des tournois multisports UFOLEP</p>
+  <p class="cover-version">Version du {{VERSION}}</p>
+  <div class="cover-partners">
+    <img src="{{BASE}}public/brand/ufolep-blanc.png" alt="UFOLEP">
+    <img src="{{BASE}}public/brand/ufolep54-blanc.png" alt="UFOLEP 54">
+  </div>
+</section>
+
+<nav class="toc" aria-label="Sommaire">
+  <h1 class="toc-title">{{TOC_TITLE}}</h1>
+  {{TOC_INTRO}}
+  <ol class="toc-list">
+{{TOC}}
+  </ol>
+</nav>
+
+{{CHAPTERS}}
+
+<!-- Page de fin : un élément « non conteneur » pour Paged.js (span), copié
+     d'un bloc. Avec une <section>, Paged.js 0.5 recommence une page au premier
+     enfant d'un élément de page nommée et laisse une page noire vide. -->
+<span class="end">
+  <img class="end-logo" src="{{BASE}}public/brand/ufostreet-blanc.png" alt="UFOSTREET">
+  <span class="end-motto">Fais vivre le ballon</span>
+  <span class="end-contact">Contact : <a href="mailto:valentin.daux@ligue54.org">valentin.daux@ligue54.org</a></span>
+  <span class="end-version">Document technique — version {{VERSION}}</span>
+  <span class="end-partners">
+    <img src="{{BASE}}public/brand/ufolep-blanc.png" alt="UFOLEP">
+    <img src="{{BASE}}public/brand/ufolep54-blanc.png" alt="UFOLEP 54">
+  </span>
+</span>
+
+</body>
+</html>
