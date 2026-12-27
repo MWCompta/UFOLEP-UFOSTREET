@@ -59,7 +59,8 @@ async function downloadCard(data: TeamCardData): Promise<void> {
   a.href = url;
   a.download = data.number === null ? "carte-equipe.png" : `carte-equipe-${data.number}.png`;
   a.click();
-  URL.revokeObjectURL(url);
+  // Libérée trop tôt, l'URL peut annuler le téléchargement (Safari, Firefox) : libération différée.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /**

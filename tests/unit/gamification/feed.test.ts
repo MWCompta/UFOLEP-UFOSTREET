@@ -50,6 +50,7 @@ function start() {
       datas.push(deferred());
       return datas.at(-1)!.promise;
     },
+    isFinal: (data) => data.startsWith("final"),
     onState: (s) => states.push(s),
     document,
   });
@@ -146,5 +147,34 @@ describe("flux de la gamification", () => {
     await wait(300_000);
     expect(f.calls).toHaveLength(2);
     expect(f.states).toHaveLength(1);
+  });
+
+  it("tournoi terminé : plus aucune lecture, ni périodique ni au retour sur l'onglet", async () => {
+    const f = start();
+    await f.answer("v1", "d1");
+    await wait(60_000);
+    await f.answer("v1", "final");
+    expect(f.states.at(-1)).toEqual({ schedule: "v1", data: "final", ready: true });
+    await wait(300_000);
+    f.document.hide();
+    f.document.show();
+    await wait(300_000);
+    expect(f.calls).toEqual([0, 60_000]);
+    expect(f.states).toHaveLength(2);
+    f.stop();
+  });
+
+  it("tournoi terminé sans planning lu : relu jusqu'à l'avoir, puis plus rien", async () => {
+    const f = start();
+    await f.answer(null, "final");
+    expect(f.states).toEqual([{ schedule: null, data: "final", ready: true }]);
+    await wait(60_000);
+    expect(f.calls).toEqual([0, 60_000]);
+    // Échec de la gamification : les trophées déjà lus suffisent.
+    await f.answer("v1", null);
+    expect(f.states.at(-1)).toEqual({ schedule: "v1", data: "final", ready: true });
+    await wait(300_000);
+    expect(f.calls).toEqual([0, 60_000]);
+    f.stop();
   });
 });

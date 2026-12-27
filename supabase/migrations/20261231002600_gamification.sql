@@ -174,10 +174,10 @@ alter table public.tournament_challenges enable row level security;
 
 -- Tournois ni brouillon, ni terminés, ni archivés, au planning publié, pas encore figés, dont le
 -- premier tour (T, plus petit début des entrées « round » du déroulé publié) est dans moins de
--- 24 h et pas encore commencé, et dont le planning a été publié au moins 24 h avant T : fige les
--- équipes confirmed ou present. Renvoie le nombre de tournois figés. Un instantané illisible
--- (début invalide…) n'empêche pas le figement des autres tournois : il est sauté, avec un
--- avertissement dans le journal.
+-- 24 h et pas encore commencé (ni lancé en avance : aucun tour dans live_state.launched), et dont
+-- le planning a été publié au moins 24 h avant T : fige les équipes confirmed ou present. Renvoie
+-- le nombre de tournois figés. Un instantané illisible (début invalide…) n'empêche pas le figement
+-- des autres tournois : il est sauté, avec un avertissement dans le journal.
 create function public.freeze_tournament_presence() returns int
 language plpgsql
 security definer
@@ -196,6 +196,11 @@ begin
       and s.published_snapshot is not null
       and s.published_at is not null
       and not exists (select 1 from public.presence_freezes z where z.tournament_id = t.id)
+      -- Lancé avant l'horaire prévu : le tournoi a commencé, trop tard pour figer.
+      and not exists (
+        select 1 from public.live_state l, jsonb_array_elements(l.launched) e
+        where l.tournament_id = t.id and e.value ->> 'kind' = 'round'
+      )
   loop
     begin
       select min((e.value ->> 'start')::timestamptz) into v_first_start
@@ -331,7 +336,9 @@ for each row execute function public._live_launch_gamification();
 
 -- Remplace les trophées du tournoi. p_teams : [{ teamId, code, workshopId | null }] ;
 -- p_collective : [{ code, state }]. Équipe ou atelier d'un autre tournoi : TROPHY_TEAM_INVALID ;
--- tournoi archivé : TROPHY_ARCHIVED (rien n'est remplacé).
+-- tournoi archivé : TROPHY_ARCHIVED (rien n'est remplacé). Le statut n'est pas vérifié : après un
+-- échec du passage en « terminé », des lignes peuvent exister pour un tournoi en cours ;
+-- public_gamification ne les montre pas et la clôture suivante les remplace.
 create function public.store_tournament_trophies(p_tournament_id uuid, p_teams jsonb, p_collective jsonb) returns void
 language plpgsql
 security definer

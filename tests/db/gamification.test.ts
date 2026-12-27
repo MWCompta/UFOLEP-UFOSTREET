@@ -287,6 +287,23 @@ describe("freeze_tournament_presence", () => {
     expect(await frozen(fine.id)).toEqual([fine.teams[0]]);
   });
 
+  it("freeze : tournoi dont un tour a été lancé avant l'horaire prévu → rien ; direct sans lancement → figé", async () => {
+    const T = Date.now() + 2 * H;
+    const published = { publishedAt: iso(T - 30 * H), timeline: [round(0, 1, T)] };
+    const started = await tournament({ status: "in_progress", teams: [{ status: "present" }] });
+    await publish(started.id, published);
+    await db.query("insert into live_state (tournament_id, launched) values ($1, $2)", [
+      started.id,
+      JSON.stringify([{ kind: "round", dayIndex: 0, round: 1, breakIndex: null }]),
+    ]);
+    const idle = await tournament({ status: "in_progress", teams: [{ status: "present" }] });
+    await publish(idle.id, published);
+    await db.query("insert into live_state (tournament_id) values ($1)", [idle.id]);
+    await freeze();
+    expect(await frozen(started.id)).toBeNull();
+    expect(await frozen(idle.id)).toEqual([idle.teams[0]]);
+  });
+
   it("freeze : tâche planifiée toutes les heures", async () => {
     const [job] = await db.query<{ schedule: string; command: string }>(
       "select schedule, command from cron.job where jobname = 'freeze-tournament-presence'",

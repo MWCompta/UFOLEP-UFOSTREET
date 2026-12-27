@@ -4,6 +4,8 @@
  * que l'onglet est visible ; un retour sur l'onglet relit si l'écart est atteint. Jamais deux lectures
  * à la fois : une lecture plus longue que l'intervalle est suivie de la suivante dès sa fin. `ready`
  * n'est publié qu'après une lecture terminée (réussie ou non) ; un échec garde les dernières données.
+ * Données définitives (`isFinal` : tournoi terminé) et planning lus : plus aucune lecture, ni
+ * périodique ni au retour sur l'onglet.
  */
 import type { PolledDocument } from "@/lib/results/polled-feed";
 
@@ -16,11 +18,14 @@ export type GamificationFeedState<S, D> = { schedule: S | null; data: D | null; 
 export function startGamificationFeed<S, D>({
   readSchedule,
   readGamification,
+  isFinal,
   onState,
   document: doc,
 }: {
   readSchedule: () => Promise<S | null>;
   readGamification: () => Promise<D | null>;
+  /** Les données ne changeront plus (tournoi terminé). */
+  isFinal: (data: D) => boolean;
   onState: (state: GamificationFeedState<S, D>) => void;
   document: PolledDocument;
 }): () => void {
@@ -41,7 +46,9 @@ export function startGamificationFeed<S, D>({
     if (stopped) return;
     state = { schedule: schedule ?? state.schedule, data: data ?? state.data, ready: true };
     onState(state);
-    next();
+    // Planning manquant : relu à la lecture suivante, même pour un tournoi terminé.
+    if (state.schedule !== null && state.data !== null && isFinal(state.data)) finish();
+    else next();
   };
 
   /** Lit si l'écart est atteint, sinon attend le reste ; rien onglet caché ou lecture en cours. */
@@ -53,12 +60,14 @@ export function startGamificationFeed<S, D>({
     else void load();
   };
 
-  doc.addEventListener("visibilitychange", next);
-  void load();
-
-  return () => {
+  const finish = () => {
     stopped = true;
     clearTimeout(timer);
     doc.removeEventListener("visibilitychange", next);
   };
+
+  doc.addEventListener("visibilitychange", next);
+  void load();
+
+  return finish;
 }

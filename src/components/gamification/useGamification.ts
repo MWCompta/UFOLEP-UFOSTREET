@@ -34,7 +34,7 @@ async function readSchedule(
 /**
  * Défis et trophées d'un tournoi, calculés dans le navigateur. Résultats et déroulé sont ceux que
  * la page a déjà lus (le hook ne les relit pas) ; il relit ensemble le planning publié et
- * `public_gamification` toutes les 60 s (`startGamificationFeed`).
+ * `public_gamification` toutes les 60 s (`startGamificationFeed`), jusqu'à la clôture.
  * `state` reste null tant que le planning, les résultats et la première lecture de la gamification
  * manquent. Le tournoi est clos quand la lecture publique renvoie ses trophées (elle ne le fait que
  * pour un tournoi terminé ou archivé) : la page n'a pas à le dire.
@@ -54,6 +54,8 @@ export function useGamification(
     return startGamificationFeed<PublishedSchedule, PublicGamification>({
       readSchedule: () => readSchedule(supabase, slug),
       readGamification: () => readGamification(supabase, slug),
+      // Trophées publiés : tournoi terminé, plus rien à relire.
+      isFinal: (data) => data.trophies != null,
       onState: (s) => setRead({ ...s, slug }),
       document,
     });
