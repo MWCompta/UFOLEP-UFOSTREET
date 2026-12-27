@@ -13,6 +13,18 @@
   };
 </script>
 <script src="{{PAGED}}"></script>
+<script>
+  // Un titre repoussé en haut de la page suivante perd son id (Paged.js le range dans data-id) :
+  // le sommaire (target-counter) ne le retrouve plus et affiche 0. On lui rend son id, une seule fois.
+  class RestoreHeadingIds extends Paged.Handler {
+    afterPageLayout(pageElement, page, breakToken, chunker) {
+      pageElement.querySelectorAll("h1[data-id]:not([id]), h2[data-id]:not([id])").forEach(function (h) {
+        if (!chunker.pagesArea.querySelector('[id="' + h.dataset.id + '"]')) h.id = h.dataset.id;
+      });
+    }
+  }
+  Paged.registerHandlers(RestoreHeadingIds);
+</script>
 </head>
 <body>
 

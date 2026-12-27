@@ -67,7 +67,7 @@ a { color: inherit; }
   background-size: 120mm;
   color: var(--blanc);
 }
-.cover { page: cover; padding: 40mm 22mm 24mm; display: flex; flex-direction: column; }
+.cover { page: cover; padding: 40mm 22mm 24mm; display: flex; flex-direction: column; row-gap: 1mm; }
 .cover-logo { width: 110mm; height: 65.5mm; }
 .cover-band { width: 60mm; height: 4mm; background: var(--jaune); margin: 14mm 0 8mm; }
 .cover-title { font-size: 54pt; margin: 0; color: var(--jaune); }
@@ -111,12 +111,32 @@ a { color: inherit; }
 /* Encadré « À retenir ». */
 .a-retenir { margin: 6mm 0; padding: 4mm 5mm; background: #fff8cc; border-left: 2mm solid var(--jaune); break-inside: avoid; }
 .a-retenir p { margin: 0; }
+/* Encadré repoussé à la page suivante : Paged.js laisse sur la page d'avant un morceau vide (bande jaune) ; on le masque. */
+.a-retenir[data-split-to]:not(:has(strong)) { display: none; }
 .a-retenir strong:first-child { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 14pt; color: var(--rouge); display: block; margin-bottom: 1mm; }
 blockquote { margin: 5mm 0; padding-left: 4mm; border-left: 1mm solid #cccccc; }
 
 /* Tableaux et schémas. */
-.chapter table { width: 100%; border-collapse: collapse; margin: 5mm 0; font-size: 9.5pt; break-inside: avoid; }
+/* Un tableau plus long qu'une page se coupe entre deux lignes, jamais au milieu d'une ligne. */
+.chapter table { width: 100%; border-collapse: collapse; margin: 5mm 0; font-size: 9.5pt; break-inside: auto; }
+.chapter thead { display: table-header-group; }
+.chapter tr { break-inside: avoid; }
+/* Suite d'un tableau coupé : Paged.js recopie l'en-tête mais le rend invisible ; on le rend lisible. */
+.chapter table[data-split-from] thead,
+.chapter table[data-split-from] thead tr { visibility: visible !important; opacity: 1 !important; line-height: 1.5 !important; }
+.chapter table[data-split-from] thead th { visibility: visible !important; opacity: 1 !important; line-height: 1.5 !important; padding: 2mm !important; }
 .chapter th { background: var(--noir); color: var(--blanc); text-align: left; padding: 2mm; font-weight: 700; }
 .chapter td { border-bottom: 0.3mm solid #dddddd; padding: 2mm; vertical-align: top; }
+.chapter td:first-child { font-weight: 700; }
+.chapter td code, .chapter p code { white-space: nowrap; }
+
+/* Schéma en étapes (boîtes et flèches) : une ligne de boîtes, flèche rouge entre deux. */
+.schema { display: flex; align-items: stretch; gap: 1.5mm; margin: 6mm 0; break-inside: avoid; }
+.schema-etape { flex: 1 1 0; border: 0.6mm solid var(--noir); padding: 2.5mm 2mm; background: var(--blanc); font-size: 8.5pt; line-height: 1.35; display: flex; flex-direction: column; row-gap: 1mm; }
+.schema-etape .n { font-family: "Bebas Neue", sans-serif; font-size: 16pt; color: var(--rouge); display: block; line-height: 1; }
+.schema-etape b { font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 13pt; display: block; margin: 0; }
+.schema-etape .statut { display: block; margin-top: auto; background: var(--jaune); padding: 0.5mm 1mm; font-size: 7.5pt; font-weight: 700; }
+.schema-fleche { align-self: center; color: var(--rouge); font-weight: 700; font-size: 12pt; }
+.schema-legende { font-size: 8.5pt; color: var(--gris); margin: -3mm 0 5mm; }
 .chapter svg, .chapter figure { max-width: 100%; break-inside: avoid; }
 .chapter img { max-width: 100%; }
