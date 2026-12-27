@@ -13,6 +13,9 @@ describe("assertNoSecrets", () => {
     ["une clé privée", "-----BEGIN PRIVATE KEY-----"],
     ["une valeur de service_role (=)", "service_role=abc"],
     ["une valeur de service_role (:)", "service_role: abc"],
+    ["une clé secrète Supabase", "sb_secret_0123456789abcdefghij_AB"],
+    ["la variable de la clé de service avec sa valeur", "SUPABASE_SERVICE_ROLE_KEY=abc123"],
+    ["la variable de la clé de service (:)", "SUPABASE_SERVICE_ROLE_KEY: abc123"],
     ["un mot de passe (=)", "password=hunter2"],
     ["un mot de passe (:)", "password : hunter2"],
   ])("refuse %s en nommant la source", (_label, text) => {
@@ -26,6 +29,10 @@ describe("assertNoSecrets", () => {
         SOURCE,
       ),
     ).not.toThrow();
+  });
+
+  it("accepte le préfixe d'une clé secrète cité sans valeur", () => {
+    expect(() => assertNoSecrets("les clés commencent par `sb_secret_…`", SOURCE)).not.toThrow();
   });
 
   it("accepte un texte ordinaire", () => {

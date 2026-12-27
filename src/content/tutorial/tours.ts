@@ -113,12 +113,17 @@ export const TOURS: Record<TourId, TourStep[]> = {
   ],
 };
 
+/** Peut créer et gérer des tournois : architecte ou chargé·e de tournoi. */
+export function canManageTournaments(user: SessionUser): boolean {
+  return isArchitect(user) || user.roles.some((r) => r.role === "tournament_manager");
+}
+
 /**
  * Mêmes conditions que le tableau de bord (`src/app/(site)/espace/page.tsx`) pour afficher les blocs :
  * `isTournamentManager` et `seasonAccess`.
  */
 const CAPABILITIES: Record<TourRequirement, (user: SessionUser) => boolean> = {
-  manage_tournaments: (user) => isArchitect(user) || user.roles.some((r) => r.role === "tournament_manager"),
+  manage_tournaments: canManageTournaments,
   season_access: (user) =>
     isArchitect(user) ||
     user.roles.some((r) => (r.role === "committee_manager" || r.role === "tournament_manager") && r.committeeId !== null),
