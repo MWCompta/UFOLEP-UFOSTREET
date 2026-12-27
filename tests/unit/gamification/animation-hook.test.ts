@@ -91,14 +91,43 @@ describe("stepAnimations", () => {
     expect(shown).toEqual([null, ["muraille:A"], null, null, null, ["muraille:B"]]);
   });
 
-  it("bloqué pendant une animation : elle s'interrompt et ne revient pas", () => {
-    const { shown } = run([
+  it("bloqué pendant une animation : interrompue, elle repasse dès la fin du blocage", () => {
+    const { shown, mem } = run([
       [base, free(T0)],
       [aWall, free(T0)],
       [aWall, { now: T0 + 2_000, blocked: true, ready: true }],
       [aWall, free(T0 + 4_000)],
+      [aWall, free(T0 + 4_000 + ANIMATION_MS)],
     ]);
-    expect(shown).toEqual([null, ["muraille:A"], null, null]);
+    expect(shown).toEqual([null, ["muraille:A"], null, ["muraille:A"], null]);
+    expect(mem.queue).toEqual([]);
+    expect(mem.lastStartedAt).toBe(T0 + 4_000);
+  });
+
+  it("animation interrompue : le délai court depuis la précédente animation terminée", () => {
+    const second = T0 + ANIMATION_GAP_MS;
+    const { shown } = run([
+      [base, free(T0)],
+      [aWall, free(T0)],
+      [bothWall, free(T0 + 60_000)],
+      [bothWall, free(second)],
+      [bothWall, { now: second + 1_000, blocked: true, ready: true }],
+      [bothWall, free(second + 2_000)],
+    ]);
+    // Le délai depuis T0 est écoulé : l'animation de B repasse aussitôt, sans attendre 3 min de plus.
+    expect(shown).toEqual([null, ["muraille:A"], null, ["muraille:B"], null, ["muraille:B"]]);
+  });
+
+  it("animation interrompue puis défaite par une correction : pas rejouée (R16)", () => {
+    const { shown, mem } = run([
+      [base, free(T0)],
+      [aWall, free(T0)],
+      [aWall, { now: T0 + 2_000, blocked: true, ready: true }],
+      [base, { now: T0 + 3_000, blocked: true, ready: true }],
+      [base, free(T0 + 4_000)],
+    ]);
+    expect(shown).toEqual([null, ["muraille:A"], null, null, null]);
+    expect(mem.queue).toEqual([]);
   });
 
   it("défi retiré par une correction pendant l'attente : jamais annoncé (R16)", () => {
@@ -156,7 +185,7 @@ describe("stepAnimations", () => {
     expect(mem.showing).toBeNull();
   });
 
-  it("horloge revenue en arrière : l'animation s'arrête, le délai repart de maintenant", () => {
+  it("horloge revenue en arrière : l'animation interrompue repasse, le délai repart de son nouveau début", () => {
     const back = T0 - 3_600_000;
     const { shown } = run([
       [base, free(T0)],
@@ -165,6 +194,6 @@ describe("stepAnimations", () => {
       [bothWall, free(back + 1_000)],
       [bothWall, free(back + ANIMATION_GAP_MS)],
     ]);
-    expect(shown).toEqual([null, ["muraille:A"], null, null, ["muraille:B"]]);
+    expect(shown).toEqual([null, ["muraille:A"], ["muraille:A"], ["muraille:A"], ["muraille:B"]]);
   });
 });

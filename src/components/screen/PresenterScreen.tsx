@@ -214,6 +214,7 @@ export function PresenterScreen({
             state={gamification.state}
             data={gamification.data}
             workshops={data.workshops}
+            size="screen"
           />
         )}
       />

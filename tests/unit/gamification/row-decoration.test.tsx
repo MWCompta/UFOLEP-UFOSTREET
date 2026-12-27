@@ -53,6 +53,17 @@ describe("RowDecoration", () => {
     expect(html.indexOf("Démarrage canon")).toBeLessThan(html.indexOf("badges de fidélité"));
   });
 
+  it("écran géant : nombre de défis réussis en 28 px, badges toujours en 18 px ; listes inchangées", () => {
+    const screen = renderToStaticMarkup(<RowDecoration teamId="a" state={state} data={data} size="screen" />);
+    expect(screen).toContain("text-[28px]");
+    expect(screen).not.toContain("text-sm");
+    const badgeSizes = (html: string) => [...html.matchAll(/width="(\d+)"/g)].map((m) => m[1]);
+    expect(badgeSizes(screen)).toEqual(badgeSizes(render(data)));
+    expect(screen).toContain("width:18px");
+    expect(render(data)).toContain("text-sm");
+    expect(render(data)).not.toContain("text-[28px]");
+  });
+
   it("rien à montrer : rien", () => {
     expect(render(data, "b")).toBe("");
   });

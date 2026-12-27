@@ -15,12 +15,15 @@ export function RowDecoration({
   state,
   data,
   workshops = [],
+  size = "list",
 }: {
   teamId: string;
   state: GamificationState | null;
   data: PublicGamification | null;
   /** Libellés des ateliers, pour nommer une Meilleure attaque. */
   workshops?: Workshop[];
+  /** `screen` : écran géant, nombre de défis réussis lisible de loin (badges et trophées restent à 18 px). */
+  size?: "list" | "screen";
 }) {
   const previous = data?.badges.find((b) => b.teamId === teamId)?.previous ?? [];
   const trophies = data?.trophies?.teams.filter((t) => t.teamId === teamId) ?? [];
@@ -35,7 +38,7 @@ export function RowDecoration({
         <span
           role="img"
           aria-label={`${won} ${won > 1 ? "défis réussis" : "défi réussi"}`}
-          className="text-sm font-semibold whitespace-nowrap"
+          className={`${size === "screen" ? "text-[28px] leading-none" : "text-sm"} font-semibold whitespace-nowrap`}
         >
           ⬢ {won}
         </span>

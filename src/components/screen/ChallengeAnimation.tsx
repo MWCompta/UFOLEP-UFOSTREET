@@ -76,7 +76,7 @@ export function ChallengeAnimation({
     <section
       aria-label="Défi réussi"
       aria-live="polite"
-      className="challenge-anim bg-wall fixed inset-0 z-30 flex flex-col items-center justify-center gap-6 overflow-hidden p-12 text-center text-[#FFFFFF]"
+      className="challenge-anim bg-wall pointer-events-none fixed inset-0 z-30 flex flex-col items-center justify-center gap-6 overflow-hidden p-12 text-center text-[#FFFFFF]"
     >
       <div className="relative flex items-center justify-center">
         <svg aria-hidden="true" viewBox="0 0 200 200" className="challenge-rays absolute h-[52vh] w-[52vh] opacity-30">

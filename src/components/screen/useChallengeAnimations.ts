@@ -17,7 +17,16 @@ export type AnimationMemory = {
   /** Événements en attente de la prochaine animation. */
   queue: ChallengeEvent[];
   lastStartedAt: number | null;
-  showing: { groups: AnimationGroup[]; startedAt: number } | null;
+  /**
+   * Animation en cours : ses groupes, les événements d'où ils viennent et le début de la précédente
+   * (rendus à la file et au délai si elle est interrompue).
+   */
+  showing: {
+    groups: AnimationGroup[];
+    events: ChallengeEvent[];
+    startedAt: number;
+    previousStartedAt: number | null;
+  } | null;
 };
 
 export const INITIAL_ANIMATIONS: AnimationMemory = { prev: null, queue: [], lastStartedAt: null, showing: null };
@@ -45,27 +54,44 @@ function stillWon(state: GamificationState, e: ChallengeEvent): boolean {
  * sans annonce au retour de toutes les lectures. Les défis réussis depuis l'état précédent rejoignent
  * la file, d'où sont retirés ceux qu'une correction a défaits ; la file part en une animation de
  * `ANIMATION_MS` au plus tôt 3 min après le début de la précédente, jamais pendant que l'écran est pris.
- * Une animation interrompue par l'écran pris ne reprend pas. Horloge revenue en arrière : délais
- * comptés depuis maintenant.
+ * Une animation interrompue avant sa fin (écran pris, horloge revenue en arrière) rend ses événements
+ * en tête de file et ne consomme pas le délai : elle repasse dès que possible (toujours filtrée par
+ * l'état présent). Horloge revenue en arrière : délais comptés depuis maintenant.
  */
 export function stepAnimations(
   mem: AnimationMemory,
   state: GamificationState | null,
   { now, blocked, ready }: AnimationStep,
 ): AnimationMemory {
-  const lastStartedAt = mem.lastStartedAt !== null && mem.lastStartedAt > now ? now : mem.lastStartedAt;
-  const elapsed = mem.showing ? now - mem.showing.startedAt : -1;
-  const running = !blocked && mem.showing && elapsed >= 0 && elapsed < ANIMATION_MS ? mem.showing : null;
+  const clamp = (t: number | null) => (t !== null && t > now ? now : t);
+  let lastStartedAt = clamp(mem.lastStartedAt);
+  let pending = mem.queue;
+  let running = mem.showing;
+  if (running) {
+    const elapsed = now - running.startedAt;
+    if (elapsed >= ANIMATION_MS) running = null;
+    else if (blocked || elapsed < 0) {
+      // Interrompue : ses événements repassent en tête, le délai repart du début précédent.
+      pending = [...running.events, ...pending];
+      lastStartedAt = clamp(running.previousStartedAt);
+      running = null;
+    }
+  }
 
-  if (!state || !ready) return { ...mem, prev: null, lastStartedAt, showing: running };
+  if (!state || !ready) return { prev: null, queue: pending, lastStartedAt, showing: running };
 
   const arrived = mem.prev && mem.prev !== state ? newEvents(mem.prev, state) : [];
-  const queue = [...mem.queue, ...arrived].filter((e) => stillWon(state, e));
+  const queue = [...pending, ...arrived].filter((e) => stillWon(state, e));
   if (running) return { prev: state, queue, lastStartedAt, showing: running };
 
   const pick = pickAnimation(queue, { now, lastStartedAt, blocked });
   if (!pick.show) return { prev: state, queue, lastStartedAt, showing: null };
-  return { prev: state, queue: pick.queue, lastStartedAt: now, showing: { groups: pick.show, startedAt: now } };
+  return {
+    prev: state,
+    queue: pick.queue,
+    lastStartedAt: now,
+    showing: { groups: pick.show, events: queue, startedAt: now, previousStartedAt: lastStartedAt },
+  };
 }
 
 /**
