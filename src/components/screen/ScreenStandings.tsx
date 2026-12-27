@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import type { StandingsTableRow } from "@/lib/results/standings-tables";
 
@@ -13,6 +14,7 @@ export function ScreenStandings({
   page,
   pages,
   showBonus,
+  decorate,
 }: {
   label: string;
   rows: StandingsTableRow[];
@@ -20,6 +22,8 @@ export function ScreenStandings({
   pages: number;
   /** Au moins une équipe du groupe a un bonus qualificatif. */
   showBonus: boolean;
+  /** Badges, défis réussis ou trophées de l'équipe, à la suite de son nom (module 8 § 10). */
+  decorate?: (teamId: string) => ReactNode;
 }) {
   const th = "px-4 pt-2.5 pb-1.5 font-heading font-normal tracking-wide whitespace-nowrap";
   const td = "px-4 py-1.5 tabular-nums whitespace-nowrap";
@@ -74,6 +78,7 @@ export function ScreenStandings({
                   {r.name}
                   {r.category && <CategoryBadge {...r.category} className="text-2xl align-middle" />}
                   {r.forfeit && <span className="ml-3 text-2xl font-semibold uppercase">forfait</span>}
+                  {decorate && <span className="ml-3 inline-flex align-middle">{decorate(r.teamId)}</span>}
                 </td>
                 <td className={`${td} ${hl} text-right font-heading`}>{r.points}</td>
                 {showBonus && <td className={`${td} ${hl} text-right`}>{r.bonus > 0 ? `+${r.bonus}` : ""}</td>}

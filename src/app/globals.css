@@ -242,3 +242,53 @@ input[type="radio"] {
   --text-8xl: min(6rem, 8.889vh, 5vw);
   --text-9xl: min(8rem, 11.852vh, 6.667vw);
 }
+
+/*
+ * Animation « Défi réussi » de l'écran géant (<ChallengeAnimation>, 9 s). Sous « moins d'animations »,
+ * la version fixe : tout visible d'emblée, défilement remplacé par une liste.
+ */
+.challenge-anim {
+  animation: challenge-fade 9s ease-in-out both;
+}
+.challenge-rays {
+  animation: challenge-spin 18s linear infinite;
+}
+.challenge-pop {
+  animation: challenge-pop 900ms cubic-bezier(0.2, 1.6, 0.4, 1) 200ms both;
+}
+.challenge-rise {
+  animation: challenge-rise 700ms ease-out both;
+}
+.challenge-marquee {
+  animation: challenge-marquee 8s linear 1s both;
+}
+@keyframes challenge-fade {
+  0% { opacity: 0; } 4% { opacity: 1; } 94% { opacity: 1; } 100% { opacity: 0; }
+}
+@keyframes challenge-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes challenge-pop {
+  0% { opacity: 0; transform: scale(0.2) rotate(-25deg); } 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes challenge-rise {
+  0% { opacity: 0; transform: translateY(40%); } 100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes challenge-marquee {
+  0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .challenge-anim,
+  .challenge-rays,
+  .challenge-pop,
+  .challenge-rise,
+  .challenge-marquee {
+    animation: none !important;
+  }
+  .challenge-marquee {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    white-space: normal;
+  }
+}

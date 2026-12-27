@@ -5,6 +5,9 @@ import { LiveClock } from "@/components/live/LiveClock";
 import { useLiveFeed } from "@/components/live/useLiveFeed";
 import { useFinals } from "@/components/finals/useFinals";
 import { useLiveResults } from "@/components/results/useLiveResults";
+import { ProgressBar } from "@/components/gamification/ProgressBar";
+import { RowDecoration } from "@/components/gamification/RowDecoration";
+import { useGamification } from "@/components/gamification/useGamification";
 import { clockAt } from "@/domain/live/clock";
 import { delayLabel } from "@/lib/live/display";
 import { computeStandings, REST_POINTS } from "@/domain/ranking/standings";
@@ -27,13 +30,16 @@ import { qualificationUnits } from "@/lib/finals/views";
 import { shiftStandingsSnapshot } from "@/lib/results/public-standings";
 import { categoryTags, snapshotPlayGroups, standingsGroups, standingsTables } from "@/lib/results/standings-tables";
 import type { PublicResults } from "@/lib/results/schemas";
+import { ChallengeAnimation } from "./ChallengeAnimation";
 import { ScreenAnnouncement } from "./ScreenAnnouncement";
+import { ScreenChallenges } from "./ScreenChallenges";
 import { ScreenFinals } from "./ScreenFinals";
 import { ScreenNext } from "./ScreenNext";
 import { ScreenPodium } from "./ScreenPodium";
 import { ScreenRecent } from "./ScreenRecent";
 import { ScreenStandings } from "./ScreenStandings";
 import { PeriodEndAlert, StationAlert, useStationSound } from "./StationAlert";
+import { useChallengeAnimations } from "./useChallengeAnimations";
 
 const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
 const longDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -48,6 +54,8 @@ type Result = PublicResults["results"][number];
  * de phase finale ; son optionnel), mode « Phase finale » (périodes en cours ou tableau).
  * Déroulé en temps réel (signal, relecture de secours toutes les 10 s) ; résultats
  * relus à chaque signal et toutes les 10 s ; classement calculé dans le navigateur.
+ * Gamification (module 8 § 10) : barre d'avancement dans le bandeau, vue « Défis du tournoi », badges,
+ * défis réussis ou trophées dans le classement, animation plein écran d'un défi réussi.
  * Aucune donnée de joueur·se ni motif de fermeture.
  */
 export function PresenterScreen({
@@ -66,6 +74,8 @@ export function PresenterScreen({
   const { results, refreshedAt } = res;
   const finals = useFinals(slug, { signalOf: live?.tournamentId ?? null, intervalMs: 10_000 });
   const sound = useStationSound();
+  // Résultats et déroulé déjà lus par l'écran : le hook ne relit que planning et gamification.
+  const gamification = useGamification(slug, { results, live });
 
   // Horloge locale (chaque seconde) corrigée de l'écart avec le serveur.
   const [localNow, setLocalNow] = useState(() => Date.now());
@@ -128,6 +138,15 @@ export function PresenterScreen({
     beep();
   }, [alertKey, beep]);
 
+  // Animation d'un défi réussi : jamais pendant une alerte, une annonce ou le podium ; référence
+  // prise une fois résultats, déroulé et gamification lus (R27).
+  const blocked = playJustEnded || finalEnded || mode === "announcement" || mode === "podium";
+  const animation = useChallengeAnimations(gamification.state, {
+    now: localNow,
+    blocked,
+    ready: results !== null && live !== null && gamification.data !== null,
+  });
+
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
     const onChange = () => setFullscreen(document.fullscreenElement !== null);
@@ -189,6 +208,14 @@ export function PresenterScreen({
         page={view.page}
         pages={view.pages}
         showBonus={rows.some((r) => r.bonus > 0)}
+        decorate={(teamId) => (
+          <RowDecoration
+            teamId={teamId}
+            state={gamification.state}
+            data={gamification.data}
+            workshops={data.workshops}
+          />
+        )}
       />
     );
   } else if (view.kind === "recent") {
@@ -213,6 +240,13 @@ export function PresenterScreen({
         slotLabel={(r) => slotOf(r)?.label ?? ""}
       />
     );
+  } else if (view.kind === "challenges") {
+    content = (
+      <ScreenChallenges
+        collective={gamification.data?.trophies?.collective ?? gamification.state?.collective ?? null}
+        played={gamification.state?.progress.played ?? 0}
+      />
+    );
   } else {
     const next = live
       ? nextEvent({ timeline: data.timeline, delays: live.delays, launched: live.launched, now })
@@ -233,7 +267,16 @@ export function PresenterScreen({
           <h1 className="line-clamp-2 min-w-0 font-heading text-5xl font-normal break-words">{data.name}</h1>
         </div>
         <LiveClock live={live} offsetMs={offsetMs} snapshot={data} size="large" />
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-8">
+          {gamification.state && (
+            <div className="w-96 min-w-0">
+              <ProgressBar
+                played={gamification.state.progress.played}
+                planned={gamification.state.progress.planned}
+                large
+              />
+            </div>
+          )}
           {delay && (
             <p role="status" className="tag-tilt border-4 border-primary bg-secondary px-5 pt-3 pb-2 font-heading text-4xl text-on-secondary">
               {delay}
@@ -272,6 +315,14 @@ export function PresenterScreen({
       </footer>
 
       {finalEnded ? <PeriodEndAlert /> : playJustEnded && <StationAlert />}
+      {animation && (
+        <ChallengeAnimation
+          groups={animation}
+          workshops={data.workshops}
+          teams={data.standings.teams}
+          beep={beep}
+        />
+      )}
     </div>
   );
 }
