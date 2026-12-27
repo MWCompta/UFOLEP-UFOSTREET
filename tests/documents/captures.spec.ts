@@ -15,18 +15,22 @@ import { E2E_PASSWORD } from "../../scripts/lib/e2e-constants";
 import { computeMatchPoints } from "../../src/domain/scoring/match-points";
 import { UFOSTREET_DEFAULT_RULES } from "../../src/domain/scoring/rules";
 import { DEFAULT_FINALS } from "../../src/domain/tournament/finals";
+import { toParisIso } from "../../src/domain/schedule/timeline";
 import { defaultSettings } from "../../src/domain/tournament/settings";
 import { deleteE2eTournaments, forceTournamentSlug, localDb, login, serviceClient } from "../e2e/helpers";
 
 // Module 9 : captures de la présentation aux partenaires, sur des données de démonstration.
-// Base LOCALE seulement (aides des e2e : `localDb` refuse tout autre hôte). Rien de réel : équipes aux
+// Base LOCALE seulement : refus de démarrer si l'adresse Supabase n'est pas locale ; `localDb` (aides
+// des e2e) refuse de même tout autre hôte Postgres. Rien de réel : équipes aux
 // noms fictifs, joueur·ses aux prénoms et noms inventés (jamais affichés publiquement), tournois
 // « UFOSTREET Démo ». Mise en place reprise des e2e (gamification, résultats, direct, saison) :
 // - tournoi du jour, 16 équipes (2 catégories), 8 ateliers, planning publié puis décalé pour que le
 //   tour 4 ait commencé il y a 30 s, tournoi démarré, résultats des tours 1 à 3 saisis, tour 4 lancé
 //   par la table de marque (écran géant en marche) ;
-// - sept tournois terminés plus tôt dans la saison, dans plusieurs départements (vue nationale), où
-//   des joueur·ses du tournoi du jour sont déjà venu·es (badges de fidélité).
+// - sept tournois terminés plus tôt dans la saison, dans plusieurs départements, où des joueur·ses
+//   du tournoi du jour sont déjà venu·es (badges de fidélité).
+// Pas de capture de la page Saison : elle affiche des chiffres de participation, exclus de la
+// présentation.
 // Les tournois de démonstration ont un slug `e2e-…` : supprimés avant et après (base locale propre).
 test.describe.configure({ mode: "serial", retries: 0 });
 
@@ -221,10 +225,6 @@ const MOBILE: BrowserContextOptions = {
   ...devices["Pixel 7"],
   deviceScaleFactor: 2,
 };
-const DESKTOP: BrowserContextOptions = {
-  viewport: { width: 1600, height: 1100 },
-  deviceScaleFactor: 2,
-};
 const SCREEN: BrowserContextOptions = {
   viewport: { width: 1600, height: 900 },
   deviceScaleFactor: 2,
@@ -235,18 +235,25 @@ async function scrollTo(target: Locator, margin = 16) {
   await target.evaluate((el, m) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - m), margin);
 }
 
-async function capture(page: Page, name: string) {
+/** Noms de famille des joueur·ses de démonstration : aucun ne doit figurer sur une capture. */
+const PLAYER_SURNAMES = new Set(LAST);
+
+async function capture(page: Page, name: string, { cutFooter = true }: { cutFooter?: boolean } = {}) {
   await page.evaluate(() => document.fonts.ready);
+  const text = await page.locator("body").innerText();
+  for (const last of PLAYER_SURNAMES) expect(text, `${name} : aucun nom de joueur·se`).not.toContain(last);
   const fits = await page.evaluate(() => {
     const el = document.scrollingElement ?? document.documentElement;
     return el.scrollWidth <= el.clientWidth;
   });
   expect(fits, `${name} : aucun défilement horizontal`).toBe(true);
-  await page.screenshot({
-    path: path.join(OUT, name),
-    animations: "disabled",
-    caret: "hide",
-  });
+  // Pied de page du site visible en bas de l'écran (pages courtes) : coupé de la capture.
+  const viewport = page.viewportSize()!;
+  const footer = page.locator("footer").last();
+  const top = (await footer.count()) > 0 ? await footer.evaluate((el) => el.getBoundingClientRect().top) : Infinity;
+  const clip =
+    cutFooter && top < viewport.height ? { x: 0, y: 0, width: viewport.width, height: Math.floor(top) } : undefined;
+  await page.screenshot({ path: path.join(OUT, name), animations: "disabled", caret: "hide", clip });
 }
 
 /** Tournoi du jour créé par l'interface (chargé·e du 54), avec les deux catégories. */
@@ -418,10 +425,13 @@ async function seedSeason(db: Client, day: Awaited<ReturnType<typeof seedTournam
       await insertPlayers(db, team.rows[0].id, roster.slice((n - 1) * 4, n * 4));
     }
   }
-  return season.id;
 }
 
-/** Décale l'instantané publié pour que le tour `round` ait commencé il y a 30 s (comme results.spec). */
+/**
+ * Décale l'instantané publié (comme results.spec) pour que le tour `round` ait commencé il y a 30 à
+ * 90 s, d'un nombre entier de minutes. Les horaires sont réécrits comme l'application les écrit :
+ * heure de Paris avec son décalage (`toParisIso`), que les pages affichent telle quelle.
+ */
 async function startRoundNow(db: Client, tournamentId: string, round: number) {
   const { rows } = await db.query<{ snapshot: Snap }>(
     "select published_snapshot as snapshot from public.schedules where tournament_id = $1",
@@ -430,7 +440,19 @@ async function startRoundNow(db: Client, tournamentId: string, round: number) {
   const snapshot = rows[0].snapshot;
   const target = snapshot.timeline.find((e) => e.kind === "round" && e.round === round);
   if (!target) throw new Error(`le planning n'a pas de tour ${round}`);
-  const offset = Date.now() - 30_000 - Date.parse(target.start);
+  const offset = Math.round((Date.now() - 30_000 - Date.parse(target.start)) / 60_000) * 60_000;
+  const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+  const parisClock = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Europe/Paris",
+  });
+  const toParis = (ms: number) => {
+    const parts = parisClock.formatToParts(new Date(ms));
+    const part = (type: string) => Number(parts.find((x) => x.type === type)!.value);
+    return toParisIso(parisDate.format(new Date(ms)), part("hour") * 60 + part("minute"));
+  };
   const shift = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(shift);
     if (value && typeof value === "object")
@@ -438,26 +460,21 @@ async function startRoundNow(db: Client, tournamentId: string, round: number) {
         Object.entries(value).map(([k, v]) => [
           k,
           ["start", "end", "plannedAt"].includes(k) && typeof v === "string"
-            ? new Date(Date.parse(v) + offset).toISOString()
+            ? toParis(Date.parse(v) + offset)
             : shift(v),
         ]),
       );
     return value;
   };
   const shifted = shift(snapshot) as Snap;
-  const parisDate = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Europe/Paris",
-  });
-  const parisTime = new Intl.DateTimeFormat("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Paris",
-  });
+  const started = Date.parse(shifted.timeline.find((e) => e.kind === "round" && e.round === round)!.start);
+  expect(Date.now() - started, `tour ${round} commencé il y a moins de 2 min`).toBeLessThan(120_000);
+  expect(Date.now() - started, `tour ${round} déjà commencé`).toBeGreaterThan(0);
   for (const d of shifted.days) {
     const firstEntry = shifted.timeline.find((e) => e.dayIndex === d.dayIndex);
     if (!firstEntry) continue;
     d.date = parisDate.format(new Date(firstEntry.start));
-    d.startTime = parisTime.format(new Date(firstEntry.start));
+    d.startTime = firstEntry.start.slice(11, 16);
   }
   await db.query("update public.schedules set published_snapshot = $2 where tournament_id = $1", [
     tournamentId,
@@ -556,7 +573,22 @@ async function openStaffLink(browser: Browser, link: string, name: string, optio
   return { ctx, page };
 }
 
+/** Refuse toute adresse Supabase qui n'est pas locale (`.env.local` vise le projet de production). */
+function assertLocalSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) throw new Error("captures.spec : NEXT_PUBLIC_SUPABASE_URL est requis (Supabase local).");
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
+    throw new Error(
+      `captures.spec refuse l'adresse Supabase « ${host} » : base locale uniquement ` +
+        "(chargez les variables de l'environnement local avant de lancer les captures).",
+    );
+  }
+}
+
 test.beforeAll(async () => {
+  // Avant toute écriture : clé service et clé publique visent la même adresse, vérifiée ici.
+  assertLocalSupabase();
   await deleteE2eTournaments();
   await mkdir(OUT, { recursive: true });
 });
@@ -570,7 +602,6 @@ test("captures de démonstration pour la présentation aux partenaires", async (
   const slug = slugOf("jour");
   const db = await localDb("captures.spec");
   const contexts: { close: () => Promise<void> }[] = [];
-  const allNames: string[] = [];
   try {
     // 1. Tournoi du jour, saison et planning publié.
     const chargeCtx = await browser.newContext();
@@ -580,8 +611,7 @@ test("captures de démonstration pour la présentation aux partenaires", async (
     await login(charge, "charge54@test.local");
     const tournamentId = await createTournament(charge, slug);
     const day = await seedTournamentOfTheDay(db, tournamentId);
-    const seasonId = await seedSeason(db, day);
-    allNames.push(...day.pool.map((p) => p.last));
+    await seedSeason(db, day);
     const base = `/espace/tournois/${tournamentId}`;
     await charge.goto(`${base}/infos`);
     await charge.getByRole("button", { name: "Passer à « Inscriptions ouvertes »" }).click();
@@ -631,21 +661,18 @@ test("captures de démonstration pour la présentation aux partenaires", async (
     const visitorCtx = await browser.newContext(MOBILE);
     contexts.push(visitorCtx);
     const visitor = await visitorCtx.newPage();
-    const pages: Page[] = [];
     await visitor.goto(`/t/${slug}/classement`);
     const leaderRow = visitor.getByRole("row").filter({ hasText: "n° 1 Les Comètes" });
     await expect(leaderRow.getByRole("group", { name: /badges? de fidélité/ })).toBeVisible({ timeout: 20_000 });
     await expect(visitor.getByRole("img", { name: /défis? réussis?/ }).first()).toBeVisible({ timeout: 20_000 });
     await scrollTo(visitor.getByRole("heading", { name: "Classement", level: 1 }));
     await capture(visitor, "classement-public-mobile.png");
-    pages.push(visitor);
 
     const planning = await visitorCtx.newPage();
     await planning.goto(`/t/${slug}/planning`);
     await expect(planning.getByText(`Tour ${CURRENT_ROUND}`).first()).toBeVisible({ timeout: 20_000 });
     await scrollTo(planning.getByRole("timer").first());
     await capture(planning, "planning-public-mobile.png");
-    pages.push(planning);
 
     const team = await visitorCtx.newPage();
     await team.goto(`/t/${slug}/equipe/1`);
@@ -656,7 +683,6 @@ test("captures de démonstration pour la présentation aux partenaires", async (
     });
     await scrollTo(team.getByRole("heading", { name: /^Équipe n° 1/, level: 1 }));
     await capture(team, "equipe-defis-mobile.png");
-    pages.push(team);
 
     // 5. Écran géant (16:9) : tour en cours, classement de la première catégorie.
     const screenCtx = await browser.newContext(SCREEN);
@@ -667,8 +693,7 @@ test("captures de démonstration pour la présentation aux partenaires", async (
     await expect(screen.getByText("Les Comètes").first()).toBeVisible({
       timeout: 20_000,
     });
-    await capture(screen, "ecran-geant.png");
-    pages.push(screen);
+    await capture(screen, "ecran-geant.png", { cutFooter: false });
 
     // 6. Saisie des scores sur téléphone : la rencontre en cours, score tapé, points calculés.
     const scorer = await openStaffLink(browser, scorerLink, "Sacha", MOBILE);
@@ -682,25 +707,6 @@ test("captures de démonstration pour la présentation aux partenaires", async (
     await expect(entry.getByText(/→ .* pts/)).toBeVisible();
     await scrollTo(scorer.page.getByRole("heading", { name: "Saisie des résultats" }));
     await capture(scorer.page, "saisie-staff-mobile.png");
-    pages.push(scorer.page);
-
-    // 7. Vue nationale de la saison (architecte, bureau).
-    const archCtx = await browser.newContext(DESKTOP);
-    contexts.push(archCtx);
-    const arch = await archCtx.newPage();
-    await login(arch, "architecte@test.local");
-    await arch.goto(`/espace/saison?saison=${seasonId}&perimetre=national`);
-    await expect(arch.getByRole("heading", { name: "Totaux de la saison" })).toBeVisible({ timeout: 20_000 });
-    // Fidélisation et comparaison des tournois de tous les départements.
-    await scrollTo(arch.getByRole("heading", { name: "Fidélisation" }), 24);
-    await capture(arch, "saison-national.png");
-    pages.push(arch);
-
-    // Aucun nom de joueur·se dans les pages capturées.
-    for (const p of pages) {
-      const text = await p.locator("body").innerText();
-      for (const last of new Set(allNames)) expect(text, `${p.url()} sans nom de joueur·se`).not.toContain(last);
-    }
   } finally {
     for (const c of contexts.reverse()) await c.close();
     await db.end();
