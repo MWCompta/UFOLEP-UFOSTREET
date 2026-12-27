@@ -9,7 +9,7 @@ Avant d'aller plus loin, faire le point honnête sur la plateforme telle qu'elle
 
 ## 2. Livrables
 
-1. **Rapport d'audit** (`docs/audit/2026-12-audit.md`, français non technique) : chaque constat a un identifiant, un axe, une gravité (critique / important / mineur), ce qui se passe concrètement, où, et une proposition de correction avec son effort (petit / moyen / gros).
+1. **Rapport d'audit** (français non technique ; **non publié dans le dépôt, qui est public**, tant que les constats critiques et importants retenus ne sont pas corrigés : il est remis au porteur directement) : chaque constat a un identifiant, un axe, une gravité (critique / important / mineur), ce qui se passe concrètement, où, et une proposition de correction avec son effort (petit / moyen / gros).
 2. **Corrections des constats critiques** dans ce module (après arbitrage du porteur pour tout ce qui n'est pas critique : maintenant, plus tard, jamais).
 3. **Feuille de route** (`docs/audit/feuille-de-route.md`) destinée au porteur : trois horizons (court : avant et autour des premiers tournois ; moyen : plusieurs comités, saison complète, autres dispositifs UFOLEP ; long : national, grand public). Chaque piste : à qui elle sert, ce qu'elle suppose, effort approximatif, dépendances, risques (y compris sortie de l'offre gratuite). Pistes issues de l'audit, des décisions reportées (spec principale § 2, § 14, § 15) et de l'usage réel.
 
