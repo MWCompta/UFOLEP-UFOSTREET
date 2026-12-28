@@ -40,6 +40,8 @@ const MESSAGES: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: "Cette inscription a déjà été envoyée pour un autre tournoi. Rechargez la page.",
   INVALID_REGISTRATION_MODE: "Mode d'inscription invalide.",
   RATE_LIMITED: "Trop de tentatives, réessayez dans quelques minutes.",
+  REGISTRATION_BURST:
+    "Trop d'inscriptions en peu de temps sur ce tournoi. Réessayez dans une heure ou contactez l'organisateur·rice.",
   ANONYMOUS_SESSION_REQUIRED: "Session expirée : rechargez la page et réessayez.",
   // Joueur·ses seul·es
   FREE_AGENT_UNAVAILABLE:

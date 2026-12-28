@@ -16,7 +16,7 @@ const INTERNAL_TABLES = [
   "tournament_challenges",
 ];
 // Lecture authenticated colonne par colonne (une colonne réservée aux RPC) : vérifiées plus bas.
-const COLUMN_GRANTED_TABLES = ["staff_tokens", "workshops"];
+const COLUMN_GRANTED_TABLES = ["staff_tokens", "tournaments", "workshops"];
 
 describe("droits de table explicites", () => {
   it("chaque table publique est lisible par les utilisateurs connectés et le rôle de service", async () => {
@@ -539,7 +539,11 @@ describe("droits de table explicites", () => {
     const all = rows.map((r) => r.attname);
     expect(all).toContain("closed_at");
     expect(all).toContain("closed_reason");
-    expect(rows.filter((r) => r.sel).map((r) => r.attname)).toEqual(all.filter((c) => c !== "closed_reason"));
+    // educators : servi aux personnes du tournoi par workshop_educators, écrit par le chargé.
+    expect(rows.filter((r) => r.sel).map((r) => r.attname)).toEqual(
+      all.filter((c) => c !== "closed_reason" && c !== "educators"),
+    );
+    expect(rows.find((r) => r.attname === "educators")).toMatchObject({ sel: false, ins: true, upd: true, anon: false, svc: true });
     const writable = all.filter((c) => c !== "closed_at" && c !== "closed_reason");
     expect(rows.filter((r) => r.ins).map((r) => r.attname)).toEqual(writable);
     expect(rows.filter((r) => r.upd).map((r) => r.attname)).toEqual(writable);
@@ -551,6 +555,32 @@ describe("droits de table explicites", () => {
         has_table_privilege('authenticated', 'public.workshops', 'update') upd,
         has_table_privilege('authenticated', 'public.workshops', 'delete') del`);
     expect(t).toEqual({ sel: false, ins: false, upd: false, del: true });
+  });
+  it("tournaments : authenticated lit tout sauf created_by ; écriture de table inchangée", async () => {
+    const rows = await db.query<{ attname: string; sel: boolean; svc: boolean }>(`
+      select a.attname,
+        has_column_privilege('authenticated', 'public.tournaments', a.attname, 'select') sel,
+        has_column_privilege('service_role', 'public.tournaments', a.attname, 'select') svc
+      from pg_attribute a
+      where a.attrelid = 'public.tournaments'::regclass and a.attnum > 0 and not a.attisdropped
+      order by a.attnum`);
+    const all = rows.map((r) => r.attname);
+    expect(all).toContain("created_by");
+    expect(rows.filter((r) => r.sel).map((r) => r.attname)).toEqual(all.filter((c) => c !== "created_by"));
+    expect(rows.every((r) => r.svc)).toBe(true);
+    const [t] = await db.query<{ sel: boolean; ins: boolean; upd: boolean; del: boolean }>(`
+      select has_table_privilege('authenticated', 'public.tournaments', 'select') sel,
+        has_table_privilege('authenticated', 'public.tournaments', 'insert') ins,
+        has_table_privilege('authenticated', 'public.tournaments', 'update') upd,
+        has_table_privilege('authenticated', 'public.tournaments', 'delete') del`);
+    expect(t).toEqual({ sel: false, ins: true, upd: true, del: true });
+  });
+  it("workshop_educators : réservée aux utilisateurs connectés", async () => {
+    const [r] = await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(`
+      select has_function_privilege('anon', 'public.workshop_educators(uuid)', 'execute') anon,
+        has_function_privilege('authenticated', 'public.workshop_educators(uuid)', 'execute') auth,
+        has_function_privilege('service_role', 'public.workshop_educators(uuid)', 'execute') svc`);
+    expect(r).toEqual({ anon: false, auth: true, svc: false });
   });
   it("plan du site : anon lit public_site_plan, pas les écritures", async () => {
     const r = await db.query<{ read: boolean; pos: boolean; plan: boolean; auth_pos: boolean; auth_plan: boolean }>(`

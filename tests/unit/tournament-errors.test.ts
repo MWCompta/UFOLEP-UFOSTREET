@@ -10,6 +10,10 @@ describe("tournamentErrorMessage", () => {
     ["TEAM_NAME_TAKEN", "Ce nom d'équipe est déjà pris dans ce tournoi."],
     ["INVALID_TOKEN", "Ce lien d'accès n'est plus valable. Demandez-en un nouveau à l'organisateur."],
     ["RATE_LIMITED", "Trop de tentatives, réessayez dans quelques minutes."],
+    [
+      "REGISTRATION_BURST",
+      "Trop d'inscriptions en peu de temps sur ce tournoi. Réessayez dans une heure ou contactez l'organisateur·rice.",
+    ],
     ["toString", TOURNAMENT_GENERIC_ERROR],
     ["UNKNOWN_CODE", TOURNAMENT_GENERIC_ERROR],
   ])("%s", (code, expected) => {
