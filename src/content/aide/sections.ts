@@ -45,13 +45,13 @@ export const HELP_SECTIONS: HelpSection[] = [
     intro:
       "Pour organiser un tournoi, il faut un compte validé avec le rôle de chargé·e de tournoi. Votre tableau de bord « Mon espace » rassemble ensuite vos tournois et ce qu'il reste à faire.",
     blockers: [
-      "Tant que votre demande d'accès n'est pas validée par l'administrateur de la plateforme, vous ne pouvez ni créer ni ouvrir de tournoi.",
+      "Tant que votre demande d'accès n'est pas validée par l'administrateur·rice de la plateforme, vous ne pouvez ni créer ni ouvrir de tournoi.",
       "La préparation suit un ordre : Catégories, Ateliers, Format, Inscriptions, puis Planning publié. La ligne « Préparation » en haut de chaque tournoi indique où vous en êtes (par exemple « Préparation · 3 / 5 »).",
     ],
     faq: [
       {
         q: "Comment obtenir un accès ?",
-        a: "Faites une demande depuis la page « Demande d'accès » : créez votre compte, indiquez votre fonction et votre comité. L'administrateur de la plateforme valide la demande et vous attribue un rôle. En attendant, « Mon espace » affiche « Votre demande d'accès est en attente de validation. »",
+        a: "Faites une demande depuis la page « Demande d'accès » : créez votre compte, indiquez votre fonction et votre comité. L'administrateur·rice de la plateforme valide la demande et vous attribue un rôle. En attendant, « Mon espace » affiche « Votre demande d'accès est en attente de validation. »",
       },
       {
         q: "Quelle différence entre chargé·e de tournoi et responsable de comité ?",
@@ -71,7 +71,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         q: "Le message « Aucune saison courante n'est définie » apparaît à la création.",
-        a: "La saison en cours n'a pas été ouverte sur la plateforme. Ce réglage dépend de l'administrateur : contactez-le.",
+        a: "La saison en cours n'a pas été ouverte sur la plateforme. Ce réglage dépend de l'administrateur·rice de la plateforme : contactez cette personne.",
       },
     ],
   },
@@ -438,7 +438,7 @@ export const HELP_SECTIONS: HelpSection[] = [
         {
           title: "La semaine d'avant",
           items: [
-            "Ouvrez le site et votre espace au moins une fois : la base de données gratuite se met en pause après une semaine sans visite, et le site ne répond plus jusqu'à sa relance par l'administrateur de la plateforme.",
+            "Demandez à l'administrateur·rice de la plateforme de vérifier que le workflow « Surveillance » est vert dans l'onglet Actions de GitHub.",
             "Vérifiez dans l'onglet Staff que chaque bénévole a son accès (rôle, ateliers, expiration), et dans l'onglet Planning que la version publiée est à jour.",
           ],
         },
@@ -447,8 +447,8 @@ export const HELP_SECTIONS: HelpSection[] = [
           items: [
             "Imprimez depuis l'onglet Planning, rubrique « Documents », version publiée : « Toutes les fiches d'atelier » (avec les cases de score), « Toutes les feuilles d'équipe », le « Planning global » et la « Planche de QR à imprimer ».",
             "Ouvrez chaque lien staff sur le téléphone qui servira le jour J (« Afficher le lien et le QR », onglet Staff), dans un navigateur où personne n'est connecté à un compte.",
-            "Faites faire une sauvegarde : l'administrateur de la plateforme lance le workflow « Sauvegarde » depuis l'onglet Actions de GitHub.",
-            "Pour un gros tournoi, demandez à l'administrateur de la plateforme de passer le « Rafraîchissement des pages publiques » à 30 secondes (page Paramètres de l'administration).",
+            "Faites faire une sauvegarde : l'administrateur·rice de la plateforme lance le workflow « Sauvegarde » depuis l'onglet Actions de GitHub.",
+            "Pour un gros tournoi, demandez à l'administrateur·rice de la plateforme de passer le « Rafraîchissement des pages publiques » à 30 secondes (page Paramètres de l'administration).",
           ],
         },
         {
@@ -457,7 +457,7 @@ export const HELP_SECTIONS: HelpSection[] = [
             "Ouvrez la table de marque (bouton « Table de marque ») et l'écran géant sur l'ordinateur relié à l'écran, puis la page publique du tournoi sur un téléphone.",
             "Démarrez le tournoi (« Démarrer le tournoi », onglet Planning) avant le premier tour : la saisie des résultats reste fermée jusque-là.",
             "Donnez à chaque animateur·rice sa fiche d'atelier imprimée, même si tout fonctionne : c'est la solution de secours.",
-            "Aucune mise à jour du site le jour du tournoi : l'administrateur de la plateforme les publie avant ou après.",
+            "Aucune mise à jour du site le jour du tournoi : l'administrateur·rice de la plateforme les publie avant ou après.",
           ],
         },
         {
@@ -466,7 +466,7 @@ export const HELP_SECTIONS: HelpSection[] = [
             "Le réseau ou le site ne répond plus : continuez sur papier. Les animateur·rices notent chaque score sur leur fiche d'atelier, le tournoi suit le planning imprimé.",
             "Une saisie faite sans réseau reste à l'écran : réessayez quand le réseau revient, elle n'est enregistrée qu'une fois.",
             "Au retour du réseau, la table de marque ressaisit les scores des fiches papier ; passé le délai de correction, elle les saisit avec un motif (par exemple « panne de réseau »).",
-            "Pour savoir si la panne vient d'un service : status.supabase.com (base de données) et www.cloudflarestatus.com (site). Prévenez l'administrateur de la plateforme.",
+            "Pour savoir si la panne vient d'un service : status.supabase.com (base de données) et www.cloudflarestatus.com (site). Prévenez l'administrateur·rice de la plateforme.",
           ],
         },
       ],

@@ -32,7 +32,7 @@ def parse(raw):
     sslmode = query.get("sslmode", ["require"])[0]
     if not re.fullmatch(r"[a-z-]+", sslmode):
         raise ValueError
-    return {
+    values = {
         "PGHOST": host,
         "PGPORT": str(port),
         "PGUSER": unquote(user),
@@ -40,6 +40,10 @@ def parse(raw):
         "PGDATABASE": database,
         "PGSSLMODE": sslmode,
     }
+    # Un caractère de contrôle décodé (saut de ligne...) couperait les lignes produites.
+    if any(re.search(r"[\x00-\x1f\x7f]", v) for v in values.values()):
+        raise ValueError
+    return values
 
 
 def project_ref(v):

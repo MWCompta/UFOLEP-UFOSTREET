@@ -4,7 +4,7 @@ Une page à imprimer et à garder sous la main le jour du tournoi. Elle est repr
 
 ## La semaine d'avant
 
-- **Ouvrir le site et l'espace** au moins une fois (connexion à « Mon espace »). La base de données gratuite (Supabase) se met en pause après une semaine sans visite : le site ne répond plus jusqu'à sa relance (voir [Projet en pause](deploiement.md#projet-en-pause)).
+- **Vérifier que « Surveillance » est verte** : GitHub, onglet **Actions**, workflow « Surveillance » (voir [Surveillance](deploiement.md#12-surveillance)).
 - **Vérifier les accès staff** dans l'onglet Staff : chaque bénévole a son accès, avec le bon rôle, ses ateliers et une expiration après le tournoi.
 - **Vérifier le planning** dans l'onglet Planning : la version publiée est à jour.
 

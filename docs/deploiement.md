@@ -15,6 +15,7 @@ Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https:/
 3. Notez le mot de passe de base de données choisi (gestionnaire de mots de passe).
 4. Attendez la fin de la création (2 à 3 minutes).
 5. Menu **Authentication > Sign In / Providers** : activez **Allow anonymous sign-ins**.
+   Limite de connexions anonymes (accès staff) : 300 par heure (Authentication > Rate Limits), adaptée au nombre de bénévoles d'un tournoi.
 6. Menu **Project Settings > API** : relevez trois valeurs, utilisées plus loin :
    - `Project URL` (devient `NEXT_PUBLIC_SUPABASE_URL`) ;
    - clé `anon` / publishable (devient `NEXT_PUBLIC_SUPABASE_ANON_KEY`) ;
@@ -151,6 +152,7 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 
 - Avec la ligne de commande : `pnpm supabase link --project-ref <ref>` puis `pnpm supabase db push` (seules les migrations absentes de la base sont envoyées).
 - Sans terminal : copier le contenu de chaque nouveau fichier, dans l'ordre, dans **SQL Editor → New query → Run**, puis noter sa version dans `supabase_migrations.schema_migrations`.
+- Pour lister les versions déjà notées (lecture seule) : `select version from supabase_migrations.schema_migrations order by version;`.
 - Rappel important : Supabase **n'accorde aucun droit par défaut** sur les nouvelles tables. Chaque migration contient ses propres `grant` ; ne jamais les retirer, sinon le site ne peut plus lire les données (symptôme : connexion qui « boucle » ou pages vides).
 - **Ordre : migrations d'abord, puis fusion.** Appliquer les nouvelles migrations en production, puis fusionner dans `main` (mise en ligne automatique). Si une migration du dépôt manque en production, la mise en ligne s'arrête avant de publier quoi que ce soit, avec le message « Migrations à appliquer en production avant la mise en ligne : … » (voir [section 10](#10-secrets-github-et-mise-en-ligne-automatique)).
 - Avant d'appliquer des migrations, lancer une sauvegarde (voir [Sauvegardes et restauration](#11-sauvegardes-et-restauration)).
@@ -378,6 +380,8 @@ Rien à configurer côté serveur ni secret à ajouter : totaux, doublons et bad
 | `20270102002800` | Prénoms des éducateur·rices servis aux seules personnes du tournoi (chargé·e, architecte, staff rattaché) ; au plus 60 inscriptions par heure et par tournoi. |
 | `20270102002850` | Limite d'envoi des e-mails de connexion et de création de compte (voir [section 5 bis](#5-bis-e-mails-de-connexion-et-de-création-de-compte)). Le secret `RATE_LIMIT_SALT`, déjà décrit à l'étape 6, doit être enregistré chez Cloudflare. |
 | `20270102002900` | Bucket privé `backups` pour les sauvegardes de nuit (voir [Sauvegardes et restauration](#11-sauvegardes-et-restauration)). |
+
+**Moment d'application** : appliquer la migration `20270102002800` juste avant la fusion, jamais le jour d'un tournoi (l'onglet Ateliers de la version en ligne a besoin de la nouvelle mise en ligne pour fonctionner après elle).
 
 Vérifications après `20270102002900` :
 `select id, public from storage.buckets where id = 'backups';` → `backups | false` ;

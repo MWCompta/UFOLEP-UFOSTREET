@@ -29,8 +29,8 @@ export const MENTIONS_SECTIONS: LegalSection[] = [
   {
     title: "Hébergement",
     items: [
-      "Site : Cloudflare, Inc. (États-Unis).",
-      "Base de données et fichiers : Supabase, région Irlande (Union européenne).",
+      "Site : Cloudflare, Inc. — cloudflare.com (États-Unis).",
+      "Base de données et fichiers : Supabase, Inc. — supabase.com (données en région Irlande, Union européenne).",
       "Envoi des e-mails : Resend (États-Unis).",
     ],
   },

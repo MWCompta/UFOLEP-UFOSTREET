@@ -41,6 +41,22 @@ describe("pg-env.sh", () => {
     });
   }
 
+  for (const [label, code] of [
+    ["%0A", "%0A"],
+    ["%0D", "%0D"],
+    ["%00", "%00"],
+    ["%7F", "%7F"],
+  ] as const) {
+    it(`caractère de contrôle ${label} dans le mot de passe : message générique, rien d'affiché, échec`, () => {
+      const r = source(
+        `postgresql://postgres.abcref:Zq7${code}Kx9secret@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`,
+      );
+      expect(r.status).not.toBe(0);
+      expect(r.out.trim()).toBe(GENERIC);
+      for (const part of ["Zq7", "Kx9secret", "SUITE", "::add-mask::"]) expect(r.out).not.toContain(part);
+    });
+  }
+
   it("chaîne absente : échec", () => {
     const r = source("");
     expect(r.status).not.toBe(0);

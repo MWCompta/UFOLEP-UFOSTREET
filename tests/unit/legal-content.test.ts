@@ -38,8 +38,8 @@ describe("page Mentions légales", () => {
       "54000 Nancy",
       "Valentin Daux, chargé de projets et éducateur sportif APA",
       "valentin.daux@ligue54.org",
-      "Cloudflare, Inc. (États-Unis)",
-      "Supabase",
+      "Cloudflare, Inc. — cloudflare.com",
+      "Supabase, Inc. — supabase.com",
       "Irlande",
       "Resend",
     ])
@@ -66,7 +66,7 @@ describe("page Données personnelles", () => {
   it.each([
     "Personne majeure inscrite seule : sa propre adresse e-mail et son téléphone",
     "Comptes des organisateur·rices et des administrateur·rices de la plateforme : nom, adresse e-mail",
-    "adresse IP et adresse e-mail, gardées uniquement sous forme d'empreintes salées",
+    "Pour ce contrôle anti-abus, elles sont gardées uniquement sous forme d'empreintes salées",
     "effacées au-delà d'un jour, lors d'un envoi suivant",
     "Journal des actions, dont le prénom des membres du staff",
     "Une copie de sauvegarde est conservée 14 jours dans le même hébergement Supabase (Irlande).",

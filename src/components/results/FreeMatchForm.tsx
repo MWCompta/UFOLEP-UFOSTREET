@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 import { useActionTransition } from "@/lib/actions/use-action-transition";
+import { forgetFreeMatchRequest, freeMatchRequestId } from "@/lib/results/free-match-request";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 export type FreeMatchFormProps = {
@@ -37,9 +38,6 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useActionTransition();
-  // Identifiant de demande : le même pour chaque nouvel essai de la même sélection (réponse perdue :
-  // la base renvoie la rencontre déjà créée), un nouveau dès que la sélection change.
-  const request = useRef<{ key: string; id: string } | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -53,9 +51,8 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
     setSelected((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
 
   const create = () => {
-    const key = selected.join(",");
-    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
-    const requestId = request.current.id;
+    const scope = { tournamentId: props.tournamentId, breakId: props.breakId, workshopId: props.workshopId };
+    const requestId = freeMatchRequestId(scope, selected);
     startTransition(async () => {
       const r = await callAction(
         () =>
@@ -68,8 +65,10 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
           }),
         { message: NETWORK_ACTION_MESSAGE },
       );
-      if (r.ok) props.onCreated(r.matchId);
-      else setMessage(r.message);
+      if (r.ok) {
+        forgetFreeMatchRequest(scope, selected);
+        props.onCreated(r.matchId);
+      } else setMessage(r.message);
     });
   };
 

@@ -16,7 +16,7 @@ export const DONNEES_SECTIONS: LegalSection[] = [
       "Demandes d'accès des organisateur·rices : nom, prénom, adresse e-mail, comité, fonction, message.",
       "Équipes d'encadrement sur place : prénom.",
       "Journal des actions, dont le prénom des membres du staff qui les ont faites.",
-      "Protection contre les envois abusifs : adresse IP et adresse e-mail, gardées uniquement sous forme d'empreintes salées, effacées au-delà d'un jour, lors d'un envoi suivant.",
+      "Protection contre les envois abusifs : adresse IP et adresse e-mail. Pour ce contrôle anti-abus, elles sont gardées uniquement sous forme d'empreintes salées, effacées au-delà d'un jour, lors d'un envoi suivant.",
     ],
   },
   {
