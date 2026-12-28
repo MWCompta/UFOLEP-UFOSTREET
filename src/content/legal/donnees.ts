@@ -68,7 +68,7 @@ export const DONNEES_SECTIONS: LegalSection[] = [
     title: "Vos droits",
     paragraphs: [
       "Vous avez un droit d'accès à vos données, de rectification, d'effacement et d'opposition. Pour un·e mineur·e, un responsable légal peut faire la demande.",
-      `Écrivez à ${LEGAL_CONTACT}.`,
+      `Les demandes d'accès, de rectification, d'effacement et d'opposition sont envoyées par e-mail à ${LEGAL_CONTACT} ; l'administrateur·rice de la plateforme les traite dans un délai d'un mois.`,
       "Si vous estimez que vos droits ne sont pas respectés, vous pouvez déposer une réclamation auprès de la CNIL (www.cnil.fr).",
     ],
   },

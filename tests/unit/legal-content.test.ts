@@ -56,6 +56,12 @@ describe("page Données personnelles", () => {
     expect(text(html)).toContain("Données personnelles");
   });
 
+  it("demandes par e-mail, traitées sous un mois", () => {
+    expect(text(html)).toContain(
+      "sont envoyées par e-mail à valentin.daux@ligue54.org ; l'administrateur·rice de la plateforme les traite dans un délai d'un mois.",
+    );
+  });
+
   it.each([
     ["responsable", ["Responsable de traitement", "UFOLEP 54", "49 rue Isabey", "54000 Nancy"]],
     ["finalités", ["organisation des tournois", "statistiques de participation", "QPV", "FRR", "TIPO", "position du domicile"]],
@@ -91,6 +97,9 @@ describe("liens vers les pages légales", () => {
   ])("%s", (_, Form) => {
     const html = renderToStaticMarkup(createElement(Form as unknown as typeof SoloForm, props as never));
     expect(html).toContain(PRIVACY_LINK);
+    expect(text(html)).toContain(
+      "servent à l'organisation du tournoi et aux statistiques de participation de l'UFOLEP.",
+    );
     expect(text(html)).toContain("Voir la page Données personnelles .");
   });
 });
