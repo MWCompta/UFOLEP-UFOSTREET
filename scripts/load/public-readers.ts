@@ -20,7 +20,8 @@ import { gzipSync } from "node:zlib";
  * Lectures d'un téléphone sur la page Classement, relevées dans le code des pages publiques :
  * `PageViewPing` (une fois), `LiveProvider` → `useLiveFeed`, `LiveStandings` → `useLiveResults` et
  * `useFinals` (intervalle public, 10 s par défaut), `useGamification` (planning publié et
- * gamification ensemble, toutes les 60 s, `GAMIFICATION_INTERVAL_MS`).
+ * gamification ensemble, toutes les 60 s, `GAMIFICATION_INTERVAL_MS`), et le lien « Phase finale » de
+ * la barre du tournoi (`FinalsLink`, deuxième lecture de `public_finals` toutes les 60 s).
  */
 export const READER_FEEDS: { rpc: string; every: "once" | "interval" | number }[] = [
   { rpc: "record_page_view", every: "once" },
@@ -29,6 +30,7 @@ export const READER_FEEDS: { rpc: string; every: "once" | "interval" | number }[
   { rpc: "public_finals", every: "interval" },
   { rpc: "public_schedule", every: 60_000 },
   { rpc: "public_gamification", every: 60_000 },
+  { rpc: "public_finals", every: 60_000 },
 ];
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
@@ -118,8 +120,37 @@ function gzipSize(rpc: string, body: Buffer): number {
   return size;
 }
 
+/** Corps d'une réponse qui ne contient aucune donnée de tournoi (adresse courte inconnue, planning non publié). */
+export function isEmptyTournamentReply(body: unknown): boolean {
+  return body === null || body === undefined || (Array.isArray(body) && body.length === 0);
+}
+
+const rpcInit = (anonKey: string, slug: string): RequestInit => ({
+  method: "POST",
+  // Jamais de redirection : seule l'adresse locale vérifiée est interrogée.
+  redirect: "error",
+  headers: {
+    apikey: anonKey,
+    authorization: `Bearer ${anonKey}`,
+    "content-type": "application/json",
+    "accept-encoding": "identity",
+  },
+  body: JSON.stringify({ p_slug: slug }),
+});
+
+/** Avant le test : le tournoi doit exister et avoir un planning publié, sinon arrêt immédiat. */
+async function checkTournament(base: URL, slug: string, anonKey: string) {
+  for (const rpc of ["public_schedule", "public_results"]) {
+    const res = await fetch(new URL(`/rest/v1/rpc/${rpc}`, base), rpcInit(anonKey, slug));
+    const body: unknown = res.ok ? await res.json() : null;
+    if (!res.ok || isEmptyTournamentReply(body))
+      throw new Error(`Tournoi « ${slug} » introuvable dans la base locale, ou planning non publié (${rpc}).`);
+  }
+}
+
 async function run(opts: Options, anonKey: string) {
   const base = assertLocalUrl(opts.url);
+  await checkTournament(base, opts.slug, anonKey);
   const samples: Sample[] = [];
   const intervalMs = opts.intervalSeconds * 1000;
   const endAt = Date.now() + opts.minutes * 60_000;
@@ -130,18 +161,7 @@ async function run(opts: Options, anonKey: string) {
     const p = (async () => {
       const startedAt = performance.now();
       try {
-        const res = await fetch(new URL(`/rest/v1/rpc/${rpc}`, base), {
-          method: "POST",
-          // Jamais de redirection : seule l'adresse locale vérifiée est interrogée.
-          redirect: "error",
-          headers: {
-            apikey: anonKey,
-            authorization: `Bearer ${anonKey}`,
-            "content-type": "application/json",
-            "accept-encoding": "identity",
-          },
-          body: JSON.stringify({ p_slug: opts.slug }),
-        });
+        const res = await fetch(new URL(`/rest/v1/rpc/${rpc}`, base), rpcInit(anonKey, opts.slug));
         const body = Buffer.from(await res.arrayBuffer());
         samples.push({
           rpc,

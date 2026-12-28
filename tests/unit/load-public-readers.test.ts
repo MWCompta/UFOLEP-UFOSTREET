@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertLocalUrl,
+  isEmptyTournamentReply,
   parseArgs,
   percentile,
   READER_FEEDS,
@@ -50,7 +51,7 @@ describe("test de charge : arguments", () => {
 });
 
 describe("test de charge : ce que lit un téléphone du public (page Classement)", () => {
-  it("lectures à l'intervalle public, toutes les 60 s, et une fois à l'ouverture", () => {
+  it("lectures à l'intervalle public, toutes les 60 s (dont le lien « Phase finale »), et une fois à l'ouverture", () => {
     expect(READER_FEEDS).toEqual([
       { rpc: "record_page_view", every: "once" },
       { rpc: "public_live", every: "interval" },
@@ -58,7 +59,13 @@ describe("test de charge : ce que lit un téléphone du public (page Classement)
       { rpc: "public_finals", every: "interval" },
       { rpc: "public_schedule", every: 60_000 },
       { rpc: "public_gamification", every: 60_000 },
+      { rpc: "public_finals", every: 60_000 },
     ]);
+  });
+  it("une réponse vide (tournoi inconnu, planning non publié) est repérée", () => {
+    expect(isEmptyTournamentReply(null)).toBe(true);
+    expect(isEmptyTournamentReply([])).toBe(true);
+    expect(isEmptyTournamentReply({ results: [] })).toBe(false);
   });
 });
 
