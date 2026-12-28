@@ -2,6 +2,8 @@
 
 Ce guide est écrit pour une personne qui n'est pas développeuse. Comptez 1 h à 1 h 30. Tout est gratuit à cette échelle.
 
+Le jour d'un tournoi, suivez la [fiche jour J](jour-j.md) (quoi imprimer, quoi ouvrir, que faire en cas de panne). Capacité mesurée des pages publiques : [compte rendu du test de charge](test-de-charge.md).
+
 Vous aurez besoin : d'un ordinateur avec le projet installé (`pnpm install` déjà fait), d'une adresse e-mail, et de pouvoir copier-coller des commandes dans un terminal ouvert dans le dossier du projet.
 
 Notation : `<APP_URL>` désigne l'adresse publique du site (par exemple `https://ufostreet.mon-compte.workers.dev`). Vous la connaîtrez à l'étape 6.
@@ -361,7 +363,21 @@ Rien à configurer côté serveur ni secret à ajouter : totaux, doublons et bad
 - **Personnes reconnues** par nom + prénom + date de naissance (sans accents, majuscules, tirets ni espaces en trop), plus les décisions « C'est la même personne » : une faute de frappe fait compter deux personnes tant que la paire n'est pas décidée sur la page « Saison ».
 - **Badges** : réservés à ceux qui gèrent le tournoi, jamais sur les pages publiques ni dans les exports.
 
+## Relancer un projet Supabase en pause
+
+Un projet Supabase gratuit est mis en pause après environ une semaine sans activité : le site entier ne répond plus (pages des tournois, connexion, saisie) et les tâches de nuit ne tournent pas. Pour l'éviter, ouvrez le site et « Mon espace » au moins une fois par semaine, et toujours la semaine avant un tournoi (voir la [fiche jour J](jour-j.md)).
+
+Pour relancer un projet en pause :
+
+1. Connectez-vous sur <https://supabase.com/dashboard> et ouvrez le projet : il est marqué « Paused ».
+2. Cliquez sur **Restore project** (ou « Resume ») et attendez la fin de la relance (quelques minutes).
+3. Ouvrez le site et vérifiez qu'une page de tournoi s'affiche. Aucune donnée n'est perdue pendant la pause ; rien n'est à redéployer chez Cloudflare.
+
+Une offre payante de Supabase supprime la mise en pause.
+
 ## À ne pas faire
+
+- Ne jamais fusionner de changement dans `main` le jour d'un tournoi : chaque fusion remet le site en ligne.
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
 - Ne jamais partager la clé `service_role` (ni par e-mail, ni dans une discussion, ni dans une capture d'écran) : elle donne accès à toutes les données. En cas de fuite, régénérez-la dans Supabase et refaites `wrangler secret put`.

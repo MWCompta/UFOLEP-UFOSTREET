@@ -34,6 +34,8 @@ export type HelpSection = {
   intro: string;
   blockers: string[];
   faq: { q: string; a: string }[];
+  /** Fiche à suivre dans l'ordre (section « Le jour J » : reprise de `docs/jour-j.md`). */
+  checklist?: { title: string; steps: { title: string; items: string[] }[] };
 };
 
 export const HELP_SECTIONS: HelpSection[] = [
@@ -430,6 +432,45 @@ export const HELP_SECTIONS: HelpSection[] = [
         a: "Le message « Le délai de saisie de cette rencontre est passé : demandez à la table de marque de saisir ou corriger le résultat. » signifie que la table doit le saisir, avec un motif.",
       },
     ],
+    checklist: {
+      title: "Fiche du jour J",
+      steps: [
+        {
+          title: "La semaine d'avant",
+          items: [
+            "Ouvrez le site et votre espace au moins une fois : la base de données gratuite se met en pause après une semaine sans visite, et le site ne répond plus jusqu'à sa relance par l'administrateur de la plateforme.",
+            "Vérifiez dans l'onglet Staff que chaque bénévole a son accès (rôle, ateliers, expiration), et dans l'onglet Planning que la version publiée est à jour.",
+          ],
+        },
+        {
+          title: "La veille",
+          items: [
+            "Imprimez depuis l'onglet Planning, rubrique « Documents », version publiée : « Toutes les fiches d'atelier » (avec les cases de score), « Toutes les feuilles d'équipe », le « Planning global » et la « Planche de QR à imprimer ».",
+            "Ouvrez chaque lien staff sur le téléphone qui servira le jour J (« Afficher le lien et le QR », onglet Staff), dans un navigateur où personne n'est connecté à un compte.",
+            "Faites faire une sauvegarde : l'administrateur de la plateforme lance le workflow « Sauvegarde » depuis l'onglet Actions de GitHub.",
+            "Pour un gros tournoi, demandez à l'administrateur de la plateforme de passer le « Rafraîchissement des pages publiques » à 30 secondes (page Paramètres de l'administration).",
+          ],
+        },
+        {
+          title: "Le matin",
+          items: [
+            "Ouvrez la table de marque (bouton « Table de marque ») et l'écran géant sur l'ordinateur relié à l'écran, puis la page publique du tournoi sur un téléphone.",
+            "Démarrez le tournoi (« Démarrer le tournoi », onglet Planning) avant le premier tour : la saisie des résultats reste fermée jusque-là.",
+            "Donnez à chaque animateur·rice sa fiche d'atelier imprimée, même si tout fonctionne : c'est la solution de secours.",
+            "Aucune mise à jour du site le jour du tournoi : l'administrateur de la plateforme les publie avant ou après.",
+          ],
+        },
+        {
+          title: "En cas de panne",
+          items: [
+            "Le réseau ou le site ne répond plus : continuez sur papier. Les animateur·rices notent chaque score sur leur fiche d'atelier, le tournoi suit le planning imprimé.",
+            "Une saisie faite sans réseau reste à l'écran : réessayez quand le réseau revient, elle n'est enregistrée qu'une fois.",
+            "Au retour du réseau, la table de marque ressaisit les scores des fiches papier ; passé le délai de correction, elle les saisit avec un motif (par exemple « panne de réseau »).",
+            "Pour savoir si la panne vient d'un service : status.supabase.com (base de données) et www.cloudflarestatus.com (site). Prévenez l'administrateur de la plateforme.",
+          ],
+        },
+      ],
+    },
   },
   {
     id: "statistiques",

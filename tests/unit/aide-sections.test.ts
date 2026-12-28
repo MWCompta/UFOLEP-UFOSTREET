@@ -39,6 +39,27 @@ describe("HELP_SECTIONS", () => {
       for (const b of s.blockers) expect(b.trim().length, s.id).toBeGreaterThan(0);
     }
   });
+  it("Le jour J : fiche en quatre temps, liée aux onglets", () => {
+    const jourJ = HELP_SECTIONS.find((s) => s.id === "jour-j")!;
+    expect(jourJ.checklist?.title).toBe("Fiche du jour J");
+    expect(jourJ.checklist?.steps.map((s) => s.title)).toEqual([
+      "La semaine d'avant", "La veille", "Le matin", "En cas de panne",
+    ]);
+    for (const step of jourJ.checklist!.steps) {
+      expect(step.items.length, step.title).toBeGreaterThan(0);
+      for (const item of step.items) expect(item.trim().length, step.title).toBeGreaterThan(0);
+    }
+    const text = JSON.stringify(jourJ.checklist);
+    for (const tab of ["Planning", "Staff"]) expect(text).toContain(`onglet ${tab}`);
+    expect(text).toContain("« Toutes les fiches d'atelier »");
+    expect(text).toContain("« Toutes les feuilles d'équipe »");
+    expect(text).toContain("workflow « Sauvegarde » depuis l'onglet Actions de GitHub");
+    expect(text).toContain("papier");
+    expect(text).toContain("status.supabase.com");
+    expect(text).toContain("cloudflarestatus.com");
+  });
+  it("seule la section Le jour J a une fiche", () =>
+    expect(HELP_SECTIONS.filter((s) => s.checklist).map((s) => s.id)).toEqual(["jour-j"]));
   it("aucun secret ni réglage par sa valeur", () => {
     const text = JSON.stringify(HELP_SECTIONS);
     expect(text).not.toMatch(/eyJ|sk_|sbp_|arzaaffnwzaxrkzmnkti|https?:\/\//);
