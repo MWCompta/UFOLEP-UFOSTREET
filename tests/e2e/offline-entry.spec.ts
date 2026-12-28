@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "../../src/lib/actions/call-action";
 import { deleteE2eTournaments, forceTournamentSlug, localDb, login, serviceClient } from "./helpers";
 
@@ -261,6 +261,29 @@ test("saisie gardée sans réseau, enregistrée une seule fois au retour du rés
     await expect(again.getByLabel(`Score de ${B}`, { exact: true })).toHaveValue("5");
     await expect(again.getByRole("status")).toContainText("Enregistré ✓ · modifiable jusqu'à");
     expect(await storedVersions(tournamentId)).toEqual([1]);
+
+    // Réseau très lent : l'envoi part mais la réponse n'arrive pas. Après 15 s, message, saisie gardée et
+    // bouton de nouveau actif. La réponse finit par arriver (enregistré côté serveur) ; le nouvel essai,
+    // identique, est reconnu par la base : pas de conflit, pas de seconde version.
+    const held: Route[] = [];
+    await page.route("**/staff/saisie", async (route) => {
+      if (route.request().method() === "POST") held.push(route);
+      else await route.continue();
+    });
+    await again.getByLabel(`Score de ${B}`, { exact: true }).fill("6");
+    await again.getByRole("button", { name: "Valider" }).click();
+    await expect(again.getByRole("button", { name: "Enregistrement…" })).toBeVisible();
+    await expect(again.getByRole("alert")).toHaveText(NETWORK_MESSAGE, { timeout: 20_000 });
+    await expect(again.getByRole("button", { name: "Valider" })).toBeEnabled();
+    await expect(again.getByLabel(`Score de ${B}`, { exact: true })).toHaveValue("6");
+    expect(held).toHaveLength(1);
+    await held[0].continue();
+    await page.unroute("**/staff/saisie");
+    await expect.poll(() => storedVersions(tournamentId)).toEqual([2]);
+    await again.getByRole("button", { name: "Valider" }).click();
+    await expect(again.getByRole("status")).toContainText("Enregistré ✓ · modifiable jusqu'à");
+    await expect(again.getByRole("alert")).toHaveCount(0);
+    expect(await storedVersions(tournamentId)).toEqual([2]);
 
     // Table de marque, action sans saisie (forfait de journée) réseau coupé : message, pas de page d'erreur.
     const table = await openStaffLink(browser, tableLink, "Tablehorsreseau");

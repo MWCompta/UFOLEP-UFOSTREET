@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import {
   addExtraPeriod,
   finishMatch,
@@ -13,6 +13,7 @@ import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
 import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import {
   closedPeriodsEditable,
   FORFEIT_DECIDED_NOTE,
@@ -85,7 +86,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
   const { match: m, card, tieBreak, prelimRank, teamLabel, readOnly, onChanged, correction } = props;
   const [open, setOpen] = useState(correction !== undefined);
   const [editing, setEditing] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [reason, setReason] = useState("");

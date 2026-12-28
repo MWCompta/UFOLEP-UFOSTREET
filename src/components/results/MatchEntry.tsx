@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import { callAction } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import { availableCards, CARD_FORFEIT_LOCKED, forfeitWithStoredCard, matchCards } from "@/lib/results/card-usage";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { useCardUsage } from "./CardUsage";
@@ -132,7 +133,7 @@ export function MatchEntry(props: MatchEntryProps) {
   const [reason, setReason] = useState("");
   const [reasonAsked, setReasonAsked] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   // Cartes de cette rencontre au chargement (absentes des cartes restantes lues alors) et en
   // base depuis le dernier enregistrement : toujours proposées (re-saisie, retrait, échange).
   // Les enregistrements sont partagés avec les autres rencontres de l'écran (`CardUsageProvider`).

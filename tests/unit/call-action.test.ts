@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "@/lib/actions/call-action";
+import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE, UPDATE_MESSAGE } from "@/lib/actions/call-action";
 
 describe("callAction", () => {
   afterEach(() => {
@@ -22,6 +22,31 @@ describe("callAction", () => {
     await expect(
       callAction(() => Promise.reject(new TypeError("Failed to fetch"))),
     ).resolves.toEqual({ ok: false, code: "NETWORK", message: NETWORK_MESSAGE });
+  });
+
+  it("renvoie UPDATE pour une autre erreur sans digest (action inconnue après une mise à jour du site)", async () => {
+    class UnrecognizedActionError extends Error {}
+    const stale = new UnrecognizedActionError('Server Action "abc" was not found on the server.');
+    await expect(callAction(() => Promise.reject(stale))).resolves.toEqual({
+      ok: false,
+      code: "UPDATE",
+      message: UPDATE_MESSAGE,
+    });
+    await expect(
+      callAction(() => Promise.reject(new Error("An unexpected response was received from the server.")), {
+        message: NETWORK_ACTION_MESSAGE,
+      }),
+    ).resolves.toEqual({ ok: false, code: "UPDATE", message: UPDATE_MESSAGE });
+  });
+
+  it("renvoie NETWORK pour les échecs d'envoi de chaque navigateur (TypeError)", async () => {
+    for (const text of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) {
+      await expect(callAction(() => Promise.reject(new TypeError(text)))).resolves.toEqual({
+        ok: false,
+        code: "NETWORK",
+        message: NETWORK_MESSAGE,
+      });
+    }
   });
 
   it("laisse passer les erreurs transmises par le serveur ou le routeur (avec digest)", async () => {
@@ -54,6 +79,7 @@ describe("callAction", () => {
   });
 
   it("les messages sont ceux attendus", () => {
+    expect(UPDATE_MESSAGE).toBe("Le site a été mis à jour : notez votre saisie, puis rechargez la page.");
     expect(NETWORK_MESSAGE).toBe("Pas de réseau : votre saisie est gardée. Réessayez dès que le réseau revient.");
     expect(NETWORK_ACTION_MESSAGE).toBe(
       "Pas de réseau : l'action n'a pas été envoyée. Réessayez dès que le réseau revient.",

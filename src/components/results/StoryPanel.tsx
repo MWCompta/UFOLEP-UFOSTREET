@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { ScoringRule } from "@/domain/scoring/rules";
 import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 
 export type StoryPanelProps = {
   tournamentId: string;
@@ -28,7 +29,7 @@ const hhmm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digi
 export function StoryPanel(props: StoryPanelProps) {
   const [pendingTeam, setPendingTeam] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useActionTransition();
 
   const toggle = (teamId: string, fulfilled: boolean) => {
     setPendingTeam(teamId);

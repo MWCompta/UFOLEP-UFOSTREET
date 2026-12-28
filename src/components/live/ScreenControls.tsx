@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { setScreen } from "@/app/(tournoi)/staff/table/live-actions";
 import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import type { PublicLive } from "@/lib/live/schemas";
 
 const MAX = 280;
@@ -22,7 +23,7 @@ export type ScreenControlsProps = {
 export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenControlsProps) {
   const [text, setText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const countId = useId();
   const count = [...text.trim()].length;
 
