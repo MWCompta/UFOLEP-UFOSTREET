@@ -1,7 +1,7 @@
 "use server";
 
-import { appBaseUrl } from "@/lib/app-url";
 import { redirect } from "next/navigation";
+import { sendLoginLink } from "@/lib/auth/email-links";
 import { homePathFor } from "@/lib/auth/session-model";
 import { getSessionUser } from "@/lib/auth/session";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -29,15 +29,12 @@ export async function sendMagicLink(formData: FormData) {
   const email = field(formData, "email");
   if (!email) redirect("/connexion?erreur=champs");
 
-  const origin = appBaseUrl(process.env);
-  if (!origin) redirect("/connexion?erreur=envoi");
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${origin}/auth/callback` },
-  });
-  if (error) redirect("/connexion?erreur=envoi");
+  try {
+    await sendLoginLink(email);
+  } catch (e) {
+    console.error("Échec de l'envoi du lien de connexion", e instanceof Error ? e.message : e);
+    redirect("/connexion?erreur=envoi");
+  }
   redirect("/connexion?lien=envoye");
 }
 
