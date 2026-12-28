@@ -114,7 +114,16 @@ describe("createFreeMatch", () => {
       p_break_id: BRK,
       p_workshop_id: WS,
       p_team_ids: [id(20), id(21)],
+      p_request_id: null,
     });
+  });
+
+  it("transmet l'identifiant de demande (rejeu sans doublon) ; identifiant invalide → sans appel", async () => {
+    handlers.create_free_match = () => ({ data: MATCH, error: null });
+    expect(await createFreeMatch({ ...input([id(20)]), requestId: id(30) })).toEqual({ ok: true, matchId: MATCH });
+    expect(calls("create_free_match")[0]).toMatchObject({ p_request_id: id(30) });
+    expect(await createFreeMatch({ ...input([id(20)]), requestId: "x" })).toMatchObject({ code: "FREE_MATCH_INVALID" });
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
   });
 
   it("aucune équipe, plus de 64 équipes ou identifiant invalide → FREE_MATCH_INVALID sans appel", async () => {

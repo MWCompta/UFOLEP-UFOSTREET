@@ -283,6 +283,14 @@ describe("droits de table explicites", () => {
     expect(rows.map((r) => r.relname)).toEqual([
       "match_teams", "matches", "play_groups", "schedule_breaks", "schedule_days", "schedules",
     ]);
+    // matches.request_id (rejeu des rencontres libres) : écrit par create_free_match seulement.
+    const [reqCol] = await db.query<Record<string, boolean>>(`
+      select
+        has_column_privilege('anon', 'public.matches', 'request_id', 'select') anon_sel,
+        has_column_privilege('authenticated', 'public.matches', 'request_id', 'insert, update') auth_write,
+        has_column_privilege('service_role', 'public.matches', 'request_id', 'insert, update') svc_write,
+        to_regprocedure('public.create_free_match(uuid, uuid, uuid, uuid[])') is null old_gone`);
+    expect(reqCol).toEqual({ anon_sel: false, auth_write: false, svc_write: false, old_gone: true });
     for (const r of rows) {
       expect(r, r.relname).toMatchObject({ anon_any: false, auth_sel: true, auth_write: false, svc_sel: true, svc_write: false, rls: true });
     }
@@ -339,7 +347,7 @@ describe("droits de table explicites", () => {
       ["public.public_results(text)", true],
       ["public.staff_results(uuid)", false],
       ["public.save_match_result(uuid, int, jsonb, text)", false],
-      ["public.create_free_match(uuid, uuid, uuid, uuid[])", false],
+      ["public.create_free_match(uuid, uuid, uuid, uuid[], uuid)", false],
       ["public.save_story_result(uuid, uuid, boolean, int)", false],
       ["public.set_tie_draw(uuid, uuid, uuid[])", false],
       ["public.declare_day_forfeit(uuid)", false],

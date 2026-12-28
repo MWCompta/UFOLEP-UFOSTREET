@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 export type FreeMatchFormProps = {
@@ -22,6 +23,7 @@ export type FreeMatchFormProps = {
     breakId: string;
     workshopId: string;
     teamIds: string[];
+    requestId?: string;
   }) => Promise<{ ok: true; matchId: string } | { ok: false; message: string }>;
   onCreated: (matchId: string) => void;
   onClose: () => void;
@@ -34,7 +36,10 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   const [groupId, setGroupId] = useState(groups[0]?.[0] ?? "");
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
+  // Identifiant de demande : le même pour chaque nouvel essai de la même sélection (réponse perdue :
+  // la base renvoie la rencontre déjà créée), un nouveau dès que la sélection change.
+  const request = useRef<{ key: string; id: string } | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -47,7 +52,10 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
 
-  const create = () =>
+  const create = () => {
+    const key = selected.join(",");
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    const requestId = request.current.id;
     startTransition(async () => {
       const r = await callAction(
         () =>
@@ -56,12 +64,14 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
             breakId: props.breakId,
             workshopId: props.workshopId,
             teamIds: selected,
+            requestId,
           }),
         { message: NETWORK_ACTION_MESSAGE },
       );
       if (r.ok) props.onCreated(r.matchId);
       else setMessage(r.message);
     });
+  };
 
   return (
     <dialog
