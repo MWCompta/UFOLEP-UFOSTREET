@@ -38,8 +38,11 @@ describe("page Mentions légales", () => {
       "54000 Nancy",
       "Valentin Daux, chargé de projets et éducateur sportif APA",
       "valentin.daux@ligue54.org",
-      "Cloudflare, Inc. — cloudflare.com",
-      "Supabase, Inc. — supabase.com",
+      "Téléphone : 07 49 69 77 63",
+      "Cloudflare, Inc., 101 Townsend Street, San Francisco",
+      "cloudflare.com",
+      "Supabase, Inc., 970 Toa Payoh North",
+      "supabase.com",
       "Irlande",
       "Resend",
     ])

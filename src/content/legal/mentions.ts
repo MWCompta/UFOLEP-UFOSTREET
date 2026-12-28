@@ -8,13 +8,14 @@ export type LegalSection = {
 
 export const PUBLISHER = "UFOLEP 54";
 export const PUBLISHER_ADDRESS = "49 rue Isabey, 54000 Nancy";
+export const PUBLISHER_PHONE = "07 49 69 77 63";
 export const LEGAL_CONTACT = "valentin.daux@ligue54.org";
 
 export const MENTIONS_SECTIONS: LegalSection[] = [
   {
     title: "Éditeur du site",
     paragraphs: [
-      `${PUBLISHER}, ${PUBLISHER_ADDRESS}.`,
+      `${PUBLISHER}, ${PUBLISHER_ADDRESS}. Téléphone : ${PUBLISHER_PHONE}.`,
       "Le site présente et organise les tournois UFOSTREET League, un dispositif de l'UFOLEP.",
     ],
   },
@@ -29,8 +30,8 @@ export const MENTIONS_SECTIONS: LegalSection[] = [
   {
     title: "Hébergement",
     items: [
-      "Site : Cloudflare, Inc. — cloudflare.com (États-Unis).",
-      "Base de données et fichiers : Supabase, Inc. — supabase.com (données en région Irlande, Union européenne).",
+      "Site : Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, États-Unis — téléphone : +1 650 319 8930 — cloudflare.com.",
+      "Base de données et fichiers : Supabase, Inc., 970 Toa Payoh North #07-04, Singapour 318992 — supabase.com (données en région Irlande, Union européenne).",
       "Envoi des e-mails : Resend (États-Unis).",
     ],
   },
