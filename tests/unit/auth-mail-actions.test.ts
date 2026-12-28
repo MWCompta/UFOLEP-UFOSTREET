@@ -43,7 +43,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     auth: {
       admin: {
         getUserById: async () => ({
-          data: { user: { email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null } },
+          data: { user: { id: "u1", email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null } },
           error: null,
         }),
         generateLink: async ({ type }: { type: string }) =>

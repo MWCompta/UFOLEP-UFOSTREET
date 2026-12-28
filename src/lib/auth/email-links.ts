@@ -54,6 +54,22 @@ async function findAccountId(admin: SupabaseClient, address: string): Promise<st
   return (data?.id as string | undefined) ?? null;
 }
 
+/** Compte portant cette adresse (identifiant et état de confirmation), ou null. */
+async function findAccount(admin: SupabaseClient, address: string) {
+  const id = await findAccountId(admin, address);
+  if (!id) return null;
+  const { data, error } = await admin.auth.admin.getUserById(id);
+  if (error) throw new Error(`Lecture du compte impossible : ${error.code ?? error.message}`);
+  return data.user;
+}
+
+/** Un mot de passe choisi avant la confirmation de l'adresse ne doit pas rester valable. */
+async function randomizePassword(admin: SupabaseClient, id: string): Promise<void> {
+  const password = `${crypto.randomUUID()}${crypto.randomUUID().toUpperCase()}`.slice(0, 64);
+  const { error } = await admin.auth.admin.updateUserById(id, { password });
+  if (error) throw new Error(`Mise à jour du compte impossible : ${error.code ?? error.message}`);
+}
+
 /**
  * Avant une inscription : un compte jamais confirmé ni utilisé est supprimé, pour que la nouvelle
  * demande reparte de son mot de passe et de ses noms. S'il porte un rôle (attribué par
@@ -61,11 +77,9 @@ async function findAccountId(admin: SupabaseClient, address: string): Promise<st
  * Renvoie true dans ce dernier cas : le compte existe et doit recevoir un lien de connexion.
  */
 async function resetUnconfirmed(admin: SupabaseClient, address: string): Promise<boolean> {
-  const id = await findAccountId(admin, address);
-  if (!id) return false;
-  const { data, error } = await admin.auth.admin.getUserById(id);
-  if (error) throw new Error(`Lecture du compte impossible : ${error.code ?? error.message}`);
-  if (data.user.email_confirmed_at || data.user.last_sign_in_at) return false;
+  const user = await findAccount(admin, address);
+  if (!user || user.email_confirmed_at || user.last_sign_in_at) return false;
+  const { id } = user;
 
   const { data: roles, error: rolesError } = await admin
     .from("role_assignments")
@@ -74,9 +88,7 @@ async function resetUnconfirmed(admin: SupabaseClient, address: string): Promise
     .limit(1);
   if (rolesError) throw new Error(`Lecture des rôles impossible : ${rolesError.message}`);
   if (roles.length > 0) {
-    const password = `${crypto.randomUUID()}${crypto.randomUUID().toUpperCase()}`.slice(0, 64);
-    const { error: updateError } = await admin.auth.admin.updateUserById(id, { password });
-    if (updateError) throw new Error(`Mise à jour du compte impossible : ${updateError.code ?? updateError.message}`);
+    await randomizePassword(admin, id);
     return true;
   }
   const { error: deleteError } = await admin.auth.admin.deleteUser(id);
@@ -91,7 +103,9 @@ export async function sendLoginLink(email: string, ipHash: string, deps: EmailLi
   if (!(await withinRate(admin, address, ipHash))) return;
 
   // generateLink « magiclink » créerait le compte d'une adresse inconnue : on vérifie d'abord.
-  if (!(await findAccountId(admin, address))) return;
+  const user = await findAccount(admin, address);
+  if (!user) return;
+  if (!user.email_confirmed_at) await randomizePassword(admin, user.id);
   await mailLoginLink(deps, address, loginLinkEmail);
 }
 

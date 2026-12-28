@@ -22,7 +22,7 @@ type Options = {
 
 function fakes({ known = true, lookupError, linkError, sendError, allowed = true, signupError, rateError, user, hasRole = false }: Options = {}) {
   const getUserById = vi.fn(async () => ({
-    data: { user: user ?? { email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null } },
+    data: { user: { id: "u1", ...(user ?? { email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null }) } },
     error: null,
   }));
   const deleteUser = vi.fn(async () => ({ error: null }));
@@ -141,6 +141,34 @@ describe("sendSignupConfirmation", () => {
   it("autre erreur : exception", async () => {
     const f = fakes({ linkError: { code: "weak_password", message: "faible" } });
     await expect(sendSignupConfirmation(signup, f.deps)).rejects.toThrow("weak_password");
+  });
+});
+
+describe("lien de connexion sur un compte jamais confirmé", () => {
+  it("remplace le mot de passe par un aléatoire avant de générer le lien", async () => {
+    const f = fakes({ user: unconfirmed });
+    await sendLoginLink("lea@example.org", ipHash, f.deps);
+    const [id, attrs] = f.updateUserById.mock.calls[0];
+    expect(id).toBe("u1");
+    expect(attrs.password.length).toBeGreaterThanOrEqual(32);
+    expect(f.updateUserById.mock.invocationCallOrder[0]).toBeLessThan(f.generateLink.mock.invocationCallOrder[0]);
+    expect(f.deleteUser).not.toHaveBeenCalled();
+    expect(f.sent).toHaveLength(1);
+  });
+
+  it("compte confirmé : mot de passe inchangé", async () => {
+    const f = fakes();
+    await sendLoginLink("lea@example.org", ipHash, f.deps);
+    expect(f.updateUserById).not.toHaveBeenCalled();
+    expect(f.sent).toHaveLength(1);
+  });
+
+  it("remplacement en échec : aucun lien envoyé", async () => {
+    const f = fakes({ user: unconfirmed });
+    f.updateUserById.mockResolvedValueOnce({ error: { message: "boum" } } as never);
+    await expect(sendLoginLink("lea@example.org", ipHash, f.deps)).rejects.toThrow();
+    expect(f.generateLink).not.toHaveBeenCalled();
+    expect(f.sent).toHaveLength(0);
   });
 });
 
