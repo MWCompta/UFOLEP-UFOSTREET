@@ -31,6 +31,17 @@ describe("check_auth_mail_rate", () => {
     });
   });
 
+  it("reste exact quand les demandes arrivent en même temps (même provenance, même adresse)", async () => {
+    const call = async (email: string, ip: string) =>
+      (await db.query<{ ok: boolean }>("select public.check_auth_mail_rate($1, $2) as ok", [email, ip]))[0].ok;
+    const ip = `ip-${id()}`;
+    const byIp = await Promise.all(Array.from({ length: 25 }, () => call(`e-${id()}`, ip)));
+    expect(byIp.filter(Boolean)).toHaveLength(10);
+    const email = `e-${id()}`;
+    const byEmail = await Promise.all(Array.from({ length: 12 }, () => call(email, `ip-${id()}`)));
+    expect(byEmail.filter(Boolean)).toHaveLength(3);
+  });
+
   it("oublie les envois de plus d'une heure et purge ceux de plus d'un jour", async () => {
     const email = `e-${id()}`;
     await db.query(

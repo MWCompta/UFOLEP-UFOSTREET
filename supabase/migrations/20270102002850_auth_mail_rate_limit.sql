@@ -29,8 +29,10 @@ begin
     raise exception 'INVALID_FORM' using errcode = 'P0001';
   end if;
   delete from public.auth_mail_attempts where created_at < now() - interval '1 day';
-  -- Appels concurrents sérialisés : les deux comptes restent exacts.
-  perform pg_advisory_xact_lock(hashtextextended('auth_mail_rate', 0));
+  -- Verrous par provenance puis par adresse (toujours dans cet ordre) : les deux comptes restent
+  -- exacts sans sérialiser des demandes sans rapport.
+  perform pg_advisory_xact_lock(hashtextextended('auth_mail_rate|ip|' || p_ip_hash, 0));
+  perform pg_advisory_xact_lock(hashtextextended('auth_mail_rate|email|' || p_email_hash, 0));
   if (select count(*) from public.auth_mail_attempts a
       where a.email_hash = p_email_hash and a.created_at > now() - interval '1 hour') >= 3
     or (select count(*) from public.auth_mail_attempts a

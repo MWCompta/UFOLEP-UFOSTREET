@@ -15,9 +15,17 @@ type Options = {
   allowed?: boolean;
   signupError?: { code: string; message: string };
   rateError?: { message: string };
+  /** Compte existant vu par getUserById (confirmé par défaut). */
+  user?: { email_confirmed_at: string | null; last_sign_in_at: string | null };
+  hasRole?: boolean;
 };
 
-function fakes({ known = true, lookupError, linkError, sendError, allowed = true, signupError, rateError }: Options = {}) {
+function fakes({ known = true, lookupError, linkError, sendError, allowed = true, signupError, rateError, user, hasRole = false }: Options = {}) {
+  const getUserById = vi.fn(async () => ({
+    data: { user: user ?? { email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null } },
+    error: null,
+  }));
+  const deleteUser = vi.fn(async () => ({ error: null }));
   const rpc = vi.fn(async () => ({ data: rateError ? null : allowed, error: rateError ?? null }));
   const generateLink = vi.fn(async ({ type }: { type: string }) =>
     linkError || (type === "signup" && signupError)
@@ -28,17 +36,23 @@ function fakes({ known = true, lookupError, linkError, sendError, allowed = true
   const eq = vi.fn(() => ({
     maybeSingle: async () => ({ data: known ? { id: "u1" } : null, error: lookupError ?? null }),
   }));
-  const from = vi.fn(() => ({ select: () => ({ eq }) }));
+  const from = vi.fn((table: string) =>
+    table === "role_assignments"
+      ? { select: () => ({ eq: () => ({ limit: async () => ({ data: hasRole ? [{ id: "r1" }] : [], error: null }) }) }) }
+      : { select: () => ({ eq }) },
+  );
   const sent: MailMessage[] = [];
   const send = vi.fn(async (msg: MailMessage) => {
     if (sendError) throw sendError;
     sent.push(msg);
   });
-  const updateUserById = vi.fn();
-  const admin = { rpc, from, auth: { admin: { generateLink, createUser, updateUserById } } };
+  const updateUserById = vi.fn<(id: string, attrs: { password: string }) => Promise<{ error: null }>>(async () => ({ error: null }));
+  const admin = { rpc, from, auth: { admin: { generateLink, createUser, updateUserById, getUserById, deleteUser } } };
   const deps = { admin: admin as never, mailer: { send }, origin };
-  return { deps, rpc, generateLink, createUser, updateUserById, from, eq, sent };
+  return { deps, rpc, generateLink, createUser, updateUserById, getUserById, deleteUser, from, eq, sent };
 }
+
+const unconfirmed = { email_confirmed_at: null, last_sign_in_at: null };
 
 const signup = { email: "lea@example.org", password: "motdepasse-1", firstName: "Léa", lastName: "Martin", ipHash };
 
@@ -127,6 +141,48 @@ describe("sendSignupConfirmation", () => {
   it("autre erreur : exception", async () => {
     const f = fakes({ linkError: { code: "weak_password", message: "faible" } });
     await expect(sendSignupConfirmation(signup, f.deps)).rejects.toThrow("weak_password");
+  });
+});
+
+describe("inscription sur une adresse jamais confirmée", () => {
+  it("repart d'un compte neuf : ancien compte supprimé avant la génération du lien", async () => {
+    const f = fakes({ user: unconfirmed });
+    await sendSignupConfirmation(signup, f.deps);
+    expect(f.getUserById).toHaveBeenCalledWith("u1");
+    expect(f.deleteUser).toHaveBeenCalledWith("u1");
+    expect(f.deleteUser.mock.invocationCallOrder[0]).toBeLessThan(f.generateLink.mock.invocationCallOrder[0]);
+    expect(f.generateLink).toHaveBeenCalledWith(expect.objectContaining({ type: "signup", password: "motdepasse-1" }));
+    expect(f.sent[0].subject).toBe("Confirmez votre adresse e-mail");
+  });
+
+  it.each([
+    { email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null },
+    { email_confirmed_at: null, last_sign_in_at: "2026-01-01T00:00:00Z" },
+  ])("compte confirmé ou déjà utilisé (%o) : jamais supprimé", async (user) => {
+    const f = fakes({ user, signupError: { code: "email_exists", message: "x" } });
+    await sendSignupConfirmation(signup, f.deps);
+    expect(f.deleteUser).not.toHaveBeenCalled();
+    expect(f.sent[0].subject).toBe("Vous avez déjà un compte UFOSTREET");
+  });
+
+  it("compte portant un rôle : conservé, ancien mot de passe remplacé par un aléatoire, lien de connexion", async () => {
+    const f = fakes({ user: unconfirmed, hasRole: true });
+    await sendSignupConfirmation(signup, f.deps);
+    expect(f.deleteUser).not.toHaveBeenCalled();
+    const [id, attrs] = f.updateUserById.mock.calls[0];
+    expect(id).toBe("u1");
+    expect(attrs.password.length).toBeGreaterThanOrEqual(32);
+    expect(attrs.password).not.toContain("motdepasse-1");
+    expect(f.generateLink).toHaveBeenCalledTimes(1);
+    expect(f.generateLink).toHaveBeenCalledWith({ type: "magiclink", email: "lea@example.org" });
+    expect(f.sent[0].subject).toBe("Vous avez déjà un compte UFOSTREET");
+  });
+
+  it("suppression en échec : rien n'est créé ni envoyé", async () => {
+    const f = fakes({ user: unconfirmed });
+    f.deleteUser.mockResolvedValueOnce({ error: { message: "boum" } } as never);
+    await expect(sendSignupConfirmation(signup, f.deps)).rejects.toThrow();
+    expect(f.generateLink).not.toHaveBeenCalled();
   });
 });
 

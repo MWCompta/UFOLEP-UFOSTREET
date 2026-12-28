@@ -59,6 +59,9 @@ Le lien de connexion et l'e-mail de confirmation d'une nouvelle adresse sont env
 1. `RESEND_API_KEY` et `MAIL_FROM` sont enregistrés (étape 6). Sans `RESEND_API_KEY`, aucun e-mail ne part.
 2. Le domaine de `MAIL_FROM` est validé dans Resend (étape 5).
 3. `APP_URL` est l'adresse publique du site : les liens en dépendent.
+4. `RATE_LIMIT_SALT` est enregistré (étape 6) : ces deux formulaires l'exigent en production, sans lui aucun e-mail ne part.
+
+La page répond toujours de la même façon, avant l'envoi : si un e-mail n'arrive pas, la cause est dans les journaux du Worker (« Échec de l'envoi »).
 
 Les envois sont limités à 3 par heure pour une même adresse et 10 par heure depuis une même connexion (migration `20270102002850`, à appliquer avant la mise en ligne). Au-delà, la page répond comme d'habitude mais rien ne part.
 

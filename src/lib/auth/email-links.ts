@@ -47,6 +47,43 @@ async function mailLoginLink(
   await mailer.send({ to: [address], ...template({ url }) });
 }
 
+/** Identifiant du compte portant cette adresse, ou null. */
+async function findAccountId(admin: SupabaseClient, address: string): Promise<string | null> {
+  const { data, error } = await admin.from("profiles").select("id").eq("email", address).maybeSingle();
+  if (error) throw new Error(`Lecture du compte impossible : ${error.message}`);
+  return (data?.id as string | undefined) ?? null;
+}
+
+/**
+ * Avant une inscription : un compte jamais confirmé ni utilisé est supprimé, pour que la nouvelle
+ * demande reparte de son mot de passe et de ses noms. S'il porte un rôle (attribué par
+ * l'administration), il est conservé et son mot de passe remplacé par une valeur aléatoire.
+ * Renvoie true dans ce dernier cas : le compte existe et doit recevoir un lien de connexion.
+ */
+async function resetUnconfirmed(admin: SupabaseClient, address: string): Promise<boolean> {
+  const id = await findAccountId(admin, address);
+  if (!id) return false;
+  const { data, error } = await admin.auth.admin.getUserById(id);
+  if (error) throw new Error(`Lecture du compte impossible : ${error.code ?? error.message}`);
+  if (data.user.email_confirmed_at || data.user.last_sign_in_at) return false;
+
+  const { data: roles, error: rolesError } = await admin
+    .from("role_assignments")
+    .select("id")
+    .eq("user_id", id)
+    .limit(1);
+  if (rolesError) throw new Error(`Lecture des rôles impossible : ${rolesError.message}`);
+  if (roles.length > 0) {
+    const password = `${crypto.randomUUID()}${crypto.randomUUID().toUpperCase()}`.slice(0, 64);
+    const { error: updateError } = await admin.auth.admin.updateUserById(id, { password });
+    if (updateError) throw new Error(`Mise à jour du compte impossible : ${updateError.code ?? updateError.message}`);
+    return true;
+  }
+  const { error: deleteError } = await admin.auth.admin.deleteUser(id);
+  if (deleteError) throw new Error(`Remplacement du compte impossible : ${deleteError.code ?? deleteError.message}`);
+  return false;
+}
+
 /** N'envoie rien, sans erreur, si aucun compte ne porte cette adresse. */
 export async function sendLoginLink(email: string, ipHash: string, deps: EmailLinkDeps = defaultDeps()): Promise<void> {
   const { admin } = deps;
@@ -54,19 +91,13 @@ export async function sendLoginLink(email: string, ipHash: string, deps: EmailLi
   if (!(await withinRate(admin, address, ipHash))) return;
 
   // generateLink « magiclink » créerait le compte d'une adresse inconnue : on vérifie d'abord.
-  const { data: profile, error: lookupError } = await admin
-    .from("profiles")
-    .select("id")
-    .eq("email", address)
-    .maybeSingle();
-  if (lookupError) throw new Error(`Lecture du compte impossible : ${lookupError.message}`);
-  if (!profile) return;
+  if (!(await findAccountId(admin, address))) return;
   await mailLoginLink(deps, address, loginLinkEmail);
 }
 
 /**
- * Crée le compte (non confirmé) et envoie le lien de confirmation. Adresse déjà inscrite :
- * le compte reste inchangé et reçoit un lien de connexion.
+ * Crée le compte (non confirmé) et envoie le lien de confirmation. Compte déjà confirmé :
+ * il reste inchangé et reçoit un lien de connexion (compte jamais confirmé : resetUnconfirmed).
  */
 export async function sendSignupConfirmation(
   args: { email: string; password: string; firstName: string; lastName: string; ipHash: string },
@@ -75,6 +106,7 @@ export async function sendSignupConfirmation(
   const { admin, mailer, origin } = deps;
   const address = args.email.trim().toLowerCase();
   if (!(await withinRate(admin, address, args.ipHash))) return;
+  if (await resetUnconfirmed(admin, address)) return mailLoginLink(deps, address, accountExistsEmail);
 
   const { data, error } = await admin.auth.admin.generateLink({
     type: "signup",

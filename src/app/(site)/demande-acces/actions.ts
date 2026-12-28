@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { appBaseUrl } from "@/lib/app-url";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { accessRequestSchema, signUpSchema } from "@/lib/access-requests/schemas";
@@ -27,13 +28,15 @@ export async function signUpForAccess(formData: FormData) {
   });
   if (!parsed.success) redirect("/demande-acces?erreur=inscription_champs");
 
-  try {
-    const ipHash = await clientIpHash(await headers(), process.env.RATE_LIMIT_SALT);
-    await sendSignupConfirmation({ ...parsed.data, ipHash });
-  } catch (e) {
-    console.error("Échec de la création du compte", e instanceof Error ? e.message : e);
-    redirect("/demande-acces?erreur=inscription");
-  }
+  // Après la réponse : même réponse et même délai que l'adresse soit déjà inscrite ou non.
+  after(async () => {
+    try {
+      const ipHash = await clientIpHash(await headers(), process.env.RATE_LIMIT_SALT);
+      await sendSignupConfirmation({ ...parsed.data, ipHash });
+    } catch (e) {
+      console.error("Échec de l'envoi (création de compte)", e instanceof Error ? e.message : e);
+    }
+  });
   redirect("/demande-acces?inscription=envoyee");
 }
 

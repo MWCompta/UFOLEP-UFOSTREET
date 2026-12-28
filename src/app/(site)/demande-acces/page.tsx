@@ -14,7 +14,6 @@ type Params = Promise<{ erreur?: string; inscription?: string; demande?: string 
 
 const ERREURS_INSCRIPTION: Record<string, string> = {
   inscription_champs: "Renseignez tous les champs (mot de passe : 8 caractères minimum).",
-  inscription: "Impossible de créer le compte. Vérifiez vos informations et réessayez.",
   champs: "Renseignez votre fonction (120 caractères maximum) et choisissez un comité.",
 };
 

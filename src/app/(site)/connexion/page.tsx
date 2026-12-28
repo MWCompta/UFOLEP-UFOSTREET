@@ -12,7 +12,6 @@ import { sendMagicLink, signInWithPassword } from "./actions";
 const ERREURS: Record<string, string> = {
   champs: "Veuillez renseigner tous les champs.",
   identifiants: "E-mail ou mot de passe incorrect.",
-  envoi: "Impossible d'envoyer le lien de connexion. Réessayez dans quelques instants.",
   callback:
     "Ce lien de connexion n'est plus valable : il a peut-être expiré ou déjà été utilisé. Demandez-en un nouveau ci-dessous.",
   lien: "Ce lien n'est plus valable : il a peut-être expiré ou déjà été utilisé. Demandez-en un nouveau ci-dessous.",
