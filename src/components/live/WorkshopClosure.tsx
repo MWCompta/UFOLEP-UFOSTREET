@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setWorkshopClosed } from "@/app/(tournoi)/staff/table/live-actions";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 
 export type WorkshopClosureProps = {
   tournamentId: string;
@@ -26,12 +27,16 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
 
   const submit = (w: { id: string; label: string }, close: boolean) =>
     startTransition(async () => {
-      const r = await setWorkshopClosed({
-        tournamentId,
-        workshopId: w.id,
-        closed: close,
-        ...(close && { reason }),
-      });
+      const r = await callAction(
+        () =>
+          setWorkshopClosed({
+            tournamentId,
+            workshopId: w.id,
+            closed: close,
+            ...(close && { reason }),
+          }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;

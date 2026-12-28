@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { callAction, NETWORK_MESSAGE } from "@/lib/actions/call-action";
+import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "@/lib/actions/call-action";
 
 describe("callAction", () => {
   afterEach(() => {
@@ -53,7 +53,23 @@ describe("callAction", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("le message est celui attendu", () => {
+  it("les messages sont ceux attendus", () => {
     expect(NETWORK_MESSAGE).toBe("Pas de réseau : votre saisie est gardée. Réessayez dès que le réseau revient.");
+    expect(NETWORK_ACTION_MESSAGE).toBe(
+      "Pas de réseau : l'action n'a pas été envoyée. Réessayez dès que le réseau revient.",
+    );
+  });
+
+  it("utilise le message fourni en option (envoi échoué)", async () => {
+    await expect(
+      callAction(() => Promise.reject(new TypeError("Failed to fetch")), { message: NETWORK_ACTION_MESSAGE }),
+    ).resolves.toEqual({ ok: false, code: "NETWORK", message: NETWORK_ACTION_MESSAGE });
+  });
+
+  it("utilise le message fourni en option (délai dépassé)", async () => {
+    vi.useFakeTimers();
+    const result = callAction(() => new Promise<{ ok: true }>(() => {}), { message: NETWORK_ACTION_MESSAGE });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(result).resolves.toEqual({ ok: false, code: "NETWORK", message: NETWORK_ACTION_MESSAGE });
   });
 });

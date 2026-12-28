@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 export type FreeMatchFormProps = {
@@ -48,12 +49,16 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
 
   const create = () =>
     startTransition(async () => {
-      const r = await props.createFreeMatch({
-        tournamentId: props.tournamentId,
-        breakId: props.breakId,
-        workshopId: props.workshopId,
-        teamIds: selected,
-      });
+      const r = await callAction(
+        () =>
+          props.createFreeMatch({
+            tournamentId: props.tournamentId,
+            breakId: props.breakId,
+            workshopId: props.workshopId,
+            teamIds: selected,
+          }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       if (r.ok) props.onCreated(r.matchId);
       else setMessage(r.message);
     });

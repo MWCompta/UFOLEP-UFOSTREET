@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { NETWORK_MESSAGE } from "../../src/lib/actions/call-action";
+import { NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "../../src/lib/actions/call-action";
 import { deleteE2eTournaments, forceTournamentSlug, localDb, login, serviceClient } from "./helpers";
 
 // Module 10 : saisie d'un score par le staff quand le réseau coupe puis revient.
@@ -216,6 +216,14 @@ test("saisie gardée sans réseau, enregistrée une seule fois au retour du rés
     const linkEl = charge.getByRole("region", { name: "Nouvel accès" }).getByTestId("staff-link");
     await expect(linkEl).toBeVisible();
     const link = (await linkEl.innerText()).trim();
+    await charge.goto(`${base}/staff`);
+    await charge.getByLabel(/^Libellé/).fill("Table");
+    await charge.getByRole("combobox", { name: "Rôle" }).selectOption({ label: "Table de marque" });
+    await charge.getByLabel("Expiration (heure de Paris)").fill(`${isoDay(1)}T12:00`);
+    await charge.getByRole("button", { name: "Créer l'accès" }).click();
+    await expect(linkEl).toBeVisible();
+    await expect(linkEl).not.toHaveText(link);
+    const tableLink = (await linkEl.innerText()).trim();
 
     // Animateur·rice : la rencontre en cours de son atelier.
     const scorer = await openStaffLink(browser, link, "Horsreseauprenom");
@@ -253,6 +261,22 @@ test("saisie gardée sans réseau, enregistrée une seule fois au retour du rés
     await expect(again.getByLabel(`Score de ${B}`, { exact: true })).toHaveValue("5");
     await expect(again.getByRole("status")).toContainText("Enregistré ✓ · modifiable jusqu'à");
     expect(await storedVersions(tournamentId)).toEqual([1]);
+
+    // Table de marque, action sans saisie (forfait de journée) réseau coupé : message, pas de page d'erreur.
+    const table = await openStaffLink(browser, tableLink, "Tablehorsreseau");
+    contexts.push(table.ctx);
+    const tp = table.page;
+    await tp.goto("/staff/table");
+    await expect(tp.getByRole("heading", { name: "Table de marque" })).toBeVisible();
+    const teams = tp.getByRole("region", { name: "Équipes", exact: true });
+    const team8 = teams.getByRole("listitem").filter({ hasText: "n° 8 Équipe 08" });
+    await team8.getByRole("button", { name: "Forfait pour la journée…" }).click();
+    await table.ctx.setOffline(true);
+    await team8.getByRole("button", { name: "Confirmer le forfait" }).click();
+    await expect(teams.getByRole("alert")).toHaveText(NETWORK_ACTION_MESSAGE);
+    await expect(tp.getByText("Un problème est survenu")).toHaveCount(0);
+    await expect(team8.getByText("Forfait", { exact: true })).toHaveCount(0);
+    await table.ctx.setOffline(false);
   } finally {
     for (const c of contexts) await c.close();
   }

@@ -5,7 +5,7 @@ import { cancelQualification, qualifyCategory } from "@/app/(tournoi)/staff/tabl
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
-import { callAction } from "@/lib/actions/call-action";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
 import {
   bracketView,
@@ -81,7 +81,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
 
   const run = (action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string) =>
     startTransition(async () => {
-      const r = await callAction(action);
+      const r = await callAction(action, { message: NETWORK_ACTION_MESSAGE });
       setMessage(r.ok ? { alert: false, text: done } : { alert: true, text: r.message });
       if (r.ok) props.refresh();
     });

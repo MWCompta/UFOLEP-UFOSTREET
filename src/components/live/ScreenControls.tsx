@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { setScreen } from "@/app/(tournoi)/staff/table/live-actions";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 import type { PublicLive } from "@/lib/live/schemas";
 
 const MAX = 280;
@@ -27,7 +28,10 @@ export function ScreenControls({ tournamentId, slug, screen, onDone }: ScreenCon
 
   const send = (mode: "rotation" | "announcement" | "podium" | "finals") =>
     startTransition(async () => {
-      const r = await setScreen({ tournamentId, mode, ...(mode === "announcement" && { announcement: text }) });
+      const r = await callAction(
+        () => setScreen({ tournamentId, mode, ...(mode === "announcement" && { announcement: text }) }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       if (!r.ok) {
         setMessage(r.message);
         return;

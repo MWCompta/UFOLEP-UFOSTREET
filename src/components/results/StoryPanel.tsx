@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { ScoringRule } from "@/domain/scoring/rules";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 
 export type StoryPanelProps = {
   tournamentId: string;
@@ -33,10 +34,8 @@ export function StoryPanel(props: StoryPanelProps) {
     setPendingTeam(teamId);
     setMessage(null);
     startTransition(async () => {
-      const r = await props.saveStory({
-        tournamentId: props.tournamentId,
-        teamId,
-        fulfilled,
+      const r = await callAction(() => props.saveStory({ tournamentId: props.tournamentId, teamId, fulfilled }), {
+        message: NETWORK_ACTION_MESSAGE,
       });
       setPendingTeam(null);
       if (r.ok) props.onSaved();

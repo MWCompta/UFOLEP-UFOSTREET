@@ -12,7 +12,7 @@ import {
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
-import { callAction } from "@/lib/actions/call-action";
+import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "@/lib/actions/call-action";
 import {
   closedPeriodsEditable,
   FORFEIT_DECIDED_NOTE,
@@ -121,10 +121,11 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
   };
   const status = m.done ? "Terminée" : card.live ? "En cours" : ready ? "À jouer" : "En attente";
 
-  const run = (action: () => Promise<Result>, done: string, after?: () => void) =>
+  /** `typed` : envoi d'une saisie (scores d'une période), message « saisie gardée » sans réseau. */
+  const run = (action: () => Promise<Result>, done: string, after?: () => void, typed = false) =>
     startTransition(async () => {
       // Sans réseau : message d'alerte, brouillons gardés (`after` n'est appelé qu'en cas de succès).
-      const r = await callAction(action);
+      const r = await callAction(action, { message: typed ? NETWORK_MESSAGE : NETWORK_ACTION_MESSAGE });
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;
@@ -178,6 +179,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
           : savePeriod({ matchId: m.id, idx: p.idx, scoreA, scoreB, winnerSide, reason: reasonValue }),
       `${p.label} enregistrée.`,
       () => clearDraft(p.idx),
+      true,
     );
   };
 

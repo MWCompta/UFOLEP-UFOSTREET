@@ -5,7 +5,7 @@ import { launchFinalPeriods } from "@/app/(tournoi)/staff/table/finals-actions";
 import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/(tournoi)/staff/table/live-actions";
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
-import { callAction } from "@/lib/actions/call-action";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
 import type { PublicFinals } from "@/lib/finals/schemas";
 import {
   defaultFinalSeries,
@@ -147,7 +147,7 @@ export function LivePanel(props: LivePanelProps) {
 
   const run = (action: () => Promise<Result>, done?: string, after?: () => void) =>
     startTransition(async () => {
-      const r = await callAction(action);
+      const r = await callAction(action, { message: NETWORK_ACTION_MESSAGE });
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;
