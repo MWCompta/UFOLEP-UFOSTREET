@@ -60,6 +60,8 @@ Le lien de connexion et l'e-mail de confirmation d'une nouvelle adresse sont env
 2. Le domaine de `MAIL_FROM` est validé dans Resend (étape 5).
 3. `APP_URL` est l'adresse publique du site : les liens en dépendent.
 
+Les envois sont limités à 3 par heure pour une même adresse et 10 par heure depuis une même connexion (migration `20270102002850`, à appliquer avant la mise en ligne). Au-delà, la page répond comme d'habitude mais rien ne part.
+
 Ensuite, essayez avec une adresse extérieure à l'équipe : une création de compte sur `<APP_URL>/demande-acces`, puis un lien de connexion sur `<APP_URL>/connexion`.
 
 ## 6. Mettre en ligne (premier déploiement)

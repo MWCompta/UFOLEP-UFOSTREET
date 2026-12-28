@@ -7,6 +7,7 @@ type Row = { relname: string; anon_sel: boolean; auth_sel: boolean; auth_ins: bo
 
 // Module 8 (gamification) : figement, contrôles, retards relevés, trophées, lus par public_gamification seulement.
 const INTERNAL_TABLES = [
+  "auth_mail_attempts",
   "registration_attempts",
   "tournament_import_salts",
   "presence_freezes",
@@ -135,6 +136,25 @@ describe("droits de table explicites", () => {
         has_function_privilege('anon', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute')
           or has_function_privilege('authenticated', 'public.submit_team_registration(text, uuid, jsonb, jsonb)', 'execute') open_to_public`);
     expect(svc).toEqual([{ rate: true, submit: true, open_to_public: false }]);
+  });
+
+  it("auth_mail_attempts : service_role uniquement (aucun droit anon ni authenticated)", async () => {
+    const rows = await db.query<{ anon_any: boolean; auth_any: boolean; svc_sel: boolean; rls: boolean }>(`
+      select
+        has_any_column_privilege('anon', c.oid, 'select, insert, update, references')
+          or has_table_privilege('anon', c.oid, 'delete, truncate, trigger') anon_any,
+        has_any_column_privilege('authenticated', c.oid, 'select, insert, update, references')
+          or has_table_privilege('authenticated', c.oid, 'delete, truncate, trigger') auth_any,
+        has_table_privilege('service_role', c.oid, 'select') svc_sel,
+        c.relrowsecurity rls
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'auth_mail_attempts'`);
+    expect(rows).toEqual([{ anon_any: false, auth_any: false, svc_sel: true, rls: true }]);
+    const fn = await db.query<{ anon_x: boolean; auth_x: boolean; svc_x: boolean }>(`
+      select has_function_privilege('anon', 'public.check_auth_mail_rate(text, text)', 'execute') anon_x,
+        has_function_privilege('authenticated', 'public.check_auth_mail_rate(text, text)', 'execute') auth_x,
+        has_function_privilege('service_role', 'public.check_auth_mail_rate(text, text)', 'execute') svc_x`);
+    expect(fn).toEqual([{ anon_x: false, auth_x: false, svc_x: true }]);
   });
 
   it("import_teams : authenticated seulement ; _register_team reste interne", async () => {

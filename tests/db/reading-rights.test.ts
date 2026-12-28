@@ -53,7 +53,7 @@ beforeAll(async () => {
   const c57 = (await one<{ id: string }>("select id from committees where code = '57'")).id;
   const programId = (await one<{ id: string }>("select id from programs where slug = 'ufostreet'")).id;
   const seasonId = (await one<{ id: string }>("select id from seasons where is_current")).id;
-  const activityId = (await one<{ id: string }>("select id from activities where program_id = $1 limit 1", [programId])).id;
+  const activityId = (await one<{ id: string }>("select id from activities where program_id = $1 and committee_id is null and not is_archived limit 1", [programId])).id;
   const manager54 = await createUser();
   const manager57 = await createUser();
   const architect = await createUser();

@@ -45,11 +45,16 @@ export function rateLimitKey(ip: string): string {
  */
 export async function clientIpHash(headers: Headers, salt: string | undefined): Promise<string> {
   const production = process.env.NODE_ENV === "production";
-  if (production && !salt) throw new Error("RATE_LIMIT_SALT est manquant");
   const cf = headers.get("cf-connecting-ip")?.trim();
   const forwarded = production ? undefined : headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const ip = cf || forwarded || "unknown";
-  const data = new TextEncoder().encode(`${salt || DEV_FALLBACK_SALT}:${rateLimitKey(ip)}`);
+  return saltedHash(rateLimitKey(ip), salt);
+}
+
+/** SHA-256 (hex) salé d'une valeur ; en production, RATE_LIMIT_SALT est obligatoire. */
+export async function saltedHash(value: string, salt: string | undefined): Promise<string> {
+  if (process.env.NODE_ENV === "production" && !salt) throw new Error("RATE_LIMIT_SALT est manquant");
+  const data = new TextEncoder().encode(`${salt || DEV_FALLBACK_SALT}:${value}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
