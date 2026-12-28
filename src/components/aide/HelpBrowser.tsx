@@ -98,6 +98,23 @@ export function HelpBrowser({ sections }: { sections: HelpSection[] }) {
                 </ul>
               </div>
             )}
+            {s.checklist && (
+              <div className="flex flex-col gap-3 border-2 border-primary p-4">
+                <h3 className="font-heading text-2xl leading-none font-normal tracking-wide">{s.checklist.title}</h3>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {s.checklist.steps.map((step) => (
+                    <div key={step.title} className="flex min-w-0 flex-col gap-1.5">
+                      <h4 className="font-bold">{step.title}</h4>
+                      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm break-words">
+                        {step.items.map((item) => (
+                          <li key={item}>{nbsp(item)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-col border-t-2 border-primary/15">
               {s.faq.map((f) => (
                 <details

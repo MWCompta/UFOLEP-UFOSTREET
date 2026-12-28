@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { setWorkshopClosed } from "@/app/(tournoi)/staff/table/live-actions";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 
 export type WorkshopClosureProps = {
   tournamentId: string;
@@ -20,18 +22,22 @@ export function WorkshopClosure({ tournamentId, workshops, closedIds, onDone }: 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const closed = new Set(closedIds);
   const sorted = [...workshops].sort((a, b) => a.label.localeCompare(b.label, "fr"));
 
   const submit = (w: { id: string; label: string }, close: boolean) =>
     startTransition(async () => {
-      const r = await setWorkshopClosed({
-        tournamentId,
-        workshopId: w.id,
-        closed: close,
-        ...(close && { reason }),
-      });
+      const r = await callAction(
+        () =>
+          setWorkshopClosed({
+            tournamentId,
+            workshopId: w.id,
+            closed: close,
+            ...(close && { reason }),
+          }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;

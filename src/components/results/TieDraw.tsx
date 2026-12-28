@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import { mergeDraw } from "@/lib/results/table";
 import type { CategoryTag } from "@/lib/schedule/views";
 
@@ -32,7 +34,7 @@ export function TieDraw(props: TieDrawProps) {
   const [order, setOrder] = useState(() => props.teams.map((t) => t.teamId));
   const [dragged, setDragged] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const label = new Map(props.teams.map((t) => [t.teamId, t.label]));
   const tag = new Map(props.teams.map((t) => [t.teamId, t.category ?? null]));
 
@@ -57,11 +59,15 @@ export function TieDraw(props: TieDrawProps) {
 
   const save = () =>
     startTransition(async () => {
-      const r = await props.setTieDraw({
-        tournamentId: props.tournamentId,
-        categoryId: props.groupId,
-        teamIds: mergeDraw(props.existingDraw, order),
-      });
+      const r = await callAction(
+        () =>
+          props.setTieDraw({
+            tournamentId: props.tournamentId,
+            categoryId: props.groupId,
+            teamIds: mergeDraw(props.existingDraw, order),
+          }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       if (r.ok) props.onSaved();
       else setMessage(r.message);
     });
@@ -154,11 +160,14 @@ export type ClearDrawProps = {
 export function ClearDraw(props: ClearDrawProps) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const clear = () =>
     startTransition(async () => {
-      const r = await props.setTieDraw({ tournamentId: props.tournamentId, categoryId: props.groupId, teamIds: [] });
+      const r = await callAction(
+        () => props.setTieDraw({ tournamentId: props.tournamentId, categoryId: props.groupId, teamIds: [] }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
       setConfirming(false);
       if (r.ok) props.onSaved();
       else setMessage(r.message);

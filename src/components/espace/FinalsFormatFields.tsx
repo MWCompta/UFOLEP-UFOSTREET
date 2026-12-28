@@ -39,7 +39,8 @@ export function FinalsFormatFields({ initial }: { initial: FinalsConfig }) {
           Y aura-t-il une phase finale ?
         </legend>
         <div className="grid gap-2 sm:grid-cols-2">
-          {FINALS_FORMATS.map((fmt) => (
+          {/* « Personnalisé » n'est pas proposé ; un tournoi déjà réglé ainsi voit sa valeur, grisée. */}
+          {FINALS_FORMATS.filter((fmt) => fmt !== "custom" || initial.format === "custom").map((fmt) => (
             <label
               key={fmt}
               className="flex min-h-11 items-center gap-3 border-2 border-primary bg-background px-3 text-sm font-semibold has-checked:bg-secondary has-checked:text-on-secondary has-disabled:cursor-not-allowed has-disabled:opacity-50"
@@ -51,12 +52,16 @@ export function FinalsFormatFields({ initial }: { initial: FinalsConfig }) {
                 value={fmt}
                 checked={format === fmt}
                 onChange={() => setFormat(fmt)}
+                disabled={fmt === "custom"}
                 required
               />
               {FINALS_LABELS[fmt]}
+              {fmt === "custom" && " (bientôt disponible)"}
             </label>
           ))}
         </div>
+        {/* Un bouton désactivé n'est pas envoyé avec le formulaire. */}
+        {format === "custom" && <input type="hidden" name="finalsFormat" value="custom" />}
       </fieldset>
 
       <section className="flex flex-col gap-4 border-t-2 border-primary/15 pt-5">
@@ -65,7 +70,7 @@ export function FinalsFormatFields({ initial }: { initial: FinalsConfig }) {
           Les réglages grisés n&apos;ont pas d&apos;objet pour le format choisi. Les réglages sans objet sont
           réinitialisés à l&apos;enregistrement.
         </p>
-        <Field label="Nombre de qualifiés" hint="Seulement pour « Poule finale » et « Personnalisé » (2 à 64).">
+        <Field label="Nombre de qualifiés" hint="Seulement pour « Poule finale » (2 à 64).">
           <TextInput
             type="number"
             name="qualifiers"

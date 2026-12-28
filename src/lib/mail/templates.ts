@@ -63,3 +63,41 @@ export function accessRequestDecisionEmail(p: {
   ].join("\n");
   return { subject, text, html };
 }
+
+export function loginLinkEmail(p: { url: string }): EmailContent {
+  const subject = "Votre lien de connexion";
+  const intro = "Cliquez sur le lien ci-dessous pour vous connecter à la plateforme de tournois UFOLEP :";
+  const outro =
+    "Ce lien ne sert qu'une fois et expire rapidement. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.";
+  const text = [intro, "", p.url, "", outro].join("\n");
+  const e = escapeHtml;
+  const html = [`<p>${e(intro)}</p>`, `<p><a href="${e(p.url)}">Me connecter</a></p>`, `<p>${e(outro)}</p>`].join("\n");
+  return { subject, text, html };
+}
+
+export function signupConfirmationEmail(p: { url: string }): EmailContent {
+  const subject = "Confirmez votre adresse e-mail";
+  const intro =
+    "Bienvenue sur la plateforme de tournois UFOLEP. Pour confirmer votre adresse e-mail et activer votre compte, cliquez sur le lien ci-dessous :";
+  const outro = "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.";
+  const text = [intro, "", p.url, "", outro].join("\n");
+  const e = escapeHtml;
+  const html = [
+    `<p>${e(intro)}</p>`,
+    `<p><a href="${e(p.url)}">Confirmer mon adresse e-mail</a></p>`,
+    `<p>${e(outro)}</p>`,
+  ].join("\n");
+  return { subject, text, html };
+}
+
+export function accountExistsEmail(p: { url: string }): EmailContent {
+  const subject = "Vous avez déjà un compte UFOSTREET";
+  const intro =
+    "Une création de compte a été demandée avec votre adresse, mais vous avez déjà un compte UFOSTREET. Pour vous connecter, cliquez sur le lien ci-dessous :";
+  const outro =
+    "Ce lien ne sert qu'une fois et expire rapidement. Votre compte n'a pas été modifié. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.";
+  const text = [intro, "", p.url, "", outro].join("\n");
+  const e = escapeHtml;
+  const html = [`<p>${e(intro)}</p>`, `<p><a href="${e(p.url)}">Me connecter</a></p>`, `<p>${e(outro)}</p>`].join("\n");
+  return { subject, text, html };
+}

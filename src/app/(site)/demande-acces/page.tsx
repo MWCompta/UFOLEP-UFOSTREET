@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { PrivacyLink } from "@/components/legal/PrivacyLink";
 import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -14,7 +15,6 @@ type Params = Promise<{ erreur?: string; inscription?: string; demande?: string 
 
 const ERREURS_INSCRIPTION: Record<string, string> = {
   inscription_champs: "Renseignez tous les champs (mot de passe : 8 caractères minimum).",
-  inscription: "Impossible de créer le compte. Vérifiez vos informations et réessayez.",
   champs: "Renseignez votre fonction (120 caractères maximum) et choisissez un comité.",
 };
 
@@ -160,6 +160,9 @@ export default function DemandeAccesPage({ searchParams }: { searchParams: Param
         <Suspense>
           <Content searchParams={searchParams} />
         </Suspense>
+        <p className="text-xs text-muted">
+          Pour savoir ce que deviennent vos informations, voir la page <PrivacyLink />.
+        </p>
       </div>
     </main>
   );

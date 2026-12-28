@@ -1,12 +1,16 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { appBaseUrl } from "@/lib/app-url";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
 import { accessRequestSchema, signUpSchema } from "@/lib/access-requests/schemas";
+import { sendSignupConfirmation } from "@/lib/auth/email-links";
 import { getSessionUser } from "@/lib/auth/session";
 import { getMailer } from "@/lib/mail/mailer";
 import { newAccessRequestEmail } from "@/lib/mail/templates";
+import { clientIpHash } from "@/lib/registration/client-ip";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -24,19 +28,15 @@ export async function signUpForAccess(formData: FormData) {
   });
   if (!parsed.success) redirect("/demande-acces?erreur=inscription_champs");
 
-  const origin = appBaseUrl(process.env);
-  if (!origin) redirect("/demande-acces?erreur=inscription");
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/demande-acces`,
-      data: { first_name: parsed.data.firstName, last_name: parsed.data.lastName },
-    },
+  // Après la réponse : même réponse et même délai que l'adresse soit déjà inscrite ou non.
+  after(async () => {
+    try {
+      const ipHash = await clientIpHash(await headers(), process.env.RATE_LIMIT_SALT);
+      await sendSignupConfirmation({ ...parsed.data, ipHash });
+    } catch (e) {
+      console.error("Échec de l'envoi (création de compte)", e instanceof Error ? e.message : e);
+    }
   });
-  if (error) redirect("/demande-acces?erreur=inscription");
   redirect("/demande-acces?inscription=envoyee");
 }
 

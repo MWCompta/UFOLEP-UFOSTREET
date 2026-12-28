@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { CoachCard } from "@/domain/scoring/match-points";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import { COACH_CARD_LABELS } from "./EntryForms";
 
 export type PanelTeam = {
@@ -33,11 +35,11 @@ export type TeamsPanelProps = {
 export function TeamsPanel(props: TeamsPanelProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const declare = (team: PanelTeam) =>
     startTransition(async () => {
-      const r = await props.declareDayForfeit(props.tournamentId, team.teamId);
+      const r = await callAction(() => props.declareDayForfeit(props.tournamentId, team.teamId), { message: NETWORK_ACTION_MESSAGE });
       setConfirming(null);
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });

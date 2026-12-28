@@ -1,9 +1,12 @@
 "use server";
 
-import { appBaseUrl } from "@/lib/app-url";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { sendLoginLink } from "@/lib/auth/email-links";
 import { homePathFor } from "@/lib/auth/session-model";
 import { getSessionUser } from "@/lib/auth/session";
+import { clientIpHash } from "@/lib/registration/client-ip";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 function field(formData: FormData, name: string, trim = true): string {
@@ -29,15 +32,15 @@ export async function sendMagicLink(formData: FormData) {
   const email = field(formData, "email");
   if (!email) redirect("/connexion?erreur=champs");
 
-  const origin = appBaseUrl(process.env);
-  if (!origin) redirect("/connexion?erreur=envoi");
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${origin}/auth/callback` },
+  // Après la réponse : même réponse et même délai que le compte existe ou non.
+  after(async () => {
+    try {
+      const ipHash = await clientIpHash(await headers(), process.env.RATE_LIMIT_SALT);
+      await sendLoginLink(email, ipHash);
+    } catch (e) {
+      console.error("Échec de l'envoi (lien de connexion)", e instanceof Error ? e.message : e);
+    }
   });
-  if (error) redirect("/connexion?erreur=envoi");
   redirect("/connexion?lien=envoye");
 }
 

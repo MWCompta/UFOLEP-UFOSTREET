@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { launchFinalPeriods } from "@/app/(tournoi)/staff/table/finals-actions";
 import { launchSlot, pauseLive, resumeLive, setDelay, stopLive } from "@/app/(tournoi)/staff/table/live-actions";
 import { nextSlot, type SlotRef } from "@/domain/live/clock";
 import type { PublishedSnapshot } from "@/domain/schedule/snapshot";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import type { PublicFinals } from "@/lib/finals/schemas";
 import {
   defaultFinalSeries,
@@ -76,7 +78,7 @@ export type LivePanelProps = {
  */
 export function LivePanel(props: LivePanelProps) {
   const { tournamentId, snapshot, shifted, live, offsetMs, now, refresh, readOnly } = props;
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [minutesInput, setMinutesInput] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export function LivePanel(props: LivePanelProps) {
 
   const run = (action: () => Promise<Result>, done?: string, after?: () => void) =>
     startTransition(async () => {
-      const r = await action();
+      const r = await callAction(action, { message: NETWORK_ACTION_MESSAGE });
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;

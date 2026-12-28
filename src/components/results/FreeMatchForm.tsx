@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
+import { forgetFreeMatchRequest, freeMatchRequestId } from "@/lib/results/free-match-request";
 import type { CategoryTag } from "@/lib/schedule/views";
 
 export type FreeMatchFormProps = {
@@ -21,6 +24,7 @@ export type FreeMatchFormProps = {
     breakId: string;
     workshopId: string;
     teamIds: string[];
+    requestId?: string;
   }) => Promise<{ ok: true; matchId: string } | { ok: false; message: string }>;
   onCreated: (matchId: string) => void;
   onClose: () => void;
@@ -33,7 +37,7 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   const [groupId, setGroupId] = useState(groups[0]?.[0] ?? "");
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -46,17 +50,27 @@ export function FreeMatchForm(props: FreeMatchFormProps) {
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
 
-  const create = () =>
+  const create = () => {
+    const scope = { tournamentId: props.tournamentId, breakId: props.breakId, workshopId: props.workshopId };
+    const requestId = freeMatchRequestId(scope, selected);
     startTransition(async () => {
-      const r = await props.createFreeMatch({
-        tournamentId: props.tournamentId,
-        breakId: props.breakId,
-        workshopId: props.workshopId,
-        teamIds: selected,
-      });
-      if (r.ok) props.onCreated(r.matchId);
-      else setMessage(r.message);
+      const r = await callAction(
+        () =>
+          props.createFreeMatch({
+            tournamentId: props.tournamentId,
+            breakId: props.breakId,
+            workshopId: props.workshopId,
+            teamIds: selected,
+            requestId,
+          }),
+        { message: NETWORK_ACTION_MESSAGE },
+      );
+      if (r.ok) {
+        forgetFreeMatchRequest(scope, selected);
+        props.onCreated(r.matchId);
+      } else setMessage(r.message);
     });
+  };
 
   return (
     <dialog

@@ -11,16 +11,24 @@ const uuid = z.string().uuid();
 /**
  * Rupture libre : rencontre créée à la volée par la table (`create_free_match` :
  * droits, bloc libre, équipes d'une même catégorie, la base fait foi). Renvoie
- * l'identifiant de la rencontre, saisie ensuite comme les autres.
+ * l'identifiant de la rencontre, saisie ensuite comme les autres. `requestId` : identifiant de
+ * demande gardé d'un essai à l'autre ; un nouvel essai renvoie la rencontre déjà créée.
  */
 export async function createFreeMatch(input: {
   tournamentId: string;
   breakId: string;
   workshopId: string;
   teamIds: string[];
+  requestId?: string;
 }): Promise<{ ok: true; matchId: string } | ActionFailure> {
   const parsed = z
-    .object({ tournamentId: uuid, breakId: uuid, workshopId: uuid, teamIds: z.array(uuid).min(1).max(64) })
+    .object({
+      tournamentId: uuid,
+      breakId: uuid,
+      workshopId: uuid,
+      teamIds: z.array(uuid).min(1).max(64),
+      requestId: uuid.optional(),
+    })
     .safeParse(input);
   if (!parsed.success) return failure("FREE_MATCH_INVALID");
   const supabase = await createServerSupabase();
@@ -29,6 +37,7 @@ export async function createFreeMatch(input: {
     p_break_id: parsed.data.breakId,
     p_workshop_id: parsed.data.workshopId,
     p_team_ids: parsed.data.teamIds,
+    p_request_id: parsed.data.requestId ?? null,
   });
   if (error) return rpcFailure(error);
   const matchId = uuid.safeParse(data);

@@ -87,6 +87,8 @@ describe("création de tournoi", () => {
   it("le chargé 54 crée un tournoi du 54, avec audit", async () => {
     const id = await asUser(f.manager54, async (q) => {
       const rows = await insertTournament(q, f.c54);
+      // created_by n'est pas lisible par authenticated : vérifié en superuser dans la même transaction.
+      await q("reset role");
       const t = await q<{ created_by: string }>("select created_by from tournaments where id = $1", [rows[0].id]);
       expect(t[0].created_by).toBe(f.manager54);
       return rows[0].id;
@@ -358,15 +360,18 @@ describe("insertion : statut, auteur, audit", () => {
 
   it("created_by est forcé à l'auteur ; gelé en mise à jour ; audit du chargé", async () => {
     await asUser(f.manager54, async (q) => {
-      const rows = await q<{ id: string; created_by: string }>(
+      const rows = await q<{ id: string }>(
         `insert into tournaments (committee_id, program_id, season_id, slug, name, event_type, starts_on, ends_on, settings, finals, created_by)
-         values ($1, $2, $3, $4, 'Tournoi test', 'rdv', '2026-10-10', '2026-10-10', $5, $6, $7) returning id, created_by`,
+         values ($1, $2, $3, $4, 'Tournoi test', 'rdv', '2026-10-10', '2026-10-10', $5, $6, $7) returning id`,
         [f.c54, f.programId, f.seasonId, `t-${crypto.randomUUID().slice(0, 12)}`, settings, finals, f.manager57],
       );
-      expect(rows[0].created_by).toBe(f.manager54);
       await q("savepoint s");
       await expect(q("update tournaments set created_by = $2 where id = $1", [rows[0].id, f.manager57])).rejects.toMatchObject({ code: "P0001" });
       await q("rollback to savepoint s");
+      // created_by n'est pas lisible par authenticated : vérifié en superuser dans la même transaction.
+      await q("reset role");
+      const t = await q<{ created_by: string }>("select created_by from tournaments where id = $1", [rows[0].id]);
+      expect(t[0].created_by).toBe(f.manager54);
     });
     const id = await seedTournament();
     // audit visible par l'architecte, avec status

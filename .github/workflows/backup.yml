@@ -1,0 +1,85 @@
+name: Sauvegarde
+
+# Copie de la base de production chaque nuit (03:17 UTC) ou à la main (onglet Actions,
+# « Sauvegarde », « Run workflow »). Fichier AAAA-MM-JJ.dump (pg_dump, format custom compressé)
+# envoyé dans le bucket privé « backups » du même projet Supabase ; copies de plus de 14 jours
+# effacées. Restauration : docs/deploiement.md, « Sauvegardes et restauration ».
+# Dépôt public, journaux publics : aucune donnée, aucune chaîne de connexion, aucun contenu du
+# fichier n'y est écrit, et le fichier n'est jamais joint à l'exécution.
+# Secrets GitHub requis : SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RETENTION_DAYS: "14"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            supabase
+            scripts
+      - name: Installer pg_dump de la version de PostgreSQL de la production
+        run: |
+          set -euo pipefail
+          # Version de référence : supabase/config.jsonc (db.major_version), celle de la production.
+          MAJOR="$(grep -oE '"major_version"[[:space:]]*:[[:space:]]*[0-9]+' supabase/config.jsonc | grep -oE '[0-9]+$' | head -n 1)"
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q "postgresql-client-$MAJOR"
+          echo "PGBIN=/usr/lib/postgresql/$MAJOR/bin" >> "$GITHUB_ENV"
+          echo "PG_MAJOR=$MAJOR" >> "$GITHUB_ENV"
+          "/usr/lib/postgresql/$MAJOR/bin/pg_dump" --version
+      - name: Copier la base
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          source scripts/ops/pg-env.sh
+          SERVER="$("$PGBIN/psql" -X -At -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')::int / 10000")"
+          if [ "$SERVER" != "$PG_MAJOR" ]; then
+            echo "::error::La production est en PostgreSQL $SERVER, pg_dump en $PG_MAJOR : mettre à jour db.major_version dans supabase/config.jsonc." >&2
+            exit 1
+          fi
+          NAME="$(date -u +%F).dump"
+          echo "BACKUP_NAME=$NAME" >> "$GITHUB_ENV"
+          # Schémas public (données du site), auth (comptes) et supabase_migrations (version de la base).
+          "$PGBIN/pg_dump" --format=custom --compress=6 \
+            --schema=public --schema=auth --schema=supabase_migrations \
+            --file="$RUNNER_TEMP/$NAME"
+          # Contrôle de lecture du fichier : seulement le nombre de tables copiées.
+          TABLES="$("$PGBIN/pg_restore" --list "$RUNNER_TEMP/$NAME" | grep -c ' TABLE DATA ')"
+          echo "Copie lisible : $TABLES tables, $(du -h "$RUNNER_TEMP/$NAME" | cut -f1)."
+          # Offre gratuite de Supabase Storage : 50 Mo au plus par fichier.
+          SIZE_MB=$(( $(stat -c %s "$RUNNER_TEMP/$NAME") / 1024 / 1024 ))
+          if [ "$SIZE_MB" -ge 50 ]; then
+            echo "::error::Sauvegarde de $SIZE_MB Mo : au-delà de la limite de 50 Mo par fichier de l'offre gratuite de Supabase Storage. Voir docs/deploiement.md, « Sauvegardes et restauration »." >&2
+            exit 1
+          elif [ "$SIZE_MB" -ge 40 ]; then
+            echo "::warning::Sauvegarde de $SIZE_MB Mo : proche de la limite de 50 Mo par fichier de l'offre gratuite de Supabase Storage."
+          fi
+      - name: Envoyer dans le bucket backups et effacer les anciennes copies
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/ops/backup-storage.sh upload "$RUNNER_TEMP/$BACKUP_NAME" "$BACKUP_NAME"
+          bash scripts/ops/backup-storage.sh prune "$RETENTION_DAYS"
+      - name: Effacer la copie locale
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/*.dump

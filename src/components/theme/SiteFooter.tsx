@@ -83,6 +83,15 @@ export function SiteFooter({ contact, signedIn }: { contact: ThemeContact | null
             </Link>
           )}
         </nav>
+        <nav aria-label="Informations" className="flex flex-col gap-2 text-sm">
+          <h2 className={titleClass}>Informations</h2>
+          <Link href="/mentions-legales" className={linkClass}>
+            Mentions légales
+          </Link>
+          <Link href="/donnees-personnelles" className={linkClass}>
+            Données personnelles
+          </Link>
+        </nav>
         {contact && <ContactColumn contact={contact} />}
       </div>
       <div className="border-t border-white/20">

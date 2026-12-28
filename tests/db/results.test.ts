@@ -843,6 +843,54 @@ describe("rencontres libres, 11 Story, tirage au sort", () => {
     expect(pub.results.find((r) => r.matchId === id)).toMatchObject({ phase: "rupture", breakIndex: 1 });
   });
 
+  it("create_free_match : un nouvel essai avec le même identifiant de demande ne crée rien de plus", async () => {
+    const s = await seed();
+    const table = await staff(s, "scorekeeper");
+    const free = (
+      await one<{ id: string }>("select id from schedule_breaks where tournament_id = $1 and workshop_id = $2", [
+        s.id,
+        s.wf,
+      ])
+    ).id;
+    const CREATE = "select public.create_free_match($1, $2, $3, $4, $5) id";
+    const request = "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f";
+    const first = (await callAs<{ id: string }>(table, CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], request]))[0].id;
+    const again = (await callAs<{ id: string }>(table, CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], request]))[0].id;
+    expect(again).toBe(first);
+    const count = async () =>
+      Number(
+        (await one<{ n: string }>("select count(*) n from matches where tournament_id = $1 and break_id = $2", [s.id, free]))
+          .n,
+      );
+    expect(await count()).toBe(1);
+    expect(
+      await db.query("select team_id from match_teams where match_id = $1 order by position", [first]),
+    ).toEqual([{ team_id: s.t[1] }, { team_id: s.t[2] }]);
+    // Autre identifiant, ou aucun : une nouvelle rencontre à chaque fois.
+    await callAs(table, CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70"]);
+    await callAs(table, CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], null]);
+    await callAs(table, CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], null]);
+    expect(await count()).toBe(4);
+    // Le même identifiant dans un autre tournoi n'est pas un rejeu.
+    const other = await seed();
+    const otherTable = await staff(other, "scorekeeper");
+    const otherFree = (
+      await one<{ id: string }>("select id from schedule_breaks where tournament_id = $1 and workshop_id = $2", [
+        other.id,
+        other.wf,
+      ])
+    ).id;
+    const elsewhere = (
+      await callAs<{ id: string }>(otherTable, CREATE, [other.id, otherFree, other.wf, [other.t[1], other.t[2]], request])
+    )[0].id;
+    expect(elsewhere).not.toBe(first);
+    // Rejeu sans les droits : refusé avant toute lecture.
+    await expectRaise(
+      callAs(await staff(s, "scorer", [s.wf]), CREATE, [s.id, free, s.wf, [s.t[1], s.t[2]], request]),
+      "FORBIDDEN",
+    );
+  });
+
   it("save_story_result et set_tie_draw : table seulement", async () => {
     const s = await seed();
     const table = await staff(s, "scorekeeper");

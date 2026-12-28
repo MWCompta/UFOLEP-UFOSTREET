@@ -255,22 +255,26 @@ export async function loadDocumentsData(
   if (expired) return expired;
   const { tournament } = await requireTournamentManager(tournamentId);
   const supabase = await createServerSupabase();
-  const [workshops, published] = await Promise.all([
-    supabase.from("workshops").select("id, educators, rule").eq("tournament_id", tournament.id),
+  // Prénoms des éducateur·rices : réservés aux personnes du tournoi (workshop_educators).
+  const [workshops, educators, published] = await Promise.all([
+    supabase.from("workshops").select("id, rule").eq("tournament_id", tournament.id),
+    supabase.rpc("workshop_educators", { p_tournament_id: tournament.id }),
     withPublished
       ? supabase.rpc("staff_schedule", { p_tournament_id: tournament.id })
       : Promise.resolve({ data: null, error: null }),
   ]);
   if (workshops.error) return rpcFailure(workshops.error);
+  if (educators.error) return rpcFailure(educators.error);
   if (published.error) return rpcFailure(published.error);
-  const rows = (workshops.data ?? []) as { id: string; educators: string | null; rule: unknown }[];
+  const rows = (workshops.data ?? []) as { id: string; rule: unknown }[];
+  const educatorRows = (educators.data ?? []) as { workshop_id: string; educators: string | null }[];
   return {
     ok: true,
     appUrl: appBaseUrl(process.env),
     location: tournament.location ?? "",
     dates: publicPeriod(tournament.starts_on, tournament.ends_on),
     structureLogoUrl: visualPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, tournament.structureLogoPath),
-    educators: Object.fromEntries(rows.map((w) => [w.id, w.educators ?? ""])),
+    educators: Object.fromEntries(educatorRows.map((w) => [w.workshop_id, w.educators ?? ""])),
     ruleSummary: Object.fromEntries(rows.map((w) => [w.id, scoringRuleSummary(w.rule)])),
     published: published.data ?? null,
   };

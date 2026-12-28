@@ -1,8 +1,8 @@
 const MESSAGES: Record<string, string> = {
   // Création, duplication, statut
   INVALID_FORM: "Formulaire invalide : vérifiez les champs.",
-  NO_CURRENT_SEASON: "Aucune saison courante n'est définie. Contactez l'administrateur de la plateforme.",
-  NO_PROGRAM: "Le dispositif UFOSTREET est introuvable. Contactez l'administrateur de la plateforme.",
+  NO_CURRENT_SEASON: "Aucune saison courante n'est définie. Contactez l'administrateur·rice de la plateforme.",
+  NO_PROGRAM: "Le dispositif UFOSTREET est introuvable. Contactez l'administrateur·rice de la plateforme.",
   FORBIDDEN: "Action non autorisée.",
   INVALID_STATUS_TRANSITION: "Ce changement de statut n'est pas possible.",
   INVALID_STATUS: "Statut invalide.",
@@ -13,7 +13,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_REASON: "Le motif est invalide.",
   INVALID_SETTINGS: "Réglages du tournoi invalides.",
   STORED_SETTINGS_INVALID:
-    "Les réglages enregistrés de ce tournoi sont illisibles : enregistrement refusé pour ne pas les écraser. Contactez l'administrateur.",
+    "Les réglages enregistrés de ce tournoi sont illisibles : enregistrement refusé pour ne pas les écraser. Contactez l'administrateur·rice de la plateforme.",
   // Ateliers, catégories
   ACTIVITY_NOT_AVAILABLE: "Cette activité n'est pas disponible pour ce tournoi.",
   ACTIVITY_NAME_TAKEN: "Une activité de ce nom existe déjà pour ce comité.",
@@ -40,6 +40,8 @@ const MESSAGES: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: "Cette inscription a déjà été envoyée pour un autre tournoi. Rechargez la page.",
   INVALID_REGISTRATION_MODE: "Mode d'inscription invalide.",
   RATE_LIMITED: "Trop de tentatives, réessayez dans quelques minutes.",
+  REGISTRATION_BURST:
+    "Trop d'inscriptions en peu de temps sur ce tournoi. Réessayez dans une heure ou contactez l'organisateur·rice.",
   ANONYMOUS_SESSION_REQUIRED: "Session expirée : rechargez la page et réessayez.",
   // Joueur·ses seul·es
   FREE_AGENT_UNAVAILABLE:

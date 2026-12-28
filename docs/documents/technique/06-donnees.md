@@ -16,7 +16,7 @@ Le public d'UFOSTREET est en grande partie **mineur**. Le site a donc été con�
 
 Ce qui n'est **pas** collecté : aucune photo de jeune, aucun document d'identité, aucun numéro TIPO (un numéro saisi est effacé), aucun scan d'autorisation parentale. Pour chaque mineur·e, la personne qui inscrit l'équipe **atteste** détenir l'autorisation écrite du responsable légal ; cette attestation est horodatée et ne peut plus être modifiée.
 
-L'appartenance à un **quartier prioritaire (QPV)** ou à une **commune France Ruralités Revitalisation (ex-ZRR)** n'est jamais demandée : le site la déduit de l'adresse (voir chapitre 5). Pour proposer l'adresse pendant la saisie, le navigateur interroge le service public d'adresses de l'État (Géoplateforme) en lui envoyant **seulement le texte de l'adresse tapée**, jamais un nom.
+L'appartenance à un **quartier prioritaire (QPV)** ou à une **commune France Ruralités Revitalisation (ex-ZRR)** n'est jamais demandée : le site la déduit de l'adresse (voir chapitre 5). La **position du domicile** (les coordonnées de l'adresse choisie dans les suggestions) est **conservée** avec la fiche de chaque joueur·se et de chaque inscrit·e seul·e : elle sert à établir les TIPO et au calcul QPV / FRR. Pour proposer l'adresse pendant la saisie, le navigateur interroge le service public d'adresses de l'État (Géoplateforme) en lui envoyant **seulement le texte de l'adresse tapée**, jamais un nom.
 
 ## Où elles sont stockées
 
@@ -54,7 +54,7 @@ Un **journal des actions sensibles** garde la trace des attributions de rôles, 
 
 - Un tournoi terminé est **archivé** par le·la chargé·e ou, au plus tard, automatiquement **30 jours après sa fin** (chapitre 3). Archivé, il passe en **lecture seule pour tout le monde** et les accès staff encore valides sont révoqués.
 - Un tournoi qui n'a pas commencé peut être **supprimé** : ses équipes et leurs joueur·ses sont alors effacé·es avec lui. En revanche, refuser une équipe ou retirer un·e inscrit·e seul·e change seulement son statut : la fiche reste en base.
-- **Aucun effacement automatique des données personnelles n'est programmé aujourd'hui.** C'est une décision du porteur : la durée de conservation et la façon d'anonymiser les fiches attendent l'avis des responsables RGPD de l'UFOLEP et seront traitées dans un module ultérieur. Les fiches servent en attendant à mesurer la fidélité des jeunes d'un tournoi et d'une saison à l'autre.
+- **Aucune suppression automatique des données personnelles n'est prévue pour l'instant** : la durée de conservation reste à fixer avec l'UFOLEP. C'est une décision du porteur. Les fiches, position du domicile comprise, sont conservées ; elles servent notamment à mesurer la fidélité des jeunes d'un tournoi et d'une saison à l'autre.
 - Sauvegardes : celles du service Supabase, plus les exports Excel que le·la chargé·e peut faire à tout moment.
 
 ## Mineur·es et droit à l'image
@@ -64,4 +64,4 @@ Un **journal des actions sensibles** garde la trace des attributions de rôles, 
 - **Aucun nom de jeune en public**, ni sur les pages, ni sur l'écran géant, ni sur la carte d'équipe à partager.
 - Les captures d'écran des documents de présentation sont faites sur des **données de démonstration** aux noms fictifs.
 
-> **À retenir** Les données des jeunes (identité, adresse, autorisations, affiliation) sont stockées dans l'Union européenne, lisibles seulement par la personne qui gère le tournoi et par l'architecte, selon des règles appliquées par la base elle-même. Le public ne voit que des équipes, des scores et des totaux. Les tournois s'archivent en lecture seule au plus tard 30 jours après leur fin ; l'effacement des fiches attend la décision RGPD de l'UFOLEP.
+> **À retenir** Les données des jeunes (identité, adresse, autorisations, affiliation) sont stockées dans l'Union européenne, lisibles seulement par la personne qui gère le tournoi et par l'architecte, selon des règles appliquées par la base elle-même. Le public ne voit que des équipes, des scores et des totaux. Les tournois s'archivent en lecture seule au plus tard 30 jours après leur fin ; les fiches sont conservées, sans suppression automatique pour l'instant (durée à fixer avec l'UFOLEP).

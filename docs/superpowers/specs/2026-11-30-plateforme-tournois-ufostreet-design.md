@@ -160,14 +160,14 @@ Chaque défi porte un barème paramétrable. Types nécessaires pour UFOSTREET (
 ## 9. Temps réel et tenue en charge
 
 - **Écritures** (staff, table de marque) : directement en base, via fonctions serveur qui valident les droits et recalculent le classement.
-- **Lectures publiques** (téléphones sans compte) : à chaque validation de résultat, le serveur **publie un instantané JSON versionné** du tournoi (classement, derniers résultats, planning, chrono). Les téléphones l'interrogent avec requête conditionnelle (ETag → réponse « 304 non modifié » de quelques octets si rien n'a changé), ralentissent en arrière-plan et s'arrêtent quand l'onglet est masqué. Aucune requête publique n'atteint la base ni ne déclenche une fonction serveur.
-  - **Phase 1 — Comité 54 [Décidé]** : rafraîchissement **toutes les 10 s**, **≈ 100 téléphones simultanés**, **offre gratuite, sans domaine personnalisé**. L'instantané est déposé dans un espace de fichiers public Supabase Storage (servi par son CDN, `Cache-Control` court). Ordre de grandeur : 100 × 1 req/10 s × 6 h ≈ 216 k requêtes/jour, majoritairement des 304 → quelques centaines de Mo de trafic par événement, dans l'offre gratuite. Délai d'apparition d'un résultat : ≤ ~10–15 s.
-  - **Phase 2 — domaine ligue54.org [Décidé, date à venir]** : sous-domaine (ex. `ufostreet.ligue54.org`) géré via Cloudflare ; l'instantané est servi par le cache Cloudflare (gratuit, illimité), ce qui permet de revenir à ~5 s et à plusieurs centaines de téléphones.
-  - **Échelle nationale** : même mécanisme, budget hébergement à décider.
+- **Lectures publiques** (téléphones sans compte) : depuis le module 4a, il n'y a **plus d'instantané** déposé dans un espace de fichiers. Chaque téléphone lit **directement la base** (fonctions publiques `public_live`, `public_results`, `public_finals` avec la clé anonyme) **toutes les N secondes**, N étant le réglage de plateforme ci-dessous (10 s par défaut), et relit le planning publié et la gamification (`public_schedule`, `public_gamification`) toutes les 60 s. La lecture s'arrête quand l'onglet est masqué et reprend au retour. Le classement et la gamification sont calculés dans le navigateur ; ces lectures ne passent pas par le Worker Cloudflare (seules les ouvertures de page y passent). Délai d'apparition d'un résultat : ≤ ~N s.
+  - **Mesure** (test de charge local, 300 lecteurs, tournoi de 200 équipes) : voir `docs/test-de-charge.md`. Le volume de données renvoyé par la base croît avec le nombre de résultats saisis ; c'est lui qui borne la fréquence de rafraîchissement sur l'offre gratuite de Supabase.
+  - **Phase 2 — domaine ligue54.org [Décidé, date à venir]** : sous-domaine (ex. `ufostreet.ligue54.org`) géré via Cloudflare.
+  - **Échelle nationale** : budget hébergement à décider.
   - La fréquence de rafraîchissement est un **réglage de plateforme** modifiable par l'architecte sans redéploiement. Décision appelée à évoluer.
 - **Écran géant et table de marque** : abonnement temps réel instantané (Supabase Realtime) — peu de connexions.
 - **Chronomètre central** : l'heure de fin du créneau est stockée côté serveur ; chaque écran calcule le compte à rebours localement (pas de flux continu). Démarrer / mettre en pause / décaler le déroulé depuis la table de marque recale tous les écrans.
-- Cible de charge phase 1 : 100 lecteurs simultanés (test à 300 pour la marge), 1–3 tournois simultanés, gratuit. Phase 2 / nationale : 500 lecteurs par tournoi, 20 tournois simultanés. Test de charge obligatoire avant avril 2027.
+- Cible de charge phase 1 : 100 lecteurs simultanés (test à 300 pour la marge), 1–3 tournois simultanés, gratuit. Phase 2 / nationale : 500 lecteurs par tournoi, 20 tournois simultanés. Test de charge obligatoire avant avril 2027 : fait en local (décembre 2026), compte rendu dans `docs/test-de-charge.md`.
 
 ## 10. Modules fonctionnels
 

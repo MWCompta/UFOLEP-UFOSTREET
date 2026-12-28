@@ -18,6 +18,8 @@ Les pages d'un tournoi commencent par `/t/nom-du-tournoi`, abrégé ci-dessous e
 | Adresse | Qui | À quoi elle sert |
 |---|---|---|
 | `/` | Tout le monde | Accueil : présentation du dispositif, tournois à venir (inscriptions ouvertes, closes ou en cours), « Comment ça marche », accès à l'espace organisateur. |
+| `/mentions-legales` | Tout le monde | Éditeur, directeur de la publication, contact et hébergeurs ; lien en bas de page. |
+| `/donnees-personnelles` | Tout le monde | Données recueillies, usages, destinataires, durée de conservation, droits et contact ; lien en bas de page et avec les formulaires d'inscription et de demande d'accès. |
 | `/t/nom-du-tournoi` | Tout le monde (tournoi non brouillon) | Page du tournoi : affiche, dates, lieu, description, bouton d'inscription, rubriques ; bloc « En direct », défis collectifs et barre d'avancement pendant le tournoi ; après la clôture, page de résultats permanente (podiums, classement final, scores, qualifiées). |
 | `…/inscription` | Tout le monde, quand les inscriptions en ligne sont ouvertes | Formulaire : inscrire une équipe complète ou s'inscrire seul·e. |
 | `…/planning` | Tout le monde, planning publié | Grille de tous les tours et ateliers, horaires, pauses, filtre par catégorie, retard éventuel. |

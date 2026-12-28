@@ -51,7 +51,7 @@ export default async function AteliersPage({
   const { erreur, ok, equipes } = await searchParams;
   const { tournament } = await requireTournamentManager(id);
   const supabase = await createServerSupabase();
-  const [{ data: families }, { data: activities }, { data: workshops }] = await Promise.all([
+  const [{ data: families }, { data: activities }, { data: workshops }, { data: educators, error: educatorsError }] = await Promise.all([
     supabase.from("activity_families").select("id, label").order("sort_order"),
     supabase
       .from("activities")
@@ -62,14 +62,24 @@ export default async function AteliersPage({
       .order("name"),
     supabase
       .from("workshops")
-      .select("id, activity_id, label, location_label, educators, rule, duration_minutes, in_rotation")
+      .select("id, activity_id, label, location_label, rule, duration_minutes, in_rotation")
       .eq("tournament_id", id)
       .order("sort_order")
       .order("id"),
+    // Prénoms des éducateur·rices : réservés aux personnes du tournoi (workshop_educators).
+    supabase.rpc("workshop_educators", { p_tournament_id: id }),
   ]);
   const fams = (families ?? []) as Family[];
   const acts = (activities ?? []) as Activity[];
-  const items = (workshops ?? []) as Workshop[];
+  // Sans les prénoms, le formulaire d'atelier les effacerait à l'enregistrement : page d'erreur.
+  if (educatorsError) throw new Error("Prénoms des éducateur·rices indisponibles");
+  const educatorsOf = new Map(
+    ((educators ?? []) as { workshop_id: string; educators: string | null }[]).map((e) => [e.workshop_id, e.educators ?? ""]),
+  );
+  const items = ((workshops ?? []) as Omit<Workshop, "educators">[]).map((w) => ({
+    ...w,
+    educators: educatorsOf.get(w.id) ?? "",
+  }));
   const familyOf = new Map(acts.map((a) => [a.id, a.family_id]));
   const activityOf = new Map(acts.map((a) => [a.id, a]));
 

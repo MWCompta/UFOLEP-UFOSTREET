@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import {
   addExtraPeriod,
   finishMatch,
@@ -12,6 +12,8 @@ import {
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
+import { callAction, NETWORK_ACTION_MESSAGE, NETWORK_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import {
   closedPeriodsEditable,
   FORFEIT_DECIDED_NOTE,
@@ -84,7 +86,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
   const { match: m, card, tieBreak, prelimRank, teamLabel, readOnly, onChanged, correction } = props;
   const [open, setOpen] = useState(correction !== undefined);
   const [editing, setEditing] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [reason, setReason] = useState("");
@@ -120,9 +122,11 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
   };
   const status = m.done ? "Terminée" : card.live ? "En cours" : ready ? "À jouer" : "En attente";
 
-  const run = (action: () => Promise<Result>, done: string, after?: () => void) =>
+  /** `typed` : envoi d'une saisie (scores d'une période), message « saisie gardée » sans réseau. */
+  const run = (action: () => Promise<Result>, done: string, after?: () => void, typed = false) =>
     startTransition(async () => {
-      const r = await action();
+      // Sans réseau : message d'alerte, brouillons gardés (`after` n'est appelé qu'en cas de succès).
+      const r = await callAction(action, { message: typed ? NETWORK_MESSAGE : NETWORK_ACTION_MESSAGE });
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;
@@ -176,6 +180,7 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
           : savePeriod({ matchId: m.id, idx: p.idx, scoreA, scoreB, winnerSide, reason: reasonValue }),
       `${p.label} enregistrée.`,
       () => clearDraft(p.idx),
+      true,
     );
   };
 

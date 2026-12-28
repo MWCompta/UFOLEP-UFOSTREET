@@ -32,7 +32,7 @@ export function SitePlanView({
               data-marker={m.n}
               className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 font-bold ${
                 on
-                  ? "z-10 size-9 border-text bg-accent text-sm text-text ring-4 ring-primary"
+                  ? "z-10 size-9 border-text bg-accent text-sm text-white ring-4 ring-primary"
                   : "size-6 border-on-primary bg-primary text-xs text-on-primary"
               }`}
               style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%` }}

@@ -1,19 +1,91 @@
 name: Déploiement
 
-# Déploie le site sur Cloudflare Workers.
-# Secrets GitHub requis : CLOUDFLARE_API_TOKEN. L'identifiant de compte Cloudflare n'est pas secret.
+# Met le site en ligne sur Cloudflare Workers, seulement :
+#   - après une exécution réussie du workflow « CI » sur un envoi (push) dans main de ce dépôt,
+#     avec le commit exact que la CI a vérifié ;
+#   - ou à la main (onglet Actions, « Run workflow ») depuis la branche main.
+# Avant toute publication, la base de production doit contenir toutes les migrations du dépôt.
+# Secrets GitHub requis : CLOUDFLARE_API_TOKEN, SUPABASE_DB_URL. L'identifiant de compte
+# Cloudflare n'est pas secret.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  migrations:
+    name: Contrôle des migrations
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      latest: ${{ steps.commit.outputs.latest }}
+    steps:
+      - name: Commit à mettre en ligne
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          # Si main a avancé depuis, la CI du commit suivant fera sa propre mise en ligne :
+          # on ne remet pas en ligne une version plus ancienne.
+          HEAD="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$HEAD" = "$SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main a avancé depuis ce commit : la mise en ligne est laissée à l'exécution du commit le plus récent."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.commit.outputs.latest == 'true'
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        if: steps.commit.outputs.latest == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.commit.outputs.latest == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.commit.outputs.latest == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Migrations appliquées en production
+        if: steps.commit.outputs.latest == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          source scripts/ops/pg-env.sh
+          psql -X -At -v ON_ERROR_STOP=1 \
+            -c "select version from supabase_migrations.schema_migrations order by version" \
+            > "$RUNNER_TEMP/applied.txt"
+          pnpm exec tsx scripts/ops/check-migrations.ts "$RUNNER_TEMP/applied.txt"
+
+  deploy:
+    name: Mise en ligne
+    needs: migrations
+    if: needs.migrations.outputs.latest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # Valeurs publiques par nature (intégrées au code envoyé aux navigateurs).
       NEXT_PUBLIC_SUPABASE_URL: https://arzaaffnwzaxrkzmnkti.supabase.co
@@ -23,6 +95,9 @@ jobs:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.migrations.outputs.sha }}
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

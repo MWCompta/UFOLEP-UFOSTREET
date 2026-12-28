@@ -30,6 +30,7 @@ const S: HelpSection[] = [
     intro: "Accueil et table de marque.",
     blockers: [],
     faq: [{ q: "Comment afficher le QR code ?", a: "Depuis l'onglet Staff." }],
+    checklist: { title: "Fiche du jour J", steps: [{ title: "La veille", items: ["Imprimer les fiches d'atelier."] }] },
   },
 ];
 
@@ -48,6 +49,11 @@ describe("filterHelp", () => {
   it("section gardée par son titre, son intro ou un point bloquant : toutes ses questions", () => {
     expect(filterHelp(S, "benevoles")[0].faq).toHaveLength(3);
     expect(filterHelp(S, "planifiees")[0].faq).toHaveLength(2);
+  });
+  it("section gardée par une étape de sa fiche : toutes ses questions", () => {
+    const r = filterHelp(S, "fiches imprimer");
+    expect(r.map((s) => s.id)).toEqual(["jour-j"]);
+    expect(r[0].faq).toHaveLength(1);
   });
   it("ne modifie pas les sections reçues", () => {
     filterHelp(S, "lien staff");

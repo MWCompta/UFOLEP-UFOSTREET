@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { cancelQualification, qualifyCategory } from "@/app/(tournoi)/staff/table/finals-actions";
 import { CategoryBadge } from "@/components/categories/CategoryBadge";
 import { qualificationRanking, type StandingRow } from "@/domain/ranking/standings";
 import { FINALS_LABELS, type FinalsConfig } from "@/domain/tournament/finals";
+import { callAction, NETWORK_ACTION_MESSAGE } from "@/lib/actions/call-action";
+import { useActionTransition } from "@/lib/actions/use-action-transition";
 import type { PublicFinals, PublicFinalsCategory } from "@/lib/finals/schemas";
 import {
   bracketView,
@@ -71,7 +73,7 @@ function unitWords(u: QualificationUnit) {
  */
 export function FinalsPanel(props: FinalsPanelProps) {
   const { tournamentId, finals, loaded, config, standings, readOnly, teamLabel } = props;
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const [message, setMessage] = useState<{ alert: boolean; text: string } | null>(null);
   const supported = config !== null && config.format !== "none" && config.format !== "custom";
   // Configuration illisible : aucune qualification ; la saisie des catégories déjà qualifiées reste
@@ -80,7 +82,7 @@ export function FinalsPanel(props: FinalsPanelProps) {
 
   const run = (action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string) =>
     startTransition(async () => {
-      const r = await action();
+      const r = await callAction(action, { message: NETWORK_ACTION_MESSAGE });
       setMessage(r.ok ? { alert: false, text: done } : { alert: true, text: r.message });
       if (r.ok) props.refresh();
     });

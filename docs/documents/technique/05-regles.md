@@ -98,7 +98,7 @@ En cas d'égalité de points, le·la chargé·e choisit l'ordre des **critères 
 | Matchs de classement pour tous | Toutes | 1re contre 2e, 3e contre 4e… chaque rencontre fixe deux places. |
 | Poule finale | Un nombre choisi | Chacune rencontre chacune ; points du barème « affrontement ». |
 
-Le format « Personnalisé » figure dans la liste mais ne se conduit pas encore dans l'outil.
+Un format « Personnalisé » est prévu : il n'est pas encore proposé.
 
 - **Qualification** : quand toutes les rencontres d'une catégorie sont saisies, la table la qualifie en un geste. Le classement préliminaire de cette catégorie est alors **verrouillé** ; les appariements suivent le classement (ou un tirage au sort si choisi).
 - **Rencontres en périodes** : chaque rencontre compte 1 à 6 périodes, chacune avec son activité, sa durée et son mode de score (score qui s'additionne, ou 1 point au vainqueur de la période). Par défaut : demi-finales en 2 périodes de 6 min de Foot à 5 ; finale en 4 périodes — Panna (3 min, point au vainqueur), Match urbain surprise (3 min, point au vainqueur), Basket 3c3 (6 min), Foot à 5 (6 min). Le score cumulé s'affiche en direct.
