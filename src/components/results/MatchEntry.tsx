@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { computeMatchPoints, validateEntries, type CoachCard } from "@/domain/scoring/match-points";
 import type { ScoringRule } from "@/domain/scoring/rules";
+import { callAction } from "@/lib/actions/call-action";
 import { availableCards, CARD_FORFEIT_LOCKED, forfeitWithStoredCard, matchCards } from "@/lib/results/card-usage";
 import { tournamentErrorMessage } from "@/lib/tournaments/errors";
 import { useCardUsage } from "./CardUsage";
@@ -181,13 +182,17 @@ export function MatchEntry(props: MatchEntryProps) {
       return;
     }
     startTransition(async () => {
-      const r = await props.saveAction({
-        tournamentId: props.tournamentId,
-        matchId: props.matchId,
-        expectedVersion: version,
-        entries: ordered,
-        ...(needsReason ? { reason: reason.trim() } : {}),
-      });
+      // Sans réseau : refus NETWORK affiché, saisie et version gardées pour un nouvel essai (un
+      // envoi parti malgré tout puis rejoué à l'identique est reconnu par la base, sans conflit).
+      const r = await callAction(() =>
+        props.saveAction({
+          tournamentId: props.tournamentId,
+          matchId: props.matchId,
+          expectedVersion: version,
+          entries: ordered,
+          ...(needsReason ? { reason: reason.trim() } : {}),
+        }),
+      );
       if (r.ok) {
         setVersion(r.version);
         share(ordered);
@@ -200,7 +205,8 @@ export function MatchEntry(props: MatchEntryProps) {
       }
       if (r.code === "REASON_REQUIRED") setReasonAsked(true);
       if (r.code === "RESULT_VERSION_CONFLICT") {
-        setFeedback({ kind: "conflict", message: r.message, current: isCurrent(r.current) ? r.current : null });
+        const current = "current" in r ? r.current : null;
+        setFeedback({ kind: "conflict", message: r.message, current: isCurrent(current) ? current : null });
         return;
       }
       setFeedback({ kind: "error", message: r.message });

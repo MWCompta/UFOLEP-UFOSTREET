@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { CoachCard } from "@/domain/scoring/match-points";
+import { callAction } from "@/lib/actions/call-action";
 import { COACH_CARD_LABELS } from "./EntryForms";
 
 export type PanelTeam = {
@@ -37,7 +38,7 @@ export function TeamsPanel(props: TeamsPanelProps) {
 
   const declare = (team: PanelTeam) =>
     startTransition(async () => {
-      const r = await props.declareDayForfeit(props.tournamentId, team.teamId);
+      const r = await callAction(() => props.declareDayForfeit(props.tournamentId, team.teamId));
       setConfirming(null);
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });

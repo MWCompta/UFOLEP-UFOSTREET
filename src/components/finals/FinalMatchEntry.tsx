@@ -12,6 +12,7 @@ import {
 import { decideWinner, matchScore } from "@/domain/finals/score";
 import type { PeriodTemplate } from "@/domain/finals/templates";
 import type { FinalsConfig } from "@/domain/tournament/finals";
+import { callAction } from "@/lib/actions/call-action";
 import {
   closedPeriodsEditable,
   FORFEIT_DECIDED_NOTE,
@@ -122,7 +123,8 @@ export function FinalMatchEntry(props: FinalMatchEntryProps) {
 
   const run = (action: () => Promise<Result>, done: string, after?: () => void) =>
     startTransition(async () => {
-      const r = await action();
+      // Sans réseau : message d'alerte, brouillons gardés (`after` n'est appelé qu'en cas de succès).
+      const r = await callAction(action);
       if (!r.ok) {
         setMessage({ alert: true, text: r.message });
         return;
