@@ -24,8 +24,12 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 MAJOR="$(grep -oE '"major_version"[[:space:]]*:[[:space:]]*[0-9]+' "$ROOT/supabase/config.jsonc" | grep -oE '[0-9]+$' | head -n 1)"
 DUMP_DIR="$(cd "$(dirname "$DUMP")" && pwd)"
 DUMP_NAME="$(basename "$DUMP")"
-# Hôte et port seulement (jamais le mot de passe).
-TARGET="$(sed -E 's#^[a-z]+://([^@/]*@)?([^/?]+).*#\2#' <<<"$DB_URL")"
+# Projet de production (référence publique, déjà dans .github/workflows/deploy.yml).
+PROD_REF="arzaaffnwzaxrkzmnkti"
+# Hôte, port et référence du projet (jamais le mot de passe) ; chaîne illisible : arrêt.
+DESCRIPTION="$(python3 -I "$HERE/pg-url.py" describe DB_URL)" || exit 1
+TARGET="${DESCRIPTION% *}"
+REF="${DESCRIPTION##* }"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -37,7 +41,7 @@ if command -v pg_restore >/dev/null && pg_restore --version | grep -qE " $MAJOR\
 else
   command -v docker >/dev/null || { echo "Installer Docker (ou PostgreSQL $MAJOR) pour restaurer." >&2; exit 1; }
   NET=()
-  case "$TARGET" in 127.0.0.1:* | localhost:* | 127.0.0.1 | localhost) NET=(--network host) ;; esac
+  case "$TARGET" in 127.0.0.1:* | localhost:*) NET=(--network host) ;; esac
   pg() {
     docker run --rm -i "${NET[@]}" -e DB_URL -v "$DUMP_DIR":/copie:ro -v "$WORK":/travail \
       "postgres:$MAJOR" "$@"
@@ -46,11 +50,17 @@ else
   SQL_PATH="/travail/restauration.sql"
 fi
 
-echo "Base visée : $TARGET"
+echo "Base visée : $TARGET, projet ${REF:-(référence inconnue)}"
 echo "Copie : $DUMP_NAME"
 echo "Toutes les données de cette base (tournois, inscriptions, comptes) seront remplacées par celles de la copie."
-read -r -p "Tapez RESTAURER pour continuer : " answer
-[ "$answer" = RESTAURER ] || { echo "Abandon : rien n'a été modifié."; exit 1; }
+if [ "$REF" = "$PROD_REF" ]; then
+  echo "ATTENTION : c'est la base de PRODUCTION (le site en ligne)."
+  read -r -p "Tapez la référence du projet ($PROD_REF) pour continuer : " answer
+  [ "$answer" = "$PROD_REF" ] || { echo "Abandon : rien n'a été modifié."; exit 1; }
+else
+  read -r -p "Tapez RESTAURER pour continuer : " answer
+  [ "$answer" = RESTAURER ] || { echo "Abandon : rien n'a été modifié."; exit 1; }
+fi
 
 # 1. Script complet préparé d'avance : si la copie est illisible, rien n'est envoyé.
 {

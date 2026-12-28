@@ -424,7 +424,7 @@ Ce que la copie ne contient pas : les images (logos, affiches, plans de site du 
 ### Vérifier que les sauvegardes tournent
 
 - **Actions > Sauvegarde** : la dernière exécution est verte. En cas d'échec d'une tâche planifiée, GitHub prévient par e-mail la dernière personne qui a modifié le fichier `backup.yml`.
-- Supabase, **Storage > backups** : le fichier du jour est là. Sa taille figure aussi dans le journal (« Copie lisible : N tables, … »). L'offre gratuite limite un fichier à 50 Mo et le stockage total à 1 Go.
+- Supabase, **Storage > backups** : le fichier du jour est là. Sa taille figure aussi dans le journal (« Copie lisible : N tables, … »). L'offre gratuite limite un fichier à 50 Mo et le stockage total à 1 Go : le journal avertit au-delà de 40 Mo, et la sauvegarde échoue clairement au-delà de 50 Mo (il faudra alors une offre payante ou une autre destination).
 
 ### Lancer une sauvegarde à la main
 
@@ -452,12 +452,12 @@ Il faut : le dossier du projet sur l'ordinateur (commandes lancées à sa racine
    bash scripts/ops/restore.sh ~/sauvegardes/2027-01-15.dump
    ```
 
-   Le script affiche la base visée (adresse sans mot de passe) et demande de taper `RESTAURER`. Il se termine par « Restauration terminée. ».
+   Le script affiche la base visée (adresse et référence du projet, jamais le mot de passe) et demande de taper `RESTAURER`. Si la référence est celle de la production (`arzaaffnwzaxrkzmnkti`), il l'annonce en clair et demande de taper cette référence à la place. Il se termine par « Restauration terminée. ».
 4. **Vérifier dans le projet de test** (**SQL Editor**) : `select count(*) from public.tournaments;`, `select count(*) from public.teams;` et `select count(*) from auth.users;` donnent les mêmes nombres que la production au jour de la copie ; dans **Table Editor**, ouvrez quelques tournois et équipes.
 5. **En production** (seulement si c'est nécessaire, en dehors d'un tournoi, avec l'accord du porteur) :
    1. lancez d'abord une sauvegarde à la main : elle garde l'état actuel, pour pouvoir y revenir ;
    2. vérifiez que la copie date d'après la dernière migration appliquée (sinon restaurez-la d'abord dans le projet de test, après un `db push` au même niveau que la production) ;
-   3. même commande qu'à l'étape 3 avec la chaîne « Session pooler » de la production dans `DB_URL` ;
+   3. même commande qu'à l'étape 3 avec la chaîne « Session pooler » de la production dans `DB_URL` ; tapez `arzaaffnwzaxrkzmnkti` quand le script le demande ;
    4. ouvrez le site : les personnes connectées depuis la copie doivent se reconnecter ; les inscriptions et saisies faites après l'heure de la copie sont perdues.
 6. **Nettoyer** : `unset DB_URL`, effacez le fichier téléchargé, et supprimez le projet de test (**Project Settings > General > Delete project**).
 

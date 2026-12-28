@@ -64,6 +64,14 @@ jobs:
           # Contrôle de lecture du fichier : seulement le nombre de tables copiées.
           TABLES="$("$PGBIN/pg_restore" --list "$RUNNER_TEMP/$NAME" | grep -c ' TABLE DATA ')"
           echo "Copie lisible : $TABLES tables, $(du -h "$RUNNER_TEMP/$NAME" | cut -f1)."
+          # Offre gratuite de Supabase Storage : 50 Mo au plus par fichier.
+          SIZE_MB=$(( $(stat -c %s "$RUNNER_TEMP/$NAME") / 1024 / 1024 ))
+          if [ "$SIZE_MB" -ge 50 ]; then
+            echo "::error::Sauvegarde de $SIZE_MB Mo : au-delà de la limite de 50 Mo par fichier de l'offre gratuite de Supabase Storage. Voir docs/deploiement.md, « Sauvegardes et restauration »." >&2
+            exit 1
+          elif [ "$SIZE_MB" -ge 40 ]; then
+            echo "::warning::Sauvegarde de $SIZE_MB Mo : proche de la limite de 50 Mo par fichier de l'offre gratuite de Supabase Storage."
+          fi
       - name: Envoyer dans le bucket backups et effacer les anciennes copies
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
