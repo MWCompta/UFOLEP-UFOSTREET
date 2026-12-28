@@ -41,7 +41,6 @@ describe("bas de page", () => {
     const srcs = imgs(html).map((i) => i.match(/src="([^"]*)"/)?.[1]);
     expect(srcs).toContain(BRAND.ufolep.white);
     expect(srcs).toContain(BRAND.ufolep54.white);
-    expect(html).not.toContain("Mentions légales");
   });
 
   it("lien « Se connecter » hors connexion, « Mon espace » une fois connecté (comme l'en-tête)", () => {

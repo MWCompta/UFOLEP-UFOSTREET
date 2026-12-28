@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { PrivacyLink } from "@/components/legal/PrivacyLink";
 import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/address/AddressInput";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
@@ -21,7 +22,7 @@ type PersonState = AddressValue & {
 };
 
 const RGPD_TEXT =
-  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées. Voir la page Données personnelles.";
+  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées.";
 
 /** Formulaire d'inscription d'une personne seule : l'organisateur la placera dans une équipe. */
 export function SoloForm({
@@ -283,7 +284,9 @@ export function SoloForm({
       <Button type="submit" disabled={pending} className="py-3 text-base">
         {pending ? "Envoi en cours..." : "Envoyer mon inscription"}
       </Button>
-      <p className="text-xs text-muted">{RGPD_TEXT}</p>
+      <p className="text-xs text-muted">
+        {RGPD_TEXT} Voir la page <PrivacyLink />.
+      </p>
     </form>
   );
 }

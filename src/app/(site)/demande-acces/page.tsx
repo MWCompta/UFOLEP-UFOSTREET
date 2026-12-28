@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { PrivacyLink } from "@/components/legal/PrivacyLink";
 import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -159,6 +160,9 @@ export default function DemandeAccesPage({ searchParams }: { searchParams: Param
         <Suspense>
           <Content searchParams={searchParams} />
         </Suspense>
+        <p className="text-xs text-muted">
+          Pour savoir ce que deviennent vos informations, voir la page <PrivacyLink />.
+        </p>
       </div>
     </main>
   );

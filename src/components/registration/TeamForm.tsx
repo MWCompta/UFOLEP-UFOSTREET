@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { PrivacyLink } from "@/components/legal/PrivacyLink";
 import { AddressInput, NO_GEOLOCATION, type AddressValue } from "@/components/address/AddressInput";
 import { Button } from "@/components/ui/Button";
 import { Field, Select, TextInput } from "@/components/ui/Field";
@@ -52,7 +53,7 @@ const blankPlayer = (key: number): PlayerState => ({
 });
 
 const RGPD_TEXT =
-  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées. Voir la page Données personnelles.";
+  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées.";
 
 const STATUS_TEXT: Record<string, string> = {
   pending: "En attente de validation par l'organisateur.",
@@ -417,7 +418,11 @@ export function TeamForm({
       <Button type="submit" disabled={pending} className="py-3 text-base">
         {pending ? "Envoi en cours..." : "Envoyer l'inscription"}
       </Button>
-      {!submitAction && <p className="text-xs text-muted">{RGPD_TEXT}</p>}
+      {!submitAction && (
+        <p className="text-xs text-muted">
+          {RGPD_TEXT} Voir la page <PrivacyLink />.
+        </p>
+      )}
     </form>
   );
 }
