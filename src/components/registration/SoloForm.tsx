@@ -22,7 +22,7 @@ type PersonState = AddressValue & {
 };
 
 const RGPD_TEXT =
-  "Ces informations servent à l'organisation du tournoi et aux statistiques de participation de l'UFOLEP. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées.";
+  "Ces informations servent à l'organisation du tournoi et aux statistiques de participation de l'UFOLEP. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et l'administrateur·rice de la plateforme, et ne sont jamais publiées.";
 
 /** Formulaire d'inscription d'une personne seule : l'organisateur la placera dans une équipe. */
 export function SoloForm({

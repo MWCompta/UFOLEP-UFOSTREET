@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
+import { StaffPrivacyNote } from "@/components/legal/StaffPrivacyNote";
 import { NOTICE } from "@/components/ui/Notice";
 import { Button } from "@/components/ui/Button";
 import { Field, TextInput } from "@/components/ui/Field";
@@ -61,7 +62,7 @@ export function AccessForm() {
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="token" value={read.token} />
-      <Field label="Votre prénom" hint="Il apparaît dans le journal des actions du tournoi.">
+      <Field label="Votre prénom">
         <TextInput name="displayName" required maxLength={40} autoComplete="given-name" />
       </Field>
       {state.error && (
@@ -70,6 +71,7 @@ export function AccessForm() {
         </p>
       )}
       <Button size="lg" className="w-full" disabled={pending}>{pending ? "Connexion…" : "Accéder"}</Button>
+      <StaffPrivacyNote />
     </form>
   );
 }

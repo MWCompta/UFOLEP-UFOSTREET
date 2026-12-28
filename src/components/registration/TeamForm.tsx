@@ -53,7 +53,7 @@ const blankPlayer = (key: number): PlayerState => ({
 });
 
 const RGPD_TEXT =
-  "Ces informations servent à l'organisation du tournoi et aux statistiques de participation de l'UFOLEP. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées.";
+  "Ces informations servent à l'organisation du tournoi et aux statistiques de participation de l'UFOLEP. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et l'administrateur·rice de la plateforme, et ne sont jamais publiées.";
 
 const STATUS_TEXT: Record<string, string> = {
   pending: "En attente de validation par l'organisateur.",
@@ -90,7 +90,7 @@ export function TeamForm({
   rules: RegistrationRules;
   /**
    * Remplace l'envoi public (inscription manuelle par le chargé, session connectée) :
-   * ni champ piège ni mention RGPD dans ce cas.
+   * pas de champ piège dans ce cas.
    */
   submitAction?: (input: unknown) => Promise<SubmitResult>;
 }) {
@@ -418,11 +418,9 @@ export function TeamForm({
       <Button type="submit" disabled={pending} className="py-3 text-base">
         {pending ? "Envoi en cours..." : "Envoyer l'inscription"}
       </Button>
-      {!submitAction && (
-        <p className="text-xs text-muted">
-          {RGPD_TEXT} Voir la page <PrivacyLink />.
-        </p>
-      )}
+      <p className="text-xs text-muted">
+        {RGPD_TEXT} Voir la page <PrivacyLink />.
+      </p>
     </form>
   );
 }

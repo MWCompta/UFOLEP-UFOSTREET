@@ -11,8 +11,12 @@ export const DONNEES_SECTIONS: LegalSection[] = [
     items: [
       "Joueur·ses et personnes inscrites seules : nom, prénom, date de naissance, genre, adresse et position du domicile, autorisation parentale, droit à l'image, affiliation (licence, UFOPASS, TIPO).",
       "Contact de l'équipe ou responsable légal : nom, adresse e-mail, téléphone ; nom et structure de l'équipe.",
+      "Personne majeure inscrite seule : sa propre adresse e-mail et son téléphone, qui servent de contact.",
+      "Comptes des organisateur·rices et des administrateur·rices de la plateforme : nom, adresse e-mail.",
       "Demandes d'accès des organisateur·rices : nom, prénom, adresse e-mail, comité, fonction, message.",
       "Équipes d'encadrement sur place : prénom.",
+      "Journal des actions, dont le prénom des membres du staff qui les ont faites.",
+      "Protection contre les envois abusifs : adresse IP et adresse e-mail, gardées uniquement sous forme d'empreintes salées, effacées au-delà d'un jour, lors d'un envoi suivant.",
     ],
   },
   {
@@ -35,7 +39,7 @@ export const DONNEES_SECTIONS: LegalSection[] = [
   {
     title: "Qui les reçoit",
     paragraphs: [
-      "L'organisateur·rice de votre comité UFOLEP, qui gère le tournoi, et l'architecte de la plateforme, qui l'administre.",
+      "L'organisateur·rice de votre comité UFOLEP, qui gère le tournoi, et l'administrateur·rice de la plateforme.",
       "Les pages publiques montrent les équipes, les scores et des chiffres globaux, jamais le nom, l'adresse, la date de naissance ou le contact d'un·e joueur·se.",
     ],
   },
@@ -56,7 +60,10 @@ export const DONNEES_SECTIONS: LegalSection[] = [
   },
   {
     title: "Durée de conservation",
-    paragraphs: ["Les données sont conservées pour l'instant ; durée définitive à fixer avec l'UFOLEP."],
+    paragraphs: [
+      "Les données sont conservées pour l'instant ; durée définitive à fixer avec l'UFOLEP.",
+      "Une copie de sauvegarde est conservée 14 jours dans le même hébergement Supabase (Irlande).",
+    ],
   },
   {
     title: "Cookies",
