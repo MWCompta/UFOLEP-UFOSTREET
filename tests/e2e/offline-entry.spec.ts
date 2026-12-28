@@ -285,6 +285,25 @@ test("saisie gardée sans réseau, enregistrée une seule fois au retour du rés
     await expect(again.getByRole("alert")).toHaveCount(0);
     expect(await storedVersions(tournamentId)).toEqual([2]);
 
+    // Erreur levée par le serveur (corps de l'action illisible) : pas un problème de réseau, la page
+    // d'erreur s'affiche comme avant, sans message réseau ni bouton bloqué.
+    await page.route("**/staff/saisie", async (route) => {
+      if (route.request().method() === "POST") await route.continue({ postData: '["$Kzz' });
+      else await route.continue();
+    });
+    await again.getByLabel(`Score de ${B}`, { exact: true }).fill("4");
+    await again.getByRole("button", { name: "Valider" }).click();
+    await expect(page.getByRole("heading", { name: "Un problème est survenu" })).toBeVisible();
+    await expect(page.getByText(NETWORK_MESSAGE)).toHaveCount(0);
+    await page.unroute("**/staff/saisie");
+    expect(await storedVersions(tournamentId)).toEqual([2]);
+    // « Réessayer » : la saisie revient, état remis à neuf (résultat enregistré, bouton non bloqué).
+    await page.getByRole("button", { name: "Réessayer" }).click();
+    const fresh = page.getByRole("region", { name: "En cours" }).getByRole("article").filter({ hasText: A });
+    await expect(fresh.getByLabel(`Score de ${B}`, { exact: true })).toHaveValue("6");
+    await expect(fresh.getByRole("status")).toContainText("Enregistré ✓");
+    await expect(fresh.getByRole("button", { name: "Forfait…" })).toBeEnabled();
+
     // Table de marque, action sans saisie (forfait de journée) réseau coupé : message, pas de page d'erreur.
     const table = await openStaffLink(browser, tableLink, "Tablehorsreseau");
     contexts.push(table.ctx);
