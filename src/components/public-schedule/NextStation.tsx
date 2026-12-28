@@ -65,7 +65,7 @@ export function NextStation({ steps: planned, plan }: { steps: ItineraryStep[]; 
       <p
         role="status"
         aria-live="polite"
-        className="rounded border-2 border-text bg-accent px-3 py-2 font-semibold text-text"
+        className="rounded border-2 border-text bg-accent px-3 py-2 font-semibold text-white"
       >
         {now === null
           ? "Calcul de la prochaine station…"

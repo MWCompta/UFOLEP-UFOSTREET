@@ -52,7 +52,7 @@ const blankPlayer = (key: number): PlayerState => ({
 });
 
 const RGPD_TEXT =
-  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur de votre comité UFOLEP, jamais publiées, et supprimées 12 mois après le tournoi.";
+  "Ces informations servent uniquement à l'organisation du tournoi. Elles sont visibles par l'organisateur·rice de votre comité UFOLEP et ne sont jamais publiées. Voir la page Données personnelles.";
 
 const STATUS_TEXT: Record<string, string> = {
   pending: "En attente de validation par l'organisateur.",

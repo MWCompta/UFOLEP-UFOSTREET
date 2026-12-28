@@ -196,7 +196,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     faq: [
       {
         q: "Quels formats de phase finale sont possibles ?",
-        a: "« Aucune — classement seul », « Finale seule », « Demi-finales + finale », « Quarts + demi-finales + finale », « Tableau complet », « Matchs de classement pour tous », « Poule finale » ou « Personnalisé ». Le « Nombre de qualifiés » ne concerne que « Poule finale » et « Personnalisé ».",
+        a: "« Aucune — classement seul », « Finale seule », « Demi-finales + finale », « Quarts + demi-finales + finale », « Tableau complet », « Matchs de classement pour tous » ou « Poule finale ». Le « Nombre de qualifiés » ne concerne que « Poule finale ».",
       },
       {
         q: "Qui saisit les résultats ?",

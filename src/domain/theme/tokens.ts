@@ -102,7 +102,7 @@ type ColorKey = keyof ThemeTokens["colors"];
 
 /** Fond « papier » du contenu, commun à tous les dispositifs (`--color-paper` de `globals.css`). */
 export const PAPER = "#F5F4F0";
-/** Texte posé sur la couleur d'accent (bouton de suppression, « En direct », pastilles). */
+/** Texte posé sur la couleur d'accent (bouton de suppression, « En direct », « Prochaine station », repère du plan, pastilles). */
 export const ON_ACCENT = "#FFFFFF";
 
 /** Couleur du thème, ou couleur fixe de l'interface (`#RRGGBB`). */

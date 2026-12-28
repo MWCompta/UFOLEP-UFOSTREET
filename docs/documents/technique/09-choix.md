@@ -69,7 +69,7 @@ Après un essai réel, le porteur a demandé : l'ambiance UFOSTREET dès la pag
 - **Statistiques** « le plus complètes possible » : les comptes qui touchent aux personnes sont faits par la base (seulement des totaux), le reste dans le navigateur ; une version réduite est publique ; le titre **TIPO** est ajouté aux affiliations, avec un avertissement pour la finale nationale, sans blocage.
 - **Archivage automatique 30 jours après la fin**, par une tâche planifiée dans la base, fiable même si personne ne se connecte ; suspendu tant qu'un tournoi qualifiant n'a pas confirmé sa qualification ; l'architecte peut archiver en lot.
 - **Saison** : bilan cumulé national et par comité, fidélité des jeunes comprise, alerte sur les personnes en double possible, toujours tranchée par un humain.
-- **Aucun effacement des données personnelles programmé**, en attente de l'avis RGPD de l'UFOLEP.
+- **Aucune suppression automatique des données personnelles prévue pour l'instant** : la durée de conservation est à fixer avec l'UFOLEP. La **position du domicile** est conservée, pour établir les TIPO et le calcul QPV / FRR.
 
 ## Module 7 — L'identité graphique
 
