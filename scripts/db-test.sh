@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Démarre un PostgreSQL (16 ou plus récent) jetable (127.0.0.1:54329) avec le stub auth,
+# Démarre un PostgreSQL (16 ou plus récent) jetable (127.0.0.1:54329) avec les stubs auth et storage,
 # les migrations et le seed. Idempotent : recrée l'instance à chaque appel.
 set -euo pipefail
 
@@ -42,6 +42,7 @@ as_pg "$PGBIN/pg_ctl" -D "$DATA" -w -l "$DATA/server.log" \
 PSQL=(psql -X -q -h 127.0.0.1 -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
 
 "${PSQL[@]}" -f "$ROOT/supabase/test-support/auth-stub.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/test-support/storage-stub.sql"
 shopt -s nullglob
 for f in "$ROOT"/supabase/migrations/*.sql; do
   echo "migration: $(basename "$f")"

@@ -1,0 +1,91 @@
+name: Surveillance
+
+# Toutes les heures (ou à la main) : ouvre la page d'accueil et /api/sante (qui lit la base).
+# En cas d'échec, ouvre un ticket « Site indisponible » (ou le commente s'il est déjà ouvert) :
+# GitHub prévient alors le propriétaire du dépôt par e-mail. Quand le site répond de nouveau,
+# le ticket ouvert est commenté puis fermé. La lecture horaire de la base évite aussi la mise
+# en pause du projet Supabase gratuit.
+# Adresse surveillée : variable de dépôt SITE_URL si elle existe, sinon l'adresse ci-dessous.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://ufostreet.ufolep-tournois-ufolep54.workers.dev' }}
+      GH_TOKEN: ${{ github.token }}
+      TITLE: Site indisponible
+    steps:
+      - name: Ouvrir le site
+        id: probe
+        run: |
+          set -uo pipefail
+          # Trois essais espacés de 20 s avant de conclure à une panne (coupure passagère).
+          probe() {
+            local code=000
+            for attempt in 1 2 3; do
+              code="$(curl -s -o /dev/null -w '%{http_code}' -L --max-redirs 3 --max-time 20 "$1" || true)"
+              [ "$code" = 200 ] && break
+              [ "$attempt" -lt 3 ] && sleep 20
+            done
+            echo "$code"
+          }
+          HOME_CODE="$(probe "$SITE_URL/")"
+          HEALTH_CODE="$(probe "$SITE_URL/api/sante")"
+          echo "Page d'accueil : HTTP $HOME_CODE ; /api/sante : HTTP $HEALTH_CODE"
+          {
+            echo "home=$HOME_CODE"
+            echo "health=$HEALTH_CODE"
+            if [ "$HOME_CODE" = 200 ] && [ "$HEALTH_CODE" = 200 ]; then echo "ok=true"; else echo "ok=false"; fi
+          } >> "$GITHUB_OUTPUT"
+      - name: Prévenir (ticket « Site indisponible »)
+        if: steps.probe.outputs.ok != 'true'
+        env:
+          HOME_CODE: ${{ steps.probe.outputs.home }}
+          HEALTH_CODE: ${{ steps.probe.outputs.health }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          NOW_UTC="$(date -u '+%d/%m/%Y %H:%M') UTC"
+          NOW_PARIS="$(TZ=Europe/Paris date '+%d/%m/%Y %H:%M') (Paris)"
+          BODY="$(cat <<EOF
+          Le site ne répond pas correctement le $NOW_PARIS, soit $NOW_UTC.
+
+          - Page d'accueil ($SITE_URL/) : HTTP $HOME_CODE
+          - Lecture de la base ($SITE_URL/api/sante) : HTTP $HEALTH_CODE
+
+          HTTP 000 : aucune réponse (délai dépassé ou adresse injoignable). HTTP 503 sur /api/sante : le site répond mais la base non (projet Supabase en pause ?).
+          Que faire : docs/deploiement.md, section « Surveillance ». Exécution : $RUN_URL
+          EOF
+          )"
+          NUMBER="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+            --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")"
+          if [ -n "$NUMBER" ]; then
+            gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY"
+          fi
+          echo "::error::Site indisponible (accueil HTTP $HOME_CODE, /api/sante HTTP $HEALTH_CODE)."
+          exit 1
+      - name: Fermer le ticket si le site répond de nouveau
+        if: steps.probe.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          NUMBER="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+            --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")"
+          if [ -n "$NUMBER" ]; then
+            gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --comment "Le site répond de nouveau le $(TZ=Europe/Paris date '+%d/%m/%Y %H:%M') (Paris)."
+          fi

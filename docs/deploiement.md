@@ -107,7 +107,7 @@ Deux familles de variables :
    - **Site URL** : `<APP_URL>` ;
    - **Redirect URLs** : ajoutez exactement `<APP_URL>/auth/callback`. Pas de joker (`*`).
      Sans passer par le terminal : tableau de bord Cloudflare > Workers & Pages > votre Worker > **Settings > Variables and Secrets** > **Add**, type **Secret**, nom et valeur, puis **Deploy**. Sans `SUPABASE_SERVICE_ROLE_KEY` et `RATE_LIMIT_SALT`, les inscriptions publiques (`/t/<tournoi>/inscription`) sont refusées (en production, l'absence de `RATE_LIMIT_SALT` bloque volontairement l'envoi).
-4. Pour les déploiements suivants (après toute modification), un simple `pnpm run deploy` suffit. Les secrets sont conservés.
+4. Pour les déploiements suivants, rien à lancer : chaque fusion dans `main` est mise en ligne par GitHub après des vérifications réussies (voir [Secrets GitHub et mise en ligne automatique](#10-secrets-github-et-mise-en-ligne-automatique)). Les secrets sont conservés. `pnpm run deploy` depuis un ordinateur reste possible en dépannage, mais saute ces vérifications.
 
 Pour tester en local avant de publier : `pnpm run preview` (simule l'environnement Cloudflare sur votre ordinateur). Les variables d'exécution se lisent alors dans un fichier `.dev.vars` (à ne jamais committer) qui doit contenir `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `MAIL_FROM`, `RATE_LIMIT_SALT`, `STAFF_TOKEN_KEY` et `APP_URL=http://localhost:8787`. Pour que la connexion fonctionne pendant ce test, ajoutez temporairement `http://localhost:8787/auth/callback` (exacte, sans joker) aux Redirect URLs de Supabase, puis retirez-la ensuite.
 
@@ -152,7 +152,8 @@ Chaque module ajoute des fichiers dans `supabase/migrations/` (noms datés, à a
 - Avec la ligne de commande : `pnpm supabase link --project-ref <ref>` puis `pnpm supabase db push` (seules les migrations absentes de la base sont envoyées).
 - Sans terminal : copier le contenu de chaque nouveau fichier, dans l'ordre, dans **SQL Editor → New query → Run**, puis noter sa version dans `supabase_migrations.schema_migrations`.
 - Rappel important : Supabase **n'accorde aucun droit par défaut** sur les nouvelles tables. Chaque migration contient ses propres `grant` ; ne jamais les retirer, sinon le site ne peut plus lire les données (symptôme : connexion qui « boucle » ou pages vides).
-- Après une mise à jour du code qui en dépend, redéployer le site (fusion dans `main` → déploiement automatique).
+- **Ordre : migrations d'abord, puis fusion.** Appliquer les nouvelles migrations en production, puis fusionner dans `main` (mise en ligne automatique). Si une migration du dépôt manque en production, la mise en ligne s'arrête avant de publier quoi que ce soit, avec le message « Migrations à appliquer en production avant la mise en ligne : … » (voir [section 10](#10-secrets-github-et-mise-en-ligne-automatique)).
+- Avant d'appliquer des migrations, lancer une sauvegarde (voir [Sauvegardes et restauration](#11-sauvegardes-et-restauration)).
 
 Module 2 (tournois et inscriptions) : migrations `20261203000700` à `20261203000750`. La saison 2026-2027 et ses 4 catégories sont créées par la migration `…750` (plus besoin de les saisir à la main).
 
@@ -363,21 +364,139 @@ Rien à configurer côté serveur ni secret à ajouter : totaux, doublons et bad
 - **Personnes reconnues** par nom + prénom + date de naissance (sans accents, majuscules, tirets ni espaces en trop), plus les décisions « C'est la même personne » : une faute de frappe fait compter deux personnes tant que la paire n'est pas décidée sur la page « Saison ».
 - **Badges** : réservés à ceux qui gèrent le tournoi, jamais sur les pages publiques ni dans les exports.
 
-## Relancer un projet Supabase en pause
+### Modules 7 à 10 (visuels, plan du site, défis, didacticiel, corrections)
 
-Un projet Supabase gratuit est mis en pause après environ une semaine sans activité : le site entier ne répond plus (pages des tournois, connexion, saisie) et les tâches de nuit ne tournent pas. Pour l'éviter, ouvrez le site et « Mon espace » au moins une fois par semaine, et toujours la semaine avant un tournoi (voir la [fiche jour J](jour-j.md)).
+À appliquer **dans l'ordre, avant la fusion** (le contrôle de la mise en ligne liste celles qui manquent en production) :
+
+| Migration | Contenu |
+| --- | --- |
+| `20261229002400` | Module 7, identité graphique : logo et nom de la structure organisatrice, affiche du tournoi ; le bucket `tournament-assets` accepte les PDF (10 Mo) ; suppression d'un tournoi tant qu'il n'a pas commencé. |
+| `20261230002500` | Plan du site : même contrôle du chemin de l'image que pour les visuels. |
+| `20261231002600` | Module 8, défis et badges : figement horaire des équipes retenues (tâche planifiée), retards et présences relevés au lancement des tours, trophées, lecture publique `public_gamification`. |
+| `20270101002700` | Module 9 : mémoire du didacticiel (parcours vus par chaque compte). |
+| `20270102002750` | Rencontre libre créée une seule fois par envoi, même si la table renvoie la saisie après une coupure de réseau. |
+| `20270102002800` | Prénoms des éducateur·rices servis aux seules personnes du tournoi (chargé·e, architecte, staff rattaché) ; au plus 60 inscriptions par heure et par tournoi. |
+| `20270102002850` | Limite d'envoi des e-mails de connexion et de création de compte (voir [section 5 bis](#5-bis-e-mails-de-connexion-et-de-création-de-compte)). Le secret `RATE_LIMIT_SALT`, déjà décrit à l'étape 6, doit être enregistré chez Cloudflare. |
+| `20270102002900` | Bucket privé `backups` pour les sauvegardes de nuit (voir [Sauvegardes et restauration](#11-sauvegardes-et-restauration)). |
+
+Vérifications après `20270102002900` :
+`select id, public from storage.buckets where id = 'backups';` → `backups | false` ;
+`select count(*) from pg_policies where schemaname = 'storage' and (coalesce(qual, '') || coalesce(with_check, '')) like '%backups%';` → `0` (aucune politique : seuls la clé de service et le tableau de bord Supabase y accèdent).
+
+## 10. Secrets GitHub et mise en ligne automatique
+
+### Secrets GitHub
+
+Le dépôt est public : ses journaux d'exécution (onglet **Actions**) le sont aussi. Les valeurs secrètes sont rangées dans GitHub, jamais dans le code : **Settings > Secrets and variables > Actions > New repository secret**. Une fois enregistrée, une valeur ne se relit plus ; elle s'affiche `***` dans les journaux.
+
+| Secret | Valeur | Utilisé par |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Jeton d'API Cloudflare (modèle « Edit Cloudflare Workers »). | Déploiement |
+| `SUPABASE_DB_URL` | Chaîne de connexion PostgreSQL de production, voir ci-dessous. | Déploiement, Sauvegarde |
+| `SUPABASE_URL` | `Project URL` du projet (`https://<ref>.supabase.co`). | Sauvegarde |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clé `service_role` / secret du projet (la même que chez Cloudflare). | Sauvegarde |
+
+`SUPABASE_DB_URL` : dans Supabase, bouton **Connect** en haut du projet, onglet **Connection string**, mode **Session pooler**. Copiez la chaîne (`postgresql://postgres.<ref>:[YOUR-PASSWORD]@aws-….pooler.supabase.com:5432/postgres`) et remplacez `[YOUR-PASSWORD]` par le mot de passe de base de données (étape 1). Ne prenez ni « Direct connection » (injoignable depuis GitHub) ni « Transaction pooler » (port 6543, ne permet pas la sauvegarde). Si le mot de passe contient des caractères spéciaux (`@`, `:`, `/`, `#`, `%`…), le plus simple est d'en choisir un nouveau fait de lettres et de chiffres (**Project Settings > Database > Reset database password**) : seuls ces secrets et vos propres commandes l'utilisent, le site n'en a pas besoin.
+
+Facultatif : la variable de dépôt `SITE_URL` (**Settings > Secrets and variables > Actions > Variables**) change l'adresse surveillée si le site déménage ; sans elle, la surveillance ouvre `https://ufostreet.ufolep-tournois-ufolep54.workers.dev`.
+
+### Mise en ligne automatique
+
+À chaque fusion dans `main` :
+
+1. Le workflow **CI** vérifie le code (contrôles, base de données, parcours dans un navigateur).
+2. S'il réussit, le workflow **Déploiement** démarre, sur le commit exact que la CI a vérifié. Sa première étape lit la liste des migrations appliquées en production (`supabase_migrations.schema_migrations`) et la compare aux fichiers de `supabase/migrations/`.
+3. S'il en manque une, l'exécution s'arrête en rouge avec « Migrations à appliquer en production avant la mise en ligne : … » et **rien n'est publié**. Appliquez les migrations listées (section 9), puis relancez : **Actions > Déploiement > Run workflow** (branche `main`). Une version présente en production mais absente du dépôt donne seulement un avertissement.
+4. Sinon, le site est construit et publié chez Cloudflare.
+
+Si la CI échoue, rien n'est mis en ligne : corrigez, puis fusionnez de nouveau. Si plusieurs fusions se suivent, seule la plus récente est publiée. Pour relancer une mise en ligne sans nouvelle fusion : **Actions > Déploiement > Run workflow** (branche `main` seulement ; le contrôle des migrations est refait).
+
+Réglage conseillé (une fois) : **Settings > Branches > Add branch ruleset** (ou « Branch protection rule ») sur `main`, avec **Require status checks to pass** et les vérifications `checks`, `db` et `e2e` du workflow CI. Une demande de fusion ne peut alors plus être fusionnée tant que la CI n'est pas verte.
+
+Les jours de tournoi, ne fusionnez rien (voir « À ne pas faire ») : même vérifiée, une nouvelle version peut gêner les téléphones restés sur l'ancienne.
+
+## 11. Sauvegardes et restauration
+
+Chaque nuit à 03:17 UTC (4 h 17 à Paris en hiver, 5 h 17 en été), le workflow **Sauvegarde** copie la base de production : données du site (schéma `public`), comptes (`auth`) et liste des migrations appliquées. Le fichier `AAAA-MM-JJ.dump` (format `pg_dump` compressé) est rangé dans le bucket privé `backups` du même projet Supabase (Irlande). Les copies de plus de 14 jours sont effacées. Rien de la copie n'apparaît dans les journaux publics : seulement le nombre de tables et la taille du fichier.
+
+Ce que la copie ne contient pas : les images (logos, affiches, plans de site du bucket `tournament-assets`), les réglages du tableau de bord Supabase (URL de redirection, e-mails, fournisseurs) et les secrets. Gardez les fichiers d'origine des visuels.
+
+### Vérifier que les sauvegardes tournent
+
+- **Actions > Sauvegarde** : la dernière exécution est verte. En cas d'échec d'une tâche planifiée, GitHub prévient par e-mail la dernière personne qui a modifié le fichier `backup.yml`.
+- Supabase, **Storage > backups** : le fichier du jour est là. Sa taille figure aussi dans le journal (« Copie lisible : N tables, … »). L'offre gratuite limite un fichier à 50 Mo et le stockage total à 1 Go.
+
+### Lancer une sauvegarde à la main
+
+**Actions > Sauvegarde > Run workflow**, branche `main`, **Run workflow**. Comptez 2 à 3 minutes. À faire avant chaque tournoi (la veille) et avant chaque mise à jour de la base (section 9). Relancée le même jour, elle remplace le fichier du jour.
+
+### Restaurer
+
+La restauration **remplace toutes les données** de la base visée (tournois, inscriptions, résultats, comptes) par celles de la copie, en une seule fois : si une erreur survient, la base n'est pas modifiée. Essayez toujours d'abord dans un projet de test.
+
+Il faut : le dossier du projet sur l'ordinateur (commandes lancées à sa racine), **Docker** démarré (Docker Desktop sur Mac ou Windows ; le script utilise l'image officielle `postgres` de la version de la production) et un terminal Mac ou Linux (sous Windows : Git Bash ou WSL).
+
+1. **Télécharger la copie** : Supabase, **Storage > backups**, cliquez sur le fichier (par ex. `2027-01-15.dump`) puis **Download**. Rangez-le hors du dossier du projet (par ex. dans `~/sauvegardes/`) : il contient des données personnelles. Effacez-le quand vous avez fini.
+2. **Créer le projet de test** : nouveau projet Supabase (Ireland), par ex. « ufostreet-essai ». Envoyez-lui la structure de la base, puis revenez sur la production :
+
+   ```bash
+   pnpm supabase link --project-ref <ref-essai>
+   pnpm supabase db push
+   pnpm supabase link --project-ref <ref-production>
+   ```
+
+3. **Restaurer dans le projet de test** : relevez sa chaîne « Session pooler » (bouton **Connect**, comme pour `SUPABASE_DB_URL`, avec le mot de passe du projet de test), puis :
+
+   ```bash
+   export DB_URL='postgresql://postgres.<ref-essai>:<mot-de-passe>@aws-….pooler.supabase.com:5432/postgres'
+   bash scripts/ops/restore.sh ~/sauvegardes/2027-01-15.dump
+   ```
+
+   Le script affiche la base visée (adresse sans mot de passe) et demande de taper `RESTAURER`. Il se termine par « Restauration terminée. ».
+4. **Vérifier dans le projet de test** (**SQL Editor**) : `select count(*) from public.tournaments;`, `select count(*) from public.teams;` et `select count(*) from auth.users;` donnent les mêmes nombres que la production au jour de la copie ; dans **Table Editor**, ouvrez quelques tournois et équipes.
+5. **En production** (seulement si c'est nécessaire, en dehors d'un tournoi, avec l'accord du porteur) :
+   1. lancez d'abord une sauvegarde à la main : elle garde l'état actuel, pour pouvoir y revenir ;
+   2. vérifiez que la copie date d'après la dernière migration appliquée (sinon restaurez-la d'abord dans le projet de test, après un `db push` au même niveau que la production) ;
+   3. même commande qu'à l'étape 3 avec la chaîne « Session pooler » de la production dans `DB_URL` ;
+   4. ouvrez le site : les personnes connectées depuis la copie doivent se reconnecter ; les inscriptions et saisies faites après l'heure de la copie sont perdues.
+6. **Nettoyer** : `unset DB_URL`, effacez le fichier téléchargé, et supprimez le projet de test (**Project Settings > General > Delete project**).
+
+Si la restauration échoue sur une table ou une colonne inconnue, la copie et la base visée n'ont pas le même niveau de migrations : demandez de l'aide avant d'aller plus loin. Rien n'a été modifié.
+
+## 12. Surveillance
+
+Toutes les heures, le workflow **Surveillance** ouvre la page d'accueil et `<APP_URL>/api/sante`. Cette page lit la base de données et répond `{"ok":true}` (code 200) si tout va bien, `{"ok":false}` (code 503) si la base ne répond pas ; elle ne donne jamais d'autre détail. Chaque adresse a droit à trois essais espacés de 20 secondes avant de conclure à une panne.
+
+En cas de panne, le workflow ouvre un ticket **« Site indisponible »** (onglet **Issues**) avec l'heure et le code HTTP de chaque page, ou ajoute un commentaire au ticket déjà ouvert. GitHub envoie alors un e-mail au propriétaire du dépôt : vérifiez une fois que vous recevez bien les notifications du dépôt (bouton **Watch** du dépôt sur « All Activity » ou « Participating and @mentions » + **Issues**, et **Settings > Notifications** de votre compte GitHub, e-mail activé). Quand le site répond de nouveau, le ticket est commenté puis fermé automatiquement.
+
+Que faire en recevant l'alerte :
+
+- **Code 503 sur `/api/sante`**, page d'accueil en 200 ou non : la base ne répond pas. Ouvrez le tableau de bord Supabase : projet en pause → [Projet en pause](#projet-en-pause) ; sinon page **Status** de Supabase (<https://status.supabase.com>).
+- **Code 000, 5xx sur les deux pages** : le site lui-même ne répond pas. Tableau de bord Cloudflare > Workers & Pages > votre Worker > **Logs** ; page <https://www.cloudflarestatus.com>. Une mise en ligne récente (onglet **Actions**) peut être en cause.
+- Pour vérifier à la main après correction : **Actions > Surveillance > Run workflow**.
+
+La lecture horaire de la base par `/api/sante` compte comme une activité : elle empêche la mise en pause du projet Supabase gratuit.
+
+**Attention** : GitHub suspend les tâches planifiées (Sauvegarde, Surveillance) d'un dépôt public sans aucune activité (commit, fusion) depuis 60 jours, après un e-mail d'avertissement. Pour les relancer : **Actions**, choisissez le workflow, bouton **Enable workflow**. Pendant la suspension, ni sauvegarde ni surveillance, et la base peut se mettre en pause.
+
+## Projet en pause
+
+Un projet Supabase gratuit est mis en pause après environ une semaine sans activité : le site entier ne répond plus (pages des tournois, connexion, saisie) et les tâches de nuit ne tournent pas. La [surveillance](#12-surveillance) lit la base toutes les heures, ce qui l'évite tant qu'elle tourne ; si elle est suspendue (voir ci-dessus), ouvrez le site et « Mon espace » au moins une fois par semaine, et toujours la semaine avant un tournoi (voir la [fiche jour J](jour-j.md)).
 
 Pour relancer un projet en pause :
 
 1. Connectez-vous sur <https://supabase.com/dashboard> et ouvrez le projet : il est marqué « Paused ».
 2. Cliquez sur **Restore project** (ou « Resume ») et attendez la fin de la relance (quelques minutes).
 3. Ouvrez le site et vérifiez qu'une page de tournoi s'affiche. Aucune donnée n'est perdue pendant la pause ; rien n'est à redéployer chez Cloudflare.
+4. Les sauvegardes de nuit ont échoué pendant la pause : lancez une sauvegarde à la main (section 11). Le ticket « Site indisponible » se ferme seul à la prochaine surveillance réussie.
 
 Une offre payante de Supabase supprime la mise en pause.
 
 ## À ne pas faire
 
-- Ne jamais fusionner de changement dans `main` le jour d'un tournoi : chaque fusion remet le site en ligne.
+- Ne jamais fusionner de changement dans `main` le jour d'un tournoi : chaque fusion vérifiée remet le site en ligne.
+- Ne jamais fusionner une version qui attend une migration avant de l'avoir appliquée en production (la mise en ligne s'arrêterait, voir section 10).
+- Ne jamais coller une chaîne de connexion, une clé ou le contenu d'une sauvegarde dans un ticket, un commentaire ou un journal : le dépôt est public.
 
 - Ne jamais committer `.env.local`, `.dev.vars` ni aucun fichier contenant une clé.
 - Ne jamais partager la clé `service_role` (ni par e-mail, ni dans une discussion, ni dans une capture d'écran) : elle donne accès à toutes les données. En cas de fuite, régénérez-la dans Supabase et refaites `wrangler secret put`.
