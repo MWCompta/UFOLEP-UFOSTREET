@@ -439,7 +439,9 @@ test("chargé : suppression d'un tournoi avant son début", async ({ browser }) 
   const confirm = dialog.getByRole("button", { name: "Supprimer définitivement" });
   await field.fill("E2E Créé par");
   await expect(confirm).toBeDisabled();
-  await field.fill(name);
+  // Clavier de téléphone : pas de majuscule automatique, et la casse ne compte pas.
+  await expect(field).toHaveAttribute("autocapitalize", "none");
+  await field.fill(name.toLocaleUpperCase("fr"));
   await confirm.click();
   await page.waitForURL(/\/espace\?supprime=1$/);
   await expect(page.getByRole("status").filter({ hasText: "Tournoi supprimé" })).toBeVisible();

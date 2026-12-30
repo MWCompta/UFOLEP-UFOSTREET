@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field, TextInput } from "@/components/ui/Field";
 import { SectionTitle } from "@/components/ui/SectionTitle";
+import { sameConfirmName } from "@/domain/tournament/confirm-name";
 import { canDelete, type TournamentStatus } from "@/domain/tournament/status";
 import { NOTICE } from "@/components/ui/Notice";
 import { lossSentence } from "@/lib/tournaments/loss-sentence";
 
 const DELETE_FAILED = "La suppression a échoué : vérifiez votre connexion et réessayez.";
-
 
 /**
  * Zone sensible de l'onglet Infos : suppression d'un tournoi qui n'a pas commencé, confirmée en
@@ -39,7 +39,7 @@ export function DeleteTournament({
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   if (!canDelete(status)) return null;
-  const matches = typed.trim() === name;
+  const matches = sameConfirmName(typed, name);
 
   const open = () => {
     setTyped("");
@@ -89,8 +89,16 @@ export function DeleteTournament({
           <p className="text-sm">
             {lossSentence(teamCount, playerCount, soloCount)} Les équipes ne sont pas prévenues automatiquement.
           </p>
-          <Field label="Retapez le nom du tournoi">
-            <TextInput ref={field} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+          <Field label="Retapez le nom du tournoi" hint="Les majuscules, les accents et les espaces en trop ne comptent pas.">
+            <TextInput
+              ref={field}
+              value={typed}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setTyped(e.target.value)}
+            />
           </Field>
           {message && (
             <p role="alert" className={`${NOTICE.inline} text-sm`}>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { sameConfirmName } from "@/domain/tournament/confirm-name";
 import type { TournamentSettings } from "@/domain/tournament/settings";
 import { canTransition, manualStatusTargets } from "@/domain/tournament/status";
 import { rpcErrorCode } from "@/lib/access-requests/errors";
@@ -174,7 +175,7 @@ export async function deleteTournament(
   confirmName: string,
 ): Promise<{ ok: false; message: string }> {
   const { tournament } = await requireTournamentManager(tournamentId);
-  if (confirmName.trim() !== tournament.name) return { ok: false, message: "Le nom saisi ne correspond pas." };
+  if (!sameConfirmName(confirmName, tournament.name)) return { ok: false, message: "Le nom saisi ne correspond pas." };
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from("tournaments").delete().eq("id", tournament.id).select("id");

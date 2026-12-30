@@ -43,6 +43,11 @@ describe("deleteTournament", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it("nom retapé avec une autre casse (clavier de téléphone) : suppression faite", async () => {
+    await expect(deleteTournament(id, "rdv nancy")).rejects.toThrow("REDIRECT /espace?supprime=1");
+    expect(del).toHaveBeenCalledWith("tournaments");
+  });
+
   it("tournoi commencé entre-temps : message français, aucun fichier supprimé", async () => {
     reply = { data: null, error: { code: "P0001", message: "TOURNAMENT_STARTED" } };
     expect(await deleteTournament(id, "RDV Nancy")).toEqual({
