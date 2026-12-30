@@ -12,6 +12,11 @@ describe("sameConfirmName : nom retapé pour confirmer une suppression", () => {
     expect(sameConfirmName("Fe\u0302te", "Fête")).toBe(true);
   });
 
+  it("ligatures, signe × et espaces des guillemets français ignorés", () => {
+    expect(sameConfirmName("Coeur de ville 3x3", "Cœur de ville 3×3")).toBe(true);
+    expect(sameConfirmName("Tournoi «Été»", "Tournoi « Été »")).toBe(true);
+  });
+
   it("un autre nom reste refusé", () => {
     expect(sameConfirmName("test UFOSTREE", "test UFOSTREET")).toBe(false);
     expect(sameConfirmName("", "test UFOSTREET")).toBe(false);
